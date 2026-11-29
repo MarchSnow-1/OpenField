@@ -1,0 +1,201 @@
+<div align="center">
+  <h1 align="center">
+    <img src="icons/icon.png" width="256" alt="icon"/>
+    <br/>
+    OpenField
+  </h1>
+
+  <p>
+    A high-performance <strong>OverField</strong> server implementation written in <strong>Go</strong>
+  </p>
+
+<!-- Badges -->
+
+![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?style=for-the-badge&logo=go&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue?style=for-the-badge)
+[![License](https://img.shields.io/github/license/MarchSnow-1/OpenField?style=for-the-badge)](LICENSE)
+[![GitHub Last Commit](https://img.shields.io/github/last-commit/MarchSnow-1/OpenField?style=for-the-badge)](https://github.com/MarchSnow-1/OpenField/commits/main/)
+![GitHub Repo stars](https://img.shields.io/github/stars/MarchSnow-1/OpenField?style=for-the-badge)
+
+[English](README.md) | [简体中文](README_zh-Hans.md)
+
+</div>
+
+---
+
+## Disclaimer
+
+> [!IMPORTANT]
+> This project is not affiliated with or endorsed by OverField / INUTAN / NEKOTAN / Sichuan Xingqiling Information Technology Co., Ltd.
+
+Please note:
+
+- This project targets OverField's network protocol and provides a compatible external server without modifying the game itself
+- This project is for personal study only; it must not be used for commercial operation or for running a monetised private server
+- The project is provided "as is", with the developers and contributors making no warranty of any kind; any consequences of using it rest with the user
+
+**By using this project you confirm that you have read, understood, and accepted the statements above**
+
+## About
+
+OpenField is a **standalone server** that speaks the OverField network protocol
+
+It is developed independently against the network protocol of the OverField Global Steam client, and it does not modify the client
+
+### Current Compatibility Targets
+
+- Game version `2026-10-24-12-00-58`
+- Resource version `2026-11-25-17-28-12`
+
+## Feature Coverage
+
+### 🛠️ Partially Implemented (WIP)
+
+Character progression, gear progression, gacha and turntables, shops and gift packs, dungeons and abyss, open-world exploration and gathering, life skills, housing and furniture placement, garden likes, text chat, stickers, single and multiplayer actions
+
+### ✅ Fully Implemented
+
+Login, character selection, team setup, entering scenes, movement within scenes, inventory and storage, mail, photo wall, blessing tree
+
+### ❌ Not Yet Implemented
+
+Past events, sign-in and activities, daily and weekly quests, main story and commission quests, pets, multiplayer minigames
+
+> [!NOTE]
+> This list is incomplete; issues and pull requests that fill the gaps are welcome
+
+## Running the Server
+
+### 0. (Optional) Parsing a Specific Protocol Version
+
+> [!TIP]
+> In most cases you can skip this section entirely and continue at Step 1
+
+> [!WARNING]
+> Versions outside the compatibility targets are generally unsupported, so please do not report compatibility problems when using this feature, unless the parser itself is at fault
+
+The protocol tables the server uses to parse traffic must match the client version
+
+If your client differs from the current compatibility targets, or carries small differences, parse the protocol data from that version of the game
+
+Note: both Release builds and the repository already bundle protocol data for the Global client at `2026-10-24-12-00-58_2026-11-25-17-28-12`, see `protocoldata/README.md`
+
+The following command overwrites `protocoldata/tables.gz` in the repository:
+
+```bash
+go run ./cmd/ofextract -client "/path/to/OverField" -protocoldata "./protocoldata/tables.gz"
+```
+
+### 1. Launch
+
+On any machine with Go installed:
+
+```bash
+go run ./cmd/openfield
+```
+
+If you are using a Release build, run the downloaded binary instead
+
+Example (Windows):
+
+```pwsh
+.\bin\openfield.exe
+```
+
+Output like the following means the server is listening on the corresponding ports:
+
+```
+2026/11/30 00:52:04 [dispatch] HTTP server listening on 0.0.0.0:18881
+2026/11/30 00:52:04 [dispatch] HTTPS OAuth server listening on 0.0.0.0:443 (cert=./data/tls/server.crt)
+2026/11/30 00:52:04 [log-tcp] TCP server listening on [::]:21001
+2026/11/30 00:52:04 [game-tcp] TCP server listening on [::]:11001
+```
+
+The `dispatch` HTTP interface on `18881` serves the game launcher with endpoints such as `client_hot_update` and `get_login_url_list`
+
+The HTTPS OAuth port on `443` serves the same routes over TLS and is mainly called by the WebView login window. It is optional: when the certificate fails to load it is disabled and `18881` is unaffected
+
+`log-tcp` on `21001` is the client log upload channel and is not required
+
+`game-tcp` on `11001` carries the game traffic and is the main connection
+
+### 2. Create an Account
+
+The server opens an interactive console once started; enter:
+
+```
+account create
+```
+
+Follow the prompts to enter an email and password. These are the credentials the OAuth window uses to sign in
+
+### 3. Connecting
+
+Point the client's Dispatch domain (`dsp-global-of.inutan.com`) and SDK login domain (`sdkapi-of-global.inutan.com`) at the IP of the machine running the server
+
+Both ports are hard-coded in the client's request URLs, so the server must keep `18881` and `443`. Changing ports requires an extra forwarding layer in front
+
+> [!TIP]
+> You can run a process-level proxy on the client side, importing a trusted root certificate and intercepting traffic to redirect it
+
+Then add the following to the server configuration and restart:
+
+```yaml
+dispatch:
+  listen_addr: "0.0.0.0:18881" # HTTP interface for login and notices
+  oauth_listen_addr: "0.0.0.0:443" # HTTPS port used by the login window
+  public_gate_ip: "IP of the machine running the server" # game address handed to the client
+  public_log_ip: "IP of the machine running the server" # log upload address handed to the client
+  tls_extra_hosts: # hosts and IPs declared in the self-signed certificate
+    - "sdkapi-of-global.inutan.com"
+  oauth_callback_hosts: # domains allowed to receive the callback and its credentials
+    - "sdkapi-of-global.inutan.com"
+
+gateway:
+  listen_addr: "0.0.0.0:11001"      # main game connection
+  log_listen_addr: "0.0.0.0:21001"  # log upload port
+```
+
+## Configuration
+
+See the example configuration at `/configs/config.example.yaml` in the repository root
+
+### About `oauth_callback_hosts`
+
+When the client launcher opens the login page it carries a callback URL pointing at the official SDK domain
+
+The server only allows loopback addresses by default, **so this domain must be configured**; otherwise the login page returns `400 untrusted redirect url`
+
+### Redemption Codes
+
+Redemption code rewards are configured server-side. Add the following to the server configuration:
+
+```yaml
+commerce:
+  redemption_code_reward:
+    - { item_id: 101, count: 100 }
+```
+
+Change the item ID and count directly as needed
+
+## Development & Troubleshooting Tools
+
+### Decoding Wireshark Captures
+
+Reassembles TCP streams, unframes packets, decompresses and deserialises automatically, then emits structured JSONL:
+
+```bash
+go run ./cmd/ofdecode \
+  -pcap "./data/captures/example.pcapng" \
+  -out "./data/captures/example.jsonl"
+```
+
+`-desc` defaults to the bundled `./protocoldata/tables.gz` and also accepts any `net_full_descriptor_set.bytes`, so captures from another version can be decoded with that version's descriptors
+
+Passing `-redact` scrubs credential fields, so captures can be shared safely while debugging
+
+## Feedback
+
+Issues are welcome
+
+When reporting a problem, please include **the server console output** and **a screenshot of the client**
