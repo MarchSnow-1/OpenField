@@ -1240,11 +1240,11 @@ func scanSceneSeedConfig(e *Engine, sceneID uint32) sceneSeedConfig {
 
 // buildWorldAreaSnapshot 按当前场景的配置区域种子化 1016.areas，并用玩家已有存档覆盖
 // MemorialMode 下未存档区域默认下发 Unlock/lv5 但不写盘，显式 1901/1903 写入的存档状态始终优先
-// 非 MemorialMode 下未存档区域保持 Close/lv0，配置外的已存档区域仍然下发以免丢失历史进度
+// 非 MemorialMode 下未存档区域保持 Close/lv0，配置外的已存档区域只保留归属当前场景的条目
 //
 // buildWorldAreaSnapshot seeds 1016.areas from the current scene's configured areas and overlays saved player state
 // In MemorialMode unsaved areas default to Unlock/level 5 without writing to disk, while explicit 1901/1903 archive state always wins
-// Outside MemorialMode unsaved areas stay at Close/level 0, and saved areas outside the config are still emitted to keep historical progress
+// Outside MemorialMode unsaved areas stay at Close/level 0, and out-of-config saved areas are emitted only when their configured owner matches the current scene
 func (m *WorldInteractManager) buildWorldAreaSnapshot(e *Engine, pid, sceneID uint32) []map[string]any {
 	saved := e.loadAreas(pid)
 	configAreas := sceneSeedConfigFor(e, sceneID).areas
@@ -1266,10 +1266,61 @@ func (m *WorldInteractManager) buildWorldAreaSnapshot(e *Engine, pid, sceneID ui
 		}
 	}
 	sort.Slice(extra, func(i, j int) bool { return extra[i] < extra[j] })
-	for _, areaID := range extra {
-		out = append(out, saved[areaID].toProto(areaID))
+	if len(extra) > 0 {
+		owners := areaSceneOwners(e)
+		for _, areaID := range extra {
+			if !owners[areaID][sceneID] {
+				continue
+			}
+			out = append(out, saved[areaID].toProto(areaID))
+		}
 	}
 	return out
+}
+
+// areaSceneOwners 从静态配置反查区域编号所属的场景集合
+// 场景行的 AreaID 指向 Area.AreaData 分组，同一分组中的 AreaID 都归属该场景
+// 配置缺失时返回空映射，调用方据此不追加配置外区域
+//
+// areaSceneOwners reverse-maps area IDs to the set of scenes owning them from static config
+// A scene row's AreaID points to an Area.AreaData group, and every AreaID in that group belongs to the scene
+// Without config the mapping stays empty so callers skip out-of-config saved areas
+func areaSceneOwners(e *Engine) map[uint32]map[uint32]bool {
+	owners := make(map[uint32]map[uint32]bool)
+	if e == nil || e.tables == nil {
+		return owners
+	}
+	rows, err := e.tables.LoadSheet("Area", "AreaData")
+	if err != nil {
+		return owners
+	}
+	scenesByGroup := make(map[uint32][]uint32)
+	for _, sc := range e.tables.Scenes {
+		if sc.AreaID == 0 {
+			continue
+		}
+		scenesByGroup[sc.AreaID] = append(scenesByGroup[sc.AreaID], sc.ID)
+	}
+	for groupID, row := range rows {
+		sceneIDs := scenesByGroup[uint32(groupID)]
+		if len(sceneIDs) == 0 {
+			continue
+		}
+		for _, sub := range configList(row, "AreaDataGroup") {
+			id, ok := messageInt32(sub, "AreaID")
+			if !ok || id <= 0 {
+				continue
+			}
+			areaID := uint32(id)
+			if owners[areaID] == nil {
+				owners[areaID] = make(map[uint32]bool)
+			}
+			for _, sceneID := range sceneIDs {
+				owners[areaID][sceneID] = true
+			}
+		}
+	}
+	return owners
 }
 
 // buildSceneCollectionsSnapshot 按当前场景的全部配置收集物构造 1016.collections
