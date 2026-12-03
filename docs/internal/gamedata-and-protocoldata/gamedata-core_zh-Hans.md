@@ -40,7 +40,7 @@
 
 ## 2. 核心数据结构与持久化
 
-### 2.1 `Tables` 完整字段表（`gamedata.go:319-426`，共 80 字段）
+### 2.1 `Tables` 完整字段表（`gamedata.go:319-429`，共 83 字段）
 
 描述符、缓存与计数
 
@@ -102,6 +102,9 @@
 | `QuestConditions` | `map[uint32][]uint32` | `Quest.Quest`、`Quest.ConditionSetGroup` | 任务条件 ID 列表（`gamedata.go:1729-1746`） |
 | `Quests` | `map[uint32]QuestMeta` | `Quest.Quest` | 任务元数据与同组下一环 ID（`gamedata.go:1729-1768`） |
 | `Achieves` | `map[uint32]AchieveCond` | `Achieve.Achieve` | 成就或任务条件元数据（`gamedata.go:1769-1785`） |
+| `AchieveQuests` | `map[uint32]AchieveQuestDef` | `AchieveQuest.AchieveQuest` | 按 `AchieveGroupID` 索引整组奖励池 `RewardID`（`gamedata.go:1884-1896`） |
+| `AchieveQuestGroups` | `map[uint32]AchieveQuestGroupDef` | `AchieveQuest.AchieveQuestGroup` | 按行 ID 索引单条成就与奖励池引用（`gamedata.go:1860-1917`） |
+| `AchieveRewardPools` | `map[uint32]uint32` | `AchieveQuest.AchieveQuestGroup` | 条件 ID 到奖励池 ID 的直接映射（`gamedata.go:1905-1913`） |
 | `WorldLevelAchieves` | `[]uint32` | `Level.WorldLevel` | `WorldLevelInfo.AchieveID` 去重升序列表（`gamedata.go:1793-1810`） |
 | `MaxPlayerLevel` | `uint32` | `Level.PlayerLevel` | 行 ID 最大值（`gamedata.go:1786-1792`） |
 | `MaxWorldLevel` | `uint32` | `Level.WorldLevel` | `Level` 字段最大值（`gamedata.go:1793-1801`） |
@@ -192,11 +195,14 @@
 | `StoryChapterDef` | 496-499 | `ChapterID: uint32`、`StoryIDs: []uint32` |
 | `QuestMeta` | 504-512 | `ID: uint32`、`QuestGroup: uint32`、`NextQuestID: uint32`、`NewType: uint32`、`IsImmedReward: bool`、`RewardID: uint32`、`Conditions: []uint32` |
 | `AchieveCond` | 517-522 | `ID: uint32`、`CondType: uint32`、`Params: []uint32`、`CountParam: uint32` |
+| `AchieveQuestGroupInfoEntry` | 530-534 | `AchieveConditionID: uint32`、`GroupID: uint32`、`RewardID: uint32` |
+| `AchieveQuestGroupDef` | 539-542 | `ID: uint32`、`Infos: []AchieveQuestGroupInfoEntry` |
+| `AchieveQuestDef` | 547-551 | `ID: uint32`、`AchieveGroupID: uint32`、`RewardID: uint32` |
 | `QuickTier` | 1517-1521 | `PlayerLevel: uint32`、`Num: uint32`、`NeedVitalty: uint32` |
 | `RewardItem` | 1816-1819 | `ItemID: uint32`、`Count: uint32` |
 | `BreakTier` | 1911-1915 | `TopLevel: uint32`、`TopMaxLevel: uint32`、`Needs: []RewardItem` |
 
-共 34 个类型，其中 `ItemAmount`、`SceneConfigEntry`、`MiniGameConfigEntry` 定义在 `scenes.go:22-38`，活动与生活职业类型定义在 `activity.go`、`life.go`
+共 37 个类型，其中 `ItemAmount`、`SceneConfigEntry`、`MiniGameConfigEntry` 定义在 `scenes.go:22-38`，活动与生活职业类型定义在 `activity.go`、`life.go`
 
 ### 2.3 持久化
 
@@ -246,6 +252,8 @@
 | `FindFishInfo` | `func (t *Tables) FindFishInfo(id uint32) (FishInfoDef, bool)` | 按 ID 查鱼类尺寸配置 | 1483-1489 |
 | `FindCharacterAchieveReward` | `func (t *Tables) FindCharacterAchieveReward(id uint32) (CharacterAchieveRewardDef, bool)` | 按 ID 查角色纪念章奖励配置 | 1494-1500 |
 | `FindByNum` | `func (d CharacterAchieveRewardDef) FindByNum(num uint32) (CharacterAchieveRewardEntry, bool)` | 按 `Num` 查纪念章奖励条目 | 1505-1512 |
+| `AchieveGroupRewardPool` | `func (t *Tables) AchieveGroupRewardPool(groupID uint32) (uint32, bool)` | 按分组编号查整组奖励池，缺表或池为 0 时返回 false | 1553-1559 |
+| `AchieveRewardPool` | `func (t *Tables) AchieveRewardPool(achieveID uint32) (uint32, bool)` | 按成就条件编号查单条奖励池，缺表或池为 0 时返回 false | 1568-1574 |
 | `QuickRewardNum` | `func (t *Tables) QuickRewardNum(itemID, playerLevel uint32) (num, vitality uint32, ok bool)` | 取不高于玩家等级的最高档位产出与体力消耗 | 1528-1540 |
 | `GlobalInt` | `func (t *Tables) GlobalInt(key string, def int64) int64` | 取全局配置项首个整数，失败回 `def` | 1184-1194 |
 | `GlobalInts` | `func (t *Tables) GlobalInts(key string) []int64` | 取全局配置项全部可解析整数 | 1199-1208 |
@@ -266,6 +274,7 @@
 | `loadItems` | `func (t *Tables) loadItems()` | 782-801 |
 | `loadCharacters` | `func (t *Tables) loadCharacters()` | 803-831 |
 | `loadCharacterAchieveRewards` | `func (t *Tables) loadCharacterAchieveRewards()` | 833-856 |
+| `loadAchieveQuests` | `func (t *Tables) loadAchieveQuests()` | 1883-1918 |
 | `loadWeapons` | `func (t *Tables) loadWeapons()` | 858-883 |
 | `loadArmors` | `func (t *Tables) loadArmors()` | 885-909 |
 | `loadFashions` | `func (t *Tables) loadFashions()` | 911-936 |
@@ -340,6 +349,8 @@
 | `Quest.Quest` | `Quests`、`QuestConditions` | `ID` | `loadUnlockLists`（`gamedata.go:1729`） |
 | `Quest.ConditionSetGroup` | `QuestConditions` | `ID`，由 `ConditionSetGroupID` 关联（`gamedata.go:1738`） | `loadUnlockLists`（`gamedata.go:1730`） |
 | `Achieve.Achieve` | `Achieves` | `ID` | `loadUnlockLists`（`gamedata.go:1769`） |
+| `AchieveQuest.AchieveQuest` | `AchieveQuests` | `ID`，以 `AchieveGroupID` 建索引（`gamedata.go:1846-1849`） | `loadUnlockLists`（`gamedata.go:1848`） |
+| `AchieveQuest.AchieveQuestGroup` | `AchieveQuestGroups`、`AchieveRewardPools` | `ID`，以 `AchieveQuestGroupInfo.AchieveConditionID` 建奖励池索引 | `loadUnlockLists`（`gamedata.go:1848`） |
 | `Level.PlayerLevel` | `MaxPlayerLevel` | `ID` | `loadUnlockLists`（`gamedata.go:1786`） |
 | `Level.WorldLevel` | `MaxWorldLevel`、`WorldLevelAchieves` | `ID`，等级取 `Level` 字段（`gamedata.go:1799`） | `loadUnlockLists`（`gamedata.go:1793`） |
 | `MoonStone.StoneAreaData` | `BadgeAreas`、`BadgeAreaOrder` | `ID`，以 `SceneID` 建索引（`gamedata.go:2017-2028`） | `loadMoonStone`（`gamedata.go:2006`） |
@@ -448,6 +459,7 @@
 | `loadUnlockLists` 在 `loadItems` 之后执行，读取 `Items` 的 `BagItemTag` 生成外观道具列表 | `gamedata.go:632`、`gamedata.go:645`、`gamedata.go:1615-1623` |
 | `loadUnlockLists` 内部先加载祈愿树主表与信息表，再由 `RelateBoxID == 0` 推导根节点 | `gamedata.go:1629-1686` |
 | `loadUnlockLists` 内部依次调用 `loadMoonStone` 与 `loadAbilities` | `gamedata.go:1687-1688` |
+| `loadAchieveQuests` 在 `Achieve.Achieve` 条件加载之后执行，两张 AchieveQuest 子表只在本次预热中登记奖励池 ID | `gamedata.go:1848`、`gamedata.go:1883-1918` |
 | `loadMoonStone` 先从 `StoneAreaData` 建 `unlockByID` 与 `questByID`，再读 `StoneUnlockData` 与 `StoneRewardQuestData` | `gamedata.go:2010-2011`、`gamedata.go:2040`、`gamedata.go:2071` |
 | `loadAreas` 先建 `maxByLevelID`，再用 `AreaData` 写入 `AreaMaxLevels` | `gamedata.go:1975-1985`、`gamedata.go:1993-2001` |
 | `loadShops` 读 `Shop.Grid` 时通过 `shopPoolWishlist` 访问 `Shop.Pool`，两表由同一缓存提供 | `gamedata.go:1055-1092`、`gamedata.go:1142` |

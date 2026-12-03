@@ -149,7 +149,7 @@ This module does not handle MsgIDs, and no protocol send/receive functions are s
 | `config/ScenesConfigAsset.json` | `os.ReadFile`, `build.go:206-210` | `buildSceneAssets` generates scene and mini-game row sets | Returns an error with a `Hint` |
 | `extract_meta.txt` | `os.ReadFile`, `meta.go:22-25` | Provides the container's `sourceVersion` | Returns an empty string; `cmd/ofextract/main.go:229-231` records a warning |
 
-`protocolTables` lists 60 table names (`build.go:28-37`), and `textSheets` lists 2 subtable names (`build.go:42`). To be confirmed: the comment at `build.go:23-27` mentions "eleven tables loaded by variable name for unlock lists and life professions", but the comment does not enumerate these 11 table names.
+`protocolTables` lists 61 table names (`build.go:28-37`), with `AchieveQuest` added for achievement reward lookups, and `textSheets` lists 2 subtable names (`build.go:42`). To be confirmed: the comment at `build.go:23-27` mentions "eleven tables loaded by variable name for unlock lists and life professions", but the comment does not enumerate these 11 table names.
 
 ### 4.2 Container Sections Consumed at Runtime
 

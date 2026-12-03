@@ -2,7 +2,7 @@
 
 > 覆盖源码：`internal/game/progression.go`
 > 核对基线：`61f2604`
-> 最后核对：2026-12-03
+> 最后核对：2026-12-04
 
 本文描述本模块的协议、状态与领奖行为
 
@@ -17,7 +17,7 @@
 | 进度状态加载与落盘 | `progression.go:108-228`、`progression.go:240-249` | 缺存档、解析失败或缺字段时按默认值补齐 |
 | 任务接取、条件推进与领奖 | `progression.go:822-922`、`progression.go:927-1039` | 奖励来自 `Quest.Reward` 指向的奖励池 |
 | 每日任务兑换 | `progression.go:673-730`、`progression.go:1041-1142` | 按档位扣碎片并发放道具 `125` |
-| 成就分组与单条领奖 | `progression.go:1144-1283` | 领奖账本分别为 `RewardedGroups`、`RewardedAchieves` |
+| 成就分组与单条领奖 | `progression.go:1144-1341` | 奖励池 ID 取自 `AchieveQuest`，按 `Reward.RewardItemPool` 展开；缺配置时记日志并回退；账本分别为 `RewardedGroups`、`RewardedAchieves` |
 | 成就进度回填与事件推进 | `progression.go:1299-1615` | 登录快照回填与 `advanceAchievements` 共用 `setAchievementProgress` |
 | 手册旗标列表与解锁领奖 | `progression.go:1617-1742` | 内部状态 `0/1/2` 映射为协议 `NotReward`/`Reward` |
 | 补给箱、海报图鉴与角色纪念章 | `progression.go:1744-1995` | 冷却时间、图鉴领取与纪念章索引各自独立记账 |
@@ -174,6 +174,7 @@
 | `claimProgressionGrantLocked` | 各领奖处理器，调用方自行加锁 | `progression.go:267`、`progression.go:911` |
 | `claimProgressionDone` | 本文件内定义，源码中未见调用点 | `progression.go:256-260` |
 | `setAchievementProgress` | `handleNpcTalk`、`advanceAchievements`、`pushAchievementBackfill` | `progression.go:976`、`progression.go:1535`、`progression.go:1601` |
+| `achievementGroupKnown` | `handleGetAchieveGroupAward` | `progression.go:2360` |
 | `pushAchievementBackfill` | 登录主数据流程 | `engine.go:1392` |
 | `advanceAchievements` | 家具摆放流程 | `garden.go:478` |
 | `ActivitySignRewardMask` | 活动初始化快照 | `ext_routes.go:98` |
@@ -186,7 +187,9 @@
 | --- | --- | --- | --- |
 | `Quest.Quest` | 任务 ID | `Quests` 提供 `NewType`、`QuestGroup`、`RewardID`、`IsImmedReward`；按 `QuestGroup` 生成 `NextQuestID`（`gamedata.go:1729-1768`） | `questClaimEligible` 返回 false，`1726` 回 `StatusCode_Quest_Not_Finish`（`progression.go:281-286`、`progression.go:869-871`）；`RewardID == 0` 回 `StatusCode_CFG_NOT_FOUND`（`progression.go:879-884`） |
 | `Quest.ConditionSetGroup` | 条件组 ID，`Quest.ConditionSetGroupID` 关联 | 组装 `QuestConditions[questID]`（`gamedata.go:1730-1746`） | 条件列表为空时 `questClaimEligible` 只校验状态串，`buildQuestProto` 不写 `conditions`（`progression.go:291-299`、`progression.go:475-495`） |
-| `Achieve.Achieve` | 成就 ID | `Achieves` 提供 `CondType`、`Param`、`CountParam`（`gamedata.go:1769-1785`） | `achievementIDKnown` 返回 false，`1756`/`1760` 回 `StatusCode_CFG_NOT_FOUND`（`progression.go:332-338`、`progression.go:1236-1239`、`progression.go:1267-1270`） |
+| `Achieve.Achieve` | 成就条件 ID，分组 ID 为条件 ID 除以一万的前缀 | `Achieves` 提供 `CondType`、`Param`、`CountParam`（`gamedata.go:1769-1785`） | 单条领奖由 `achievementIDKnown` 精确校验条件编号；组领奖由 `achievementGroupKnown` 校验同前缀条件存在，否则 `1756`/`1760` 回 `StatusCode_CFG_NOT_FOUND`（`progression.go:332-338`、`progression.go:1234-1239`、`progression.go:2360-2370`） |
+| `AchieveQuest.AchieveQuest` | 行 `ID`，分组编号为 `AchieveGroupID` | `AchieveQuests` 提供整组奖励池 `RewardID`，例如组 `60090000` 的 `RewardID=106` | 缺行或 `RewardID == 0` 时 `1755` 记日志并回退道具 `102 × 100`（`progression.go:1255-1297`） |
+| `AchieveQuest.AchieveQuestGroup` | 行 `ID`，子表 `AchieveQuestGroupInfo.AchieveConditionID` | `AchieveRewardPools` 登记单条成就的奖励池 `RewardID`，例如 `60090011` 指向池 `103`、`60070001` 指向池 `60070001` | 缺条目或空池时 `1759` 记日志并回退道具 `102 × 20`（`progression.go:1299-1341`） |
 | `Flag.Flag` | 旗标 ID 列表 | `FlagIDs` 用于存在性校验与纪念服补全（`gamedata.go:1601`） | `flagIDKnown` 返回 false，`1864`/`1866` 回 `StatusCode_CFG_NOT_FOUND`（`progression.go:306-316`、`progression.go:1673-1677`、`progression.go:1714-1717`）；补全不追加条目 |
 | `Poster.Poster` | 海报图鉴 ID | `Posters` 用于列表全量下发与存在性校验（`gamedata.go:939`） | `posterIDKnown` 返回 false，`1426` 回 `StatusCode_CFG_NOT_FOUND`，列表为空（`progression.go:321-327`、`progression.go:1799-1819`、`progression.go:1833-1836`） |
 | `Character.Character` | 角色 ID | `Characters` 提供 `AchieveRewardID`，`characterKnown` 校验角色（`gamedata.go:804`） | `1482` 回 `StatusCode_CharNotExist`，`1484` 回 `StatusCode_CharNotExist`（`progression.go:343-349`、`progression.go:1914-1917`、`progression.go:1969-1975`） |
@@ -238,6 +241,8 @@ sequenceDiagram
 | 存档取值 | `achievementBackfillValue` | 按 `CondType` 从快照计算，负数有符号计数经 `archiveCountToUint32` 裁剪 | 计算值为 `0` 的条目跳过 | `progression.go:1355-1427`、`progression.go:1597-1600` |
 | 家具摆放事件 | `handlePlaceFurniture` 成功 | `advanceAchievements(sess, pid, achieveCondPlacingFurniture0, nil, 1)` | 按条件类型与参数匹配后累加并推 `1720` | `garden.go:478`、`progression.go:1510-1549` |
 | 进度写入 | `setAchievementProgress` | 先钳到 `CountParam` 上限，仅在新值高于旧值时写 `QuestProgress` | 首次达标写 `AchieveFinishTimes[cond.ID] = time.Now().Unix()` | `progression.go:1429-1464` |
+
+组领奖从 `1755 GetAchieveGroupAwardReq` 进入 `handleGetAchieveGroupAward`，先按 `RewardedGroups[gid]` 去重，再用 `achievementGroupKnown` 按 `id/10000 == gid/10000` 校验分组前缀，通过后按 `AchieveQuest.AchieveQuest.RewardID` 展开奖励池并发货，例如鸳鸯锅组 `60090000` 的池 `106` 发放招募券 `104 × 1`；缺表或空池时记日志并回退 `102 × 100`（`progression.go:1224-1297`、`progression.go:2418-2428`）。单条成就 `1759` 由 `achievementIDKnown` 精确校验条件编号，再按 `AchieveQuestGroupInfo.RewardID` 展开奖励池，多数条目池 `103` 发放星石 `102 × 5`，`60070001` 等池发放 `102 × 60`，缺配置时回退 `102 × 20`（`progression.go:1299-1341`）。
 
 `pushAchievementBackfill` 在档案读取失败时改用 `loadOrCreateProfile(pid, name)` 补建，使队长等级条件不因读档失败被跳过（`progression.go:1567-1583`）
 
@@ -365,16 +370,19 @@ graph TD
 | `TestDailyExchangeFlatCostWithoutDailyTaskSheet` | 显式缺 `DailyTask` 表时回退固定 `20` 碎片 | `go test ./internal/game -run TestDailyExchangeFlatCostWithoutDailyTaskSheet -count=1` |
 | `TestCharacterAchievementListReadsLegacyUnlockFlag` | 旧存档仅有角色付费标记时 `1480` 仍返回已解锁 | `go test ./internal/game -run TestCharacterAchievementListReadsLegacyUnlockFlag -count=1` |
 
-### 7.2 `achievement_progress_test.go`（496 行，6 个顶层测试）
+### 7.2 `achievement_progress_test.go`（577 行，7 个顶层测试）
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
 | `TestLoginBackfillPushesPlayerLevelAchievements` | 50 级登录后回填各等级档成就，访客家具不计入家具成就 | `go test ./internal/game -run TestLoginBackfillPushesPlayerLevelAchievements -count=1` |
 | `TestPlacingFurnitureAdvancesAchievement` | 每次摆放推进条件并推 `1720`，第五次达到 `5/5` | `go test ./internal/game -run TestPlacingFurnitureAdvancesAchievement -count=1` |
 | `TestAchievementGroupPanelReturnsPersistedProgress` | `1762` 返回分组内持久化进度与完成时间 | `go test ./internal/game -run TestAchievementGroupPanelReturnsPersistedProgress -count=1` |
+| `TestAchievementGroupAwardUsesGroupPrefix` | 组内条件满进度后 `1755` 按分组前缀领奖成功且只发一次，按池 `106` 发招募券 `104 × 1`，未知分组回 `StatusCode_CFG_NOT_FOUND` 且不写账本 | `go test ./internal/game -run TestAchievementGroupAwardUsesGroupPrefix -count=1` |
 | `TestSetAchievementProgressRecordsFinishTime` | 首次达标写秒级完成时间，重复调用不覆盖，`CountParam == 0` 按一次达标 | `go test ./internal/game -run TestSetAchievementProgressRecordsFinishTime -count=1` |
 | `TestAchievementGroupFinishTimesFallBackForOldSaves` | 老存档完成时间用当前秒兜底，有记录时回显原值 | `go test ./internal/game -run TestAchievementGroupFinishTimesFallBackForOldSaves -count=1` |
 | `TestNpcTalkRecordsAchievementFinishTime` | `1803` 推进条件走统一入口并记录完成时间 | `go test ./internal/game -run TestNpcTalkRecordsAchievementFinishTime -count=1` |
+| `TestAchieveRewardsFollowClientConfig` | 示例分组与单条成就按 `AchieveQuest` 的池 `106`/`103`/`60070001`/`60080172` 发奖，数量分别为 `1`/`5`/`60`/`100` | `go test ./internal/game -run TestAchieveRewardsFollowClientConfig -count=1` |
+| `TestAchieveRewardsFallBackWithoutConfig` | `AchieveQuest` 缺行时 `1755` 回退 `102 × 100`、`1759` 回退 `102 × 20` 且仍写账本 | `go test ./internal/game -run TestAchieveRewardsFallBackWithoutConfig -count=1` |
 
 ### 7.3 `r4_quest_test.go`（471 行，4 个顶层测试）
 
@@ -413,7 +421,7 @@ graph TD
 
 | 命令 | 用途 |
 | --- | --- |
-| `go test ./internal/game -run 'TestActivitySignIn|TestDailyExchange|TestQuestReward|TestManual|TestBattlePass|TestAchievement|TestLoginBackfill|TestSetAchievementProgress|TestNpcTalk|TestSupplyBox|TestPosterIllustration|TestCharacterAchievement' -count=1` | 运行本模块相关测试 |
+| `go test ./internal/game -run 'TestActivitySignIn|TestDailyExchange|TestQuestReward|TestManual|TestBattlePass|TestAchieve|TestLoginBackfill|TestSetAchievementProgress|TestNpcTalk|TestSupplyBox|TestPosterIllustration|TestCharacterAchievement' -count=1` | 运行本模块相关测试 |
 | `go test ./internal/game -v` | 运行该包全部测试 |
 | `go test ./internal/game -race -v` | 在竞态检测下运行该包全部测试 |
 
