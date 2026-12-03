@@ -228,6 +228,21 @@ func r3PackItemID(mainItem map[string]any) uint32 {
 	return uint32(id)
 }
 
+// r3DrainLoginFrames 按帧序读取登录回包直到 1931 到达
+// 登录处理器先发完背包分片再发 1931，因此读到 1931 即确认分片已收齐
+//
+// r3DrainLoginFrames reads login frames until opcode 1931 arrives
+// The login handler sends all pack chunks before 1931, so reaching 1931 proves the chunks are complete
+func r3DrainLoginFrames(t *testing.T, c *mpTestClient) {
+	t.Helper()
+	for i := 0; i < 40; i++ {
+		if frame := c.readFrame(); frame.msgID == 1931 {
+			return
+		}
+	}
+	t.Fatal("login frame 1931 not received")
+}
+
 // TestLoginPackNoticeFiltersUnsafeItemsAndChunks 验证登录 1400 过滤不安全道具并按每帧 250 件分片，排序末尾的家具完整送达
 //
 // TestLoginPackNoticeFiltersUnsafeItemsAndChunks verifies that login 1400 filters unsafe items, splits at 250 items per frame, and delivers the furniture sorted at the tail
@@ -261,7 +276,7 @@ func TestLoginPackNoticeFiltersUnsafeItemsAndChunks(t *testing.T) {
 
 	c := newMPTestClient(t, h.reg, h.e, 61002, pid, "example")
 	gameDispatch(h.e, c, 1005, map[string]any{})
-	c.drain()
+	r3DrainLoginFrames(t, c)
 
 	// unlock.go 也会下发 1400，但其 tempPackMaxSize 为 0，背包分片帧固定为 50
 	//

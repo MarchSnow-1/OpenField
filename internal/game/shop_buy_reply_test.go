@@ -32,16 +32,15 @@ func shopReplyUint(t *testing.T, v any) uint64 {
 	}
 }
 
-// exampleWeaponShop 在内存中构造使用真实武器条目的 example 商店，返回商店编号与武器道具编号
+// exampleWeaponShop 在内存中构造使用最小武器道具编号的 example 商店，返回商店编号与武器道具编号
 //
-// exampleWeaponShop builds an in-memory example shop around a real weapon entry and returns the shop ID and weapon item ID
+// exampleWeaponShop builds an in-memory example shop around the smallest weapon item ID and returns the shop ID and weapon item ID
 func exampleWeaponShop(t *testing.T, tables *gamedata.Tables) (uint32, uint32) {
 	t.Helper()
-	var weaponItemID uint32
+	weaponItemID := uint32(0)
 	for id, def := range tables.WeaponByItemID {
-		if id != 0 && def.ID != 0 && tables.ItemTagForID(id) == "EBagItemTag_Weapon" {
+		if id != 0 && def.ID != 0 && tables.ItemTagForID(id) == "EBagItemTag_Weapon" && (weaponItemID == 0 || id < weaponItemID) {
 			weaponItemID = id
-			break
 		}
 	}
 	if weaponItemID == 0 {

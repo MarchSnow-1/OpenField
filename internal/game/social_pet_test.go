@@ -57,7 +57,7 @@ func newSocialPetEnv(t *testing.T) *socialPetEnv {
 
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(st)
-	engine := NewEngine(cfg, reg, tokens, st)
+	engine := NewTestEngine(t, cfg, reg, tokens, st)
 	tables := sharedClientTables(t)
 	engine.SetTables(tables)
 	return &socialPetEnv{reg: reg, engine: engine, clients: make(map[uint32]*gomokuClient)}
@@ -537,18 +537,29 @@ func findExamplePetConfigure(t *testing.T, e *Engine) (struct{ MonsterID, ItemID
 	if err != nil {
 		return out, false
 	}
+	// 按最小 MonsterID 选取带资质属性的配置，避免 map 遍历顺序改变选中行
+	// 没有资质属性的行会让 4540 的 integrity 为空，因此不作为样本
+	//
+	// Pick the smallest MonsterID whose config has attributes so map iteration order cannot change the sample
+	// Rows without attributes would leave 4540 integrity empty and are not suitable fixtures
+	bestID := uint32(0)
 	for _, row := range rows {
 		f := row.Descriptor().Fields().ByName("MonsterID")
 		if f == nil {
 			continue
 		}
-		out.MonsterID = uint32(row.Get(f).Int())
-		if cf, ok := e.loadPetConfigure(out.MonsterID); ok {
+		id := uint32(row.Get(f).Int())
+		if id == 0 || (bestID != 0 && id >= bestID) {
+			continue
+		}
+		cf, ok := e.loadPetConfigure(id)
+		if ok && len(cf.Attributes) > 0 {
+			bestID = id
+			out.MonsterID = id
 			out.ItemID = cf.ItemID
-			return out, true
 		}
 	}
-	return out, false
+	return out, bestID != 0
 }
 
 // TestPetDecomposeRemovesRealInstances 验证 4536 分解真删实例、按配置发货且重复编号只结算一次
