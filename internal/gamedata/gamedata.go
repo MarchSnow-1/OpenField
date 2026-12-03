@@ -1,0 +1,2346 @@
+// 本文件实现基于外部协议数据容器的静态游戏配置表加载器
+// 服务端在启动时把容器里的描述符与 JSON 行集构造成内存索引，以支持道具分类、角色模板、商店商品与抽卡奖池等核心逻辑
+//
+// This file implements a static game data table loader backed by an external protocol data container
+// At startup the container's descriptors and JSON row sets become in-memory indexes for item tags, character templates, shop grids, and gacha pools
+package gamedata
+
+import (
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/dynamicpb"
+
+	"openfield/protocoldata"
+)
+
+// MoonShardItemID 是雪花球场景月影点收集时发放默认奖励所用的道具编号
+// 该常量仅用于月影点的默认奖励
+// 雪花球场景的月影点在 MoonStone.StoneUnlockData 中没有独立奖励行，收集时按该道具单件发放默认奖励
+//
+// MoonShardItemID is the item used as the default reward when collecting snow-globe moon spots
+// This constant is used only for the moon-spot default reward
+// Snow-globe moon spots have no dedicated reward row in MoonStone.StoneUnlockData, so collecting one grants a single unit of this item
+const MoonShardItemID uint32 = 124
+
+// ItemDef 描述来自 Item.bytes 的单个道具静态定义
+//
+// ItemDef describes a static item definition loaded from Item.bytes
+type ItemDef struct {
+	ID         uint32
+	TextID     uint32
+	Name       string
+	RelateID   uint32
+	Quality    uint32
+	StackCount uint32
+	BagItemTag int32
+	UITag      int32
+}
+
+// CharacterDef 描述来自 Character.bytes 的角色静态模板
+//
+// CharacterDef describes a static character template loaded from Character.bytes
+type CharacterDef struct {
+	ID                 uint32
+	ItemID             uint32
+	RuleID             uint32
+	HatID              uint32
+	HairID             uint32
+	ClothID            uint32
+	OrnID              uint32
+	DefaultWeaponID    uint32
+	SpellIDs           []uint32
+	SexType            int32
+	IsShow             bool
+	CharacterAchieveID uint32
+	AchieveRewardID    uint32
+}
+
+// CharacterAchieveRewardEntry 描述 Character.CharacterAchieveReward 子行中的单个纪念章奖励条目
+//
+// CharacterAchieveRewardEntry describes one badge reward entry inside a Character.CharacterAchieveReward row
+type CharacterAchieveRewardEntry struct {
+	Num                uint32
+	UIIndex            uint32
+	UnlockItemID       uint32
+	UnlockItemCount    uint32
+	RewardItemID       uint32
+	RewardItemCount    uint32
+	NewRewardPriceType uint32
+}
+
+// CharacterAchieveRewardDef 描述来自 Character.CharacterAchieveReward 的单个角色纪念章奖励配置
+//
+// CharacterAchieveRewardDef describes one character badge reward configuration from Character.CharacterAchieveReward
+type CharacterAchieveRewardDef struct {
+	ID    uint32
+	Items []CharacterAchieveRewardEntry
+}
+
+// WeaponDef 描述来自 Weapon.bytes 的武器静态定义
+//
+// WeaponDef describes a static weapon definition loaded from Weapon.bytes
+type WeaponDef struct {
+	ID         uint32
+	ItemID     uint32
+	Durability uint32
+	SystemType int32
+	WeaponType int32
+}
+
+// ArmorDef 描述来自 Armor.bytes 的防具静态定义
+//
+// ArmorDef describes a static armor definition loaded from Armor.bytes
+type ArmorDef struct {
+	ID         uint32
+	ItemID     uint32
+	SystemType int32
+	EquipType  int32
+}
+
+// FashionDef 描述来自 Fashion.bytes 的时装静态定义
+//
+// FashionDef describes a static fashion definition loaded from Fashion.bytes
+type FashionDef struct {
+	ID              uint32
+	ItemID          uint32
+	OnlyCharacterID uint32
+	SexType         int32
+	FashionType     int32
+}
+
+// GachaDef 描述来自 Gacha.bytes 的单个卡池基础配置
+//
+// GachaDef describes a single gacha banner configuration from Gacha.bytes
+type GachaDef struct {
+	ID                 uint32
+	Index              uint32
+	OpeningTime        string
+	ClosingTime        string
+	IsFree             bool
+	Method1ID          uint32
+	ConsumeItem1ID     uint32
+	Method1Count       uint32
+	ConsumeItem1Num    uint32
+	ConsumeItem2ID     uint32
+	Method2Count       uint32
+	ConsumeItem2Num    uint32
+	MaxTimes           uint32
+	CharacterID1       uint32
+	CharacterID2       uint32
+	CharacterID3       uint32
+	OptionalNum        uint32
+	OptionalPoolID     uint32
+	BigGuaranteePoolID uint32
+	UIGachaType        int32
+}
+
+// GachaRewardEntry 描述抽卡奖励池中的单个候选道具条目
+//
+// GachaRewardEntry describes one candidate item entry inside a gacha reward pool
+type GachaRewardEntry struct {
+	ItemID     uint32
+	IsOptional bool
+}
+
+// ShopDef 描述来自 Shop.bytes 的单个商店元数据
+//
+// ShopDef describes metadata for one shop from Shop.bytes
+type ShopDef struct {
+	ID       uint32
+	GridID   uint32
+	ShopType int32
+}
+
+// ShopGridDef 描述商店内的单个货架格子定义，愿望单折扣按 100 倍定点整数保存
+//
+// ShopGridDef describes one grid slot inside a shop, with the wishlist discount stored as a fixed-point integer scaled by 100
+type ShopGridDef struct {
+	GridID           uint32
+	Index            uint32
+	FirstBuyShopPool uint32
+	ShopPoolID       uint32
+	BuyMaxCount      int32
+	RefreshType      int32
+	GoodsID          string
+	WishlistPrice    uint32
+	WishlistDiscount uint32
+	IncreasingID     uint32
+	IsGift           bool
+}
+
+// ShopPoolItemDef 描述商店商品池中的单个可售条目及价格
+//
+// ShopPoolItemDef describes one purchasable entry and currency cost inside a shop pool
+type ShopPoolItemDef struct {
+	ItemID     uint32
+	ItemNum    uint32
+	Index      uint32
+	AddItemID  uint32
+	AddItemNum uint32
+	CurrencyID uint32
+	Price      uint32
+}
+
+// FindShopPoolItem 按商品池 ID 与池内序号查找条目，poolIndex 对应配置表 Items.Index
+// 池或序号不存在时返回 false，调用方应跳过该商品而不是构造替代条目
+//
+// FindShopPoolItem looks up an entry by pool ID and in-pool index, where poolIndex matches Items.Index
+// It returns false for a missing pool or index so callers can skip the entry instead of inventing a replacement
+func (t *Tables) FindShopPoolItem(poolID, poolIndex uint32) (ShopPoolItemDef, bool) {
+	if t == nil || poolID == 0 {
+		return ShopPoolItemDef{}, false
+	}
+	for _, entry := range t.ShopPools[poolID] {
+		if entry.Index == poolIndex {
+			return entry, true
+		}
+	}
+	return ShopPoolItemDef{}, false
+}
+
+// SceneDef 描述来自 Scene.bytes 的场景基础配置
+//
+// SceneDef describes a static scene configuration from Scene.bytes
+type SceneDef struct {
+	ID          uint32
+	TextID      uint32
+	SceneName   string
+	DisplayName string
+	AreaID      uint32
+	SceneType   int32
+}
+
+// BattlePassLevelDef 描述战令中的单个等级及其奖励列表
+//
+// BattlePassLevelDef describes one level in a battle pass and its reward list
+type BattlePassLevelDef struct {
+	Level   uint32
+	Exp     uint32
+	Rewards []ItemAmount
+}
+
+// BattlePassDef 描述来自 BattlePass.bytes 的单个战令配置
+//
+// BattlePassDef describes one battle pass configuration from BattlePass.bytes
+type BattlePassDef struct {
+	ID            uint32
+	ShopID        uint32
+	MaxExp        uint32
+	DayQuestID    uint32
+	WeekQuestID   uint32
+	SeasonQuestID uint32
+	Levels        []BattlePassLevelDef
+}
+
+// TeamModeDef 描述来自 TeamGameplay.bytes 的单个组队玩法模式及其子模式
+//
+// TeamModeDef describes one team gameplay mode and its submode from TeamGameplay.bytes
+type TeamModeDef struct {
+	ModeID     uint32
+	SubModeID  uint32
+	PlayMode   int32
+	GameplayID uint32
+	PlayerMin  uint32
+	PlayerMax  uint32
+}
+
+// TreasureBoxDef 描述来自 TreasureBox.bytes 的单个宝箱配置，RelateID 来自 TreasureBoxConfigure.RelateID
+//
+// TreasureBoxDef describes one treasure box configuration from TreasureBox.bytes, with RelateID taken from TreasureBoxConfigure.RelateID
+type TreasureBoxDef struct {
+	ID           uint32
+	RelateID     uint32
+	RewardPoolID uint32
+}
+
+// DungeonDef 描述来自 Dungeon.bytes Dungeon sheet 的单个副本静态配置
+//
+// DungeonDef describes one dungeon row from the Dungeon sheet of Dungeon.bytes
+type DungeonDef struct {
+	ID              uint32
+	DungeonID       uint32
+	SceneID         uint32
+	NeedPlayerLevel uint32
+	RecommendLv     uint32
+	RewardID        uint32
+}
+
+// AbyssSeasonDef 描述来自 Abyss.bytes AbyssSeason sheet 的单个深渊赛季配置
+//
+// AbyssSeasonDef describes one season row from the AbyssSeason sheet of Abyss.bytes
+type AbyssSeasonDef struct {
+	ID              uint32
+	StartTime       string
+	EndTime         string
+	SeasonStage     uint32
+	SeasonAchieve   uint32
+	UnlockDungeonID uint32
+}
+
+// AbyssStageDef 描述来自 Abyss.bytes AbyssStage sheet 的单个深渊关卡及其四个编队副本 ID
+//
+// AbyssStageDef describes one stage row from the AbyssStage sheet of Abyss.bytes and its four team dungeon IDs
+type AbyssStageDef struct {
+	ID         uint32
+	DungeonIDs []uint32
+}
+
+// FishInfoDef 描述来自 Fishing.bytes FishingInfo sheet 的单个鱼类尺寸与图鉴配置
+// MinSize 与 MaxSize 为客户端 float 字段，直接以 float64 保存以免丢失小数精度
+//
+// FishInfoDef describes one fish row from the FishingInfo sheet of Fishing.bytes, holding size and book data
+// MinSize and MaxSize are client float fields and are kept as float64 to preserve fractional precision
+type FishInfoDef struct {
+	ID                  uint32
+	NeedLevel           uint32
+	ItemID              uint32
+	IsShow              bool
+	NewSizeType         int32
+	NewFishClassifyType int32
+	MinSize             float64
+	MaxSize             float64
+}
+
+// Tables 保存已加载的静态配置描述集、按需缓存以及核心玩法表的内存索引
+// 实例由 LoadProtocolData 从外部协议数据容器构造
+//
+// Tables holds the loaded config descriptor set, lazy sheet cache, and in-memory indexes for core gameplay tables
+// LoadProtocolData builds it from an external protocol data container
+type Tables struct {
+	files *protoregistry.Files
+
+	// protocolData 非空时表示当前实例由外部协议数据容器构造，LoadSheet 从其中的 JSON 行集取数
+	//
+	// A non-nil protocolData marks an instance built from an external protocol data container, where LoadSheet serves its JSON row sets
+	protocolData *protocoldata.Data
+
+	mu         sync.RWMutex
+	sheetCache map[string]map[int32]*dynamicpb.Message
+
+	// loading 标记 Load 正在预热索引的阶段，只有此阶段的加载失败才计入启动告警
+	// 运行期按需查询同一张表失败时不重复输出告警，避免业务请求放大日志噪声
+	//
+	// loading marks the phase in which Load warms indexes, and only failures in this phase count as startup warnings
+	// Runtime on-demand lookups of the same table do not repeat warnings, avoiding noisy logs from business requests
+	loading atomic.Bool
+
+	// loadWarnings 统计启动阶段子表解码失败的加载次数
+	//
+	// loadWarnings counts startup loads in which a sheet fails to decode
+	loadWarnings atomic.Int64
+
+	Items                   map[uint32]ItemDef
+	Characters              map[uint32]CharacterDef
+	CharacterOrder          []uint32
+	CharacterAchieveRewards map[uint32]CharacterAchieveRewardDef
+	Weapons                 map[uint32]WeaponDef
+	WeaponByItemID          map[uint32]WeaponDef
+	Armors                  map[uint32]ArmorDef
+	ArmorByItemID           map[uint32]ArmorDef
+	Fashions                map[uint32]FashionDef
+	FashionByItemID         map[uint32]FashionDef
+	Posters                 map[uint32]bool
+	Gachas                  map[uint32]GachaDef
+	GachaOrder              []uint32
+	GachaPoolLinks          map[uint32][]uint32
+	GachaRewardPools        map[uint32][]GachaRewardEntry
+	Shops                   map[uint32]ShopDef
+	ShopOrder               []uint32
+	ShopGrids               map[uint32][]ShopGridDef
+	ShopPools               map[uint32][]ShopPoolItemDef
+	Scenes                  map[uint32]SceneDef
+	Heads                   []uint32
+	QuickObtaining          map[uint32][]QuickTier
+
+	// 全解锁模式所需的 ID 列表：功能、表情、互动动作、旗标，以及视为已拥有的外观类道具（时装/伞/挂件）
+	//
+	// ID lists for unlock-all mode: functions, expressions, actions, flags, and cosmetic items treated as owned (fashion/umbrella/pendant)
+	UnlockFunctions     []uint32
+	ExpressionIDs       []uint32
+	ActionIDs           []uint32
+	FlagIDs             []uint32
+	CosmeticItemIDs     []uint32
+	LevelRules          map[uint32][]BreakTier
+	AreaMaxLevels       map[uint32]uint32
+	GatherRewards       map[uint32]RewardItem
+	StoryQuestIDs       map[uint32]uint32
+	StoryChapters       []StoryChapterDef
+	QuestConditions     map[uint32][]uint32
+	Quests              map[uint32]QuestMeta
+	Achieves            map[uint32]AchieveCond
+	BlessTreeIDs        []uint32
+	BlessTrees          map[uint32]BlessTreeDef
+	BlessTreeNodes      map[uint32]map[uint32]BlessTreeNodeDef
+	BadgeAreas          map[uint32]BadgeAreaDef
+	BadgeAreaOrder      []uint32
+	BadgeNodes          map[uint32]map[uint32]BadgeNodeDef
+	BadgeAchieveItem    map[uint32]uint32
+	BadgeUnlockAchieves []uint32
+	AbilityLevels       map[uint32]map[uint32]AbilityLevelDef
+	MaxPlayerLevel      uint32
+	MaxWorldLevel       uint32
+	WorldLevelAchieves  []uint32
+
+	// 星云树节点奖励按页与格复合键索引，单条奖励复用 RewardItem
+	//
+	// Astral Key node rewards are indexed by a composite page and box key, with RewardItem describing each entry
+	LaplaceTreeNodes map[LaplaceTreeNode][]RewardItem
+
+	GlobalConfig             map[string]string
+	BattlePasses             map[uint32]*BattlePassDef
+	TeamModes                map[uint32]*TeamModeDef
+	TreasureBoxes            map[uint32]*TreasureBoxDef
+	Dungeons                 map[uint32]DungeonDef
+	AbyssSeasons             map[uint32]AbyssSeasonDef
+	AbyssStages              map[uint32]AbyssStageDef
+	FishInfos                map[uint32]FishInfoDef
+	Weathers                 []uint32
+	SceneConfigs             map[uint32]*SceneConfigEntry
+	MiniGames                map[uint32]*MiniGameConfigEntry
+	Activities               map[uint32]ActivityDef
+	ActivitySigns            map[uint32]ActivitySignDef
+	ActivityQuests           map[uint32]ActivityQuestDef
+	ActivityQuestRewards     map[uint32][]ActivityQuestProgressRewardDef
+	ActivityRegulars         map[uint32]ActivityRegularDef
+	ActivityRegularPools     map[uint32][]ActivityRegularAchieveDef
+	ActivityTurntables       map[uint32]ActivityTurntableDef
+	ActivityTurntablePools   map[uint32][]ActivityTurntablePoolItemDef
+	ActivityTurntableRewards map[uint32]ActivityTurntableRewardDef
+	ActivityGifts            map[uint32]ActivityGiftDef
+	ActivityInvites          map[uint32]ActivityInviteDef
+	ActivityInviteQuests     map[uint32][]ActivityInviteQuestDef
+
+	LifeRecipes map[int32]map[uint32]*LifeRecipeDef
+	LifeLevels  map[int32]map[uint32]*LifeLevelDef
+	LifeSpells  map[int32]map[uint32]*LifeSpellDef
+}
+
+// LaplaceTreeNode 定位星云树的一个节点
+//
+// LaplaceTreeNode identifies one Astral Key node
+type LaplaceTreeNode struct {
+	Page uint32
+	Box  uint32
+}
+
+// AbilityLevelDef 描述 Ability.Ability 中单个能力等级的升级消耗与能力效果道具
+//
+// AbilityLevelDef describes the upgrade cost and effect reward item for one level in Ability.Ability
+type AbilityLevelDef struct {
+	Level        uint32
+	CostItemID   uint32
+	CostCount    uint32
+	RewardItemID uint32
+}
+
+// BadgeAreaDef 描述 MoonStone.StoneAreaData 中的单页星云树区域配置
+//
+// BadgeAreaDef describes one Astral Key (star tree) area page from MoonStone.StoneAreaData
+type BadgeAreaDef struct {
+	SceneID       uint32
+	ItemID        uint32
+	UnlockItemID  uint32
+	UnlockID      uint32
+	RewardQuestID uint32
+}
+
+// BadgeNodeDef 描述 MoonStone.StoneUnlockData 中单个星云树节点的激活消耗与前置成就
+//
+// BadgeNodeDef describes the activation cost and prerequisite achieves of one Astral Key node from MoonStone.StoneUnlockData
+type BadgeNodeDef struct {
+	BoxID            uint32
+	CostItemID       uint32
+	CostCount        uint32
+	UnlockAchieveIDs []uint32
+}
+
+// BlessTreeNodeDef 描述祈愿树单个节点的解锁消耗与真实奖励
+//
+// BlessTreeNodeDef describes the unlock cost and reward of one blessing tree node from BlessingTreeInfo
+type BlessTreeNodeDef struct {
+	BoxID           uint32
+	RelateBoxID     uint32
+	CostItemID      uint32
+	CostCount       uint32
+	RewardItemID    uint32
+	RewardItemCount uint32
+}
+
+// BlessTreeDef 描述 BlessingTree 主表中一棵树的开放窗口、关联配置与可购买根节点
+//
+// BlessTreeDef describes one tree from the BlessingTree sheet, including its time window, linked config, and purchasable root nodes
+type BlessTreeDef struct {
+	ID          uint32
+	OpeningTime string
+	ClosingTime string
+	InfoID      uint32
+	Icon        uint32
+	ShopID      uint32
+	NPCID       uint32
+	RootBoxIDs  []uint32
+}
+
+// StoryChapterDef 描述 Story.StoryChapter 中的单个章节与剧情 ID 列表
+//
+// StoryChapterDef describes one story chapter and its ordered story IDs from Story.StoryChapter
+type StoryChapterDef struct {
+	ChapterID uint32
+	StoryIDs  []uint32
+}
+
+// QuestMeta 描述 Quest.bytes 中的单条任务元数据与同组下一环任务 ID
+//
+// QuestMeta describes one quest row from Quest.bytes along with the next quest ID in the same QuestGroup
+type QuestMeta struct {
+	ID            uint32
+	QuestGroup    uint32
+	NextQuestID   uint32
+	NewType       uint32
+	IsImmedReward bool
+	RewardID      uint32
+	Conditions    []uint32
+}
+
+// AchieveCond 描述 Achieve.bytes 中的单条条件元数据
+//
+// AchieveCond describes one achievement/quest condition row from Achieve.bytes
+type AchieveCond struct {
+	ID         uint32
+	CondType   uint32
+	Params     []uint32
+	CountParam uint32
+}
+
+// Empty 返回初始化完所有映射表但不包含任何条目的空 Tables 实例
+//
+// Empty returns an initialized Tables instance with empty maps
+func Empty() *Tables {
+	return &Tables{
+		sheetCache:               make(map[string]map[int32]*dynamicpb.Message),
+		Items:                    make(map[uint32]ItemDef),
+		Characters:               make(map[uint32]CharacterDef),
+		CharacterAchieveRewards:  make(map[uint32]CharacterAchieveRewardDef),
+		Weapons:                  make(map[uint32]WeaponDef),
+		WeaponByItemID:           make(map[uint32]WeaponDef),
+		Armors:                   make(map[uint32]ArmorDef),
+		ArmorByItemID:            make(map[uint32]ArmorDef),
+		Fashions:                 make(map[uint32]FashionDef),
+		FashionByItemID:          make(map[uint32]FashionDef),
+		Posters:                  make(map[uint32]bool),
+		Gachas:                   make(map[uint32]GachaDef),
+		GachaPoolLinks:           make(map[uint32][]uint32),
+		GachaRewardPools:         make(map[uint32][]GachaRewardEntry),
+		Shops:                    make(map[uint32]ShopDef),
+		ShopGrids:                make(map[uint32][]ShopGridDef),
+		ShopPools:                make(map[uint32][]ShopPoolItemDef),
+		Scenes:                   make(map[uint32]SceneDef),
+		QuickObtaining:           make(map[uint32][]QuickTier),
+		LevelRules:               make(map[uint32][]BreakTier),
+		AreaMaxLevels:            make(map[uint32]uint32),
+		GatherRewards:            make(map[uint32]RewardItem),
+		LaplaceTreeNodes:           make(map[LaplaceTreeNode][]RewardItem),
+		StoryQuestIDs:            make(map[uint32]uint32),
+		QuestConditions:          make(map[uint32][]uint32),
+		Quests:                   make(map[uint32]QuestMeta),
+		Achieves:                 make(map[uint32]AchieveCond),
+		BlessTrees:               make(map[uint32]BlessTreeDef),
+		BlessTreeNodes:           make(map[uint32]map[uint32]BlessTreeNodeDef),
+		BadgeAreas:               make(map[uint32]BadgeAreaDef),
+		BadgeNodes:               make(map[uint32]map[uint32]BadgeNodeDef),
+		BadgeAchieveItem:         make(map[uint32]uint32),
+		AbilityLevels:            make(map[uint32]map[uint32]AbilityLevelDef),
+		GlobalConfig:             make(map[string]string),
+		BattlePasses:             make(map[uint32]*BattlePassDef),
+		TeamModes:                make(map[uint32]*TeamModeDef),
+		TreasureBoxes:            make(map[uint32]*TreasureBoxDef),
+		Dungeons:                 make(map[uint32]DungeonDef),
+		AbyssSeasons:             make(map[uint32]AbyssSeasonDef),
+		AbyssStages:              make(map[uint32]AbyssStageDef),
+		FishInfos:                make(map[uint32]FishInfoDef),
+		SceneConfigs:             make(map[uint32]*SceneConfigEntry),
+		MiniGames:                make(map[uint32]*MiniGameConfigEntry),
+		Activities:               make(map[uint32]ActivityDef),
+		ActivitySigns:            make(map[uint32]ActivitySignDef),
+		ActivityQuests:           make(map[uint32]ActivityQuestDef),
+		ActivityQuestRewards:     make(map[uint32][]ActivityQuestProgressRewardDef),
+		ActivityRegulars:         make(map[uint32]ActivityRegularDef),
+		ActivityRegularPools:     make(map[uint32][]ActivityRegularAchieveDef),
+		ActivityTurntables:       make(map[uint32]ActivityTurntableDef),
+		ActivityTurntablePools:   make(map[uint32][]ActivityTurntablePoolItemDef),
+		ActivityTurntableRewards: make(map[uint32]ActivityTurntableRewardDef),
+		ActivityGifts:            make(map[uint32]ActivityGiftDef),
+		ActivityInvites:          make(map[uint32]ActivityInviteDef),
+		ActivityInviteQuests:     make(map[uint32][]ActivityInviteQuestDef),
+		LifeRecipes:              make(map[int32]map[uint32]*LifeRecipeDef),
+		LifeLevels:               make(map[int32]map[uint32]*LifeLevelDef),
+		LifeSpells:               make(map[int32]map[uint32]*LifeSpellDef),
+	}
+}
+
+// LoadProtocolData 使用外部协议数据容器构造 Tables 并预热全部静态索引
+// 启动流程只调用此函数，描述符与行集都来自外部容器
+// 缺少 cfg_descriptors 段或描述符无法解析时返回错误，而不是退化成空索引
+//
+// LoadProtocolData builds Tables from an external protocol data container and warms every static index
+// The startup path calls only this function, and both descriptors and row sets come from the container
+// A missing cfg_descriptors section or an unresolvable descriptor set fails instead of degrading to empty indexes
+func LoadProtocolData(d *protocoldata.Data) (*Tables, error) {
+	t := Empty()
+	if d == nil {
+		return t, nil
+	}
+	raw := d.CfgDescriptors()
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("load protocol data tables: container has no cfg_descriptors section")
+	}
+	files, err := loadDescriptorFiles(raw)
+	if err != nil {
+		return nil, fmt.Errorf("load protocol data cfg descriptors: %w", err)
+	}
+	t.files = files
+	t.protocolData = d
+	t.warmWithWarnings()
+	return t, nil
+}
+
+// warmWithWarnings 在启动预热阶段构建全部索引，预热期间的加载失败计入启动告警
+//
+// warmWithWarnings builds every index during startup warming, where load failures count as startup warnings
+func (t *Tables) warmWithWarnings() {
+	// 仅在启动预热阶段记录加载告警，按需查询阶段沿用静默降级以避免放大日志噪声
+	//
+	// Warnings are recorded only during startup warming; on-demand queries keep silent degradation to avoid log noise
+	t.loading.Store(true)
+	defer t.loading.Store(false)
+	t.warm()
+}
+
+// warm 按固定顺序从外部协议数据预热全部静态索引
+//
+// warm pre-indexes every static table from the containerd protocol data in a fixed order
+func (t *Tables) warm() {
+	t.loadItems()
+	t.loadCharacters()
+	t.loadCharacterAchieveRewards()
+	t.loadWeapons()
+	t.loadArmors()
+	t.loadFashions()
+	t.loadPosters()
+	t.loadGachas()
+	t.loadShops()
+	t.loadScenes()
+	t.loadHeads()
+	t.loadLocalizedNames()
+	t.loadQuickObtaining()
+	t.loadUnlockLists()
+	t.loadLevelRules()
+	t.loadAreas()
+	t.buildLaplaceTreeNodes()
+	t.loadGlobalConfig()
+	t.loadBattlePasses()
+	t.loadTeamModes()
+	t.loadTreasureBoxes()
+	t.loadDungeons()
+	t.loadAbyssTables()
+	t.loadFishInfos()
+	t.loadWeathers()
+	t.loadSceneConfigs()
+	t.loadLifeTables()
+	t.loadActivityTables()
+}
+
+// loadDescriptorFiles 把配置表描述符集编译为文件描述符注册表
+// 依赖顺序解析与协议注册表共用 protocoldata.DescriptorFiles，避免两处实现出现差异
+//
+// loadDescriptorFiles compiles the config descriptor set into a file descriptor registry
+// Dependency resolution shares protocoldata.DescriptorFiles with the protocol registry so the two implementations cannot diverge
+func loadDescriptorFiles(raw []byte) (*protoregistry.Files, error) {
+	return protocoldata.DescriptorFiles(raw)
+}
+
+// LoadSheet 按表名与子表名从外部协议数据加载并缓存对应静态表，返回按 ID 索引的动态消息映射
+// 启动预热阶段遇到行无法解码的情况会输出告警并计数，数据中没有该子表时静默降级
+//
+// LoadSheet loads and caches a sheet from the containerd protocol data by excel and sheet name, returning rows indexed by ID
+// During startup warming a row that fails to decode emits a warning and increments the counter, while a sheet absent from the data degrades silently
+func (t *Tables) LoadSheet(excelName, sheetName string) (map[int32]*dynamicpb.Message, error) {
+	if t == nil || t.protocolData == nil {
+		return nil, os.ErrNotExist
+	}
+	return t.loadProtocolDataSheet(excelName, sheetName)
+}
+
+// sheetSchema 返回 Excel 顶层消息、子表字段与 datas 列表字段三个描述符
+// 表名或子表名不在描述符集中时返回错误，外部协议数据的每一张子表都经过这里解析
+//
+// sheetSchema returns the excel top message, sheet field, and datas list field descriptors
+// A table or sheet absent from the descriptor set fails, and every sheet of an external protocol data container resolves through it
+func (t *Tables) sheetSchema(excelName, sheetName string) (all protoreflect.MessageDescriptor, sheet, datas protoreflect.FieldDescriptor, err error) {
+	msgName := protoreflect.FullName("protocol.All" + excelName + "Datas")
+	desc, err := t.files.FindDescriptorByName(msgName)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("find %s: %w", msgName, err)
+	}
+	all, ok := desc.(protoreflect.MessageDescriptor)
+	if !ok {
+		return nil, nil, nil, fmt.Errorf("%s is not a message descriptor", msgName)
+	}
+	sheet = all.Fields().ByName(protoreflect.Name(sheetName))
+	if sheet == nil || sheet.Kind() != protoreflect.MessageKind {
+		return nil, nil, nil, fmt.Errorf("sheet %s not found in %s", sheetName, msgName)
+	}
+	datas = sheet.Message().Fields().ByName("datas")
+	if datas == nil || !datas.IsList() {
+		return nil, nil, nil, fmt.Errorf("datas list not found in %s.%s", msgName, sheetName)
+	}
+	return all, sheet, datas, nil
+}
+
+// loadProtocolDataSheet 按表名与子表名从外部协议数据返回解码后的行映射
+// 行集来自内置 JSON 段，描述符来自内置 cfg 段，数据中没有该子表时返回 os.ErrNotExist
+//
+// loadProtocolDataSheet returns decoded rows by table and sheet name from the containerd protocol data
+// Rows come from the containerd JSON section and descriptors from the containerd cfg section, while a sheet absent from the data returns os.ErrNotExist
+func (t *Tables) loadProtocolDataSheet(excelName, sheetName string) (map[int32]*dynamicpb.Message, error) {
+	cacheKey := excelName + "." + sheetName
+	t.mu.RLock()
+	cached, ok := t.sheetCache[cacheKey]
+	t.mu.RUnlock()
+	if ok {
+		return cached, nil
+	}
+
+	// 写锁内二次复查并完成解码，使同一张子表的并发首访只解码一次
+	// 不同子表之间会短暂串行，但加载阶段本就按序预热，运行期仅首次访问有此开销
+	//
+	// A second cache check and the decoding happen under the write lock so concurrent first access decodes a sheet once
+	// Distinct sheets serialize briefly, but startup warming is already sequential and only the first runtime access pays this cost
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if cached, ok := t.sheetCache[cacheKey]; ok {
+		return cached, nil
+	}
+	rawRows, ok := t.protocolData.TableRows(cacheKey)
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	_, _, datasFd, err := t.sheetSchema(excelName, sheetName)
+	if err != nil {
+		t.recordLoadWarning(excelName, sheetName, err)
+		return nil, err
+	}
+	rowMd := datasFd.Message()
+	decoded := make(map[int32]*dynamicpb.Message, len(rawRows))
+	for _, rawRow := range rawRows {
+		row, err := protocoldata.RowToMessage(rawRow, rowMd)
+		if err != nil {
+			wrapped := fmt.Errorf("decode protocol data %s: %w", cacheKey, err)
+			t.recordLoadWarning(excelName, sheetName, wrapped)
+			return nil, wrapped
+		}
+		decoded[getInt32(row, "ID")] = row
+	}
+	t.sheetCache[cacheKey] = decoded
+	return decoded, nil
+}
+
+// recordLoadWarning 只在启动预热阶段输出并统计一次子表加载失败
+// 运行期按需查询失败不重复告警，避免业务请求放大日志噪声
+//
+// recordLoadWarning emits and counts a sheet load failure only during startup warming
+// Runtime on-demand failures stay silent so business requests cannot amplify log noise
+func (t *Tables) recordLoadWarning(excelName, sheetName string, err error) {
+	if t == nil || !t.loading.Load() {
+		return
+	}
+	t.loadWarnings.Add(1)
+	log.Printf("[gamedata] warn: load protocol data %s.%s failed: %v", excelName, sheetName, err)
+}
+
+// LoadWarnings 返回启动预热阶段统计的加载告警条数
+// 返回值只统计子表存在但行无法解码等非缺失类错误，数据中没有该子表属于可选表正常降级
+//
+// LoadWarnings returns the number of warnings counted while warming indexes at startup
+// It only counts non-missing errors such as a present sheet whose rows fail to decode, since an absent sheet is an expected degradation for optional tables
+func (t *Tables) LoadWarnings() int64 {
+	if t == nil {
+		return 0
+	}
+	return t.loadWarnings.Load()
+}
+
+func (t *Tables) loadItems() {
+	rows, err := t.LoadSheet("Item", "Item")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		t.Items[uint32(id)] = ItemDef{
+			ID:         uint32(id),
+			TextID:     uint32(getInt32(row, "TextID")),
+			RelateID:   uint32(getInt32(row, "RelateID")),
+			Quality:    uint32(getInt32(row, "Quality")),
+			StackCount: uint32(getInt32(row, "StackCount")),
+			BagItemTag: getInt32(row, "NewBagItemTag"),
+			UITag:      getInt32(row, "NewUITag"),
+		}
+	}
+}
+
+func (t *Tables) loadCharacters() {
+	rows, err := t.LoadSheet("Character", "Character")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def := CharacterDef{
+			ID:                 uint32(id),
+			ItemID:             uint32(getInt32(row, "ItemID")),
+			RuleID:             uint32(getInt32(row, "RuleID")),
+			HatID:              uint32(getInt32(row, "HatID")),
+			HairID:             uint32(getInt32(row, "HairID")),
+			ClothID:            uint32(getInt32(row, "ClothID")),
+			OrnID:              uint32(getInt32(row, "OrnID")),
+			DefaultWeaponID:    uint32(getInt32(row, "DefaultWeaponID")),
+			SpellIDs:           getUint32List(row, "SpellIDs"),
+			SexType:            getInt32(row, "NewSexType"),
+			IsShow:             getBool(row, "IsShow"),
+			CharacterAchieveID: uint32(getInt32(row, "CharacterAchieveID")),
+			AchieveRewardID:    uint32(getInt32(row, "AchieveRewardID")),
+		}
+		t.Characters[def.ID] = def
+		t.CharacterOrder = append(t.CharacterOrder, def.ID)
+	}
+	sort.Slice(t.CharacterOrder, func(i, j int) bool { return t.CharacterOrder[i] < t.CharacterOrder[j] })
+}
+
+func (t *Tables) loadCharacterAchieveRewards() {
+	rows, err := t.LoadSheet("Character", "CharacterAchieveReward")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def := CharacterAchieveRewardDef{ID: uint32(id)}
+		for _, sub := range t.listField(row, "AchieveRewardInfo") {
+			def.Items = append(def.Items, CharacterAchieveRewardEntry{
+				Num:                uint32(getInt32(sub, "Num")),
+				UIIndex:            uint32(getInt32(sub, "UIIndex")),
+				UnlockItemID:       uint32(getInt32(sub, "UnlockItemID")),
+				UnlockItemCount:    uint32(getInt32(sub, "UnlockItemCount")),
+				RewardItemID:       uint32(getInt32(sub, "RewardItemID")),
+				RewardItemCount:    uint32(getInt32(sub, "RewardItemCount")),
+				NewRewardPriceType: uint32(getInt32(sub, "NewRewardPriceType")),
+			})
+		}
+		t.CharacterAchieveRewards[def.ID] = def
+	}
+}
+
+func (t *Tables) loadWeapons() {
+	rows, err := t.LoadSheet("Weapon", "Weapon")
+	if err != nil {
+		return
+	}
+	// 多把武器可能指向同一个 ItemID，按 ID 升序遍历使重复键的覆盖结果与 map 迭代顺序无关
+	//
+	// Multiple weapons may point at one ItemID, so iterating in ascending ID order keeps which entry wins independent of map iteration
+	for _, id := range sortedSheetIDs(rows) {
+		row := rows[id]
+		if id <= 0 {
+			continue
+		}
+		def := WeaponDef{
+			ID:         uint32(id),
+			ItemID:     uint32(getInt32(row, "ItemID")),
+			Durability: uint32(getInt32(row, "Durability")),
+			SystemType: getInt32(row, "NewWeaponSystemType"),
+			WeaponType: getInt32(row, "NewWeaponType"),
+		}
+		t.Weapons[def.ID] = def
+		if def.ItemID != 0 {
+			t.WeaponByItemID[def.ItemID] = def
+		}
+	}
+}
+
+func (t *Tables) loadArmors() {
+	rows, err := t.LoadSheet("Armor", "Armor")
+	if err != nil {
+		return
+	}
+	// 多件防具可能指向同一个 ItemID，按 ID 升序遍历使重复键的覆盖结果稳定
+	//
+	// Multiple armors may point at one ItemID, so iterating in ascending ID order keeps the overwrite result stable
+	for _, id := range sortedSheetIDs(rows) {
+		row := rows[id]
+		if id <= 0 {
+			continue
+		}
+		def := ArmorDef{
+			ID:         uint32(id),
+			ItemID:     uint32(getInt32(row, "ItemID")),
+			SystemType: getInt32(row, "NewWeaponSystemType"),
+			EquipType:  getInt32(row, "NewEquipType"),
+		}
+		t.Armors[def.ID] = def
+		if def.ItemID != 0 {
+			t.ArmorByItemID[def.ItemID] = def
+		}
+	}
+}
+
+func (t *Tables) loadFashions() {
+	rows, err := t.LoadSheet("Fashion", "FashionInfo")
+	if err != nil {
+		return
+	}
+	// 时装条目可能共享 ItemID，按 ID 升序遍历使重复键的覆盖结果稳定
+	//
+	// Fashion rows may share an ItemID, so iterating in ascending ID order keeps the overwrite result stable
+	for _, id := range sortedSheetIDs(rows) {
+		row := rows[id]
+		if id <= 0 {
+			continue
+		}
+		def := FashionDef{
+			ID:              uint32(id),
+			ItemID:          uint32(getInt32(row, "ItemID")),
+			OnlyCharacterID: uint32(getInt32(row, "OnlyCharacterID")),
+			SexType:         getInt32(row, "NewSexType"),
+			FashionType:     getInt32(row, "NewFashionType"),
+		}
+		t.Fashions[def.ID] = def
+		if def.ItemID != 0 {
+			t.FashionByItemID[def.ItemID] = def
+		}
+	}
+}
+
+func (t *Tables) loadPosters() {
+	rows, err := t.LoadSheet("Poster", "Poster")
+	if err != nil {
+		return
+	}
+	for id := range rows {
+		if id > 0 {
+			t.Posters[uint32(id)] = true
+		}
+	}
+}
+
+func (t *Tables) loadGachas() {
+	if rows, err := t.LoadSheet("Gacha", "Info"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			def := GachaDef{
+				ID:                 uint32(id),
+				Index:              uint32(getInt32(row, "Index")),
+				OpeningTime:        getString(row, "OpeningTime"),
+				ClosingTime:        getString(row, "ClosingTime"),
+				IsFree:             getBool(row, "IsFree"),
+				Method1ID:          uint32(getInt32(row, "Method1ID")),
+				ConsumeItem1ID:     uint32(getInt32(row, "ConsumeItem1ID")),
+				Method1Count:       uint32(getInt32(row, "Method1Count")),
+				ConsumeItem1Num:    uint32(getInt32(row, "ConsumeItem1Num")),
+				ConsumeItem2ID:     uint32(getInt32(row, "ConsumeItem2ID")),
+				Method2Count:       uint32(getInt32(row, "Method2Count")),
+				ConsumeItem2Num:    uint32(getInt32(row, "ConsumeItem2Num")),
+				MaxTimes:           uint32(getInt32(row, "MaxTimes")),
+				CharacterID1:       uint32(getInt32(row, "CharacterID1")),
+				CharacterID2:       uint32(getInt32(row, "CharacterID2")),
+				CharacterID3:       uint32(getInt32(row, "CharacterID3")),
+				OptionalNum:        uint32(getInt32(row, "OptionalNum")),
+				OptionalPoolID:     uint32(getInt32(row, "OptionalPoolID")),
+				BigGuaranteePoolID: uint32(getInt32(row, "BigGuaranteePoolID")),
+				UIGachaType:        getInt32(row, "NewUIGachaType"),
+			}
+			t.Gachas[def.ID] = def
+			t.GachaOrder = append(t.GachaOrder, def.ID)
+		}
+		sort.Slice(t.GachaOrder, func(i, j int) bool { return t.GachaOrder[i] < t.GachaOrder[j] })
+	}
+
+	if rows, err := t.LoadSheet("Gacha", "Pool"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			itemsF := row.Descriptor().Fields().ByName("Items")
+			if itemsF == nil || !itemsF.IsList() {
+				continue
+			}
+			list := row.Get(itemsF).List()
+			var pools []uint32
+			for i := 0; i < list.Len(); i++ {
+				sub, ok := list.Get(i).Message().(*dynamicpb.Message)
+				if !ok {
+					continue
+				}
+				if pid := getInt32(sub, "FreeGachaPoolID"); pid > 0 {
+					pools = append(pools, uint32(pid))
+				}
+			}
+			t.GachaPoolLinks[uint32(id)] = pools
+		}
+	}
+
+	if rows, err := t.LoadSheet("Gacha", "RewardPool"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			itemsF := row.Descriptor().Fields().ByName("Items")
+			if itemsF == nil || !itemsF.IsList() {
+				continue
+			}
+			list := row.Get(itemsF).List()
+			entries := make([]GachaRewardEntry, 0, list.Len())
+			for i := 0; i < list.Len(); i++ {
+				sub, ok := list.Get(i).Message().(*dynamicpb.Message)
+				if !ok {
+					continue
+				}
+				itemID := getInt32(sub, "ItemID")
+				if itemID <= 0 {
+					continue
+				}
+				entries = append(entries, GachaRewardEntry{
+					ItemID:     uint32(itemID),
+					IsOptional: getBool(sub, "IsOptional"),
+				})
+			}
+			t.GachaRewardPools[uint32(id)] = entries
+		}
+	}
+}
+
+func (t *Tables) loadShops() {
+	if rows, err := t.LoadSheet("Shop", "Info"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			def := ShopDef{
+				ID:       uint32(id),
+				GridID:   uint32(getInt32(row, "GridID")),
+				ShopType: getInt32(row, "NewShopType"),
+			}
+			t.Shops[def.ID] = def
+			t.ShopOrder = append(t.ShopOrder, def.ID)
+		}
+		sort.Slice(t.ShopOrder, func(i, j int) bool { return t.ShopOrder[i] < t.ShopOrder[j] })
+	}
+
+	if rows, err := t.LoadSheet("Shop", "Grid"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			itemsF := row.Descriptor().Fields().ByName("Items")
+			if itemsF == nil || !itemsF.IsList() {
+				continue
+			}
+			list := row.Get(itemsF).List()
+			grids := make([]ShopGridDef, 0, list.Len())
+			for i := 0; i < list.Len(); i++ {
+				sub, ok := list.Get(i).Message().(*dynamicpb.Message)
+				if !ok {
+					continue
+				}
+				grid := ShopGridDef{
+					GridID:           uint32(getInt32(sub, "GridID")),
+					Index:            uint32(getInt32(sub, "Index")),
+					FirstBuyShopPool: uint32(getInt32(sub, "FirstBuyShopPoolID")),
+					ShopPoolID:       uint32(getInt32(sub, "ShopPoolID")),
+					BuyMaxCount:      getInt32(sub, "BuyMaxCount"),
+					RefreshType:      getInt32(sub, "NewShopRefreshType"),
+					GoodsID:          getString(sub, "GoodsID"),
+					IsGift:           getBool(sub, "IsGift"),
+				}
+				// 愿望单价格与递增 ID 位于商品池首个货币条目，折扣为浮点比例并按 100 倍定点化
+				//
+				// Wishlist pricing and increasing ID live in the first currency entry of the shop pool, and the float discount is scaled by 100
+				wp, wd, inc := t.shopPoolWishlist(grid.ShopPoolID)
+				grid.WishlistPrice = wp
+				grid.WishlistDiscount = uint32(math.Round(wd * 100))
+				grid.IncreasingID = inc
+				grids = append(grids, grid)
+			}
+			t.ShopGrids[uint32(id)] = grids
+		}
+	}
+
+	if rows, err := t.LoadSheet("Shop", "Pool"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			itemsF := row.Descriptor().Fields().ByName("Items")
+			if itemsF == nil || !itemsF.IsList() {
+				continue
+			}
+			list := row.Get(itemsF).List()
+			poolItems := make([]ShopPoolItemDef, 0, list.Len())
+			for i := 0; i < list.Len(); i++ {
+				sub, ok := list.Get(i).Message().(*dynamicpb.Message)
+				if !ok {
+					continue
+				}
+				entry := ShopPoolItemDef{
+					ItemID:     uint32(getInt32(sub, "ItemID")),
+					ItemNum:    uint32(getInt32(sub, "ItemNum")),
+					Index:      uint32(getInt32(sub, "Index")),
+					AddItemID:  uint32(getInt32(sub, "AddItemID")),
+					AddItemNum: uint32(getInt32(sub, "AddItemNum")),
+				}
+				if curF := sub.Descriptor().Fields().ByName("ShopCurrencyItem"); curF != nil && curF.IsList() {
+					curList := sub.Get(curF).List()
+					if curList.Len() > 0 {
+						if curMsg, ok := curList.Get(0).Message().(*dynamicpb.Message); ok {
+							entry.CurrencyID = uint32(getInt32(curMsg, "CurrencyID"))
+							entry.Price = uint32(getInt32(curMsg, "Price"))
+						}
+					}
+				}
+				poolItems = append(poolItems, entry)
+			}
+			t.ShopPools[uint32(id)] = poolItems
+		}
+	}
+}
+
+// shopPoolWishlist 从商品池首个条目的首个货币配置读取愿望单价格、折扣比例与递增价格 ID
+// 商品池不存在或字段缺失时返回零值
+//
+// shopPoolWishlist reads wishlist price, discount ratio and increasing price ID from the first currency entry of the first item in a shop pool
+// It returns zero values when the pool or fields are missing
+func (t *Tables) shopPoolWishlist(poolID uint32) (price uint32, discount float64, increasingID uint32) {
+	if poolID == 0 {
+		return 0, 0, 0
+	}
+	rows, err := t.LoadSheet("Shop", "Pool")
+	if err != nil {
+		return 0, 0, 0
+	}
+	row, ok := rows[int32(poolID)]
+	if !ok {
+		return 0, 0, 0
+	}
+	items := t.listField(row, "Items")
+	if len(items) == 0 {
+		return 0, 0, 0
+	}
+	currencies := t.listField(items[0], "ShopCurrencyItem")
+	if len(currencies) == 0 {
+		return 0, 0, 0
+	}
+	cur := currencies[0]
+	return uint32(getInt32(cur, "WishlistPrice")), getFloat(cur, "WishlistDiscount"), uint32(getInt32(cur, "IncreasingID"))
+}
+
+func (t *Tables) loadScenes() {
+	rows, err := t.LoadSheet("Scene", "Scene")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		t.Scenes[uint32(id)] = SceneDef{
+			ID:        uint32(id),
+			TextID:    uint32(getInt32(row, "TextID")),
+			SceneName: getString(row, "SceneName"),
+			AreaID:    uint32(getInt32(row, "AreaID")),
+			SceneType: getInt32(row, "NewSceneType"),
+		}
+	}
+}
+
+// GlobalInt 返回全局配置项的第一个整数值，键不存在或首个值无法解析时返回 def
+//
+// GlobalInt returns the first integer value of a global config key, or def when the key is missing or its first value is invalid
+func (t *Tables) GlobalInt(key string, def int64) int64 {
+	parts := globalValueParts(t.GlobalConfig[key])
+	if len(parts) == 0 {
+		return def
+	}
+	v, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return def
+	}
+	return v
+}
+
+// GlobalInts 返回全局配置项中以冒号或逗号分隔的全部整数值，无法解析的片段会被忽略
+//
+// GlobalInts returns all integer values in a global config key separated by colon or comma, ignoring unparsable parts
+func (t *Tables) GlobalInts(key string) []int64 {
+	parts := globalValueParts(t.GlobalConfig[key])
+	out := make([]int64, 0, len(parts))
+	for _, part := range parts {
+		if v, err := strconv.ParseInt(part, 10, 64); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func globalValueParts(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.FieldsFunc(value, func(r rune) bool { return r == ':' || r == ',' })
+}
+
+func (t *Tables) loadGlobalConfig() {
+	rows, err := t.LoadSheet("GlobalConfig", "Config")
+	if err != nil {
+		return
+	}
+	// 同一个 Key 出现多行时按 ID 升序覆盖，使全局配置取值与 map 迭代顺序无关
+	//
+	// When one Key appears in several rows, ascending ID order decides the value so the result does not depend on map iteration
+	for _, id := range sortedSheetIDs(rows) {
+		row := rows[id]
+		key := getString(row, "Key")
+		if key == "" {
+			continue
+		}
+		t.GlobalConfig[key] = strings.Join(getStringList(row, "Values"), ",")
+	}
+}
+
+func (t *Tables) loadBattlePasses() {
+	rows, err := t.LoadSheet("BattlePass", "BattlePass")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def := &BattlePassDef{
+			ID:            uint32(id),
+			ShopID:        uint32(getInt32(row, "ShopID")),
+			MaxExp:        uint32(getInt32(row, "MaxExp")),
+			DayQuestID:    uint32(getInt32(row, "DayQuestID")),
+			WeekQuestID:   uint32(getInt32(row, "WeekQuestID")),
+			SeasonQuestID: uint32(getInt32(row, "SeasonQuestID")),
+		}
+		for _, levelRow := range t.listField(row, "BattlePassLevelUps") {
+			level := BattlePassLevelDef{
+				Level: uint32(getInt32(levelRow, "Level")),
+				Exp:   uint32(getInt32(levelRow, "Exp")),
+			}
+			for _, reward := range t.listField(levelRow, "BattlePassReward") {
+				if itemID := getInt32(reward, "ItemID"); itemID > 0 {
+					count := getInt32(reward, "ItemNum")
+					if count <= 0 {
+						count = 1
+					}
+					level.Rewards = append(level.Rewards, ItemAmount{ItemID: uint32(itemID), Count: uint32(count)})
+				}
+			}
+			def.Levels = append(def.Levels, level)
+		}
+		t.BattlePasses[def.ID] = def
+	}
+}
+
+// FindTeamMode 按模式 ID 与子模式 ID 查找组队玩法配置
+// 任一 ID 为 0 时表示该维度不参与匹配，匹配不到时返回 nil 与 false
+//
+// FindTeamMode looks up a team gameplay mode by mode ID and submode ID
+// A zero ID means that dimension is ignored, and it returns nil and false when no mode matches
+func (t *Tables) FindTeamMode(modeID, subModeID uint32) (*TeamModeDef, bool) {
+	if subModeID != 0 {
+		if def, ok := t.TeamModes[subModeID]; ok && (modeID == 0 || def.ModeID == modeID) {
+			return def, true
+		}
+	}
+	if modeID != 0 {
+		if def, ok := t.TeamModes[modeID]; ok {
+			return def, true
+		}
+	}
+	return nil, false
+}
+
+func (t *Tables) loadTeamModes() {
+	rows, err := t.LoadSheet("TeamGameplay", "Mode")
+	if err != nil {
+		return
+	}
+	// 子模式 ID 可能与另一行的子模式重复，按 ID 升序遍历使重复键的覆盖结果稳定
+	//
+	// A submode ID may repeat in another row, so iterating in ascending ID order keeps the overwrite result stable
+	for _, id := range sortedSheetIDs(rows) {
+		row := rows[id]
+		if id <= 0 {
+			continue
+		}
+		modeID := uint32(id)
+		for _, sub := range t.listField(row, "ModeItems") {
+			playMode := getInt32(sub, "NewPlayMode")
+			gameplayID := uint32(playMode)
+			if playMode == 0 {
+				gameplayID = uint32(getInt32(sub, "SubModeId"))
+			}
+			def := &TeamModeDef{
+				ModeID:     modeID,
+				SubModeID:  uint32(getInt32(sub, "SubModeId")),
+				PlayMode:   getInt32(sub, "NewPlayMode"),
+				GameplayID: gameplayID,
+				PlayerMin:  uint32(getInt32(sub, "PlayerMin")),
+				PlayerMax:  uint32(getInt32(sub, "PlayerMax")),
+			}
+			if def.SubModeID != 0 {
+				t.TeamModes[def.SubModeID] = def
+			}
+			if _, ok := t.TeamModes[modeID]; !ok {
+				t.TeamModes[modeID] = def
+			}
+		}
+	}
+}
+
+func (t *Tables) loadTreasureBoxes() {
+	rows, err := t.LoadSheet("TreasureBox", "TreasureBox")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		poolID := uint32(getInt32(row, "RelateID"))
+		t.TreasureBoxes[uint32(id)] = &TreasureBoxDef{
+			ID:           uint32(id),
+			RelateID:     poolID,
+			RewardPoolID: poolID,
+		}
+	}
+}
+
+func (t *Tables) loadWeathers() {
+	rows, err := t.LoadSheet("Weather", "Weather")
+	if err != nil {
+		return
+	}
+	for id := range rows {
+		if id > 0 {
+			t.Weathers = append(t.Weathers, uint32(id))
+		}
+	}
+	sort.Slice(t.Weathers, func(i, j int) bool { return t.Weathers[i] < t.Weathers[j] })
+}
+
+// loadDungeons 从 Dungeon.bytes 的 Dungeon sheet 预热副本索引
+//
+// loadDungeons warms the dungeon index from the Dungeon sheet of Dungeon.bytes
+func (t *Tables) loadDungeons() {
+	rows, err := t.LoadSheet("Dungeon", "Dungeon")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		t.Dungeons[uint32(id)] = DungeonDef{
+			ID:              uint32(id),
+			DungeonID:       uint32(getInt32(row, "DungeonID")),
+			SceneID:         uint32(getInt32(row, "SceneID")),
+			NeedPlayerLevel: uint32(getInt32(row, "NeedPlayerLevel")),
+			RecommendLv:     uint32(getInt32(row, "RecommendLv")),
+			RewardID:        uint32(getInt32(row, "RewardID")),
+		}
+	}
+}
+
+// loadAbyssTables 从 Abyss.bytes 的 AbyssSeason 与 AbyssStage sheet 预热深渊赛季与关卡索引
+// 关卡的四个编队副本 ID 来自 AbyssStageGroupInfo 子消息的 DungeonID 字段
+//
+// loadAbyssTables warms the Abyss season and stage indexes from the AbyssSeason and AbyssStage sheets of Abyss.bytes
+// The stage's four team dungeon IDs come from the DungeonID field of the AbyssStageGroupInfo sub-messages
+func (t *Tables) loadAbyssTables() {
+	if rows, err := t.LoadSheet("Abyss", "AbyssSeason"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			t.AbyssSeasons[uint32(id)] = AbyssSeasonDef{
+				ID:              uint32(id),
+				StartTime:       getString(row, "StartTime"),
+				EndTime:         getString(row, "EndTime"),
+				SeasonStage:     uint32(getInt32(row, "SeasonStage")),
+				SeasonAchieve:   uint32(getInt32(row, "SeasonAchieve")),
+				UnlockDungeonID: uint32(getInt32(row, "UnlockDungeonID")),
+			}
+		}
+	}
+	if rows, err := t.LoadSheet("Abyss", "AbyssStage"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			def := AbyssStageDef{ID: uint32(id)}
+			for _, sub := range t.listField(row, "AbyssStageGroupInfo") {
+				if dungeonID := getInt32(sub, "DungeonID"); dungeonID > 0 {
+					def.DungeonIDs = append(def.DungeonIDs, uint32(dungeonID))
+				}
+			}
+			t.AbyssStages[uint32(id)] = def
+		}
+	}
+}
+
+// loadFishInfos 从 Fishing.bytes 的 FishingInfo sheet 预热鱼类尺寸索引
+// 尺寸字段 MinSize 与 MaxSize 是 float，直接读取浮点值
+//
+// loadFishInfos warms the fish size index from the FishingInfo sheet of Fishing.bytes
+// The MinSize and MaxSize fields are floats and are read as floating-point values
+func (t *Tables) loadFishInfos() {
+	rows, err := t.LoadSheet("Fishing", "FishingInfo")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		t.FishInfos[uint32(id)] = FishInfoDef{
+			ID:                  uint32(id),
+			NeedLevel:           uint32(getInt32(row, "NeedLevel")),
+			ItemID:              uint32(getInt32(row, "ItemID")),
+			IsShow:              getBool(row, "IsShow"),
+			NewSizeType:         getInt32(row, "NewSizeType"),
+			NewFishClassifyType: getInt32(row, "NewFishClassifyType"),
+			MinSize:             getFloat(row, "MinSize"),
+			MaxSize:             getFloat(row, "MaxSize"),
+		}
+	}
+}
+
+// FindDungeon 按副本 ID 返回 Dungeon.bytes 中的静态配置
+//
+// FindDungeon returns the dungeon config keyed by ID from Dungeon.bytes
+func (t *Tables) FindDungeon(id uint32) (DungeonDef, bool) {
+	if t == nil {
+		return DungeonDef{}, false
+	}
+	def, ok := t.Dungeons[id]
+	return def, ok
+}
+
+// FindAbyssSeason 按赛季 ID 返回 Abyss.bytes 中的赛季配置
+//
+// FindAbyssSeason returns the Abyss season config keyed by ID from Abyss.bytes
+func (t *Tables) FindAbyssSeason(id uint32) (AbyssSeasonDef, bool) {
+	if t == nil {
+		return AbyssSeasonDef{}, false
+	}
+	def, ok := t.AbyssSeasons[id]
+	return def, ok
+}
+
+// FindAbyssStage 按关卡 ID 返回 Abyss.bytes 中的关卡配置与编队副本 ID
+//
+// FindAbyssStage returns the Abyss stage config and team dungeon IDs keyed by ID from Abyss.bytes
+func (t *Tables) FindAbyssStage(id uint32) (AbyssStageDef, bool) {
+	if t == nil {
+		return AbyssStageDef{}, false
+	}
+	def, ok := t.AbyssStages[id]
+	return def, ok
+}
+
+// FindFishInfo 按鱼类 ID 返回 Fishing.bytes FishingInfo 中的尺寸配置
+//
+// FindFishInfo returns the fish size config keyed by ID from the FishingInfo sheet of Fishing.bytes
+func (t *Tables) FindFishInfo(id uint32) (FishInfoDef, bool) {
+	if t == nil {
+		return FishInfoDef{}, false
+	}
+	def, ok := t.FishInfos[id]
+	return def, ok
+}
+
+// FindCharacterAchieveReward 按角色纪念章奖励 ID 返回配置
+//
+// FindCharacterAchieveReward returns the character badge reward config keyed by ID
+func (t *Tables) FindCharacterAchieveReward(id uint32) (CharacterAchieveRewardDef, bool) {
+	if t == nil {
+		return CharacterAchieveRewardDef{}, false
+	}
+	def, ok := t.CharacterAchieveRewards[id]
+	return def, ok
+}
+
+// FindByNum 按 Num 返回纪念章奖励条目
+//
+// FindByNum returns the badge reward entry keyed by Num
+func (d CharacterAchieveRewardDef) FindByNum(num uint32) (CharacterAchieveRewardEntry, bool) {
+	for _, item := range d.Items {
+		if item.Num == num {
+			return item, true
+		}
+	}
+	return CharacterAchieveRewardEntry{}, false
+}
+
+// QuickTier 描述快速获取材料表中某个玩家等级档位的单次产出与体力消耗
+//
+// QuickTier describes per-sweep output and vitality cost for one player-level tier in the quick obtaining table
+type QuickTier struct {
+	PlayerLevel uint32
+	Num         uint32
+	NeedVitalty uint32
+}
+
+// QuickRewardNum 按玩家等级选取不高于该等级的最高档位，返回单次产出数量与体力消耗
+// 表中不存在该道具时返回 ok=false
+//
+// QuickRewardNum picks the highest tier not above the player level and returns per-sweep output and vitality cost
+// It returns ok=false when the item is absent from the table
+func (t *Tables) QuickRewardNum(itemID, playerLevel uint32) (num, vitality uint32, ok bool) {
+	tiers := t.QuickObtaining[itemID]
+	if len(tiers) == 0 {
+		return 0, 0, false
+	}
+	best := tiers[0]
+	for _, tier := range tiers {
+		if tier.PlayerLevel <= playerLevel && tier.PlayerLevel >= best.PlayerLevel {
+			best = tier
+		}
+	}
+	return best.Num, best.NeedVitalty, true
+}
+
+func (t *Tables) loadQuickObtaining() {
+	rows, err := t.LoadSheet("QuickObtaining", "QuickObtaining")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		itemsF := row.Descriptor().Fields().ByName("QuickObtainingItem")
+		if id <= 0 || itemsF == nil || !itemsF.IsList() {
+			continue
+		}
+		list := row.Get(itemsF).List()
+		for i := 0; i < list.Len(); i++ {
+			sub, ok := list.Get(i).Message().(*dynamicpb.Message)
+			if !ok {
+				continue
+			}
+			t.QuickObtaining[uint32(id)] = append(t.QuickObtaining[uint32(id)], QuickTier{
+				PlayerLevel: uint32(getInt32(sub, "PlayerLevel")),
+				Num:         uint32(getInt32(sub, "Num")),
+				NeedVitalty: uint32(getInt32(sub, "NeedVitality")),
+			})
+		}
+	}
+}
+
+func (t *Tables) sheetIDs(excel, sheet string, keep func(row *dynamicpb.Message) bool) []uint32 {
+	rows, err := t.LoadSheet(excel, sheet)
+	if err != nil {
+		return nil
+	}
+	ids := make([]uint32, 0, len(rows))
+	for id, row := range rows {
+		if id <= 0 || (keep != nil && !keep(row)) {
+			continue
+		}
+		ids = append(ids, uint32(id))
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+// sortedSheetIDs 返回按 ID 升序排列的子表行 ID
+// 按非 ID 字段建立索引的加载函数用它决定重复键的覆盖顺序，使同一份协议数据每次加载得到相同结果
+//
+// sortedSheetIDs returns sheet row IDs sorted ascending
+// Loaders that index rows by another field use it to fix the overwrite order for duplicated keys so repeated loads agree
+func sortedSheetIDs(rows map[int32]*dynamicpb.Message) []int32 {
+	ids := make([]int32, 0, len(rows))
+	for id := range rows {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
+
+func (t *Tables) loadUnlockLists() {
+	t.UnlockFunctions = t.sheetIDs("PlayerUnlock", "PlayerUnlock", nil)
+	t.ExpressionIDs = t.sheetIDs("Expression", "Expression", nil)
+	t.ActionIDs = t.sheetIDs("Action", "ActionInfo", nil)
+	t.FlagIDs = t.sheetIDs("Flag", "Flag", nil)
+
+	// 时装、伞、挂件以及手机壁纸/手机壳/头像框/徽章均视为已拥有外观道具
+	//
+	// Fashion, umbrella, pendant, wallpaper, phone case, avatar frame, and badge items are treated as owned cosmetics
+	seen := make(map[uint32]bool)
+	for _, src := range [][2]string{{"Fashion", "FashionInfo"}, {"Umbrella", "Umbrella"}, {"Pendant", "Pendant"}} {
+		for _, id := range t.sheetIDs(src[0], src[1], nil) {
+			if !seen[id] {
+				seen[id] = true
+				t.CosmeticItemIDs = append(t.CosmeticItemIDs, id)
+			}
+		}
+	}
+	for id, def := range t.Items {
+		switch def.BagItemTag {
+		case 33, 39, 42, 44:
+			if !seen[id] {
+				seen[id] = true
+				t.CosmeticItemIDs = append(t.CosmeticItemIDs, id)
+			}
+		}
+	}
+	sort.Slice(t.CosmeticItemIDs, func(i, j int) bool { return t.CosmeticItemIDs[i] < t.CosmeticItemIDs[j] })
+
+	// 主表与子表分别加载：BlessTreeIDs 必须来自主表，根节点由子表 RelateBoxID 为零的节点推导
+	//
+	// The main sheet and info sheet load separately: BlessTreeIDs comes from the main sheet, and roots are nodes whose RelateBoxID is zero
+	t.BlessTrees = make(map[uint32]BlessTreeDef)
+	if rows, err := t.LoadSheet("BlessingTree", "BlessingTree"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			t.BlessTrees[uint32(id)] = BlessTreeDef{
+				ID:          uint32(id),
+				OpeningTime: getString(row, "OpeningTime"),
+				ClosingTime: getString(row, "ClosingTime"),
+				InfoID:      uint32(getInt32(row, "BlessingTreeInfoID")),
+				Icon:        uint32(getInt32(row, "Icon")),
+				ShopID:      uint32(getInt32(row, "ShopID")),
+				NPCID:       uint32(getInt32(row, "NPCID")),
+			}
+		}
+	}
+	for id := range t.BlessTrees {
+		t.BlessTreeIDs = append(t.BlessTreeIDs, id)
+	}
+	sort.Slice(t.BlessTreeIDs, func(i, j int) bool { return t.BlessTreeIDs[i] < t.BlessTreeIDs[j] })
+	if rows, err := t.LoadSheet("BlessingTree", "BlessingTreeInfo"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			defID := uint32(id)
+			nodes := make(map[uint32]BlessTreeNodeDef)
+			for _, sub := range t.listField(row, "BlessingTreeInfoGroupInfo") {
+				boxID := uint32(getInt32(sub, "BoxID"))
+				if boxID == 0 {
+					continue
+				}
+				nodes[boxID] = BlessTreeNodeDef{
+					BoxID:           boxID,
+					RelateBoxID:     uint32(getInt32(sub, "RelateBoxID")),
+					CostItemID:      uint32(getInt32(sub, "ItemID")),
+					CostCount:       uint32(getInt32(sub, "ItemCount")),
+					RewardItemID:    uint32(getInt32(sub, "RewardItemID")),
+					RewardItemCount: uint32(getInt32(sub, "RewardItemCount")),
+				}
+			}
+			if len(nodes) > 0 {
+				t.BlessTreeNodes[defID] = nodes
+			}
+		}
+	}
+	for id, def := range t.BlessTrees {
+		roots := make([]uint32, 0, 1)
+		for boxID, node := range t.BlessTreeNodes[def.InfoID] {
+			if node.RelateBoxID == 0 {
+				roots = append(roots, boxID)
+			}
+		}
+		sort.Slice(roots, func(i, j int) bool { return roots[i] < roots[j] })
+		def.RootBoxIDs = roots
+		t.BlessTrees[id] = def
+	}
+	t.loadMoonStone()
+	t.loadAbilities()
+	if rows, err := t.LoadSheet("Gather", "GatherReward"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			for _, sub := range t.listField(row, "GatherRewardGroupInfo") {
+				itemID := getInt32(sub, "ItemID")
+				cnt := getInt32(sub, "Count")
+				if itemID > 0 {
+					if cnt <= 0 {
+						cnt = 1
+					}
+					t.GatherRewards[uint32(id)] = RewardItem{ItemID: uint32(itemID), Count: uint32(cnt)}
+					break
+				}
+			}
+		}
+	}
+	if rows, err := t.LoadSheet("Story", "Story"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			if qid := getInt32(row, "QuestID"); qid > 0 {
+				t.StoryQuestIDs[uint32(id)] = uint32(qid)
+			}
+		}
+	}
+	if rows, err := t.LoadSheet("Story", "StoryChapter"); err == nil {
+		for id, row := range rows {
+			if id <= 0 {
+				continue
+			}
+			t.StoryChapters = append(t.StoryChapters, StoryChapterDef{
+				ChapterID: uint32(id),
+				StoryIDs:  getUint32List(row, "StoryList"),
+			})
+		}
+		sort.Slice(t.StoryChapters, func(i, j int) bool { return t.StoryChapters[i].ChapterID < t.StoryChapters[j].ChapterID })
+	}
+	if qRows, err := t.LoadSheet("Quest", "Quest"); err == nil {
+		condGroups, _ := t.LoadSheet("Quest", "ConditionSetGroup")
+		byGroup := make(map[uint32][]uint32)
+		for id, row := range qRows {
+			if id <= 0 {
+				continue
+			}
+			qid := uint32(id)
+			var conds []uint32
+			cgID := getInt32(row, "ConditionSetGroupID")
+			if cgRow, ok := condGroups[cgID]; ok {
+				for _, setMsg := range t.listField(cgRow, "QuestConditionSet") {
+					conds = append(conds, getUint32List(setMsg, "AchieveConditionID")...)
+				}
+			}
+			if len(conds) > 0 {
+				t.QuestConditions[qid] = conds
+			}
+			qg := uint32(getInt32(row, "QuestGroup"))
+			t.Quests[qid] = QuestMeta{
+				ID:            qid,
+				QuestGroup:    qg,
+				NewType:       uint32(getInt32(row, "NewType")),
+				IsImmedReward: getBool(row, "IsImmedReward"),
+				RewardID:      uint32(getInt32(row, "Reward")),
+				Conditions:    conds,
+			}
+			if qg > 0 {
+				byGroup[qg] = append(byGroup[qg], qid)
+			}
+		}
+		for _, ids := range byGroup {
+			sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+			for i := 0; i+1 < len(ids); i++ {
+				m := t.Quests[ids[i]]
+				m.NextQuestID = ids[i+1]
+				t.Quests[ids[i]] = m
+			}
+		}
+	}
+	if aRows, err := t.LoadSheet("Achieve", "Achieve"); err == nil {
+		for id, row := range aRows {
+			if id <= 0 {
+				continue
+			}
+			cnt := uint32(getInt32(row, "CountParam"))
+			if cnt == 0 {
+				cnt = 1
+			}
+			t.Achieves[uint32(id)] = AchieveCond{
+				ID:         uint32(id),
+				CondType:   uint32(getInt32(row, "NewAchieveCondition")),
+				Params:     getUint32List(row, "Param"),
+				CountParam: cnt,
+			}
+		}
+	}
+	if rows, err := t.LoadSheet("Level", "PlayerLevel"); err == nil {
+		for id := range rows {
+			if id > 0 && uint32(id) > t.MaxPlayerLevel {
+				t.MaxPlayerLevel = uint32(id)
+			}
+		}
+	}
+	if rows, err := t.LoadSheet("Level", "WorldLevel"); err == nil {
+		seenAch := make(map[uint32]bool)
+		for _, row := range rows {
+			// 客户端按 Level 字段索引世界等级（0..5），ID 为 1..6；发送超出最大 Level 的值会导致 PlayerModel.get_WorldLevel 空引用
+			//
+			// Client indexes WorldLevel by the Level field (0..5) while ID is 1..6; sending a value above max Level causes a NullReferenceException in PlayerModel.get_WorldLevel
+			if lv := getInt32(row, "Level"); lv > 0 && uint32(lv) > t.MaxWorldLevel {
+				t.MaxWorldLevel = uint32(lv)
+			}
+			for _, sub := range t.listField(row, "WorldLevelInfo") {
+				if aid := getInt32(sub, "AchieveID"); aid > 0 && !seenAch[uint32(aid)] {
+					seenAch[uint32(aid)] = true
+					t.WorldLevelAchieves = append(t.WorldLevelAchieves, uint32(aid))
+				}
+			}
+		}
+		sort.Slice(t.WorldLevelAchieves, func(i, j int) bool { return t.WorldLevelAchieves[i] < t.WorldLevelAchieves[j] })
+	}
+}
+
+// RewardItem 描述奖励池展开后的单个道具与数量
+//
+// RewardItem describes one item and quantity produced by expanding a reward pool
+type RewardItem struct {
+	ItemID uint32
+	Count  uint32
+}
+
+func (t *Tables) listField(row *dynamicpb.Message, name protoreflect.Name) []*dynamicpb.Message {
+	fd := row.Descriptor().Fields().ByName(name)
+	if fd == nil || !fd.IsList() {
+		return nil
+	}
+	list := row.Get(fd).List()
+	out := make([]*dynamicpb.Message, 0, list.Len())
+	for i := 0; i < list.Len(); i++ {
+		if m, ok := list.Get(i).Message().(*dynamicpb.Message); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (t *Tables) itemPoolItems(id int32) []RewardItem {
+	rows, err := t.LoadSheet("Reward", "RewardItemPool")
+	if err != nil {
+		return nil
+	}
+	row, ok := rows[id]
+	if !ok {
+		return nil
+	}
+	var out []RewardItem
+	for _, sub := range t.listField(row, "RewardItemPoolGroup") {
+		itemID := getInt32(sub, "ItemID")
+		count := getInt32(sub, "ItemMinCount")
+		if itemID <= 0 {
+			continue
+		}
+		if count <= 0 {
+			count = 1
+		}
+		out = append(out, RewardItem{ItemID: uint32(itemID), Count: uint32(count)})
+	}
+	return out
+}
+
+// PoolRewards 展开奖励池 ID：先按 RewardPool 两级展开，不存在时当作 RewardItemPool 直接展开
+// 数量取配置的最小值，使本地结果可预期；随机池因此只给出确定的保底内容
+//
+// PoolRewards expands a reward pool ID via the two-level RewardPool first, falling back to RewardItemPool directly
+// Counts use the configured minimum so local results are predictable, meaning random pools yield their deterministic baseline
+func (t *Tables) PoolRewards(poolID uint32) []RewardItem {
+	if rows, err := t.LoadSheet("Reward", "RewardPool"); err == nil {
+		if row, ok := rows[int32(poolID)]; ok {
+			var out []RewardItem
+			for _, sub := range t.listField(row, "RewardPoolGroup") {
+				out = append(out, t.itemPoolItems(getInt32(sub, "RewardPoolGroupID"))...)
+			}
+			if len(out) > 0 {
+				return out
+			}
+		}
+	}
+	return t.itemPoolItems(int32(poolID))
+}
+
+// GiftBagRewards 返回礼包类道具打开后的奖励；先按道具 RelateID 再按道具 ID 查 GiftBag 表
+// 未找到礼包配置时返回 ok=false
+//
+// GiftBagRewards returns the rewards of opening a gift-bag item, looking up GiftBag by the item's RelateID and then its own ID
+// It returns ok=false when no gift bag is configured
+func (t *Tables) GiftBagRewards(itemID uint32) ([]RewardItem, bool) {
+	rows, err := t.LoadSheet("GiftBag", "GiftBag")
+	if err != nil {
+		return nil, false
+	}
+	keys := []int32{int32(itemID)}
+	if def, ok := t.Items[itemID]; ok && def.RelateID != 0 && def.RelateID != itemID {
+		keys = []int32{int32(def.RelateID), int32(itemID)}
+	}
+	for _, k := range keys {
+		row, ok := rows[k]
+		if !ok {
+			continue
+		}
+		var out []RewardItem
+		for _, sub := range t.listField(row, "GiftBagGroup") {
+			out = append(out, t.PoolRewards(uint32(getInt32(sub, "RewardPoolGroupID")))...)
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// BreakTier 描述角色突破规则的一个档位：等级到达 TopLevel 时可突破，突破后等级上限为 TopMaxLevel
+//
+// BreakTier describes one character break tier: breaking is allowed at TopLevel and raises the level cap to TopMaxLevel
+type BreakTier struct {
+	TopLevel    uint32
+	TopMaxLevel uint32
+	Needs       []RewardItem
+}
+
+// BreakTiers 返回角色的突破档位，按 TopLevel 升序排列
+//
+// BreakTiers returns the character's break tiers sorted by TopLevel ascending
+func (t *Tables) BreakTiers(charID uint32) []BreakTier {
+	def, ok := t.Characters[charID]
+	if !ok {
+		return nil
+	}
+	return t.LevelRules[def.RuleID]
+}
+
+// InitialMaxLevel 返回角色未突破时的等级上限，即最低档位的 TopLevel，无规则时返回 0
+//
+// InitialMaxLevel returns the unbroken level cap, which is the lowest tier TopLevel, or 0 when no rule exists
+func (t *Tables) InitialMaxLevel(charID uint32) uint32 {
+	tiers := t.BreakTiers(charID)
+	if len(tiers) == 0 {
+		return 0
+	}
+	return tiers[0].TopLevel
+}
+
+func (t *Tables) loadLevelRules() {
+	rows, err := t.LoadSheet("Character", "LevelRule")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		var tiers []BreakTier
+		for _, sub := range t.listField(row, "LevelRuleInfo") {
+			tier := BreakTier{
+				TopLevel:    uint32(getInt32(sub, "TopLevel")),
+				TopMaxLevel: uint32(getInt32(sub, "TopMaxLevel")),
+			}
+			for _, need := range t.listField(sub, "RuleNeedItem") {
+				if itemID := getInt32(need, "NeedItemID"); itemID > 0 {
+					tier.Needs = append(tier.Needs, RewardItem{ItemID: uint32(itemID), Count: uint32(getInt32(need, "NeedItemCount"))})
+				}
+			}
+			tiers = append(tiers, tier)
+		}
+		sort.Slice(tiers, func(i, j int) bool { return tiers[i].TopLevel < tiers[j].TopLevel })
+		t.LevelRules[uint32(id)] = tiers
+	}
+}
+
+// AreaMaxLevel 返回区域装置的最高等级；未配置时返回 0
+//
+// AreaMaxLevel returns the highest level of an area device, or 0 when unconfigured
+func (t *Tables) AreaMaxLevel(areaID uint32) uint32 {
+	return t.AreaMaxLevels[areaID]
+}
+
+func (t *Tables) loadAreas() {
+	levelRows, err := t.LoadSheet("Area", "AreaLevelData")
+	if err != nil {
+		return
+	}
+	maxByLevelID := make(map[uint32]uint32, len(levelRows))
+	for _, id := range sortedSheetIDs(levelRows) {
+		row := levelRows[id]
+		var top uint32
+		for _, sub := range t.listField(row, "AreaLevelDataGroup") {
+			if lv := uint32(getInt32(sub, "Level")); lv > top {
+				top = lv
+			}
+		}
+		maxByLevelID[uint32(id)] = top
+	}
+	areaRows, err := t.LoadSheet("Area", "AreaData")
+	if err != nil {
+		return
+	}
+	// 同一个 AreaID 可能由多行区域数据提供，按 ID 升序遍历使最高等级取值稳定
+	//
+	// One AreaID may be provided by several rows, so ascending ID order keeps the highest level value stable
+	for _, id := range sortedSheetIDs(areaRows) {
+		row := areaRows[id]
+		for _, sub := range t.listField(row, "AreaDataGroup") {
+			areaID := uint32(getInt32(sub, "AreaID"))
+			if areaID == 0 {
+				continue
+			}
+			t.AreaMaxLevels[areaID] = maxByLevelID[uint32(getInt32(sub, "AreaLevelID"))]
+		}
+	}
+}
+
+func (t *Tables) loadMoonStone() {
+	areaRows, err := t.LoadSheet("MoonStone", "StoneAreaData")
+	if err != nil {
+		return
+	}
+	unlockByID := make(map[uint32]uint32)
+	questByID := make(map[uint32]uint32)
+	// 同一个 SceneID 可能由多行提供，按 ID 升序遍历使区域覆盖结果稳定
+	//
+	// One SceneID may be provided by several rows, so ascending ID order keeps the area overwrite result stable
+	for _, id := range sortedSheetIDs(areaRows) {
+		row := areaRows[id]
+		sceneID := uint32(getInt32(row, "SceneID"))
+		if sceneID == 0 {
+			continue
+		}
+		area := BadgeAreaDef{
+			SceneID:       sceneID,
+			ItemID:        uint32(getInt32(row, "ItemID")),
+			UnlockItemID:  uint32(getInt32(row, "UnlockItemID")),
+			UnlockID:      uint32(getInt32(row, "UnlockID")),
+			RewardQuestID: uint32(getInt32(row, "RewardQuestID")),
+		}
+		t.BadgeAreas[sceneID] = area
+		t.BadgeAreaOrder = append(t.BadgeAreaOrder, sceneID)
+		if area.UnlockID != 0 {
+			unlockByID[area.UnlockID] = sceneID
+		}
+		if area.RewardQuestID != 0 && area.ItemID != 0 {
+			questByID[area.RewardQuestID] = area.ItemID
+		}
+	}
+	sort.Slice(t.BadgeAreaOrder, func(i, j int) bool { return t.BadgeAreaOrder[i] < t.BadgeAreaOrder[j] })
+
+	achieveSet := make(map[uint32]struct{})
+	if unlockRows, err := t.LoadSheet("MoonStone", "StoneUnlockData"); err == nil {
+		for id, row := range unlockRows {
+			if id <= 0 {
+				continue
+			}
+			sceneID, ok := unlockByID[uint32(id)]
+			if !ok {
+				continue
+			}
+			nodes := make(map[uint32]BadgeNodeDef)
+			for _, sub := range t.listField(row, "StoneUnlockDataGroupInfo") {
+				boxID := uint32(getInt32(sub, "BoxID"))
+				if boxID == 0 {
+					continue
+				}
+				uAchieves := getUint32List(sub, "UnlockAchieveID")
+				for _, aid := range uAchieves {
+					achieveSet[aid] = struct{}{}
+				}
+				nodes[boxID] = BadgeNodeDef{
+					BoxID:            boxID,
+					CostItemID:       uint32(getInt32(sub, "ItemID")),
+					CostCount:        uint32(getInt32(sub, "ItemCount")),
+					UnlockAchieveIDs: uAchieves,
+				}
+			}
+			if len(nodes) > 0 {
+				t.BadgeNodes[sceneID] = nodes
+			}
+		}
+	}
+	if questRows, err := t.LoadSheet("MoonStone", "StoneRewardQuestData"); err == nil {
+		// 同一个成就条件可能出现在多行奖励任务中，按 ID 升序遍历使奖励道具映射稳定
+		//
+		// One achievement condition may appear in several reward quest rows, so ascending ID order keeps the item mapping stable
+		for _, id := range sortedSheetIDs(questRows) {
+			row := questRows[id]
+			if id <= 0 {
+				continue
+			}
+			itemID := questByID[uint32(id)]
+			for _, sub := range t.listField(row, "StoneRewardQuestDataGroupInfo") {
+				aid := uint32(getInt32(sub, "AchieveConditionID"))
+				if aid == 0 {
+					continue
+				}
+				achieveSet[aid] = struct{}{}
+				if itemID != 0 {
+					t.BadgeAchieveItem[aid] = itemID
+				}
+			}
+		}
+	}
+	for aid := range achieveSet {
+		t.BadgeUnlockAchieves = append(t.BadgeUnlockAchieves, aid)
+	}
+	sort.Slice(t.BadgeUnlockAchieves, func(i, j int) bool { return t.BadgeUnlockAchieves[i] < t.BadgeUnlockAchieves[j] })
+}
+
+func (t *Tables) loadAbilities() {
+	rows, err := t.LoadSheet("Ability", "Ability")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		aid := uint32(id)
+		levels := make(map[uint32]AbilityLevelDef)
+		for _, sub := range t.listField(row, "LevelInfo") {
+			lv := uint32(getInt32(sub, "Level"))
+			if lv == 0 {
+				continue
+			}
+			levels[lv] = AbilityLevelDef{
+				Level:        lv,
+				CostItemID:   uint32(getInt32(sub, "CostItemID")),
+				CostCount:    uint32(getInt32(sub, "CostCount")),
+				RewardItemID: uint32(getInt32(sub, "RewardItemID")),
+			}
+		}
+		if len(levels) > 0 {
+			t.AbilityLevels[aid] = levels
+		}
+	}
+}
+
+func (t *Tables) loadHeads() {
+	rows, err := t.LoadSheet("Head", "Head")
+	if err != nil {
+		return
+	}
+	for id := range rows {
+		if id > 0 {
+			t.Heads = append(t.Heads, uint32(id))
+		}
+	}
+	sort.Slice(t.Heads, func(i, j int) bool { return t.Heads[i] < t.Heads[j] })
+}
+
+func (t *Tables) loadLocalizedNames() {
+	if t.protocolData == nil {
+		return
+	}
+	t.applyLocalizedNames(t.protocolDataTextMap("StringItemText"), t.protocolDataTextMap("StringScene"))
+}
+
+// applyLocalizedNames 把道具与场景的名称写回条目，优先按 TextID 匹配，缺失时按条目自身 ID 匹配
+//
+// applyLocalizedNames writes item and scene names back onto the entries, preferring the TextID match and falling back to the entry ID
+func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string) {
+	for id, item := range t.Items {
+		if name, ok := itemNames[item.TextID]; ok {
+			item.Name = name
+			t.Items[id] = item
+		} else if name, ok := itemNames[id]; ok {
+			item.Name = name
+			t.Items[id] = item
+		}
+	}
+
+	for id, sc := range t.Scenes {
+		if name, ok := sceneNames[sc.TextID]; ok {
+			sc.DisplayName = name
+			t.Scenes[id] = sc
+		} else if name, ok := sceneNames[id]; ok {
+			sc.DisplayName = name
+			t.Scenes[id] = sc
+		}
+	}
+}
+
+// protocolDataTextMap 从内置文本段读取某张子表的首条文本
+// 行 ID 为零或首条文本为空时跳过该行
+//
+// protocolDataTextMap reads the first text of one sub-table from the containerd text section
+// A row whose ID is zero or whose first text is empty is skipped
+func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string {
+	out := make(map[uint32]string)
+	for _, row := range t.protocolData.Texts()[sheetName] {
+		id := rowUint32(row, "ID")
+		if id == 0 {
+			continue
+		}
+		texts, ok := row["Text"].([]any)
+		if !ok || len(texts) == 0 {
+			continue
+		}
+		if text, ok := texts[0].(string); ok && text != "" {
+			out[id] = text
+		}
+	}
+	return out
+}
+
+// ItemTagForID 返回指定道具 ID 对应的 Protobuf EBagItemTag 枚举名称
+// 若本地未加载 Item 表或未查到该 ID，则回退至 EBagItemTag_Item
+//
+// ItemTagForID returns the Protobuf EBagItemTag enum name for the given item ID
+// When the Item table is unloaded or the ID is unknown, it falls back to EBagItemTag_Item
+func (t *Tables) ItemTagForID(itemID uint32) string {
+	if t != nil {
+		if def, ok := t.Items[itemID]; ok {
+			if name := BagItemTagName(def.BagItemTag); name != "" {
+				return name
+			}
+		}
+	}
+	return "EBagItemTag_Item"
+}
+
+var bagItemTagNames = map[int32]string{
+	0:  "EBagItemTag_None",
+	1:  "EBagItemTag_Gift",
+	2:  "EBagItemTag_Weapon",
+	3:  "EBagItemTag_Armor",
+	4:  "EBagItemTag_Fragment",
+	5:  "EBagItemTag_Poster",
+	6:  "EBagItemTag_Collection",
+	7:  "EBagItemTag_Card",
+	8:  "EBagItemTag_Material",
+	9:  "EBagItemTag_Currency",
+	10: "EBagItemTag_Food",
+	11: "EBagItemTag_SpellCard",
+	12: "EBagItemTag_Item",
+	13: "EBagItemTag_Fish",
+	14: "EBagItemTag_Recipe",
+	15: "EBagItemTag_Baitbox",
+	16: "EBagItemTag_Quest",
+	17: "EBagItemTag_Inscription",
+	18: "EBagItemTag_StrengthStone",
+	19: "EBagItemTag_ExpBook",
+	20: "EBagItemTag_Head",
+	21: "EBagItemTag_Fashion",
+	22: "EBagItemTag_UnlockItem",
+	23: "EBagItemTag_AbilityItem",
+	24: "EBagItemTag_UnlockAbilityItem",
+	25: "EBagItemTag_CharacterBadge",
+	26: "EBagItemTag_DyeStuff",
+	27: "EBagItemTag_PlayerExp",
+	28: "EBagItemTag_WorldLevel",
+	29: "EBagItemTag_Agentia",
+	30: "EBagItemTag_MoonStone",
+	31: "EBagItemTag_Umbrella",
+	32: "EBagItemTag_Vitality",
+	33: "EBagItemTag_Badge",
+	34: "EBagItemTag_Furniture",
+	35: "EBagItemTag_Energy",
+	36: "EBagItemTag_ShowWeapon",
+	37: "EBagItemTag_ShowArmor",
+	38: "EBagItemTag_TeleportKey",
+	39: "EBagItemTag_WallPaper",
+	40: "EBagItemTag_Expression",
+	41: "EBagItemTag_MoonCard",
+	42: "EBagItemTag_PhoneCase",
+	43: "EBagItemTag_Pendant",
+	44: "EBagItemTag_AvatarFrame",
+	45: "EBagItemTag_IntimacyGift",
+	46: "EBagItemTag_MusicNote",
+	47: "EBagItemTag_MonthlyCard",
+	48: "EBagItemTag_BattlePassCard",
+	49: "EBagItemTag_MonthlyGiftCard",
+	50: "EBagItemTag_BattlePassGiftCard",
+	51: "EBagItemTag_SeasonalMiniGamesItem",
+	52: "EBagItemTag_Vehicle",
+	53: "EBagItemTag_TreasureMap",
+	54: "EBagItemTag_TreasureMapFrag",
+	55: "EBagItemTag_Catcher",
+	56: "EBagItemTag_Pet",
+	57: "EBagItemTag_PetGrid",
+	58: "EBagItemTag_PetMmaterials",
+}
+
+// BagItemTagName 将静态表中的整型 NewBagItemTag 映射为 Protobuf 枚举名
+//
+// BagItemTagName maps an integer NewBagItemTag from static tables to its Protobuf enum name
+func BagItemTagName(tag int32) string {
+	return bagItemTagNames[tag]
+}
+
+func getInt32(msg *dynamicpb.Message, name protoreflect.Name) int32 {
+	fd := msg.Descriptor().Fields().ByName(name)
+	if fd == nil {
+		return 0
+	}
+	if fd.IsList() {
+		list := msg.Get(fd).List()
+		if list.Len() == 0 {
+			return 0
+		}
+		return int32(list.Get(0).Int())
+	}
+	return int32(msg.Get(fd).Int())
+}
+
+func getBool(msg *dynamicpb.Message, name protoreflect.Name) bool {
+	fd := msg.Descriptor().Fields().ByName(name)
+	if fd == nil {
+		return false
+	}
+	return msg.Get(fd).Bool()
+}
+
+func getFloat(msg *dynamicpb.Message, name protoreflect.Name) float64 {
+	fd := msg.Descriptor().Fields().ByName(name)
+	if fd == nil {
+		return 0
+	}
+	return msg.Get(fd).Float()
+}
+
+func getString(msg *dynamicpb.Message, name protoreflect.Name) string {
+	fd := msg.Descriptor().Fields().ByName(name)
+	if fd == nil {
+		return ""
+	}
+	return msg.Get(fd).String()
+}
+
+func getUint32List(msg *dynamicpb.Message, name protoreflect.Name) []uint32 {
+	fd := msg.Descriptor().Fields().ByName(name)
+	if fd == nil || !fd.IsList() {
+		return nil
+	}
+	list := msg.Get(fd).List()
+	out := make([]uint32, 0, list.Len())
+	for i := 0; i < list.Len(); i++ {
+		if v := list.Get(i).Int(); v > 0 {
+			out = append(out, uint32(v))
+		}
+	}
+	return out
+}
+
+func getStringList(msg *dynamicpb.Message, name protoreflect.Name) []string {
+	fd := msg.Descriptor().Fields().ByName(name)
+	if fd == nil || !fd.IsList() {
+		return nil
+	}
+	list := msg.Get(fd).List()
+	out := make([]string, 0, list.Len())
+	for i := 0; i < list.Len(); i++ {
+		out = append(out, list.Get(i).String())
+	}
+	return out
+}
