@@ -156,6 +156,10 @@ gateway:
   log_listen_addr: "0.0.0.0:21001"  # 日志上报端口
 ```
 
+首次启动会在 `./data/tls/server.crt` 自动生成自签证书, 请将其安装到客户端设备的「受信任的根证书颁发机构」, 否则 HTTPS 登录窗口会因证书不受信任而无法连接
+
+若后续修改了 `tls_extra_hosts`, 请删除 `./data/tls/` 下的旧证书文件并重启服务端以重新签发
+
 ## 配置
 
 可参考仓库根目录 /configs/config.example.yaml 的示例配置

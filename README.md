@@ -156,6 +156,10 @@ gateway:
   log_listen_addr: "0.0.0.0:21001"  # log upload port
 ```
 
+On first startup, the server generates a self-signed certificate at `./data/tls/server.crt`. Install it into the client device's Trusted Root Certification Authorities store, otherwise the HTTPS login window will refuse the connection
+
+If you change `tls_extra_hosts` later, delete the old files under `./data/tls/` and restart the server so the certificate is regenerated
+
 ## Configuration
 
 See the example configuration at `/configs/config.example.yaml` in the repository root
