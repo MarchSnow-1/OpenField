@@ -212,3 +212,75 @@ func TestBuildWorldAreaSnapshotFiltersAreasByScene(t *testing.T) {
 		t.Fatalf("unowned area leaked into scene 3: %v", area)
 	}
 }
+
+// TestRepairWorldExtSceneStateKeepsCrossSceneProgress 验证登录自检只删除配置不存在的编号与零值采集武器
+// 场景 1001 的谜题与场景 4 的旗标属于合法跨场景进度，自检后仍在存档中
+// 自检经 repairPlayerDataOnLogin 调用，确认登录入口接线生效
+//
+// TestRepairWorldExtSceneStateKeepsCrossSceneProgress verifies that login repair drops only IDs absent from config and zero-valued gather weapons
+// The scene 1001 riddle and scene 4 flag are legal cross-scene progress and remain in the archive after repair
+// The check runs through repairPlayerDataOnLogin so the login entry wiring is covered
+func TestRepairWorldExtSceneStateKeepsCrossSceneProgress(t *testing.T) {
+	h := newWorldTestHarness(t)
+	h.engine.SetTables(sharedClientTables(t))
+	const pid uint32 = 30031
+
+	st := h.engine.loadWorldExt(pid)
+	st.RiddleStates[1551003] = "Finish"
+	st.FlagBattleStates[4004] = "Finish"
+	st.FlagBattleTimes[4004] = 2
+	st.RiddleStates[999999] = "Finish"
+	st.FlagBattleStates[888888] = "Finish"
+	st.FlagBattleTimes[888888] = 7
+	st.GatherWeapons[9001] = 1403401
+	st.GatherWeapons[9002] = 0
+	h.engine.saveWorldExt(pid, st)
+
+	h.engine.repairPlayerDataOnLogin(pid, &store.PlayerProfile{
+		PlayerID: pid, PlayerName: "example", Level: 1, SceneID: 1, ChannelID: 1,
+	})
+
+	got := h.engine.loadWorldExt(pid)
+	if got.RiddleStates[1551003] != "Finish" || got.FlagBattleStates[4004] != "Finish" || got.FlagBattleTimes[4004] != 2 {
+		t.Fatalf("legal cross-scene progress was removed: %+v", got)
+	}
+	if _, ok := got.RiddleStates[999999]; ok {
+		t.Fatalf("missing riddle 999999 was kept: %v", got.RiddleStates)
+	}
+	if _, ok := got.FlagBattleStates[888888]; ok {
+		t.Fatalf("missing flag battle 888888 was kept: %v", got.FlagBattleStates)
+	}
+	if _, ok := got.FlagBattleTimes[888888]; ok {
+		t.Fatalf("orphan flag battle time 888888 was kept: %v", got.FlagBattleTimes)
+	}
+	if got.GatherWeapons[9001] != 1403401 {
+		t.Fatalf("non-zero gather weapon was removed: %v", got.GatherWeapons)
+	}
+	if _, ok := got.GatherWeapons[9002]; ok {
+		t.Fatalf("zero gather weapon was kept: %v", got.GatherWeapons)
+	}
+}
+
+// TestRepairWorldExtSceneStateSkipsConfigCleanupWithoutTables 验证空表环境下不按配置删除进度但零值采集武器仍被清理
+//
+// TestRepairWorldExtSceneStateSkipsConfigCleanupWithoutTables verifies that an empty table keeps config-based cleanup skipped while zero gather weapons are still removed
+func TestRepairWorldExtSceneStateSkipsConfigCleanupWithoutTables(t *testing.T) {
+	h := newWorldTestHarness(t)
+	const pid uint32 = 30032
+
+	st := h.engine.loadWorldExt(pid)
+	st.RiddleStates[999999] = "Finish"
+	st.FlagBattleStates[888888] = "Finish"
+	st.GatherWeapons[9002] = 0
+	h.engine.saveWorldExt(pid, st)
+
+	h.engine.repairWorldExtSceneState(pid)
+
+	got := h.engine.loadWorldExt(pid)
+	if got.RiddleStates[999999] != "Finish" || got.FlagBattleStates[888888] != "Finish" {
+		t.Fatalf("empty tables should keep saved progress: %+v", got)
+	}
+	if _, ok := got.GatherWeapons[9002]; ok {
+		t.Fatalf("zero gather weapon was kept: %v", got.GatherWeapons)
+	}
+}
