@@ -51,7 +51,7 @@ func newGardenTestEnv(t *testing.T) *gardenTestEnv {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	engine := game.NewEngine(testConfig(t), reg, nil, st)
+	engine := game.NewTestEngine(t, testConfig(t), reg, nil, st)
 	const pid uint32 = 100020
 	if err := st.SavePlayer(context.Background(), &store.PlayerProfile{
 		PlayerID: pid, PlayerName: "example", Level: 1,

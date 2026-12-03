@@ -276,7 +276,7 @@ func (r3GenericNoopHandler) OnDisconnect(*netx.Session)          {}
 // TestR3Generic2304DurationPushFrame verifies PushGenericDurationNotice really emits a 2304 frame whose payload decodes strictly
 func TestR3Generic2304DurationPushFrame(t *testing.T) {
 	reg := r3GenericRegistry(t)
-	e := NewEngine(testConfig(t), reg, nil, nil)
+	e := NewTestEngine(t, testConfig(t), reg, nil, nil)
 	srv, cli := net.Pipe()
 	defer cli.Close()
 	sess := netx.NewSession(1, srv, reg, 1024, 3*time.Second)

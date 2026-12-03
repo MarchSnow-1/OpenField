@@ -65,7 +65,7 @@ func newGomokuTestEnv(t *testing.T) *gomokuTestEnv {
 
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(st)
-	engine := NewEngine(cfg, reg, tokens, st)
+	engine := NewTestEngine(t, cfg, reg, tokens, st)
 	return &gomokuTestEnv{reg: reg, engine: engine, mgr: NewGomokuManager()}
 }
 

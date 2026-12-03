@@ -47,7 +47,7 @@ func newTurntableTestEnv(t *testing.T) *turntableTestEnv {
 	}); err != nil {
 		t.Fatalf("save player: %v", err)
 	}
-	e := NewEngine(testConfig(t), env.reg, nil, st)
+	e := NewTestEngine(t, testConfig(t), env.reg, nil, st)
 	e.SetTables(env.tables)
 	return &turntableTestEnv{env: env, e: e, store: st, pid: pid}
 }

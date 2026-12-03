@@ -257,7 +257,7 @@ func (c *mpTestClient) countFrames(msgID uint32) int {
 
 func TestMPTeamCreateAndValidation(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	c := newMPTestClient(t, reg, e, 1, 101, "example_leader")
 	c.sess.SetLocation(game.DefaultHubSceneID, 1)
@@ -293,7 +293,7 @@ func TestMPTeamCreateAndValidation(t *testing.T) {
 
 func TestMPInviteJoinReadyAndStart(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 1, 201, "example_leader")
 	member := newMPTestClient(t, reg, e, 2, 202, "example_member")
@@ -364,7 +364,7 @@ func TestMPInviteJoinReadyAndStart(t *testing.T) {
 
 func TestMPBeaconActionsAndChannelQuery(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	c := newMPTestClient(t, reg, e, 3, 301, "example_leader")
 	c.sess.SetLocation(game.DefaultHubSceneID, 7)
@@ -415,7 +415,7 @@ func TestMPBeaconActionsAndChannelQuery(t *testing.T) {
 
 func TestMPRoomEventSettlementAndExit(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 4, 401, "example_leader")
 	member := newMPTestClient(t, reg, e, 5, 402, "example_member")
@@ -490,7 +490,7 @@ func TestMPRoomEventSettlementAndExit(t *testing.T) {
 
 func TestMPNotInTeamAndQuitDismiss(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 6, 501, "example_leader")
 	member := newMPTestClient(t, reg, e, 7, 502, "example_member")
@@ -531,7 +531,7 @@ func TestMPNotInTeamAndQuitDismiss(t *testing.T) {
 
 func TestMPConcurrentReady(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	var wg sync.WaitGroup
 	for i := uint32(0); i < 4; i++ {
@@ -574,7 +574,7 @@ func TestMPRoomSettlementGrantsItems(t *testing.T) {
 		t.Fatalf("open sqlite: %v", err)
 	}
 	defer st.Close()
-	e := game.NewEngine(testConfig(t), reg, nil, st)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, st)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 10, 901, "example_leader")
 	member := newMPTestClient(t, reg, e, 11, 902, "example_member")
@@ -646,7 +646,7 @@ func TestMPRoomSettlementGrantsItems(t *testing.T) {
 // TestMPRoomExitReclaimsEmptyRoom verifies the room is reclaimed when the last member exits and a second exit reports not in room
 func TestMPRoomExitReclaimsEmptyRoom(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 12, 903, "example_leader")
 	mp.HandleTeamCreate(e, leader.sess, leader.packet(2406, map[string]any{"team_name": "example_team"}))
@@ -673,7 +673,7 @@ func TestMPRoomExitReclaimsEmptyRoom(t *testing.T) {
 // TestMPTeamModeLimitsApplied verifies the TeamModeLimits callback drives the team size limit enforced on invites
 func TestMPTeamModeLimitsApplied(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	mp.TeamModeLimits = func(modeID, subModeID uint32) (uint32, uint32) {
 		return 1, 2
@@ -719,7 +719,7 @@ func expectStatusFrame(t *testing.T, frame mpFrame, want string) {
 // TestMPBeaconPlaceFillsMembersAndRefreshes verifies placement writes the full roster into the member map and a second placement refreshes the beacon
 func TestMPBeaconPlaceFillsMembersAndRefreshes(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	c := newMPTestClient(t, reg, e, 41, 4101, "example_leader")
 	c.sess.SetLocation(game.DefaultHubSceneID, 3)
@@ -794,7 +794,7 @@ func TestMPBeaconPlaceFillsMembersAndRefreshes(t *testing.T) {
 // TestMPBeaconNoticesUseDisjointAudiences verifies 2418 reaches members only, 2424 reaches non-member channel peers only, and each is sent once
 func TestMPBeaconNoticesUseDisjointAudiences(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 42, 4201, "example_leader")
 	member := newMPTestClient(t, reg, e, 43, 4202, "example_member")
@@ -840,7 +840,7 @@ func TestMPBeaconNoticesUseDisjointAudiences(t *testing.T) {
 // TestMPBeaconMemberListFollowsRoster verifies the beacon member map follows join, ready, and quit changes of the roster
 func TestMPBeaconMemberListFollowsRoster(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 45, 4301, "example_leader")
 	member := newMPTestClient(t, reg, e, 46, 4302, "example_member")
@@ -909,7 +909,7 @@ func TestMPBeaconMemberListFollowsRoster(t *testing.T) {
 // TestMPTeamDismissRemovesSceneBeacon verifies dismissal clears the beacon for former members and broadcasts a tombstone to other channel players
 func TestMPTeamDismissRemovesSceneBeacon(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 47, 4401, "example_leader")
 	member := newMPTestClient(t, reg, e, 48, 4402, "example_member")
@@ -963,7 +963,7 @@ func TestMPTeamDismissRemovesSceneBeacon(t *testing.T) {
 // TestMPLeaderDisconnectRemovesSceneBeacon verifies a leader disconnect dissolves the team and also broadcasts beacon removal
 func TestMPLeaderDisconnectRemovesSceneBeacon(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 50, 4501, "example_leader")
 	member := newMPTestClient(t, reg, e, 51, 4502, "example_member")

@@ -43,7 +43,7 @@ func newCharTestEnv(t *testing.T) *charTestEnv {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := testConfig(t)
-	e := game.NewEngine(cfg, reg, nil, st)
+	e := game.NewTestEngine(t, cfg, reg, nil, st)
 	e.SetTables(tables)
 	return &charTestEnv{reg: reg, tables: tables, e: e, st: st}
 }

@@ -44,7 +44,7 @@ func TestLobbyLoginAndPingFlow(t *testing.T) {
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(st)
 	acc, _ := tokens.IssueOrGet("example")
-	engine := game.NewEngine(cfg, reg, tokens, st)
+	engine := game.NewTestEngine(t, cfg, reg, tokens, st)
 
 	srvConn, cliConn := net.Pipe()
 	defer cliConn.Close()
@@ -279,7 +279,7 @@ func w2NewHarness(t *testing.T) *w2Harness {
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(st)
-	engine := game.NewEngine(cfg, reg, tokens, st)
+	engine := game.NewTestEngine(t, cfg, reg, tokens, st)
 	return &w2Harness{t: t, reg: reg, engine: engine, tokens: tokens, store: st, cfg: cfg}
 }
 

@@ -39,7 +39,7 @@ func lifeTestSetup(t *testing.T) (*gamedata.Tables, *protocol.Registry, store.St
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := testConfig(t)
-	e := game.NewEngine(cfg, reg, nil, st)
+	e := game.NewTestEngine(t, cfg, reg, nil, st)
 	e.SetTables(tables)
 	return tables, reg, st, e
 }

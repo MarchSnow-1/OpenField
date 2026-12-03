@@ -54,7 +54,7 @@ func newWorldTestHarness(t *testing.T) *worldTestHarness {
 
 	tokens := dispatch.NewTokenStore(st)
 	_, _ = tokens.IssueOrGet("example")
-	engine := NewEngine(testConfig(t), reg, tokens, st)
+	engine := NewTestEngine(t, testConfig(t), reg, tokens, st)
 	engine.SetTables(gamedata.Empty())
 	return &worldTestHarness{
 		reg:     reg,

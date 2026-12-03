@@ -50,7 +50,7 @@ func newProgTestEnv(t *testing.T, pid uint32) *progTestEnv {
 		t.Fatalf("save example player: %v", err)
 	}
 
-	engine := NewEngine(testConfig(t), reg, nil, st)
+	engine := NewTestEngine(t, testConfig(t), reg, nil, st)
 	tables := sharedClientTables(t)
 	engine.SetTables(tables)
 	srv, cli := net.Pipe()
