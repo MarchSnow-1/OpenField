@@ -42,7 +42,7 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(st)
 	acc, _ := tokens.IssueOrGet("example")
-	engine := game.NewEngine(cfg, reg, tokens, st)
+	engine := game.NewTestEngine(t, cfg, reg, tokens, st)
 	engine.SetTables(tables)
 
 	srvConn, cliConn := net.Pipe()
@@ -269,13 +269,29 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 	}
 	monsterID := uint32(9001)
 	if rows, err := tables.LoadSheet("Pet", "Pet"); err == nil {
+		// 按最小 MonsterID 选取可捕捉配置，避免 map 遍历顺序挑到无道具编号的行
+		// 可捕捉配置要求 MonsterID 与 ID 都为非零，与 loadPetConfigure 的判定一致
+		//
+		// Pick the smallest capturable MonsterID so map order cannot select a row without an item ID
+		// A capturable row needs both MonsterID and ID set, matching the loadPetConfigure check
+		bestID := uint32(0)
 		for _, row := range rows {
+			if row == nil {
+				continue
+			}
 			if f := row.Descriptor().Fields().ByName("MonsterID"); f != nil {
-				if v := row.Get(f).Int(); v > 0 {
-					monsterID = uint32(v)
-					break
+				candidate := uint32(row.Get(f).Int())
+				idField := row.Descriptor().Fields().ByName("ID")
+				if candidate == 0 || idField == nil || row.Get(idField).Int() == 0 {
+					continue
+				}
+				if bestID == 0 || candidate < bestID {
+					bestID = candidate
 				}
 			}
+		}
+		if bestID != 0 {
+			monsterID = bestID
 		}
 	}
 	sendReq(4531, 22, map[string]any{"monster_id": monsterID})
@@ -337,7 +353,7 @@ func e2eNewHarness(t *testing.T, cfg *config.Config) *e2eHarness {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	tokens := dispatch.NewTokenStore(st)
-	engine := game.NewEngine(cfg, reg, tokens, st)
+	engine := game.NewTestEngine(t, cfg, reg, tokens, st)
 	return &e2eHarness{t: t, reg: reg, engine: engine, tokens: tokens}
 }
 

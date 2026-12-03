@@ -23,7 +23,7 @@ func gachaBonusTestEngine(t *testing.T) (*Engine, *gamedata.Tables, store.Store)
 		t.Fatalf("open sqlite: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := NewEngine(testConfig(t), nil, nil, st)
+	e := NewTestEngine(t, testConfig(t), nil, nil, st)
 	e.SetTables(tables)
 	return e, tables, st
 }
@@ -39,30 +39,36 @@ func gachaBonusSeedPlayer(t *testing.T, st store.Store, pid uint32) {
 	}
 }
 
-// gachaBonusPosterItemID 找到静态表中第一个海报道具，用于触发海报附加奖励分支
-// gachaBonusPosterItemID finds the first poster item in the tables to trigger the poster bonus branch
+// gachaBonusPosterItemID 找到静态表中编号最小的海报道具，用于触发海报附加奖励分支
+// gachaBonusPosterItemID finds the smallest poster item ID in the tables to trigger the poster bonus branch
 func gachaBonusPosterItemID(t *testing.T, tables *gamedata.Tables) uint32 {
 	t.Helper()
+	found := uint32(0)
 	for id := range tables.Items {
-		if tables.ItemTagForID(id) == "EBagItemTag_Poster" {
-			return id
+		if tables.ItemTagForID(id) == "EBagItemTag_Poster" && (found == 0 || id < found) {
+			found = id
 		}
 	}
-	t.Skip("no poster item in loaded tables")
-	return 0
+	if found == 0 {
+		t.Skip("no poster item in loaded tables")
+	}
+	return found
 }
 
-// gachaBonusCharacterItemID 找到角色模板与其道具编号，用于触发角色卡附加奖励分支
-// gachaBonusCharacterItemID finds a character template and its item ID to trigger the card bonus branch
+// gachaBonusCharacterItemID 找到编号最小的角色模板与其道具编号，用于触发角色卡附加奖励分支
+// gachaBonusCharacterItemID finds the smallest character template ID and its item ID to trigger the card bonus branch
 func gachaBonusCharacterItemID(t *testing.T, tables *gamedata.Tables) (uint32, uint32) {
 	t.Helper()
+	foundID, foundItem := uint32(0), uint32(0)
 	for id, def := range tables.Characters {
-		if def.ItemID != 0 && tables.ItemTagForID(def.ItemID) == "EBagItemTag_Card" {
-			return id, def.ItemID
+		if def.ItemID != 0 && tables.ItemTagForID(def.ItemID) == "EBagItemTag_Card" && (foundID == 0 || id < foundID) {
+			foundID, foundItem = id, def.ItemID
 		}
 	}
-	t.Skip("no character item in loaded tables")
-	return 0, 0
+	if foundID == 0 {
+		t.Skip("no character item in loaded tables")
+	}
+	return foundID, foundItem
 }
 
 // gachaBonusExtra 读取指定 extras 条目的道具编号与数量字符串

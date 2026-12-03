@@ -420,18 +420,15 @@ func TestQuestDailyTaskNoticeCountsWishTreeTasks(t *testing.T) {
 	const pid = uint32(260101)
 	env.econSavePlayer(t, pid, 1)
 
-	// 找一个 NewType==7 与一个 NewType==4 任务
-	// Pick one NewType==7 and one NewType==4 quest
+	// 取 NewType==7 与 NewType==4 编号最小的任务，避免 map 遍历顺序改变样本
+	// Pick the smallest NewType==7 and NewType==4 quest IDs so map order cannot change the samples
 	var wishQID, partQID uint32
 	for qid, meta := range env.tables.Quests {
-		if wishQID == 0 && meta.NewType == 7 {
+		if meta.NewType == 7 && (wishQID == 0 || qid < wishQID) {
 			wishQID = qid
 		}
-		if partQID == 0 && meta.NewType == 4 {
+		if meta.NewType == 4 && (partQID == 0 || qid < partQID) {
 			partQID = qid
-		}
-		if wishQID != 0 && partQID != 0 {
-			break
 		}
 	}
 	if wishQID == 0 || partQID == 0 {
