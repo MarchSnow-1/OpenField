@@ -1,0 +1,46 @@
+# Local temporary workspace scripts and scratch configs
+/.dev/
+
+# Binaries & build artifacts
+/bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+*.test
+
+# Every data/ directory is local runtime state and is never committed
+data/
+
+# Local databases & logs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/logs/
+*.log
+
+# Local configs & TLS keys
+configs/config.yaml
+configs/config.local.yaml
+*.pem
+*.key
+*.crt
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# NPM
+node_modules/
+
+# Session artifacts written by the development harness
+/.dsh-drop/
+
+# protocoldata/tables.gz is our own container format and is committed on purpose
+# so a clone can start without parsing a client installation
+!/protocoldata/tables.gz
