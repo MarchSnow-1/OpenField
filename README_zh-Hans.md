@@ -202,6 +202,6 @@ go run ./cmd/ofdecode \
 
 欢迎提交 Issue 反馈问题
 
-也可加入 [Discord](https://discord.gg/dkwkusCQuy) 交流
+也可加入 [Discord](https://discord.gg/vY23XCEcK5) 交流
 
 如发现问题, 请一并提供：**服务端控制台的输出** + **对应的客户端截图**

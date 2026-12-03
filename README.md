@@ -202,6 +202,6 @@ Passing `-redact` scrubs credential fields, so captures can be shared safely whi
 
 Issues are welcome
 
-You can also join the [Discord](https://discord.gg/dkwkusCQuy) to chat
+You can also join the [Discord](https://discord.gg/vY23XCEcK5) to chat
 
 When reporting a problem, please include **the server console output** and **a screenshot of the client**
