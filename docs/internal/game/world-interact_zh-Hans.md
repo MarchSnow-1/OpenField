@@ -1,8 +1,8 @@
 # 世界交互与区域
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/game/world_interact.go`、`internal/game/area.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

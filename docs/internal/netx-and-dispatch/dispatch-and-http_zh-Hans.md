@@ -1,8 +1,8 @@
 # HTTP Dispatch、控制台与协议注册表
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/dispatch/server.go`、`internal/dispatch/tls.go`、`internal/console/console.go`、`internal/protocol/registry.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

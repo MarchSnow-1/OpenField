@@ -1,8 +1,8 @@
 # 持久化存储
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/store/store.go`、`internal/store/sqlstore.go`、`internal/store/sqlite.go`、`internal/store/mysql.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

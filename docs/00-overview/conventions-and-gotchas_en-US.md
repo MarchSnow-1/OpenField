@@ -1,8 +1,8 @@
 # OpenField Global Conventions
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: Entire repository (`cmd/`, `pkg/`, `protocoldata/`, `internal/`)
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Lock Ordering Rules
 

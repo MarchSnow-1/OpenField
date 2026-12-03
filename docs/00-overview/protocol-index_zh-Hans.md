@@ -1,8 +1,8 @@
 # 协议全量索引
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/protocol/registry.go`、`internal/dispatch/server.go`、`internal/game/*.go`、`protocoldata/tables.gz`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 索引说明
 

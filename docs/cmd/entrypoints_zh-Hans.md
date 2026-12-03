@@ -1,8 +1,8 @@
 # 命令行入口
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`cmd/openfield/main.go`、`cmd/ofdecode/main.go`、`cmd/ofextract/main.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，ofextract 读取客户端目录并生成协议数据容器
 

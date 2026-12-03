@@ -1,8 +1,8 @@
 # 副本、战斗扩展、深渊与首领挑战
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/game/world_dungeon.go`、`internal/game/combat_world_ext.go`、`internal/game/abyss_bossrush.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

@@ -1,8 +1,8 @@
 # TCP Transport and Session Layer
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/netx/session.go`, `internal/netx/server.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

@@ -1,8 +1,8 @@
 # 公共库
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`pkg/il2cppproto/extract.go`、`pkg/pcapreader/pcap.go`、`pkg/unityfs/unityfs.go`、`pkg/unityfs/yooasset.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 行号均相对仓库根目录的对应文件；行数沿用 `docs/internal/netx-and-dispatch/netx_zh-Hans.md` 的非空行口径，四个 Go 文件的物理总行数分别为 360、363、508、314
 

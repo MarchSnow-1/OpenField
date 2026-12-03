@@ -1,8 +1,8 @@
 # Quests, Achievements, Manuals, and Blessings
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/progression.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 This document describes the protocol, state, and reward-claim behavior of this module
 

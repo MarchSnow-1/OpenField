@@ -1,8 +1,8 @@
 # Shared Packages
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `pkg/il2cppproto/extract.go`, `pkg/pcapreader/pcap.go`, `pkg/unityfs/unityfs.go`, `pkg/unityfs/yooasset.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 Line numbers are relative to the corresponding files at the repository root; the line-count convention follows the non-empty-line convention in `docs/internal/netx-and-dispatch/netx_en-US.md`, and the physical total line counts of the four Go files are 360, 363, 508, and 314, respectively
 

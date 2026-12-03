@@ -1,8 +1,8 @@
 # Dungeons, Combat Extensions, the Abyss, and Boss Rush
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/world_dungeon.go`, `internal/game/combat_world_ext.go`, `internal/game/abyss_bossrush.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

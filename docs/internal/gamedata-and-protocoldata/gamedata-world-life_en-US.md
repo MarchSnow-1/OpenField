@@ -1,8 +1,8 @@
 # Activities, life professions, laplace tree, and scene tables
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/gamedata/activity.go`, `internal/gamedata/life.go`, `internal/gamedata/laplace_tree.go`, `internal/gamedata/scenes.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 All line numbers refer to the corresponding files relative to the repository root
 

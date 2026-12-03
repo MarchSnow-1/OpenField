@@ -1,8 +1,8 @@
 # Gardens, Life Skills, and Pet Social Features
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/garden.go`, `internal/game/life_skill.go`, `internal/game/life_pet_social.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

@@ -1,8 +1,8 @@
 # Persistent Storage
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/store/store.go`, `internal/store/sqlstore.go`, `internal/store/sqlite.go`, `internal/store/mysql.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

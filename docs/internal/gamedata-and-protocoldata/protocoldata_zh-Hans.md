@@ -1,8 +1,8 @@
 # 协议数据容器
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`protocoldata/protocoldata.go`、`protocoldata/build.go`、`protocoldata/rowjson.go`、`protocoldata/sceneasset.go`、`protocoldata/descriptors.go`、`protocoldata/inspect.go`、`protocoldata/meta.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

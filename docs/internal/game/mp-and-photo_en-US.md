@@ -1,8 +1,8 @@
 # Multiplayer Lobby and Photo Share
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/mp_room.go`, `internal/game/photo_share.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 This module implements the server-side flows for multiplayer teams, beacons, rooms, and photo share
 

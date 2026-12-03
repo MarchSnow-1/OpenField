@@ -1,8 +1,8 @@
 # Complete Protocol Index
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/protocol/registry.go`, `internal/dispatch/server.go`, `internal/game/*.go`, `protocoldata/tables.gz`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Index Notes
 

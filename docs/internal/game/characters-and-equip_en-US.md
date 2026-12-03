@@ -1,8 +1,8 @@
 # Characters, Equipment, and Outfit Dye
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/characters.go`, `internal/game/equipment.go`, `internal/game/outfit_dye.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

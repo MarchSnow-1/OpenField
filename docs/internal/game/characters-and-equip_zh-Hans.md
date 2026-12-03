@@ -1,8 +1,8 @@
 # 角色、装备与时装染色
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/game/characters.go`、`internal/game/equipment.go`、`internal/game/outfit_dye.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

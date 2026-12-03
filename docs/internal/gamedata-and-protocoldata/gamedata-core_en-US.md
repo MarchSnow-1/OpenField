@@ -1,8 +1,8 @@
 # Static Table Core Loader
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/gamedata/gamedata.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

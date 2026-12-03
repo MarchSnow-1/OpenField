@@ -1,8 +1,8 @@
 # 活动、商业化与邮件体力
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/game/activity.go`、`internal/game/commerce_generic.go`、`internal/game/ext_routes.go`、`internal/game/mail_energy.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 
 

@@ -1,8 +1,8 @@
 # Protocol Data Container
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `protocoldata/protocoldata.go`, `protocoldata/build.go`, `protocoldata/rowjson.go`, `protocoldata/sceneasset.go`, `protocoldata/descriptors.go`, `protocoldata/inspect.go`, `protocoldata/meta.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

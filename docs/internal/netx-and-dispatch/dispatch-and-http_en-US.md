@@ -1,8 +1,8 @@
 # HTTP Dispatch, Console, and Protocol Registry
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/dispatch/server.go`, `internal/dispatch/tls.go`, `internal/console/console.go`, `internal/protocol/registry.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

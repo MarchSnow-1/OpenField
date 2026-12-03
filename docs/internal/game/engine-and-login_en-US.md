@@ -1,8 +1,8 @@
 # Engine and Login
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/engine.go`, `internal/game/unlock.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

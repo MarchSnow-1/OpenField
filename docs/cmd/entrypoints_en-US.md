@@ -1,8 +1,8 @@
 # Command-Line Entrypoints
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `cmd/openfield/main.go`, `cmd/ofdecode/main.go`, `cmd/ofextract/main.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 openfield starts the server, ofdecode reads pcap files and outputs decoded records, and ofextract reads the client directory and generates a protocol data container
 

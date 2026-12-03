@@ -1,8 +1,8 @@
 # 社交、小游戏、分片锁与能力
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/game/social_music_ext.go`、`internal/game/gomoku.go`、`internal/game/lock_seq.go`、`internal/game/r4_commission.go`、`internal/game/profile_ability.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

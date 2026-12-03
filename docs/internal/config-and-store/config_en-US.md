@@ -1,8 +1,8 @@
 # Configuration Loading
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/config/config.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Scope of Responsibilities
 

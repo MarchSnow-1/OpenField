@@ -1,8 +1,8 @@
 # 活动、生活、星云树与场景表
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/gamedata/activity.go`、`internal/gamedata/life.go`、`internal/gamedata/laplace_tree.go`、`internal/gamedata/scenes.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 行号均相对仓库根目录的对应文件
 

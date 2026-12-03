@@ -1,8 +1,8 @@
 # Inventory, Shop, and Gacha
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/inventory.go`, `internal/game/shop.go`, `internal/game/gacha.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

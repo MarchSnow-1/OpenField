@@ -1,8 +1,8 @@
 # Social, Minigames, Sharded Locks, and Abilities
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/social_music_ext.go`, `internal/game/gomoku.go`, `internal/game/lock_seq.go`, `internal/game/r4_commission.go`, `internal/game/profile_ability.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 

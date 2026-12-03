@@ -1,8 +1,8 @@
 # 背包、商店与抽卡
 
-> 覆盖源码：
-> 核对基线：
-> 最后核对：
+> 覆盖源码：`internal/game/inventory.go`、`internal/game/shop.go`、`internal/game/gacha.go`
+> 核对基线：`61f2604`
+> 最后核对：2026-12-03
 
 ## 1. 模块定位与职责边界
 

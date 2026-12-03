@@ -1,8 +1,8 @@
 # OpenField Documentation Hub
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: Repository documentation index (covering `cmd/`, `pkg/`, `protocoldata/`, `internal/`)
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 This directory holds the Chinese documentation that mirrors the code structure: 20 fragment documents + 3 overview documents (architecture, global conventions, protocol index), with this file as the main entry point
 

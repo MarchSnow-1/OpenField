@@ -1,8 +1,8 @@
 # Activities, Commerce, Mail, and Energy
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/activity.go`, `internal/game/commerce_generic.go`, `internal/game/ext_routes.go`, `internal/game/mail_energy.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 
 

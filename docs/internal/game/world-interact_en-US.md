@@ -1,8 +1,8 @@
 # World Interaction and Areas
 
-> Source files:
-> Baseline commit:
-> Last verified:
+> Source files: `internal/game/world_interact.go`, `internal/game/area.go`
+> Baseline commit: `61f2604`
+> Last verified: 2026-12-03
 
 ## 1. Module Positioning and Responsibility Boundaries
 
