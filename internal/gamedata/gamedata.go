@@ -343,6 +343,9 @@ type Tables struct {
 	Characters              map[uint32]CharacterDef
 	CharacterOrder          []uint32
 	CharacterAchieveRewards map[uint32]CharacterAchieveRewardDef
+	AchieveQuests           map[uint32]AchieveQuestDef
+	AchieveQuestGroups      map[uint32]AchieveQuestGroupDef
+	AchieveRewardPools      map[uint32]uint32
 	Weapons                 map[uint32]WeaponDef
 	WeaponByItemID          map[uint32]WeaponDef
 	Armors                  map[uint32]ArmorDef
@@ -521,6 +524,32 @@ type AchieveCond struct {
 	CountParam uint32
 }
 
+// AchieveQuestGroupInfoEntry 描述 AchieveQuest.AchieveQuestGroup 中子条目引用的成就条件与奖励池
+//
+// AchieveQuestGroupInfoEntry describes one condition and reward pool reference inside an AchieveQuest.AchieveQuestGroup row
+type AchieveQuestGroupInfoEntry struct {
+	AchieveConditionID uint32
+	GroupID            uint32
+	RewardID           uint32
+}
+
+// AchieveQuestGroupDef 描述 AchieveQuest.AchieveQuestGroup 中的一组成就条目
+//
+// AchieveQuestGroupDef describes one achievement group row from AchieveQuest.AchieveQuestGroup
+type AchieveQuestGroupDef struct {
+	ID    uint32
+	Infos []AchieveQuestGroupInfoEntry
+}
+
+// AchieveQuestDef 描述 AchieveQuest.AchieveQuest 中的分组元数据与整组奖励池
+//
+// AchieveQuestDef describes one group row from AchieveQuest.AchieveQuest with its group reward pool
+type AchieveQuestDef struct {
+	ID             uint32
+	AchieveGroupID uint32
+	RewardID       uint32
+}
+
 // Empty 返回初始化完所有映射表但不包含任何条目的空 Tables 实例
 //
 // Empty returns an initialized Tables instance with empty maps
@@ -530,6 +559,9 @@ func Empty() *Tables {
 		Items:                    make(map[uint32]ItemDef),
 		Characters:               make(map[uint32]CharacterDef),
 		CharacterAchieveRewards:  make(map[uint32]CharacterAchieveRewardDef),
+		AchieveQuests:            make(map[uint32]AchieveQuestDef),
+		AchieveQuestGroups:       make(map[uint32]AchieveQuestGroupDef),
+		AchieveRewardPools:       make(map[uint32]uint32),
 		Weapons:                  make(map[uint32]WeaponDef),
 		WeaponByItemID:           make(map[uint32]WeaponDef),
 		Armors:                   make(map[uint32]ArmorDef),
@@ -1511,6 +1543,36 @@ func (d CharacterAchieveRewardDef) FindByNum(num uint32) (CharacterAchieveReward
 	return CharacterAchieveRewardEntry{}, false
 }
 
+// AchieveGroupRewardPool 返回成就分组的整组奖励池 ID
+// 分组编号来自 AchieveQuest.AchieveQuest.AchieveGroupID，与 1755 请求的 groupId 同口径
+// 表缺失或奖励池为 0 时返回 false，由调用方决定是否走兜底
+//
+// AchieveGroupRewardPool returns the group reward pool ID for an achievement group
+// The group ID comes from AchieveQuest.AchieveQuest.AchieveGroupID and matches the 1755 groupId
+// A missing table or zero pool ID returns false so the caller can decide on a fallback
+func (t *Tables) AchieveGroupRewardPool(groupID uint32) (uint32, bool) {
+	if t == nil {
+		return 0, false
+	}
+	def, ok := t.AchieveQuests[groupID]
+	return def.RewardID, ok && def.RewardID > 0
+}
+
+// AchieveRewardPool 返回单条成就条件的奖励池 ID
+// 条件编号来自 AchieveQuest.AchieveQuestGroupInfo.AchieveConditionID，与 1759 请求的 achieveId 同口径
+// 表缺失或奖励池为 0 时返回 false，由调用方决定是否走兜底
+//
+// AchieveRewardPool returns the reward pool ID for one achievement condition
+// The condition ID comes from AchieveQuest.AchieveQuestGroupInfo.AchieveConditionID and matches the 1759 achieveId
+// A missing table or zero pool ID returns false so the caller can decide on a fallback
+func (t *Tables) AchieveRewardPool(achieveID uint32) (uint32, bool) {
+	if t == nil {
+		return 0, false
+	}
+	poolID, ok := t.AchieveRewardPools[achieveID]
+	return poolID, ok && poolID > 0
+}
+
 // QuickTier 描述快速获取材料表中某个玩家等级档位的单次产出与体力消耗
 //
 // QuickTier describes per-sweep output and vitality cost for one player-level tier in the quick obtaining table
@@ -1783,6 +1845,7 @@ func (t *Tables) loadUnlockLists() {
 			}
 		}
 	}
+	t.loadAchieveQuests()
 	if rows, err := t.LoadSheet("Level", "PlayerLevel"); err == nil {
 		for id := range rows {
 			if id > 0 && uint32(id) > t.MaxPlayerLevel {
@@ -1807,6 +1870,50 @@ func (t *Tables) loadUnlockLists() {
 			}
 		}
 		sort.Slice(t.WorldLevelAchieves, func(i, j int) bool { return t.WorldLevelAchieves[i] < t.WorldLevelAchieves[j] })
+	}
+}
+
+// loadAchieveQuests 加载成就分组与单条成就的奖励池引用
+// 分组奖励取自 AchieveQuest.AchieveQuest.RewardID，单条奖励取自 AchieveQuestGroupInfo.RewardID
+// 奖励池 ID 只做引用登记，实际道具由 PoolRewards 按需展开
+//
+// loadAchieveQuests loads reward pool references for achievement groups and single entries
+// The group reward comes from AchieveQuest.AchieveQuest.RewardID and a single reward from AchieveQuestGroupInfo.RewardID
+// Only pool IDs are indexed here, while actual items are expanded on demand by PoolRewards
+func (t *Tables) loadAchieveQuests() {
+	if rows, err := t.LoadSheet("AchieveQuest", "AchieveQuest"); err == nil {
+		for id, row := range rows {
+			gid := uint32(getInt32(row, "AchieveGroupID"))
+			if gid == 0 {
+				gid = uint32(id)
+			}
+			t.AchieveQuests[gid] = AchieveQuestDef{
+				ID:             uint32(id),
+				AchieveGroupID: gid,
+				RewardID:       uint32(getInt32(row, "RewardID")),
+			}
+		}
+	}
+	if rows, err := t.LoadSheet("AchieveQuest", "AchieveQuestGroup"); err == nil {
+		for id, row := range rows {
+			def := AchieveQuestGroupDef{ID: uint32(id)}
+			for _, sub := range t.listField(row, "AchieveQuestGroupInfo") {
+				condID := uint32(getInt32(sub, "AchieveConditionID"))
+				if condID == 0 {
+					continue
+				}
+				poolID := uint32(getInt32(sub, "RewardID"))
+				def.Infos = append(def.Infos, AchieveQuestGroupInfoEntry{
+					AchieveConditionID: condID,
+					GroupID:            uint32(getInt32(sub, "GroupID")),
+					RewardID:           poolID,
+				})
+				if poolID > 0 {
+					t.AchieveRewardPools[condID] = poolID
+				}
+			}
+			t.AchieveQuestGroups[def.ID] = def
+		}
 	}
 }
 
