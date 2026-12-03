@@ -1,0 +1,113 @@
+name: "🐛 Bug Report / 上报 Bug"
+description: "Report a bug / 报告 Bug"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 📖 Before submitting, please check the [documentation](https://github.com/MarchSnow-1/OpenField) or [Issues](https://github.com/MarchSnow-1/OpenField/issues) first to see if a similar topic already exists.
+        >
+        > 📖 提交前请先检查 [文档](https://github.com/MarchSnow-1/OpenField) 或 [Issues](https://github.com/MarchSnow-1/OpenField/issues) 中是否已有相关内容
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "🐛 Description / 描述"
+      placeholder: |
+        Describe the bug
+        请描述你遇到的 Bug
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "🔄 Steps to Reproduce / 复现步骤"
+      description: "The more precise this is, the faster it can be fixed / 越精确越容易定位"
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "✅ Expected Behavior / 期望行为"
+      placeholder: |
+        What you expected to happen
+        你期望发生什么
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: "❌ Actual Behavior / 实际行为"
+      placeholder: |
+        What actually happened
+        实际发生了什么
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: component
+    attributes:
+      label: "🧩 Affected Area / 问题模块"
+      description: "Check every area that applies / 勾选所有相关模块"
+      options:
+        - label: "Dispatch & login / HTTP Dispatch 与登录鉴权"
+        - label: "Gateway & protocol / Game TCP 网关与协议编解码"
+        - label: "Scene & sync / 场景、移动与实体同步"
+        - label: "Characters & inventory / 角色、装备、背包与养成"
+        - label: "Quests, shop & gacha / 任务、活动、商店与抽卡"
+        - label: "Multiplayer, garden & minigames / 联机、家园、宠物与小游戏"
+        - label: "Storage / 数据库持久化（SQLite / MySQL）"
+        - label: "Config, logs & console / 配置、日志与控制台命令"
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "🏗️ Environment / 运行环境"
+      description: "Version, OS/arch, storage driver, and client region/version help pinpoint the code path / 版本、系统架构、存储驱动与客户端区服版本有助于快速定位代码路径"
+      placeholder: |
+        OpenField version or commit:
+        OS & architecture (e.g. Windows amd64 / Linux arm64):
+        Storage driver (SQLite / MySQL):
+        Client region & version:
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: "📄 Server Config / 服务端配置"
+      description: "Paste your redacted configs/config.yaml (remove passwords, tokens, and private keys) / 粘贴脱敏后的 configs/config.yaml（请先移除密码、凭证和私钥）"
+      render: yaml
+      placeholder: |
+        Paste redacted configs/config.yaml here
+        请在此粘贴脱敏后的 configs/config.yaml
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "📋 Server Log / 服务端日志"
+      description: "Running with -debug (or log.debug: true) and attaching logs/openfield.log around the failure is usually the most useful part of a report / 开启 -debug（或 log.debug: true）复现后附上 logs/openfield.log 出错前后的片段，这通常是报告中**最有价值**的部分"
+      render: shell
+      placeholder: |
+        Attach logs/openfield.log, or paste the relevant lines
+        请附上 logs/openfield.log，或粘贴相关行
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: "📝 Additional Context / 其他补充"
+      description: "Screenshots, recordings, whether it is reproducible / 截图、录屏、问题是否可复现"
+    validations:
+      required: false

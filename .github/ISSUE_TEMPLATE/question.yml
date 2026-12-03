@@ -1,0 +1,67 @@
+name: "❓ Question / 提问"
+description: "Ask a question / 提出问题或咨询"
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 📖 Before submitting, please check the [documentation](https://github.com/MarchSnow-1/OpenField) or [Issues](https://github.com/MarchSnow-1/OpenField/issues) first to see if a similar topic already exists.
+        >
+        > 📖 提交前请先检查 [文档](https://github.com/MarchSnow-1/OpenField) 或 [Issues](https://github.com/MarchSnow-1/OpenField/issues) 中是否已有相关内容
+
+  - type: textarea
+    id: question
+    attributes:
+      label: "❓ Question / 问题描述"
+      placeholder: |
+        Describe your question
+        请描述你的问题
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: "🔍 What I Tried / 已尝试的方案"
+      placeholder: |
+        What have you tried so far
+        你已经尝试了什么
+    validations:
+      required: false
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "🏗️ Environment / 运行环境"
+      description: "Often answers half the question by itself: most issues are version- or environment-specific / 往往能直接回答一半问题：多数情况与版本或运行环境有关"
+      placeholder: |
+        OpenField version or commit:
+        OS & architecture:
+        Storage driver (SQLite / MySQL):
+        Client region & version:
+    validations:
+      required: false
+
+  - type: textarea
+    id: config
+    attributes:
+      label: "📄 Server Config / 服务端配置"
+      render: yaml
+      placeholder: |
+        Paste redacted configs/config.yaml if relevant
+        如相关，请粘贴脱敏后的 configs/config.yaml
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "📋 Server Log / 服务端日志"
+      description: "If behaviour looks wrong, run with -debug (or log.debug: true) and attach the relevant lines from logs/openfield.log / 如果行为异常，请开启 -debug（或 log.debug: true）并附上 logs/openfield.log 的相关片段"
+      render: shell
+      placeholder: |
+        Paste or attach the log file
+        请粘贴或附上日志文件
+    validations:
+      required: false
