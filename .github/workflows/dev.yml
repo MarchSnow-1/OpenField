@@ -55,12 +55,12 @@ jobs:
             platform: linux-arm64
             ext: ""
 
-          - os: ubuntu-22.04
-            goos: linux
-            goarch: arm
-            goarm: "7"
-            platform: linux-armv7
-            ext: ""
+          # - os: ubuntu-22.04
+          #   goos: linux
+          #   goarch: arm
+          #   goarm: "7"
+          #   platform: linux-armv7
+          #   ext: ""
 
           # ===== macOS =====
           - os: macos-15-intel
@@ -69,11 +69,11 @@ jobs:
             platform: darwin-amd64
             ext: ""
 
-          - os: macos-latest
-            goos: darwin
-            goarch: arm64
-            platform: darwin-arm64
-            ext: ""
+          # - os: macos-latest
+          #   goos: darwin
+          #   goarch: arm64
+          #   platform: darwin-arm64
+          #   ext: ""
 
     steps:
       - name: Checkout
