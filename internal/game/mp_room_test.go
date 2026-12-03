@@ -148,9 +148,9 @@ func (c *mpTestClient) readFrame() mpFrame {
 
 func (c *mpTestClient) readUntil(msgID uint32) mpFrame {
 	c.t.Helper()
-	for i := 0; i < 12; i++ {
-		frame := c.readFrame()
-		if frame.msgID == msgID {
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if frame := c.readFrame(); frame.msgID == msgID {
 			return frame
 		}
 	}

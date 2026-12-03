@@ -1,27 +1,32 @@
-// 本文件提供测试专用的引擎构造与生命周期断言，确保测试结束后后台同步协程退出
+// 本文件提供测试专用的引擎构造与生命周期断言，确保测试结束后后台协程与测试开关退出
 //
-// This file provides test-only engine construction and a lifecycle assertion so background sync goroutines exit after tests
+// This file provides test-only engine construction and a lifecycle assertion so background goroutines and test switches exit after tests
 package game
 
 import (
+	"context"
+	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"openfield/internal/config"
 	"openfield/internal/dispatch"
+	"openfield/internal/gamedata"
 	"openfield/internal/protocol"
 	"openfield/internal/store"
 )
 
 // NewTestEngine 创建引擎并在测试结束时调用 Close
-// 测试通过它替代 NewEngine，避免后台 runSceneSyncLoop 跨用例累积
+// 测试通过它替代 NewEngine，避免后台协程与钓鱼延迟开关跨用例累积
 //
 // NewTestEngine creates an engine and calls Close when the test ends
-// Tests use it instead of NewEngine so background runSceneSyncLoop goroutines do not accumulate across cases
+// Tests use it instead of NewEngine so background goroutines and the fishing delay switch do not accumulate across cases
 func NewTestEngine(t *testing.T, cfg *config.Config, reg *protocol.Registry, tokens *dispatch.TokenStore, st store.Store) *Engine {
 	t.Helper()
 	e := NewEngine(cfg, reg, tokens, st)
 	t.Cleanup(e.Close)
+	t.Cleanup(func() { fishingResultDelayOverride.Store(0) })
 	return e
 }
 
@@ -42,4 +47,28 @@ func TestEngineCloseStopsSceneSyncLoop(t *testing.T) {
 	if got := runtime.NumGoroutine(); got > baseline+2 {
 		t.Fatalf("goroutines after engine close = %d, baseline = %d", got, baseline)
 	}
+}
+
+// TestEngineCloseCancelsFishingResults 验证 Close 会摘除待下发的钓鱼结果并等待其协程退出
+// 延迟覆盖值设为小时级，因此取消发生在发货之前，存储随后关闭也不会遇到在途写库
+//
+// TestEngineCloseCancelsFishingResults verifies that Close removes pending fishing results and waits for their goroutines
+// The delay override is hour-scale, so cancellation happens before delivery and no store write races with the later close
+func TestEngineCloseCancelsFishingResults(t *testing.T) {
+	st, err := store.Open(context.Background(), store.Config{
+		Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db"),
+	})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	e := NewTestEngine(t, nil, nil, nil, st)
+	e.SetFishingResultDelay(time.Hour)
+	e.scheduleFishingResult(1013, gamedata.LifeTypeFishing, &gamedata.LifeRecipeDef{
+		ID: 1, OutputItemID: 101, ProficiencyGain: 1,
+	}, 101, 1, 3)
+	e.Close()
+	if got := len(fishingResultPending[e]); got != 0 {
+		t.Fatalf("pending fishing results after close = %d, want 0", got)
+	}
+	_ = st.Close()
 }

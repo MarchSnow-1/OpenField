@@ -194,10 +194,10 @@ func TestLifeLevelUpAndSkillList(t *testing.T) {
 			}
 			e.HandleLifeCraft(c.sess, c.packet(1379, map[string]any{"food_id": r.ID}), 1380, gamedata.LifeTypeCooking, "food_id")
 			c.readUntil(1380)
-			// 制作回包之后可能还有 1368 与 1378；等级成就封顶后 1378 不再下发，因此用可超时退出的 drain 收尾
+			// 制作回包之后按序读取 1368，后续 1378 由下一次 readUntil 跳过
 			//
-			// The craft reply may be followed by 1368 and 1378; once level achievements hit their caps no 1378 is sent, so a timeout-tolerant drain collects the rest
-			c.drain()
+			// Read 1368 after the craft reply, and let the next readUntil skip any later 1378
+			c.readUntil(1368)
 		}
 	}
 

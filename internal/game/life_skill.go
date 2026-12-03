@@ -1610,6 +1610,12 @@ func (e *Engine) cancelFishingResult(pid uint32) bool {
 //
 // scheduleFishingResult starts one cancellable result delivery outside the player lock and grants only when the delay elapses
 func (e *Engine) scheduleFishingResult(pid uint32, lifeType int32, chosen *gamedata.LifeRecipeDef, outItemID, pondID, costTime uint32) {
+	e.fishingLifeMu.Lock()
+	if e.fishingClosing {
+		e.fishingLifeMu.Unlock()
+		return
+	}
+	e.fishingWG.Add(1)
 	pending := &fishingPendingResult{cancel: make(chan struct{})}
 	fishingResultMu.Lock()
 	if fishingResultPending[e] == nil {
@@ -1617,9 +1623,11 @@ func (e *Engine) scheduleFishingResult(pid uint32, lifeType int32, chosen *gamed
 	}
 	fishingResultPending[e][pid] = pending
 	fishingResultMu.Unlock()
+	e.fishingLifeMu.Unlock()
 
 	delay := e.fishingResultDelay(costTime)
 	go func() {
+		defer e.fishingWG.Done()
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {
@@ -1635,6 +1643,25 @@ func (e *Engine) scheduleFishingResult(pid uint32, lifeType int32, chosen *gamed
 		}
 		e.finishFishingResult(pid, lifeType, chosen, outItemID, pondID)
 	}()
+}
+
+// cancelFishingWork 停止本引擎尚未下发的钓鱼结果，供 Close 在存储关闭前调用
+// 已从登记中摘除的任务仍由各自协程收尾，调用方通过 fishingWG 等待它们退出
+//
+// cancelFishingWork stops pending fishing results for this engine and is called by Close before the store closes
+// Tasks already removed from the registry finish in their own goroutines, which callers wait for through fishingWG
+func (e *Engine) cancelFishingWork() {
+	e.fishingLifeMu.Lock()
+	e.fishingClosing = true
+	e.fishingLifeMu.Unlock()
+	fishingResultMu.Lock()
+	defer fishingResultMu.Unlock()
+	byPID := fishingResultPending[e]
+	for pid, pending := range byPID {
+		close(pending.cancel)
+		delete(byPID, pid)
+	}
+	delete(fishingResultPending, e)
 }
 
 // finishFishingResult 在延迟结束后发放鱼类并推送 1374、1368、1718、1378，玩家离线时不再发放
