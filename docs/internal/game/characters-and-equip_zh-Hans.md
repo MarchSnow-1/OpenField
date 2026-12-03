@@ -17,6 +17,7 @@
 | 武器与护甲强化 | `handleWeaponStrength` / `handleArmorStrength` 与各自的 `*StrengthCost` / `*StrengthConfigID` | `equipment.go:838`、`equipment.go:900`、`equipment.go:730`、`equipment.go:760`、`equipment.go:790`、`equipment.go:809` |
 | 染色解锁、选染剂、随机取色、染色、保存 | `handleOutfitDyeUnlockIndex` / `handleOutfitColorantSelect` / `handleOutfitRandomColor` / `handleOutfitDye` / `handleOutFitDyeSave` | `outfit_dye.go:269`、`outfit_dye.go:331`、`outfit_dye.go:357`、`outfit_dye.go:387`、`outfit_dye.go:450` |
 | 角色与装备、外观的协作 | `ensureDefaultEquipment` 在读取装备或角色快照时补齐默认武器与生活工具；`buildSceneOutfitPreset` 把生效预设与已保存色板转成场景同步结构 | `equipment.go:317`、`characters.go:1266` |
+| 登录读档的武器预设对齐 | `repairLoginWeaponReferences` 在 1005 前把在用预设与 `wearer_id` 对齐，不新增装备实例 | `player_selfheal.go:120-173` |
 
 不负责的范围：
 
@@ -156,7 +157,7 @@
 
 | MsgID | 消息名 | 方向 | Handler | 核心字段与单位 |
 | --- | --- | --- | --- | --- |
-| 1006 | PlayerMainDataRsp | 服务端→客户端 | 无（`engine.go:1368-1369` 填充） | `unSaveOutfitDyeScheme:message`、`totalGuaranteeDyeNum:uint32` |
+| 1006 | PlayerMainDataRsp | 服务端→客户端 | 无（`engine.go:1372-1373` 填充） | `unSaveOutfitDyeScheme:message`、`totalGuaranteeDyeNum:uint32` |
 | 1400 | PackNotice | 服务端→客户端 | 无（保存成功后发送，`outfit_dye.go:501`） | `items:message[]`（`buildSinglePackItemWithDye`） |
 | 1645 | OutfitDyeUnlockIndexReq | 客户端→服务端 | `handleOutfitDyeUnlockIndex`（`outfit_dye.go:269`） | `outfitId:uint32`、`index:uint32` |
 | 1646 | OutfitDyeUnlockIndexRsp | 服务端→客户端 | 无（由 `handleOutfitDyeUnlockIndex` 发送，`outfit_dye.go:311`） | `status` |
@@ -332,6 +333,7 @@ sequenceDiagram
 | 染色解锁扣费失败不写 `UnlockedSchemes` | 写入发生在 `status == "StatusCode_OK"` 分支内，`outfit_dye.go:293-308` |
 | 未解锁方案不能保存色板 | `saveFlag && (outfitID == 0 || !st.UnlockedSchemes[outfitID][schemeIdx])` 时回 `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`，`outfit_dye.go:463-465` |
 | 实例号只增不复用旧号 | `NextID` 加载时拉齐到最大实例号，新增实例前置递增，`equipment.go:104-137`、`equipment.go:486-488` |
+| 登录自检不改动被他人引用的实例 | 空闲实例才补 `wearer_id`，被其他角色预设引用的实例保持原状，`player_selfheal.go:157-165` |
 
 装备与染色 handler 未使用 `lockPlayer`（对比 `characters.go:574-575` 与 `outfit_dye.go:269-312`）
 
@@ -373,3 +375,4 @@ sequenceDiagram
 | `TestEquipDisassembleClearsInscription` | 分解武器时清除对应铭文记录 | `go test ./internal/game -run TestEquipDisassembleClearsInscription -count=1` |
 | `TestEquipDisassembleWornWeaponDoesNotResurrect` | 分解穿戴中武器后角色预设与外观引用不复活 | `go test ./internal/game -run TestEquipDisassembleWornWeaponDoesNotResurrect -count=1` |
 | `TestEquipDisassembleRejectsLockedInstanceWithTables` | 加载真实表时锁定实例仍使分解被拒 | `go test ./internal/game -run TestEquipDisassembleRejectsLockedInstanceWithTables -count=1` |
+| `TestRepairPlayerDataOnLoginAlignsWeaponReferences` | 预设指向缺失或他人实例时改写为本角色穿戴中武器，预设指向空闲实例时补 `wearer_id`，被他人占用的实例不动 | `go test ./internal/game -run TestRepairPlayerDataOnLoginAlignsWeaponReferences -count=1` |

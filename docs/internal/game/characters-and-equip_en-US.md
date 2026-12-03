@@ -17,6 +17,7 @@
 | Weapon and armor strengthen | `handleWeaponStrength` / `handleArmorStrength` and their respective `*StrengthCost` / `*StrengthConfigID` | `equipment.go:838`, `equipment.go:900`, `equipment.go:730`, `equipment.go:760`, `equipment.go:790`, `equipment.go:809` |
 | Dye unlock, colorant selection, random color picking, dyeing, and saving | `handleOutfitDyeUnlockIndex` / `handleOutfitColorantSelect` / `handleOutfitRandomColor` / `handleOutfitDye` / `handleOutFitDyeSave` | `outfit_dye.go:269`, `outfit_dye.go:331`, `outfit_dye.go:357`, `outfit_dye.go:387`, `outfit_dye.go:450` |
 | Coordination between characters, equipment, and appearance | `ensureDefaultEquipment` fills in the default weapon and life tools when reading equipment or a character snapshot; `buildSceneOutfitPreset` converts the active preset and saved palette into a scene synchronization structure | `equipment.go:317`, `characters.go:1266` |
+| Weapon preset alignment on login load | `repairLoginWeaponReferences` aligns the active preset with `wearer_id` before 1005 without creating equipment instances | `player_selfheal.go:120-173` |
 
 Out of scope:
 
@@ -156,7 +157,7 @@ Message names come from the `FileDescriptorSet` of `protocoldata/tables.gz` (`pr
 
 | MsgID | Message name | Direction | Handler | Core fields and units |
 | --- | --- | --- | --- | --- |
-| 1006 | PlayerMainDataRsp | Server → Client | None (filled in at `engine.go:1368-1369`) | `unSaveOutfitDyeScheme:message`, `totalGuaranteeDyeNum:uint32` |
+| 1006 | PlayerMainDataRsp | Server → Client | None (filled in at `engine.go:1372-1373`) | `unSaveOutfitDyeScheme:message`, `totalGuaranteeDyeNum:uint32` |
 | 1400 | PackNotice | Server → Client | None (sent after a successful save, `outfit_dye.go:501`) | `items:message[]` (`buildSinglePackItemWithDye`) |
 | 1645 | OutfitDyeUnlockIndexReq | Client → Server | `handleOutfitDyeUnlockIndex` (`outfit_dye.go:269`) | `outfitId:uint32`, `index:uint32` |
 | 1646 | OutfitDyeUnlockIndexRsp | Server → Client | None (sent by `handleOutfitDyeUnlockIndex`, `outfit_dye.go:311`) | `status` |
@@ -332,6 +333,7 @@ Character level up, breakthrough, star up, and skill level up hold `lockPlayer(p
 | A failed dye-unlock deduction does not write `UnlockedSchemes` | The write happens inside the `status == "StatusCode_OK"` branch, `outfit_dye.go:293-308` |
 | A palette cannot be saved to a scheme that is not unlocked | When `saveFlag && (outfitID == 0 || !st.UnlockedSchemes[outfitID][schemeIdx])`, return `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`, `outfit_dye.go:463-465` |
 | Instance IDs only increase, and old IDs are not reused | On load, `NextID` is raised to the maximum instance ID, and new instances pre-increment it, `equipment.go:104-137`, `equipment.go:486-488` |
+| The login self-check leaves instances referenced by others unchanged | Only an unclaimed instance gains a `wearer_id`, while an instance referenced by another character's preset stays untouched, `player_selfheal.go:157-165` |
 
 Equipment and dye handlers do not use `lockPlayer` (compare `characters.go:574-575` with `outfit_dye.go:269-312`)
 
@@ -373,3 +375,4 @@ The cross-file chains in sections 5.4 and 5.5 have the following additional acce
 | `TestEquipDisassembleClearsInscription` | Disassembling a weapon clears its inscription records | `go test ./internal/game -run TestEquipDisassembleClearsInscription -count=1` |
 | `TestEquipDisassembleWornWeaponDoesNotResurrect` | After disassembling an equipped weapon, character preset and appearance references do not resurrect | `go test ./internal/game -run TestEquipDisassembleWornWeaponDoesNotResurrect -count=1` |
 | `TestEquipDisassembleRejectsLockedInstanceWithTables` | With real tables loaded, a locked instance still causes disassemble to be rejected | `go test ./internal/game -run TestEquipDisassembleRejectsLockedInstanceWithTables -count=1` |
+| `TestRepairPlayerDataOnLoginAlignsWeaponReferences` | A preset pointing to a missing or foreign instance is rewritten to the character's worn weapon, an unclaimed instance gains a `wearer_id`, and instances claimed by others stay untouched | `go test ./internal/game -run TestRepairPlayerDataOnLoginAlignsWeaponReferences -count=1` |

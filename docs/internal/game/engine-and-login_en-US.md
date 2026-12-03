@@ -1,8 +1,8 @@
 # Engine and Login
 
-> Source files: `internal/game/engine.go`, `internal/game/unlock.go`
+> Source files: `internal/game/engine.go`, `internal/game/unlock.go`, `internal/game/player_selfheal.go`
 > Baseline commit: `61f2604`
-> Last verified: 2026-12-03
+> Last verified: 2026-12-04
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -12,10 +12,11 @@ The header comment of `engine.go` defines this module as the v0.1.0 game busines
 | --- | --- | --- |
 | MsgID routing and authentication gate | `OnPacket`: rejected-session interception, unauthenticated interception, log truncation, seq deduplication, `switch msgID` | `engine.go:366-1049` |
 | Three-step login handshake and session takeover | 1001/1003/1005 handlers | `engine.go:1109`, `engine.go:1254`, `engine.go:1328` |
-| Lobby initialization burst | 1006, 1400, 1706, 1940/1580/2584/1454, 1931, 1016, and catch-up frames | `engine.go:1345-1454`, `unlock.go:139-223` |
-| Heartbeat, voluntary logout, and log authentication | 1007/1008, 1009/1010, 2201/2202 | `engine.go:1701`, `engine.go:1714`, `engine.go:2402` |
-| Scene sync cadence | `runSceneSyncLoop` merges 1203 records into 1206; 1208/1352 perform periodic time alignment | `engine.go:171-255`, `engine.go:2586`, `engine.go:2653` |
+| Lobby initialization burst | 1006, 1400, 1706, 1940/1580/2584/1454, 1931, 1016, and catch-up frames | `engine.go:1349-1458`, `unlock.go:139-223` |
+| Heartbeat, voluntary logout, and log authentication | 1007/1008, 1009/1010, 2201/2202 | `engine.go:1705`, `engine.go:1718`, `engine.go:2406` |
+| Scene sync cadence | `runSceneSyncLoop` merges 1203 records into 1206; 1208/1352 perform periodic time alignment | `engine.go:171-255`, `engine.go:2590`, `engine.go:2657` |
 | Fallback for unrouted requests | Replies with a minimal `StatusCode_OK` only for messages whose names end in `Req` and whose adjacent `Rsp` exists | `engine.go:1036-1047`, `protocol/registry.go:340-352` |
+| Login self-check and automatic repair | `repairPlayerDataOnLogin` corrects abnormal channels, weapon preset references, and world_ext residue before 1006 assembly | `engine.go:1335`, `player_selfheal.go:41` |
 
 What this module explicitly does not handle:
 
@@ -24,10 +25,10 @@ What this module explicitly does not handle:
 | Definition of scene channel membership and same-screen state structures | `SceneManager` / `SceneKey` / `BuildScenePlayer` in `scene.go` | `engine.go:77`, `scene.go:673` |
 | Inventory read/write and item consumption implementation | `inventory.go` (`loadInventory` / `ConsumeItem` / `itemDetailPushSafe`) | `inventory.go:211`, `inventory.go:815` |
 | Team, room, and multiplayer gameplay state | `MPManager` in `mp_room.go` | `engine.go:83`, `engine.go:960-992` |
-| State of world interactables such as chairs, campfires, vehicles, and areas | `WorldInteractManager` in `world_interact.go` | `engine.go:80`, `engine.go:1629` |
-| Business logic for photo walls, gomoku, shops, progression, and events | `photo_share.go`, `gomoku.go`, `shop.go`, `progression.go`, `activity.go` / `ext_routes.go` | `engine.go:81-82`, `engine.go:637-639`, `engine.go:1398` |
+| State of world interactables such as chairs, campfires, vehicles, and areas | `WorldInteractManager` in `world_interact.go` | `engine.go:80`, `engine.go:1633` |
+| Business logic for photo walls, gomoku, shops, progression, and events | `photo_share.go`, `gomoku.go`, `shop.go`, `progression.go`, `activity.go` / `ext_routes.go` | `engine.go:81-82`, `engine.go:637-639`, `engine.go:1402` |
 
-Boundary note: `engine.go` receives 1203 packets, clamps the `ping` field, and constructs 1206 with its cadence, but the channel member table and snapshot cache for 1206 come from `scene.go` (`engine.go:2070-2120`, `engine.go:1990-2068`).
+Boundary note: `engine.go` receives 1203 packets, clamps the `ping` field, and constructs 1206 with its cadence, but the channel member table and snapshot cache for 1206 come from `scene.go` (`engine.go:2074-2124`, `engine.go:1994-2072`).
 
 Collaboration interfaces with other modules:
 
@@ -35,7 +36,7 @@ Collaboration interfaces with other modules:
 | --- | --- | --- |
 | `netx.Session` | Parameters of `OnConnect` / `OnDisconnect` / `OnPacket` | `engine.go:269`, `engine.go:335`, `engine.go:366` |
 | `protocol.Registry` | `NewEngine` input; decoding and fallback encoding | `engine.go:102`, `engine.go:1063`, `engine.go:1093` |
-| `store.Store` | `NewEngine` input; profile and KV persistence | `engine.go:102`, `engine.go:1214`, `engine.go:2421` |
+| `store.Store` | `NewEngine` input; profile and KV persistence | `engine.go:102`, `engine.go:1214`, `engine.go:2425` |
 | `dispatch.TokenStore` | `NewEngine` input; reverse lookup of 1001 tokens | `engine.go:1119` |
 | `gamedata.Tables` | Injected via `SetTables`, initially `gamedata.Empty()` | `engine.go:119`, `engine.go:260` |
 | `SceneManager` / `PlayerLockTable` / `SeqDeduper` | Created inside `NewEngine` | `engine.go:120-122` |
@@ -57,18 +58,18 @@ Key `Engine` fields (only state directly read and written by this module):
 | `rejectMu` / `rejectedSess` | `RWMutex` / `map[uint64]uint32` | Registry of sessions rejected due to takeover or voluntary logout, keyed by session ID | `engine.go:87-88` |
 | `invMu` | `Mutex` | Shared critical section for inventory, garden, world state, dyeing, and Wishing Tree snapshots | `engine.go:89` |
 | `chatMu` / `chatChannelByS` / three `Hist` values | `RWMutex` / maps and slices | Chat channel index and scene/room/private-chat histories | `engine.go:90-94` |
-| `logTokenMu` / `logTokensByPID` | `RWMutex` / `map[uint32]string` | Log-server tokens issued on each login, kept in process memory only | `engine.go:95-96`, `engine.go:2372-2384` |
+| `logTokenMu` / `logTokensByPID` | `RWMutex` / `map[uint32]string` | Log-server tokens issued on each login, kept in process memory only | `engine.go:95-96`, `engine.go:2376-2388` |
 
 Where state is stored:
 
 | State | Storage location | Key / namespace | Location |
 | --- | --- | --- | --- |
 | Online sessions, rejection registry, chat history, log tokens, dedup windows | Process memory only | No persistent key | `engine.go:85-96`, `engine.go:79` |
-| Player profile (name/level/experience/avatar/scene/channel, etc.) | `store.GetPlayer` / `SavePlayer` | Read and written by `PlayerID`, not through `player_kv` | `engine.go:1214`, `engine.go:1247`, `engine.go:1905` |
-| Whether it is the first login of the day | `player_kv` | `namespace=player_login`, `k=last_login_date`, value `2006-01-02` | `engine.go:1513-1533` |
-| Free-form archive fields | `player_kv` | `namespace=archive`, `k` taken from the request `key` | `engine.go:2421`, `engine.go:2436` |
-| Tutorial records | `player_kv` | `namespace=tutorial`, `k` taken from `tutorial_id` | `engine.go:2544` |
-| Number of monthly-card reward days claimed | `player_kv` | `namespace=month_card`, `k=reward_days` | `engine.go:1501`, `commerce_generic.go:99` |
+| Player profile (name/level/experience/avatar/scene/channel, etc.) | `store.GetPlayer` / `SavePlayer` | Read and written by `PlayerID`, not through `player_kv` | `engine.go:1214`, `engine.go:1247`, `engine.go:1909` |
+| Whether it is the first login of the day | `player_kv` | `namespace=player_login`, `k=last_login_date`, value `2006-01-02` | `engine.go:1517-1537` |
+| Free-form archive fields | `player_kv` | `namespace=archive`, `k` taken from the request `key` | `engine.go:2425`, `engine.go:2440` |
+| Tutorial records | `player_kv` | `namespace=tutorial`, `k` taken from `tutorial_id` | `engine.go:2548` |
+| Number of monthly-card reward days claimed | `player_kv` | `namespace=month_card`, `k=reward_days` | `engine.go:1505`, `commerce_generic.go:99` |
 | Inventory item JSON | `player_kv` | `namespace=inventory`, `k=items_json` | `inventory.go:24-25`, `inventory.go:216` |
 | World state JSON (including Wishing Tree nodes) | `player_kv` | `namespace=world`, `k=state_json` | `world_dungeon.go:26-27`, `world_dungeon.go:577` |
 
@@ -82,7 +83,7 @@ MemorialMode (memorial server) differences:
 | An existing profile with `p.Level < maxLv` | Raise the level to `maxLv` and call `SavePlayer` immediately | `engine.go:1215-1218` |
 | A newly created profile | `initialLevel = maxLv`, otherwise 1 | `engine.go:1226-1229` |
 | Source of the cap | `tables.MaxPlayerLevel`, falling back to 50 when missing or zero | `engine.go:1195-1200` |
-| Post-login synchronization | Send 1520 right after 1006 with the final `level` and `exp` so already-loaded player models stay aligned | `engine.go:1393`, `engine.go:2565-2579` |
+| Post-login synchronization | Send 1520 right after 1006 with the final `level` and `exp` so already-loaded player models stay aligned | `engine.go:1397`, `engine.go:2569-2583` |
 
 ## 3. Protocol and Entry Point Inventory
 
@@ -402,22 +403,22 @@ Inbound messages uniformly use `Req`, and no `Notify` message enters the `OnPack
 | --- | --- | --- | --- | --- |
 | 1 | 1001 `VerifyLoginTokenReq` | 1002 `VerifyLoginTokenRsp` | `engine.go:1109-1193` | Request: `login_token`, `sdkUid`, `device_uuid`, `account_type` (defaults to 16666 in the request); response: `account_type`, `device_uuid`, `is_server_open=true`, `sdkUid`, `user_id`, `time_left=4294967295` (uint32 sentinel, unit to be confirmed) |
 | 2 | 1003 `PlayerLoginReq` | 1004 `PlayerLoginRsp` | `engine.go:1254-1326` | Request: `is_reconnect`, `client_seq_id`, `server_seq_id`, `force_scene_id`; response: `server_time_ms` is a Unix millisecond timestamp carried as a string (`now.UnixMilli()`, `engine.go:1319`), `register_time` is a Unix second timestamp (`engine.go:1243`), `server_time_zone=28800` (value from the source, unit to be confirmed), `region_name` (uses `example` when absent from configuration), `client_log_server_token` |
-| 3 | 1005 `PlayerMainDataReq` | 1006 `PlayerMainDataRsp` | `engine.go:1328-1388` | `create_time` is a Unix second timestamp; `accountType=16666`; `unlockFunctions` comes from `allUnlockFunctions()`; `sex` is converted to an enum name via `sexEnumName`; `scene_id` / `channel_id` come from the profile |
-| 4 | — | 1720 `AchieveNotice` | `engine.go:1392`, `progression.go:1556` | Backfills achievement progress from stored data; skipped when `e.tables == nil` |
-| 5 | — | 1520 `PlayerLevelExpNotice` | `engine.go:1393`, `engine.go:2570-2579` | `level` / `exp` are absolute values from the profile; used for synchronization after a memorial server raises the level |
-| 6 | — | 1352 `PlayerTimeOffsetNotice` | `engine.go:1394`, `engine.go:2680-2689` | `server_real_time` is a Unix millisecond timestamp; `player_time_offset` is a second-level offset set to 0 at login, and the proto3 zero value is omitted from the packet |
-| 7 | — | 1984 / 1990 / 1994 / 2124 / 2138 / 2634, a six-packet event initialization burst | `engine.go:1398`, `ext_routes.go:239-250` | `openTime` / `closeTime` are millisecond values of the event window; not sent when `e.tables == nil` (`activity.go:89-91`) |
-| 8 | — | 1400 `PackNotice` (up to 250 items per frame) | `engine.go:1403-1444`, `unlock.go:205-220` | Sends statically renderable inventory items first, then appends persisted weapon instances; an empty result still produces one empty frame; `tempPackMaxSize` is 50 for an empty packet |
-| 9 | — | 1706 `ShopInitNotice` | `engine.go:1445`, `shop.go:107-127` | `playerShop` is omitted when tables are missing, and `StatusCode_OK` is still returned |
-| 10 | — | 2601 `DailyTaskUpdateNotice` | `engine.go:1446` | Daily task initialization snapshot |
+| 3 | 1005 `PlayerMainDataReq` | 1006 `PlayerMainDataRsp` | `engine.go:1328-1392` | `create_time` is a Unix second timestamp; `accountType=16666`; `unlockFunctions` comes from `allUnlockFunctions()`; `sex` is converted to an enum name via `sexEnumName`; `scene_id` / `channel_id` come from the profile |
+| 4 | — | 1720 `AchieveNotice` | `engine.go:1396`, `progression.go:1556` | Backfills achievement progress from stored data; skipped when `e.tables == nil` |
+| 5 | — | 1520 `PlayerLevelExpNotice` | `engine.go:1397`, `engine.go:2574-2583` | `level` / `exp` are absolute values from the profile; used for synchronization after a memorial server raises the level |
+| 6 | — | 1352 `PlayerTimeOffsetNotice` | `engine.go:1398`, `engine.go:2684-2693` | `server_real_time` is a Unix millisecond timestamp; `player_time_offset` is a second-level offset set to 0 at login, and the proto3 zero value is omitted from the packet |
+| 7 | — | 1984 / 1990 / 1994 / 2124 / 2138 / 2634, a six-packet event initialization burst | `engine.go:1402`, `ext_routes.go:239-250` | `openTime` / `closeTime` are millisecond values of the event window; not sent when `e.tables == nil` (`activity.go:89-91`) |
+| 8 | — | 1400 `PackNotice` (up to 250 items per frame) | `engine.go:1407-1448`, `unlock.go:205-220` | Sends statically renderable inventory items first, then appends persisted weapon instances; an empty result still produces one empty frame; `tempPackMaxSize` is 50 for an empty packet |
+| 9 | — | 1706 `ShopInitNotice` | `engine.go:1449`, `shop.go:107-127` | `playerShop` is omitted when tables are missing, and `StatusCode_OK` is still returned |
+| 10 | — | 2601 `DailyTaskUpdateNotice` | `engine.go:1450` | Daily task initialization snapshot |
 | 11 | — | 1940 / 2010 / 1580 / 2584 / 1454 / 1400 (cosmetics batch) | `unlock.go:139-223` | 1940 is sent whether or not the expression list is empty; 2010/1580 are sent only when the corresponding IDs are non-empty; `tress` in 2584 is keyed by tree ID strings; `blessTreeTimeLayout="2006-01-02 15:04:05"` is parsed in the local time zone; cosmetics 1400 carries 250 items per frame |
-| 12 | — | 1931 `ChangeChatChannelRsp` | `engine.go:1448-1451` | `channel_id` comes from the profile |
-| 13 | — | 1016 `SceneDataNotice` | `engine.go:1453`, `engine.go:1625-1650` | Builds a full scene snapshot after joining the channel; `data.tod_time` is the number of seconds in the day (`world_interact.go:998-1001`) |
-| 14 | — | 1922 (one frame per same-channel player with a persisted pose) | `engine.go:1652-1668` | Unicast only to the newly joined player, with `actionStatus` / `pushType` / `playerId` |
-| 15 | — | 1206 `PlayerSceneSyncDataNotice` (snapshots of existing players in the same channel) | `engine.go:1670-1677` | Encoded directly with `dynamicpb` by `buildSceneSyncNoticeBytes`, without JSON |
-| 16 | — | 1938 `ChatMsgRecordInitNotice` | `engine.go:1679-1691` | Catches up recent chat records for the scene channel, up to 50 messages (`engine.go:2153-2159`) |
-| 17 | — | 1208 `ServerSceneSyncDataNotice` (ENTER, other players only) | `engine.go:1693-1698` | `action_type=SceneActionType_ENTER`, carrying a `player` snapshot |
-| 18 | 1007 `PlayerPingReq` | 1008 `PlayerPingRsp` | `engine.go:1701-1712` | Both `client_time_ms` and `server_time_ms` are millisecond timestamps; the request field descriptor is `int64`, but after `protojson` decodes it into JSON it is carried as a string, and the handler reads it as a string as well |
+| 12 | — | 1931 `ChangeChatChannelRsp` | `engine.go:1452-1455` | `channel_id` comes from the profile |
+| 13 | — | 1016 `SceneDataNotice` | `engine.go:1457`, `engine.go:1629-1654` | Builds a full scene snapshot after joining the channel; `data.tod_time` is the number of seconds in the day (`world_interact.go:998-1001`) |
+| 14 | — | 1922 (one frame per same-channel player with a persisted pose) | `engine.go:1656-1672` | Unicast only to the newly joined player, with `actionStatus` / `pushType` / `playerId` |
+| 15 | — | 1206 `PlayerSceneSyncDataNotice` (snapshots of existing players in the same channel) | `engine.go:1674-1681` | Encoded directly with `dynamicpb` by `buildSceneSyncNoticeBytes`, without JSON |
+| 16 | — | 1938 `ChatMsgRecordInitNotice` | `engine.go:1683-1695` | Catches up recent chat records for the scene channel, up to 50 messages (`engine.go:2157-2163`) |
+| 17 | — | 1208 `ServerSceneSyncDataNotice` (ENTER, other players only) | `engine.go:1697-1702` | `action_type=SceneActionType_ENTER`, carrying a `player` snapshot |
+| 18 | 1007 `PlayerPingReq` | 1008 `PlayerPingRsp` | `engine.go:1705-1716` | Both `client_time_ms` and `server_time_ms` are millisecond timestamps; the request field descriptor is `int64`, but after `protojson` decodes it into JSON it is carried as a string, and the handler reads it as a string as well |
 
 Frame-count note: the number of downlink frames after 1005 is not fixed — event snapshots, wishing trees, chat history, and the number of players in the channel all change it; `engine_test.go` uses "collect all required MsgIDs" rather than a fixed frame count (`engine_test.go:151-178`), and the scene snapshot case widens its read window to 40 frames (`engine_test.go:611-614`).
 
@@ -428,9 +429,9 @@ Frame-count note: the number of downlink frames after 1005 is not fixed — even
 | An unauthenticated session (`pid==0`) sends a message other than 1001/2201 | Adjacent `Rsp` + `StatusCode_ACCOUNT_UNAUTH`; silent if it cannot be constructed safely | `engine.go:387-393`, `engine.go:1063-1091` |
 | 1001 token is invalid | 1002 + `StatusCode_INVALID_TOKEN`, then `sess.Close()` | `engine.go:1119-1131` |
 | The 1001 session is already bound to another account | 1002 + `StatusCode_FAIL` | `engine.go:1137-1142` |
-| The 1201 follow target is offline | 1202 + `StatusCode_CANT_JOIN_PLAYER_CURRENT_SCENE_CHANNEL`, echoing `target_player_id` | `engine.go:1793-1802` |
-| The 1201 target is online but is not a teammate or friend | 1202 + `StatusCode_BAD_REQ` | `engine.go:1806-1815` |
-| 2201 token mismatch or unauthenticated session | 2202 + `StatusCode_INVALID_TOKEN` | `engine.go:2402-2413` |
+| The 1201 follow target is offline | 1202 + `StatusCode_CANT_JOIN_PLAYER_CURRENT_SCENE_CHANNEL`, echoing `target_player_id` | `engine.go:1797-1806` |
+| The 1201 target is online but is not a teammate or friend | 1202 + `StatusCode_BAD_REQ` | `engine.go:1810-1819` |
+| 2201 token mismatch or unauthenticated session | 2202 + `StatusCode_INVALID_TOKEN` | `engine.go:2406-2417` |
 | 2587 primary table or node configuration is missing | 2588 + `StatusCode_BAD_REQ`, with no hard-coded reward fallback | `world_dungeon.go:2705-2716` |
 | An unrouted real `Req` whose adjacent `Rsp` contains a `status` enum | Adjacent `Rsp` + `StatusCode_OK`; no fallback for `Notice` messages or unassigned MsgIDs | `engine.go:1036-1047`, `protocol/registry.go:340-352` |
 
@@ -440,7 +441,7 @@ Frame-count note: the number of downlink frames after 1005 is not fixed — even
 
 | Table (Excel.sheet) | Primary key / index key | Use in this module | Fallback when missing | Location |
 | --- | --- | --- | --- | --- |
-| `PlayerUnlock.PlayerUnlock` | Row `ID` | 1006 `unlockFunctions` full feature unlock | Falls back to 19 hard-coded IDs: 13 `100000xxx` plus `101000000..101000005`; 1006 still returns `StatusCode_OK` | `engine.go:1366`, `unlock.go:35-56`, `gamedata.go:1598` |
+| `PlayerUnlock.PlayerUnlock` | Row `ID` | 1006 `unlockFunctions` full feature unlock | Falls back to 19 hard-coded IDs: 13 `100000xxx` plus `101000000..101000005`; 1006 still returns `StatusCode_OK` | `engine.go:1370`, `unlock.go:35-56`, `gamedata.go:1598` |
 | `Expression.Expression` | Row `ID` | 1940 `expressionId` | An empty list still sends one 1940 frame | `unlock.go:140-150`, `gamedata.go:1599` |
 | `Action.ActionInfo` | Row `ID` | 2010 `actionIdLst` / `studyAction` | 2010 is not sent when the ID list is empty | `unlock.go:161-167`, `gamedata.go:1600` |
 | `Flag.Flag` | Row `ID` | 1580 `flagIds` | 1580 is not sent when the ID list is empty | `unlock.go:168-173`, `gamedata.go:1601` |
@@ -451,8 +452,8 @@ Frame-count note: the number of downlink frames after 1005 is not fixed — even
 | `MoonStone.StoneAreaData` | Row `ID`, with `BadgeAreas` keyed by `SceneID` | Appends the badge-area unlock item `UnlockItemID` to the login 1400 packet | Nothing appended; no error status returned | `gamedata.go:2006-2029`, `unlock.go:187-202` |
 | `Level.PlayerLevel` | Maximum row `ID` | Cap for `maxPlayerLevel()` | Falls back to 50 | `engine.go:1195-1200`, `gamedata.go:1786-1792` |
 | `Level.WorldLevel` | Maximum row field `Level` (IDs are 1..6, Level is 0..5) | Cap for `maxWorldLevel()` | Falls back to 5 | `engine.go:1202-1207`, `gamedata.go:1793-1801` |
-| `SceneConfigs` (`ScenesConfigAsset.json`) | Scene ID; takes `Borns[0]` | Player spawn point for 1016 | Falls back first to the 11 built-in scenes in `ResolveDefaultSpawn`, then to hub city 9999 `(2415,-1,960)` for unknown scenes | `engine.go:1556-1563`, `scenes.go:179-195`, `scene.go:616-640` |
-| `Item.Item` (tags checked via `ItemTagForID`) | Item `ID` | Filters out equipment items in 1400 that cannot be rendered from static configuration alone | When `e.tables == nil`, `itemDetailPushSafe` returns false and the item is filtered out; the status code is unchanged | `engine.go:1413-1418`, `inventory.go:810-825` |
+| `SceneConfigs` (`ScenesConfigAsset.json`) | Scene ID; takes `Borns[0]` | Player spawn point for 1016 | Falls back first to the 11 built-in scenes in `ResolveDefaultSpawn`, then to hub city 9999 `(2415,-1,960)` for unknown scenes | `engine.go:1560-1567`, `scenes.go:179-195`, `scene.go:616-640` |
+| `Item.Item` (tags checked via `ItemTagForID`) | Item `ID` | Filters out equipment items in 1400 that cannot be rendered from static configuration alone | When `e.tables == nil`, `itemDetailPushSafe` returns false and the item is filtered out; the status code is unchanged | `engine.go:1417-1422`, `inventory.go:810-825` |
 
 Indirect dependencies (read by cross-file helpers called from `engine.go` and not expanded here): `Shop*` tables affect the `playerShop` in 1706 via `buildShopInitNoticePayload` (`shop.go:107-127`); the main event table and the `ActivitySign` / `ActivityQuest` / `ActivityRegular` / `ActivityGift` / battle-pass / turntable sub-tables determine the contents of the six notifications 1984/1990/1994/2124/2138/2634 (`ext_routes.go:76-97`, `ext_routes.go:239-250`); the achievement condition table determines the backfill scope of 1720 (`progression.go:1556-1559`).
 
@@ -494,7 +495,7 @@ flowchart TD
   R --> S["1016 + 1922 + 1206 + 1938 + ENTER 1208"]
 ```
 
-Key ordering constraint: `UpdateLiveState` must be called after `scenes.Join`; otherwise the session does not yet belong to the target channel bucket and the live-state cache entry is discarded (`engine.go:1618-1624`, `engine.go:1631-1634`).
+Key ordering constraint: `UpdateLiveState` must be called after `scenes.Join`; otherwise the session does not yet belong to the target channel bucket and the live-state cache entry is discarded (`engine.go:1622-1628`, `engine.go:1635-1638`).
 
 ### 5.2 Session Takeover (Repeated Login with the Same Account)
 
@@ -536,11 +537,23 @@ flowchart TD
   K -- No --> M["Log only, without broadcasting LEAVE"]
 ```
 
-The 1009 voluntary logout follows a different order: reply with 1010 first, then call `markSessionRejected` and `Close()`, and only then disband actions, release interactables, call `scenes.Leave`, broadcast LEAVE and call `mp.HandlePlayerDisconnect`, finally clearing the dedup window with an ownership check (`engine.go:1714-1736`). Closing the connection first keeps cleanup from delaying the close, so the client reads 1010 or the end of the connection instead of waiting.
+The 1009 voluntary logout follows a different order: reply with 1010 first, then call `markSessionRejected` and `Close()`, and only then disband actions, release interactables, call `scenes.Leave`, broadcast LEAVE and call `mp.HandlePlayerDisconnect`, finally clearing the dedup window with an ownership check (`engine.go:1718-1740`). Closing the connection first keeps cleanup from delaying the close, so the client reads 1010 or the end of the connection instead of waiting.
 
 ### 5.4 Channel Switching and Teleportation
 
-Key chain for 1201 `ChangeSceneChannelReq`: parse `scene_id` / `channel_label` / `channel_id` / `target_player_label` → if the target is offline, reply with the 1202-specific error code; if permission is insufficient, reply with `BAD_REQ` → read the target channel → `cancelMultiActionPartners` → `ReleasePlayer(old channel)` → `scenes.Leave` and send 1208 LEAVE to other players in the old channel → reply with 1202 → save the profile location → `enterSceneAndBroadcastAt` writes the request's `pos` / `rot` after `Join` succeeds, then sends 1016 (`engine.go:1774-1908`).
+Key chain for 1201 `ChangeSceneChannelReq`: parse `scene_id` / `channel_label` / `channel_id` / `target_player_label` → if the target is offline, reply with the 1202-specific error code; if permission is insufficient, reply with `BAD_REQ` → read the target channel → `cancelMultiActionPartners` → `ReleasePlayer(old channel)` → `scenes.Leave` and send 1208 LEAVE to other players in the old channel → reply with 1202 → save the profile location → `enterSceneAndBroadcastAt` writes the request's `pos` / `rot` after `Join` succeeds, then sends 1016 (`engine.go:1778-1912`).
+
+### 5.5 Login Self-Check and Automatic Repair
+
+Before assembling main data, 1005 calls `repairPlayerDataOnLogin`, which handles abnormal channels, detached weapon presets, and world_ext residue, with all three branches persisting only on an actual change (`engine.go:1335`, `player_selfheal.go:41`, `player_selfheal.go:180-192`):
+
+| Check | Trigger | Repair action | Persistence and log |
+| --- | --- | --- | --- |
+| Abnormal channel outside home scenes | `SceneID` is neither 100 nor 9999, and `ChannelID == pid` or `ChannelID > 1000` | `ChannelID` is reset to 1 | `SavePlayer` only on an actual change, logging `[game] repair login channel ...` (`player_selfheal.go:45-54`) |
+| Weapon preset detached from `wearer_id` | The active preset's `weapon` instance is missing, or that instance's `wearer_id` is not this character | The character's worn weapon instance is written into the preset first; without a worn weapon, an unclaimed instance no other character references is assigned to this character | The character roster or equipment bag is saved only on an actual change, logging `[game] repair login weapon ...` (`player_selfheal.go:120-173`) |
+| world_ext residue | Riddle or flag IDs absent from config, or a `gather_weapons` entry with value 0 | Drops missing riddle and flag IDs with their flag times and removes zero-valued gather weapons; with tables missing, only zero-valued gather weapons are cleaned | `saveWorldExt` only on an actual change, logging `[game] repair login world_ext ...` (`player_selfheal.go:192-231`, `world_combat_scene.go:43`) |
+
+Guide scene 100 and Rota Plaza 9999 use the owner UID as the channel ID, so the channel check is skipped there (`player_selfheal.go:30-32`). The weapon check creates no equipment instances, and instances claimed by another character stay untouched (`player_selfheal.go:157-165`). The world_ext check keeps legally configured progress from other scenes, because filtering happens at 1016 assembly and the player can revisit that scene (`world_interact.go:1599`, `world_combat_scene.go:43`).
 
 ## 6. Concurrency, Lock Ordering, and Invariants
 
@@ -550,12 +563,12 @@ Locks involved:
 | --- | --- | --- |
 | `sessionsMu` | `onlineByPID` | `engine.go:146-148`, `inventory.go:54-57`, `inventory.go:174-178`, `inventory.go:182-184` |
 | `rejectMu` | `rejectedSess` | `engine.go:282-289`, `engine.go:299-302`, `engine.go:309-311` |
-| `invMu` | Inventory, garden, world state, dyeing, and Wishing Tree snapshots | `engine.go:1422-1424`, `unlock.go:100-102`, `unlock.go:130-132` |
-| `chatMu` | Chat channel index and the three histories | `engine.go:347-349`, `engine.go:1682-1684`, `engine.go:2128-2144`, `engine.go:2205-2249` |
-| `logTokenMu` | `logTokensByPID` | `engine.go:2378-2383`, `engine.go:2396-2398` |
+| `invMu` | Inventory, garden, world state, dyeing, and Wishing Tree snapshots | `engine.go:1426-1428`, `unlock.go:100-102`, `unlock.go:130-132` |
+| `chatMu` | Chat channel index and the three histories | `engine.go:347-349`, `engine.go:1686-1688`, `engine.go:2132-2148`, `engine.go:2209-2253` |
+| `logTokenMu` | `logTokensByPID` | `engine.go:2382-2387`, `engine.go:2400-2402` |
 | `metrics.mu` | TPS, packet rate, and latency snapshots | `engine.go:149-164`, `engine.go:223-230` |
 | `seqDedup.mu` | Per-player dedup windows and seq state | `lock_seq.go:134-235` |
-| `playerLocks` (64 shards) | Per-player critical sections across files | `engine.go:1520-1521`, `lock_seq.go:88-103` |
+| `playerLocks` (64 shards) | Per-player critical sections across files | `engine.go:1524-1525`, `lock_seq.go:88-103` |
 | Submodule-owned locks | Internal state of `scenes` / `mp` / `gomoku` / `photos` | Outside the responsibilities of these two files |
 
 Lock ordering and lock-holding rules:
@@ -563,13 +576,13 @@ Lock ordering and lock-holding rules:
 | Rule | Source evidence |
 | --- | --- |
 | When locking two players as a pair, acquire them in ascending order of `pid&63` shard index and release in reverse order; if both map to the same shard, lock once | `lock_seq.go:50-81` |
-| `recordFirstLoginFor1006` reads and writes `player_login/last_login_date` under the player shard lock, returning false when storage is unavailable or a read/write fails | `engine.go:1513-1533` |
+| `recordFirstLoginFor1006` reads and writes `player_login/last_login_date` under the player shard lock, returning false when storage is unavailable or a read/write fails | `engine.go:1517-1537` |
 | `blessTreeNoticeState` reads the whole structure under `invMu`, seeds missing root nodes, and uses `changed` to decide whether to write back `world/state_json` | `unlock.go:96-134` |
-| When building 1006 at login, `invMu` is held briefly only to read the equipment pack; 1400 is assembled outside the lock | `engine.go:1422-1424` |
+| When building 1006 at login, `invMu` is held briefly only to read the equipment pack; 1400 is assembled outside the lock | `engine.go:1426-1428` |
 | For 2587, the existence check, charge, node write, and reward ledger all run in the same `invMu` critical section; the charge uses `consumeItemLocked` to avoid `ConsumeItem` acquiring `invMu` a second time | `world_dungeon.go:2718-2727` |
 | The charge runs outside the `gomoku` lock, avoiding a lock-order inversion from calling `ConsumeItem` (which locks `invMu` internally) while holding the `gomoku` lock | `gomoku.go:496-500` |
 | For functions such as `ensureDefaultWeapon`, the caller ensures `invMu` is not held; the function locks it internally | `equipment.go:309-322` |
-| The chat room branch writes history and releases `chatMu` first, then holds `sessionsMu.RLock` to collect recipients, and only takes `chatMu.RLock` inside the loop | `engine.go:2216-2240` |
+| The chat room branch writes history and releases `chatMu` first, then holds `sessionsMu.RLock` to collect recipients, and only takes `chatMu.RLock` inside the loop | `engine.go:2220-2244` |
 | `clearDedupForSession` calls `getOnlineSession` first (its internal `sessionsMu.RLock` ends before returning), then decides whether to take `seqDedup.mu`; the two locks are not held at the same time | `engine.go:319-328`, `inventory.go:181-184` |
 
 Idempotency and deduplication rules:
@@ -583,7 +596,7 @@ Idempotency and deduplication rules:
 | Fresh login | `Clear` the window when `is_reconnect=false` as well | `engine.go:1290-1292` |
 | Window clearing after takeover | `Clear` only when `onlineByPID[pid]` is the current session or no online session exists, preventing old packets in the flush window from clearing the new session's window | `engine.go:314-328`, `engine.go:1178-1181` |
 | Rejection takes priority | The rejection check runs before deduplication and routing, so replayed packets from the old session produce no side effects | `engine.go:372-380` |
-| Concurrent replay of 1009 | Mark as rejected, then `Close`, then clean up, avoiding a second LEAVE broadcast | `engine.go:1717-1723` |
+| Concurrent replay of 1009 | Mark as rejected, then `Close`, then clean up, avoiding a second LEAVE broadcast | `engine.go:1721-1727` |
 | Repeated 1001 | When the session is already bound to the same account, reply with 1002 OK and return without another takeover; when bound to another account, reply with `FAIL` | `engine.go:1132-1153` |
 
 ## 7. Related Tests and Acceptance Commands
@@ -604,6 +617,8 @@ Key tests in `engine_test.go`:
 | `TestShopInitNoticeCarriesPlayerShop` | After injecting tables, the 1706 pushed by 1005 carries `playerShop` | `engine_test.go:937-952` |
 | `TestClientLogAuthRequiresIssuedToken` | 2201 accepts only the random token issued by 1004; both invalid tokens and unauthenticated sessions return `StatusCode_INVALID_TOKEN` | `engine_test.go:957-990` |
 | `TestChangeSceneChannelAppliesTeleport` | 1201's `pos` / `rot` take effect in 1016 after the channel switch | `engine_test.go:995-1025` |
+| `TestRepairPlayerDataOnLoginResetsAbnormalChannel` | Outside home scenes `channel_id == pid` or `> 1000` falls back to 1 and is persisted, while home scenes 100 / 9999 keep the owner channel | `player_selfheal_test.go:18-59` |
+| `TestRepairWorldExtSceneStateKeepsCrossSceneProgress` | Login repair keeps a scene 1001 riddle and a scene 4 flag, drops IDs absent from config and zero-valued gather weapons, and skips config-based cleanup with empty tables | `player_selfheal_test.go:223-290` |
 
 Acceptance commands (run from the repository root):
 
@@ -619,6 +634,9 @@ go test ./internal/game/ -run 'TestSceneSnapshotAndEnterBroadcast|TestNonHubScen
 
 # Authentication, log tokens, and shop initialization
 go test ./internal/game/ -run 'TestUnauthenticated1003Rejected|TestClientLogAuthRequiresIssuedToken|TestShopInitNoticeCarriesPlayerShop' -count=1 -v
+
+# Login self-check and world_ext residue cleanup
+go test ./internal/game/ -run 'TestRepairPlayerDataOnLogin|TestRepairWorldExtSceneState' -count=1 -v
 
 # All tests in this module
 go test ./internal/game/ -count=1 -v

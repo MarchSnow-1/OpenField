@@ -1,8 +1,8 @@
 # 引擎与登录
 
-> 覆盖源码：`internal/game/engine.go`、`internal/game/unlock.go`
+> 覆盖源码：`internal/game/engine.go`、`internal/game/unlock.go`、`internal/game/player_selfheal.go`
 > 核对基线：`61f2604`
-> 最后核对：2026-12-03
+> 最后核对：2026-12-04
 
 ## 1. 模块定位与职责边界
 
@@ -12,10 +12,11 @@
 | --- | --- | --- |
 | MsgID 路由与认证闸 | `OnPacket`：拒收会话拦截、未认证拦截、日志裁剪、seq 去重、`switch msgID` | `engine.go:366-1049` |
 | 登录三步握手与顶号 | 1001/1003/1005 处理器 | `engine.go:1109`、`engine.go:1254`、`engine.go:1328` |
-| 大厅初始化 burst | 1006、1400、1706、1940/1580/2584/1454、1931、1016 及补发帧 | `engine.go:1345-1454`、`unlock.go:139-223` |
-| 心跳、主动下线、日志鉴权 | 1007/1008、1009/1010、2201/2202 | `engine.go:1701`、`engine.go:1714`、`engine.go:2402` |
-| 场景同步节拍 | `runSceneSyncLoop` 把 1203 记录合并为 1206；1208/1352 周期对时 | `engine.go:171-255`、`engine.go:2586`、`engine.go:2653` |
+| 大厅初始化 burst | 1006、1400、1706、1940/1580/2584/1454、1931、1016 及补发帧 | `engine.go:1349-1458`、`unlock.go:139-223` |
+| 心跳、主动下线、日志鉴权 | 1007/1008、1009/1010、2201/2202 | `engine.go:1705`、`engine.go:1718`、`engine.go:2406` |
+| 场景同步节拍 | `runSceneSyncLoop` 把 1203 记录合并为 1206；1208/1352 周期对时 | `engine.go:171-255`、`engine.go:2590`、`engine.go:2657` |
 | 未路由请求兜底 | 仅对名字以 `Req` 结尾且相邻 `Rsp` 存在的消息回最小 `StatusCode_OK` | `engine.go:1036-1047`、`protocol/registry.go:340-352` |
+| 登录读档自检与自动纠错 | `repairPlayerDataOnLogin` 在 1006 组装前修正异常频道号、武器预设引用与 world_ext 残留 | `engine.go:1335`、`player_selfheal.go:41` |
 
 明确不负责的部分：
 
@@ -24,10 +25,10 @@
 | 场景频道成员、同屏状态结构的定义 | `scene.go` 的 `SceneManager` / `SceneKey` / `BuildScenePlayer` | `engine.go:77`、`scene.go:673` |
 | 背包读写与道具消耗实现 | `inventory.go`（`loadInventory` / `ConsumeItem` / `itemDetailPushSafe`） | `inventory.go:211`、`inventory.go:815` |
 | 队伍、房间与多人玩法状态 | `mp_room.go` 的 `MPManager` | `engine.go:83`、`engine.go:960-992` |
-| 椅子、篝火、载具、区域等世界交互物状态 | `world_interact.go` 的 `WorldInteractManager` | `engine.go:80`、`engine.go:1629` |
-| 照片墙、五子棋、商店、养成、活动的业务实现 | `photo_share.go`、`gomoku.go`、`shop.go`、`progression.go`、`activity.go` / `ext_routes.go` | `engine.go:81-82`、`engine.go:637-639`、`engine.go:1398` |
+| 椅子、篝火、载具、区域等世界交互物状态 | `world_interact.go` 的 `WorldInteractManager` | `engine.go:80`、`engine.go:1633` |
+| 照片墙、五子棋、商店、养成、活动的业务实现 | `photo_share.go`、`gomoku.go`、`shop.go`、`progression.go`、`activity.go` / `ext_routes.go` | `engine.go:81-82`、`engine.go:637-639`、`engine.go:1402` |
 
-边界说明：`engine.go` 负责 1203 的接包、`ping` 字段钳制、1206 的构造与节拍，但 1206 的频道成员表与快照缓存由 `scene.go` 提供（`engine.go:2070-2120`、`engine.go:1990-2068`）。
+边界说明：`engine.go` 负责 1203 的接包、`ping` 字段钳制、1206 的构造与节拍，但 1206 的频道成员表与快照缓存由 `scene.go` 提供（`engine.go:2074-2124`、`engine.go:1994-2072`）。
 
 与其他模块的协作接口：
 
@@ -35,7 +36,7 @@
 | --- | --- | --- |
 | `netx.Session` | `OnConnect` / `OnDisconnect` / `OnPacket` 参数 | `engine.go:269`、`engine.go:335`、`engine.go:366` |
 | `protocol.Registry` | `NewEngine` 入参，解码与兜底编码 | `engine.go:102`、`engine.go:1063`、`engine.go:1093` |
-| `store.Store` | `NewEngine` 入参，主档与 KV 持久化 | `engine.go:102`、`engine.go:1214`、`engine.go:2421` |
+| `store.Store` | `NewEngine` 入参，主档与 KV 持久化 | `engine.go:102`、`engine.go:1214`、`engine.go:2425` |
 | `dispatch.TokenStore` | `NewEngine` 入参，1001 令牌反查 | `engine.go:1119` |
 | `gamedata.Tables` | `SetTables` 注入，初值为 `gamedata.Empty()` | `engine.go:119`、`engine.go:260` |
 | `SceneManager` / `PlayerLockTable` / `SeqDeduper` | `NewEngine` 内创建 | `engine.go:120-122` |
@@ -57,18 +58,18 @@
 | `rejectMu` / `rejectedSess` | `RWMutex` / `map[uint64]uint32` | 顶号或主动下线的会话拒收登记，键为会话 ID | `engine.go:87-88` |
 | `invMu` | `Mutex` | 背包、家园、世界状态、染色与祈愿树快照的共享临界区 | `engine.go:89` |
 | `chatMu` / `chatChannelByS` / 三份 `Hist` | `RWMutex` / 映射与切片 | 聊天频道索引与场景/房间/私聊历史 | `engine.go:90-94` |
-| `logTokenMu` / `logTokensByPID` | `RWMutex` / `map[uint32]string` | 每次登录签发的日志服令牌，仅进程内存 | `engine.go:95-96`、`engine.go:2372-2384` |
+| `logTokenMu` / `logTokensByPID` | `RWMutex` / `map[uint32]string` | 每次登录签发的日志服令牌，仅进程内存 | `engine.go:95-96`、`engine.go:2376-2388` |
 
 状态存放位置：
 
 | 状态 | 存放位置 | 键 / namespace | 位置 |
 | --- | --- | --- | --- |
 | 在线会话、拒收登记、聊天历史、日志令牌、去重窗口 | 仅进程内存 | 无持久键 | `engine.go:85-96`、`engine.go:79` |
-| 玩家主档（名字/等级/经验/头像/场景/频道等） | `store.GetPlayer` / `SavePlayer` | 按 `PlayerID` 读写，不走 `player_kv` | `engine.go:1214`、`engine.go:1247`、`engine.go:1905` |
-| 当天是否首次登录 | `player_kv` | `namespace=player_login`，`k=last_login_date`，值为 `2006-01-02` | `engine.go:1513-1533` |
-| 档案自由字段 | `player_kv` | `namespace=archive`，`k` 取请求 `key` | `engine.go:2421`、`engine.go:2436` |
-| 新手引导记录 | `player_kv` | `namespace=tutorial`，`k` 取 `tutorial_id` | `engine.go:2544` |
-| 月卡已领天数 | `player_kv` | `namespace=month_card`，`k=reward_days` | `engine.go:1501`、`commerce_generic.go:99` |
+| 玩家主档（名字/等级/经验/头像/场景/频道等） | `store.GetPlayer` / `SavePlayer` | 按 `PlayerID` 读写，不走 `player_kv` | `engine.go:1214`、`engine.go:1247`、`engine.go:1909` |
+| 当天是否首次登录 | `player_kv` | `namespace=player_login`，`k=last_login_date`，值为 `2006-01-02` | `engine.go:1517-1537` |
+| 档案自由字段 | `player_kv` | `namespace=archive`，`k` 取请求 `key` | `engine.go:2425`、`engine.go:2440` |
+| 新手引导记录 | `player_kv` | `namespace=tutorial`，`k` 取 `tutorial_id` | `engine.go:2548` |
+| 月卡已领天数 | `player_kv` | `namespace=month_card`，`k=reward_days` | `engine.go:1505`、`commerce_generic.go:99` |
 | 背包道具 JSON | `player_kv` | `namespace=inventory`，`k=items_json` | `inventory.go:24-25`、`inventory.go:216` |
 | 世界状态 JSON（含祈愿树节点） | `player_kv` | `namespace=world`，`k=state_json` | `world_dungeon.go:26-27`、`world_dungeon.go:577` |
 
@@ -82,7 +83,7 @@ MemorialMode（纪念服）差异：
 | 已存在主档且 `p.Level < maxLv` | 把等级抬到 `maxLv` 并立即 `SavePlayer` | `engine.go:1215-1218` |
 | 新建主档 | `initialLevel = maxLv`，否则为 1 | `engine.go:1226-1229` |
 | 上限来源 | `tables.MaxPlayerLevel`，缺失或为 0 时回退 50 | `engine.go:1195-1200` |
-| 登录后同步 | 紧随 1006 下发 1520，携带最终 `level` 与 `exp`，让已加载的玩家模型对齐 | `engine.go:1393`、`engine.go:2565-2579` |
+| 登录后同步 | 紧随 1006 下发 1520，携带最终 `level` 与 `exp`，让已加载的玩家模型对齐 | `engine.go:1397`、`engine.go:2569-2583` |
 
 ## 3. 协议与入口清单
 
@@ -402,22 +403,22 @@ MemorialMode（纪念服）差异：
 | --- | --- | --- | --- | --- |
 | 1 | 1001 `VerifyLoginTokenReq` | 1002 `VerifyLoginTokenRsp` | `engine.go:1109-1193` | 请求 `login_token`、`sdkUid`、`device_uuid`、`account_type`（请求默认 16666）；回包 `account_type`、`device_uuid`、`is_server_open=true`、`sdkUid`、`user_id`、`time_left=4294967295`（uint32 哨兵，单位待确认） |
 | 2 | 1003 `PlayerLoginReq` | 1004 `PlayerLoginRsp` | `engine.go:1254-1326` | 请求 `is_reconnect`、`client_seq_id`、`server_seq_id`、`force_scene_id`；回包 `server_time_ms` 为字符串形式的 Unix 毫秒时间戳（`now.UnixMilli()`，`engine.go:1319`）、`register_time` 为 Unix 秒时间戳（`engine.go:1243`）、`server_time_zone=28800`（数值来自源码，单位待确认）、`region_name`（配置为缺省时用 `example`）、`client_log_server_token` |
-| 3 | 1005 `PlayerMainDataReq` | 1006 `PlayerMainDataRsp` | `engine.go:1328-1388` | `create_time` 为 Unix 秒时间戳；`accountType=16666`；`unlockFunctions` 来自 `allUnlockFunctions()`；`sex` 经 `sexEnumName` 转为枚举名；`scene_id` / `channel_id` 来自主档 |
-| 4 | — | 1720 `AchieveNotice` | `engine.go:1392`、`progression.go:1556` | 按存量回填成就进度，`e.tables == nil` 时跳过 |
-| 5 | — | 1520 `PlayerLevelExpNotice` | `engine.go:1393`、`engine.go:2570-2579` | `level` / `exp` 为主档绝对值；纪念服抬起等级后据此同步 |
-| 6 | — | 1352 `PlayerTimeOffsetNotice` | `engine.go:1394`、`engine.go:2680-2689` | `server_real_time` 为 Unix 毫秒时间戳；`player_time_offset` 为秒级偏差，登录时取 0，proto3 零值在报文中省略 |
-| 7 | — | 1984 / 1990 / 1994 / 2124 / 2138 / 2634 活动初始化六连包 | `engine.go:1398`、`ext_routes.go:239-250` | `openTime` / `closeTime` 为活动窗毫秒值；`e.tables == nil` 时不发（`activity.go:89-91`） |
-| 8 | — | 1400 `PackNotice`（每帧最多 250 件） | `engine.go:1403-1444`、`unlock.go:205-220` | 先下发可静态渲染的背包道具，再追加持久化武器实例；空结果也发一帧空包；`tempPackMaxSize` 空包时为 50 |
-| 9 | — | 1706 `ShopInitNotice` | `engine.go:1445`、`shop.go:107-127` | `playerShop` 在表缺失时省略，仍回 `StatusCode_OK` |
-| 10 | — | 2601 `DailyTaskUpdateNotice` | `engine.go:1446` | 每日任务初始化快照 |
+| 3 | 1005 `PlayerMainDataReq` | 1006 `PlayerMainDataRsp` | `engine.go:1328-1392` | `create_time` 为 Unix 秒时间戳；`accountType=16666`；`unlockFunctions` 来自 `allUnlockFunctions()`；`sex` 经 `sexEnumName` 转为枚举名；`scene_id` / `channel_id` 来自主档 |
+| 4 | — | 1720 `AchieveNotice` | `engine.go:1396`、`progression.go:1556` | 按存量回填成就进度，`e.tables == nil` 时跳过 |
+| 5 | — | 1520 `PlayerLevelExpNotice` | `engine.go:1397`、`engine.go:2574-2583` | `level` / `exp` 为主档绝对值；纪念服抬起等级后据此同步 |
+| 6 | — | 1352 `PlayerTimeOffsetNotice` | `engine.go:1398`、`engine.go:2684-2693` | `server_real_time` 为 Unix 毫秒时间戳；`player_time_offset` 为秒级偏差，登录时取 0，proto3 零值在报文中省略 |
+| 7 | — | 1984 / 1990 / 1994 / 2124 / 2138 / 2634 活动初始化六连包 | `engine.go:1402`、`ext_routes.go:239-250` | `openTime` / `closeTime` 为活动窗毫秒值；`e.tables == nil` 时不发（`activity.go:89-91`） |
+| 8 | — | 1400 `PackNotice`（每帧最多 250 件） | `engine.go:1407-1448`、`unlock.go:205-220` | 先下发可静态渲染的背包道具，再追加持久化武器实例；空结果也发一帧空包；`tempPackMaxSize` 空包时为 50 |
+| 9 | — | 1706 `ShopInitNotice` | `engine.go:1449`、`shop.go:107-127` | `playerShop` 在表缺失时省略，仍回 `StatusCode_OK` |
+| 10 | — | 2601 `DailyTaskUpdateNotice` | `engine.go:1450` | 每日任务初始化快照 |
 | 11 | — | 1940 / 2010 / 1580 / 2584 / 1454 / 1400（外观批） | `unlock.go:139-223` | 1940 无论表情列表是否为空都发；2010/1580 仅在对应 ID 非空时发；2584 的 `tress` 按树 ID 字符串索引；`blessTreeTimeLayout="2006-01-02 15:04:05"` 按本地时区解析；外观 1400 每帧 250 件 |
-| 12 | — | 1931 `ChangeChatChannelRsp` | `engine.go:1448-1451` | `channel_id` 来自主档 |
-| 13 | — | 1016 `SceneDataNotice` | `engine.go:1453`、`engine.go:1625-1650` | 进入频道后构造全量场景快照；`data.tod_time` 为当日秒数（`world_interact.go:998-1001`） |
-| 14 | — | 1922（每位有持久姿态的同频道玩家一帧） | `engine.go:1652-1668` | 仅单播给新进玩家，`actionStatus` / `pushType` / `playerId` |
-| 15 | — | 1206 `PlayerSceneSyncDataNotice`（同频道已有玩家快照） | `engine.go:1670-1677` | 由 `buildSceneSyncNoticeBytes` 用 `dynamicpb` 直编，不走 JSON |
-| 16 | — | 1938 `ChatMsgRecordInitNotice` | `engine.go:1679-1691` | 补发场景频道最近聊天记录，最多 50 条（`engine.go:2153-2159`） |
-| 17 | — | 1208 `ServerSceneSyncDataNotice`（ENTER，仅其他玩家） | `engine.go:1693-1698` | `action_type=SceneActionType_ENTER`，携带 `player` 快照 |
-| 18 | 1007 `PlayerPingReq` | 1008 `PlayerPingRsp` | `engine.go:1701-1712` | `client_time_ms` 与 `server_time_ms` 均为毫秒时间戳；请求字段描述符为 `int64`，`protojson` 解码到 JSON 后以字符串承载，处理器也按字符串读取 |
+| 12 | — | 1931 `ChangeChatChannelRsp` | `engine.go:1452-1455` | `channel_id` 来自主档 |
+| 13 | — | 1016 `SceneDataNotice` | `engine.go:1457`、`engine.go:1629-1654` | 进入频道后构造全量场景快照；`data.tod_time` 为当日秒数（`world_interact.go:998-1001`） |
+| 14 | — | 1922（每位有持久姿态的同频道玩家一帧） | `engine.go:1656-1672` | 仅单播给新进玩家，`actionStatus` / `pushType` / `playerId` |
+| 15 | — | 1206 `PlayerSceneSyncDataNotice`（同频道已有玩家快照） | `engine.go:1674-1681` | 由 `buildSceneSyncNoticeBytes` 用 `dynamicpb` 直编，不走 JSON |
+| 16 | — | 1938 `ChatMsgRecordInitNotice` | `engine.go:1683-1695` | 补发场景频道最近聊天记录，最多 50 条（`engine.go:2157-2163`） |
+| 17 | — | 1208 `ServerSceneSyncDataNotice`（ENTER，仅其他玩家） | `engine.go:1697-1702` | `action_type=SceneActionType_ENTER`，携带 `player` 快照 |
+| 18 | 1007 `PlayerPingReq` | 1008 `PlayerPingRsp` | `engine.go:1705-1716` | `client_time_ms` 与 `server_time_ms` 均为毫秒时间戳；请求字段描述符为 `int64`，`protojson` 解码到 JSON 后以字符串承载，处理器也按字符串读取 |
 
 帧数说明：1005 之后的下行帧数不固定，活动快照、祈愿树、聊天历史与同频道人数都会改变帧数；`engine_test.go` 用“收齐必需编号”判定而不是固定帧数（`engine_test.go:151-178`），场景快照用例把读取窗口放宽到 40 帧（`engine_test.go:611-614`）。
 
@@ -428,9 +429,9 @@ MemorialMode（纪念服）差异：
 | 未认证会话（`pid==0`）发送 1001/2201 以外的消息 | 相邻 `Rsp` + `StatusCode_ACCOUNT_UNAUTH`；若无法安全构造则静默 | `engine.go:387-393`、`engine.go:1063-1091` |
 | 1001 令牌无效 | 1002 + `StatusCode_INVALID_TOKEN`，随后 `sess.Close()` | `engine.go:1119-1131` |
 | 1001 会话已绑定其他账号 | 1002 + `StatusCode_FAIL` | `engine.go:1137-1142` |
-| 1201 跟随目标离线 | 1202 + `StatusCode_CANT_JOIN_PLAYER_CURRENT_SCENE_CHANNEL`，回显 `target_player_id` | `engine.go:1793-1802` |
-| 1201 目标在线但非队友/好友 | 1202 + `StatusCode_BAD_REQ` | `engine.go:1806-1815` |
-| 2201 令牌不匹配或未认证 | 2202 + `StatusCode_INVALID_TOKEN` | `engine.go:2402-2413` |
+| 1201 跟随目标离线 | 1202 + `StatusCode_CANT_JOIN_PLAYER_CURRENT_SCENE_CHANNEL`，回显 `target_player_id` | `engine.go:1797-1806` |
+| 1201 目标在线但非队友/好友 | 1202 + `StatusCode_BAD_REQ` | `engine.go:1810-1819` |
+| 2201 令牌不匹配或未认证 | 2202 + `StatusCode_INVALID_TOKEN` | `engine.go:2406-2417` |
 | 2587 主表或节点配置缺失 | 2588 + `StatusCode_BAD_REQ`，不做硬编码奖励兜底 | `world_dungeon.go:2705-2716` |
 | 未路由的真实 `Req`，相邻 `Rsp` 含 `status` 枚举 | 相邻 `Rsp` + `StatusCode_OK`；`Notice` 或未分配编号不兜底 | `engine.go:1036-1047`、`protocol/registry.go:340-352` |
 
@@ -440,7 +441,7 @@ MemorialMode（纪念服）差异：
 
 | 表（Excel.子表） | 主键 / 索引键 | 本模块用途 | 缺失时回退 | 位置 |
 | --- | --- | --- | --- | --- |
-| `PlayerUnlock.PlayerUnlock` | 行 `ID` | 1006 `unlockFunctions` 全功能解锁 | 回退 19 个硬编码 ID：13 个 `100000xxx` 加 `101000000..101000005`；1006 仍为 `StatusCode_OK` | `engine.go:1366`、`unlock.go:35-56`、`gamedata.go:1598` |
+| `PlayerUnlock.PlayerUnlock` | 行 `ID` | 1006 `unlockFunctions` 全功能解锁 | 回退 19 个硬编码 ID：13 个 `100000xxx` 加 `101000000..101000005`；1006 仍为 `StatusCode_OK` | `engine.go:1370`、`unlock.go:35-56`、`gamedata.go:1598` |
 | `Expression.Expression` | 行 `ID` | 1940 `expressionId` | 空列表仍发一帧 1940 | `unlock.go:140-150`、`gamedata.go:1599` |
 | `Action.ActionInfo` | 行 `ID` | 2010 `actionIdLst` / `studyAction` | ID 列表为空时不发 2010 | `unlock.go:161-167`、`gamedata.go:1600` |
 | `Flag.Flag` | 行 `ID` | 1580 `flagIds` | ID 列表为空时不发 1580 | `unlock.go:168-173`、`gamedata.go:1601` |
@@ -451,8 +452,8 @@ MemorialMode（纪念服）差异：
 | `MoonStone.StoneAreaData` | 行 `ID`，按 `SceneID` 建 `BadgeAreas` | 登录 1400 追加徽章区解锁道具 `UnlockItemID` | 无追加；不返回错误状态 | `gamedata.go:2006-2029`、`unlock.go:187-202` |
 | `Level.PlayerLevel` | 行 `ID` 最大值 | `maxPlayerLevel()` 上限 | 回退 50 | `engine.go:1195-1200`、`gamedata.go:1786-1792` |
 | `Level.WorldLevel` | 行字段 `Level` 最大值（ID 为 1..6，Level 为 0..5） | `maxWorldLevel()` 上限 | 回退 5 | `engine.go:1202-1207`、`gamedata.go:1793-1801` |
-| `SceneConfigs`（`ScenesConfigAsset.json`） | 场景 ID；取 `Borns[0]` | 1016 玩家出生点 | 先回退 `ResolveDefaultSpawn` 的 11 个内置场景，未知场景再回退主城 9999 `(2415,-1,960)` | `engine.go:1556-1563`、`scenes.go:179-195`、`scene.go:616-640` |
-| `Item.Item`（`ItemTagForID` 判标签） | 道具 `ID` | 过滤 1400 中不能仅凭静态配置渲染的装备类道具 | `e.tables == nil` 时 `itemDetailPushSafe` 返回 false，道具被过滤；不改变状态码 | `engine.go:1413-1418`、`inventory.go:810-825` |
+| `SceneConfigs`（`ScenesConfigAsset.json`） | 场景 ID；取 `Borns[0]` | 1016 玩家出生点 | 先回退 `ResolveDefaultSpawn` 的 11 个内置场景，未知场景再回退主城 9999 `(2415,-1,960)` | `engine.go:1560-1567`、`scenes.go:179-195`、`scene.go:616-640` |
+| `Item.Item`（`ItemTagForID` 判标签） | 道具 `ID` | 过滤 1400 中不能仅凭静态配置渲染的装备类道具 | `e.tables == nil` 时 `itemDetailPushSafe` 返回 false，道具被过滤；不改变状态码 | `engine.go:1417-1422`、`inventory.go:810-825` |
 
 间接依赖（由 `engine.go` 调用的跨文件 helper 读取，不在本文展开）：`Shop*` 表经 `buildShopInitNoticePayload` 影响 1706 的 `playerShop`（`shop.go:107-127`）；活动主表与 `ActivitySign` / `ActivityQuest` / `ActivityRegular` / `ActivityGift` / 战令 / 转盘子表决定 1984/1990/1994/2124/2138/2634 六条通知的内容（`ext_routes.go:76-97`、`ext_routes.go:239-250`）；成就条件表决定 1720 回填范围（`progression.go:1556-1559`）。
 
@@ -494,7 +495,7 @@ flowchart TD
   R --> S["1016 + 1922 + 1206 + 1938 + ENTER 1208"]
 ```
 
-关键顺序约束：`UpdateLiveState` 必须在 `scenes.Join` 之后调用，否则会话尚未属于目标频道桶，实时状态缓存条目会被丢弃（`engine.go:1618-1624`、`engine.go:1631-1634`）。
+关键顺序约束：`UpdateLiveState` 必须在 `scenes.Join` 之后调用，否则会话尚未属于目标频道桶，实时状态缓存条目会被丢弃（`engine.go:1622-1628`、`engine.go:1635-1638`）。
 
 ### 5.2 顶号（同账号重复登录）
 
@@ -536,11 +537,23 @@ flowchart TD
   K -- 否 --> M["只记日志，不再广播 LEAVE"]
 ```
 
-1009 主动下线的顺序不同：先回 1010，再 `markSessionRejected` 并 `Close()`，之后才解散动作、释放交互物、`scenes.Leave`、广播 LEAVE 与 `mp.HandlePlayerDisconnect`，最后带归属校验清去重窗口（`engine.go:1714-1736`）。先关闭连接是为了让清理工作不延迟关闭，客户端读到的是 1010 或连接结束而不是等待。
+1009 主动下线的顺序不同：先回 1010，再 `markSessionRejected` 并 `Close()`，之后才解散动作、释放交互物、`scenes.Leave`、广播 LEAVE 与 `mp.HandlePlayerDisconnect`，最后带归属校验清去重窗口（`engine.go:1718-1740`）。先关闭连接是为了让清理工作不延迟关闭，客户端读到的是 1010 或连接结束而不是等待。
 
 ### 5.4 切频道与传送
 
-1201 `ChangeSceneChannelReq` 的关键链路：解析 `scene_id` / `channel_label` / `channel_id` / `target_player_label` → 目标离线回 1202 专属错误码，权限不足回 `BAD_REQ` → 读取目标频道 → `cancelMultiActionPartners` → `ReleasePlayer(旧频道)` → `scenes.Leave` 并给旧频道其他玩家发 1208 LEAVE → 1202 回包 → 保存主档位置 → `enterSceneAndBroadcastAt` 在 `Join` 成功后写入请求携带的 `pos` / `rot`，再发 1016（`engine.go:1774-1908`）。
+1201 `ChangeSceneChannelReq` 的关键链路：解析 `scene_id` / `channel_label` / `channel_id` / `target_player_label` → 目标离线回 1202 专属错误码，权限不足回 `BAD_REQ` → 读取目标频道 → `cancelMultiActionPartners` → `ReleasePlayer(旧频道)` → `scenes.Leave` 并给旧频道其他玩家发 1208 LEAVE → 1202 回包 → 保存主档位置 → `enterSceneAndBroadcastAt` 在 `Join` 成功后写入请求携带的 `pos` / `rot`，再发 1016（`engine.go:1778-1912`）。
+
+### 5.5 登录读档自检与自动纠错
+
+1005 在组装主数据前调用 `repairPlayerDataOnLogin`，处理异常频道号、武器预设脱节与 world_ext 残留三类历史存档偏差，三个分支都只在确有修改时落盘（`engine.go:1335`、`player_selfheal.go:41`、`player_selfheal.go:180-192`）：
+
+| 自检项 | 触发条件 | 修复动作 | 落盘与日志 |
+| --- | --- | --- | --- |
+| 非家园场景异常频道号 | `SceneID` 不是 100 / 9999，且 `ChannelID == pid` 或 `ChannelID > 1000` | `ChannelID` 重置为 1 | 仅在确有修改时 `SavePlayer`，打印 `[game] repair login channel ...`（`player_selfheal.go:45-54`） |
+| 武器预设与 `wearer_id` 脱节 | 在用预设的 `weapon` 实例不存在，或该实例的 `wearer_id` 不是本角色 | 优先改写本角色穿戴中的武器实例；无穿戴武器时把未被他人引用的空闲实例补成本角色 | 仅在确有修改时保存角色表或装备包，打印 `[game] repair login weapon ...`（`player_selfheal.go:120-173`） |
+| world_ext 残留 | 谜题与旗标编号在配置中不存在，或 `gather_weapons` 中武器值为 0 | 删除不存在的谜题与旗标编号及其旗标用时，删除零值采集武器；配置表缺失时只清理零值采集武器 | 仅在确有修改时 `saveWorldExt`，打印 `[game] repair login world_ext ...`（`player_selfheal.go:192-231`、`world_combat_scene.go:43`） |
+
+家园场景 100 与 9999 的频道号即房主 UID，因此跳过频道号自检（`player_selfheal.go:30-32`）。武器自检不新增任何装备实例，被其他角色占用的实例保持原状（`player_selfheal.go:157-165`）。world_ext 自检不删除跨场景但配置合法的进度，1016 组装时才按当前场景过滤，玩家回到原场景仍能看到原进度（`world_interact.go:1599`、`world_combat_scene.go:43`）。
 
 ## 6. 并发、锁顺序与不变量
 
@@ -550,12 +563,12 @@ flowchart TD
 | --- | --- | --- |
 | `sessionsMu` | `onlineByPID` | `engine.go:146-148`、`inventory.go:54-57`、`inventory.go:174-178`、`inventory.go:182-184` |
 | `rejectMu` | `rejectedSess` | `engine.go:282-289`、`engine.go:299-302`、`engine.go:309-311` |
-| `invMu` | 背包、家园、世界状态、染色、祈愿树快照 | `engine.go:1422-1424`、`unlock.go:100-102`、`unlock.go:130-132` |
-| `chatMu` | 聊天频道索引与三份历史 | `engine.go:347-349`、`engine.go:1682-1684`、`engine.go:2128-2144`、`engine.go:2205-2249` |
-| `logTokenMu` | `logTokensByPID` | `engine.go:2378-2383`、`engine.go:2396-2398` |
+| `invMu` | 背包、家园、世界状态、染色、祈愿树快照 | `engine.go:1426-1428`、`unlock.go:100-102`、`unlock.go:130-132` |
+| `chatMu` | 聊天频道索引与三份历史 | `engine.go:347-349`、`engine.go:1686-1688`、`engine.go:2132-2148`、`engine.go:2209-2253` |
+| `logTokenMu` | `logTokensByPID` | `engine.go:2382-2387`、`engine.go:2400-2402` |
 | `metrics.mu` | TPS、包速率与耗时快照 | `engine.go:149-164`、`engine.go:223-230` |
 | `seqDedup.mu` | 每玩家去重窗口与 seq 状态 | `lock_seq.go:134-235` |
-| `playerLocks`（64 分片） | 玩家维度的跨文件关键区 | `engine.go:1520-1521`、`lock_seq.go:88-103` |
+| `playerLocks`（64 分片） | 玩家维度的跨文件关键区 | `engine.go:1524-1525`、`lock_seq.go:88-103` |
 | 子模块自有锁 | `scenes` / `mp` / `gomoku` / `photos` 的内部状态 | 不在这两个文件的职责内 |
 
 锁顺序与持锁规则：
@@ -563,13 +576,13 @@ flowchart TD
 | 规则 | 源码依据 |
 | --- | --- |
 | 两名玩家成对加锁时按 `pid&63` 分片序号升序获取，释放按逆序；分片相同只加一次 | `lock_seq.go:50-81` |
-| `recordFirstLoginFor1006` 在玩家分片锁内读写 `player_login/last_login_date`，存储不可用或读写失败返回 false | `engine.go:1513-1533` |
+| `recordFirstLoginFor1006` 在玩家分片锁内读写 `player_login/last_login_date`，存储不可用或读写失败返回 false | `engine.go:1517-1537` |
 | `blessTreeNoticeState` 整段在 `invMu` 内读取、补种根节点并按 `changed` 决定是否回写 `world/state_json` | `unlock.go:96-134` |
-| 登录构造 1006 只短持有 `invMu` 读取装备包，随后在锁外组装 1400 | `engine.go:1422-1424` |
+| 登录构造 1006 只短持有 `invMu` 读取装备包，随后在锁外组装 1400 | `engine.go:1426-1428` |
 | 2587 的存在性检查、扣费、节点写入与领奖账本在同一个 `invMu` 临界区，扣费用 `consumeItemLocked` 避免 `ConsumeItem` 二次加 `invMu` | `world_dungeon.go:2718-2727` |
 | 扣费在 `gomoku` 锁之外执行，避免持 `gomoku` 锁调用自锁 `invMu` 的 `ConsumeItem` 造成锁序倒置 | `gomoku.go:496-500` |
 | `ensureDefaultWeapon` 一类函数由调用方保证不持有 `invMu`，函数内部自锁 | `equipment.go:309-322` |
-| 聊天房间分支先写历史并释放 `chatMu`，再持 `sessionsMu.RLock` 收集接收者，循环内才取 `chatMu.RLock` | `engine.go:2216-2240` |
+| 聊天房间分支先写历史并释放 `chatMu`，再持 `sessionsMu.RLock` 收集接收者，循环内才取 `chatMu.RLock` | `engine.go:2220-2244` |
 | `clearDedupForSession` 先查 `getOnlineSession`（内部 `sessionsMu.RLock` 结束后返回），再决定是否取 `seqDedup.mu`，两把锁不同时持有 | `engine.go:319-328`、`inventory.go:181-184` |
 
 幂等与去重规则：
@@ -583,7 +596,7 @@ flowchart TD
 | 全新登录 | `is_reconnect=false` 时同样 `Clear` 窗口 | `engine.go:1290-1292` |
 | 顶号后的窗口清理 | 仅当 `onlineByPID[pid]` 就是当前会话或已无在线会话时才 `Clear`，防止冲刷窗口内的旧包误清新会话窗口 | `engine.go:314-328`、`engine.go:1178-1181` |
 | 拒收优先 | 拒收检查在去重与路由之前，旧会话重放包不产生任何副作用 | `engine.go:372-380` |
-| 1009 并发重放 | 先标记拒收再 `Close` 再清理，避免二次 LEAVE 广播 | `engine.go:1717-1723` |
+| 1009 并发重放 | 先标记拒收再 `Close` 再清理，避免二次 LEAVE 广播 | `engine.go:1721-1727` |
 | 重复 1001 | 会话已绑定同账号时直接回 1002 OK 并返回，不重复顶号；绑定其他账号时回 `FAIL` | `engine.go:1132-1153` |
 
 ## 7. 关联测试与验收命令
@@ -604,6 +617,8 @@ flowchart TD
 | `TestShopInitNoticeCarriesPlayerShop` | 注入表后 1005 推的 1706 携带 `playerShop` | `engine_test.go:937-952` |
 | `TestClientLogAuthRequiresIssuedToken` | 2201 只接受 1004 签发的随机令牌；非法令牌与未认证会话均返回 `StatusCode_INVALID_TOKEN` | `engine_test.go:957-990` |
 | `TestChangeSceneChannelAppliesTeleport` | 1201 的 `pos` / `rot` 在切频道后的 1016 中生效 | `engine_test.go:995-1025` |
+| `TestRepairPlayerDataOnLoginResetsAbnormalChannel` | 非家园场景的 `channel_id == pid` 或 `> 1000` 回落为 1 并落盘，家园场景 100 / 9999 保留房主频道 | `player_selfheal_test.go:18-59` |
+| `TestRepairWorldExtSceneStateKeepsCrossSceneProgress` | 登录自检保留场景 1001 谜题与场景 4 旗标，删除配置不存在的编号与零值采集武器；空表时不按配置删除 | `player_selfheal_test.go:223-290` |
 
 验收命令（在仓库根目录执行）：
 
@@ -619,6 +634,9 @@ go test ./internal/game/ -run 'TestSceneSnapshotAndEnterBroadcast|TestNonHubScen
 
 # 认证、日志令牌与商店初始化
 go test ./internal/game/ -run 'TestUnauthenticated1003Rejected|TestClientLogAuthRequiresIssuedToken|TestShopInitNoticeCarriesPlayerShop' -count=1 -v
+
+# 登录读档自检与 world_ext 残留清理
+go test ./internal/game/ -run 'TestRepairPlayerDataOnLogin|TestRepairWorldExtSceneState' -count=1 -v
 
 # 本模块全部测试
 go test ./internal/game/ -count=1 -v

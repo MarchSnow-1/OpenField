@@ -1553,3 +1553,89 @@ func TestSceneDataNoticeAreaArchiveOverridesMemorialSeed(t *testing.T) {
 	}
 	assertCollectionRoundTrip(t, h, 1016, map[string]any{"status": "StatusCode_OK", "data": snapshot})
 }
+
+// TestBuildWorldCombatSnapshotFiltersProgressByScene 验证 1016 只下发归属当前场景的挑战、谜题与旗标进度
+// 种子数据包含场景 1001 的谜题、场景 4 与 5 的旗标以及场景 1 的挑战，并混入配置中不存在的编号
+// 快照过滤只影响下发结果，存档里的跨场景进度保持原状
+//
+// TestBuildWorldCombatSnapshotFiltersProgressByScene verifies that 1016 emits only challenge, riddle, and flag progress owned by the current scene
+// Fixtures include a scene 1001 riddle, scene 4 and 5 flags, a scene 1 challenge, and IDs absent from config
+// Filtering affects only the snapshot while cross-scene progress stays in the archive
+func TestBuildWorldCombatSnapshotFiltersProgressByScene(t *testing.T) {
+	h := newWorldTestHarness(t)
+	h.engine.SetTables(sharedClientTables(t))
+	const pid uint32 = 10031
+	peer := newWorldTestPeer(t, h, 1, pid, 1, 1)
+
+	ext := h.engine.loadWorldExt(pid)
+	ext.RiddleStates[1551003] = "Finish"
+	ext.FlagBattleStates[4004] = "Finish"
+	ext.FlagBattleTimes[4004] = 2
+	ext.FlagBattleStates[510100] = "Finish"
+	ext.ChallengeBestTimes[100001] = 60
+	ext.ChallengeStars[100001] = 3
+	ext.RiddleStates[999999] = "Finish"
+	ext.FlagBattleStates[888888] = "Finish"
+	h.engine.saveWorldExt(pid, ext)
+
+	owners := combatSceneOwnersFor(h.engine)
+	if !owners.flags[4004][4] || owners.flags[4004][1] {
+		t.Fatalf("flag battle 4004 owners = %v, want scene 4 but not scene 1", owners.flags[4004])
+	}
+	if !owners.riddles[1551003][1001] || owners.riddles[1551003][1] {
+		t.Fatalf("riddle 1551003 owners = %v, want scene 1001 but not scene 1", owners.riddles[1551003])
+	}
+	if !owners.challenges[100001][1] || owners.challenges[100001][4] {
+		t.Fatalf("challenge 100001 owners = %v, want scene 1 but not scene 4", owners.challenges[100001])
+	}
+
+	idsOf := func(snapshot map[string]any, key, field string) map[uint32]bool {
+		t.Helper()
+		entries, _ := snapshot[key].([]map[string]any)
+		ids := make(map[uint32]bool, len(entries))
+		for _, entry := range entries {
+			ids[readUint32Field(entry, field)] = true
+		}
+		return ids
+	}
+	snapshotFor := func(sceneID uint32) map[string]any {
+		t.Helper()
+		return h.manager.BuildSceneDataSnapshot(h.engine, peer.sess, sceneID, 1, nil, nil)
+	}
+	requireOnly := func(sceneID uint32, key, field string, want []uint32) {
+		t.Helper()
+		got := idsOf(snapshotFor(sceneID), key, field)
+		if len(got) != len(want) {
+			t.Fatalf("scene %d %s ids = %v, want %v", sceneID, key, got, want)
+		}
+		for _, id := range want {
+			if !got[id] {
+				t.Fatalf("scene %d %s missing id %d: %v", sceneID, key, id, got)
+			}
+		}
+	}
+
+	requireOnly(1, "riddles", "riddleId", nil)
+	requireOnly(1, "flags", "battleId", nil)
+	requireOnly(1, "challenges", "challengeId", []uint32{100001})
+	requireOnly(1001, "riddles", "riddleId", []uint32{1551003})
+	requireOnly(1001, "flags", "battleId", nil)
+	requireOnly(4, "flags", "battleId", []uint32{4004})
+	requireOnly(4, "riddles", "riddleId", nil)
+	requireOnly(5, "flags", "battleId", []uint32{510100})
+	requireOnly(5, "riddles", "riddleId", nil)
+
+	assertCollectionRoundTrip(t, h, 1016, map[string]any{"status": "StatusCode_OK", "data": snapshotFor(1001)})
+
+	stored := h.engine.loadWorldExt(pid)
+	for _, id := range []uint32{1551003, 999999} {
+		if stored.RiddleStates[id] == "" {
+			t.Fatalf("snapshot filtering removed saved riddle %d: %v", id, stored.RiddleStates)
+		}
+	}
+	for _, id := range []uint32{4004, 510100, 888888} {
+		if stored.FlagBattleStates[id] == "" {
+			t.Fatalf("snapshot filtering removed saved flag battle %d: %v", id, stored.FlagBattleStates)
+		}
+	}
+}
