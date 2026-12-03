@@ -1,6 +1,6 @@
 {
   "name": "openfield",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "scripts": {
     "version": "auto-changelog -p --commit-limit false --append-git-tag \"--merged HEAD\" && git add CHANGELOG.md"
   },
