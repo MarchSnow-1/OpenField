@@ -78,7 +78,7 @@ The protocol tables the server uses to parse traffic must match the client versi
 
 If your client differs from the current compatibility targets, or carries small differences, parse the protocol data from that version of the game
 
-Note: both Release builds and the repository already bundle protocol data for the Global client at `2026-10-24-12-00-58_2026-11-25-17-28-12`, see `protocoldata/README.md`
+Note: both Release builds and the repository already bundle protocol data for the Global client at `2026-10-24-12-00-58_2026-11-25-17-28-12`, see `protocoldata/README_en-US.md`
 
 The following command overwrites `protocoldata/tables.gz` in the repository:
 
@@ -146,7 +146,7 @@ dispatch:
   oauth_listen_addr: "0.0.0.0:443" # HTTPS port used by the login window
   public_gate_ip: "IP of the machine running the server" # game address handed to the client
   public_log_ip: "IP of the machine running the server" # log upload address handed to the client
-  tls_extra_hosts: # hosts and IPs declared in the self-signed certificate
+  tls_extra_hosts: # extra hosts and IPs appended to the self-signed certificate SAN; use the domain the client actually visits, otherwise the certificate keeps only its default SANs and an unpatched client refuses to connect on a hostname mismatch
     - "sdkapi-of-global.inutan.com"
   oauth_callback_hosts: # domains allowed to receive the callback and its credentials
     - "sdkapi-of-global.inutan.com"
@@ -193,6 +193,10 @@ go run ./cmd/ofdecode \
 `-desc` defaults to the bundled `./protocoldata/tables.gz` and also accepts any `net_full_descriptor_set.bytes`, so captures from another version can be decoded with that version's descriptors
 
 Passing `-redact` scrubs credential fields, so captures can be shared safely while debugging
+
+## Project Documentation
+
+`docs/` mirrors the code layout as bilingual documentation, indexed at [docs/README_en-US.md](docs/README_en-US.md)
 
 ## Feedback
 

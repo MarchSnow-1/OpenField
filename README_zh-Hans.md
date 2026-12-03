@@ -78,7 +78,7 @@ OpenField 基于 OverField Global Steam 客户端的网络协议进行独立开�
 
 若客户端版本与当前适配目标不同, 或存在轻微差异, 需要从该版本的游戏中重新解析协议数据
 
-注：Release 构建与仓库内均已内置了适配 2026-10-24-12-00-58_2026-11-25-17-28-12 Global 版本的协议数据, 详见 `protocoldata/README.md`
+注：Release 构建与仓库内均已内置了适配 2026-10-24-12-00-58_2026-11-25-17-28-12 Global 版本的协议数据, 详见 `protocoldata/README_zh-Hans.md`
 
 以下命令会覆盖仓库内的 `protocoldata/tables.gz`：
 
@@ -131,9 +131,7 @@ account create
 
 ### 3. 接入
 
-将客户端的 Dispatch 域名(dsp-global-of.inutan.com)
-
-与 SDK 登录域名(sdkapi-of-global.inutan.com) 代理至运行服务端的机器的IP
+将客户端的 Dispatch 域名(dsp-global-of.inutan.com) 与 SDK 登录域名(sdkapi-of-global.inutan.com) 代理至运行服务端的机器的IP
 
 两个端口都写死在客户端的请求地址里, 服务端需保持 18881 与 443, 要换端口只能在前面加一层转发
 
@@ -148,7 +146,7 @@ dispatch:
   oauth_listen_addr: "0.0.0.0:443" # 登录窗口使用的 HTTPS 端口
   public_gate_ip: "运行服务端的设备的IP" # 下发给客户端的游戏连接地址
   public_log_ip: "运行服务端的设备的IP" # 下发给客户端的日志上传地址
-  tls_extra_hosts: # 服务端自签证书时, 证书里声明的域名与 IP
+  tls_extra_hosts: # 额外追加到自签证书 SAN 的主机与 IP，按客户端实际访问域名填写；不填时证书只有默认 SAN，客户端会因域名不匹配拒绝连接
     - "sdkapi-of-global.inutan.com"
   oauth_callback_hosts: # 允许回调并附加登录凭证的域名
     - "sdkapi-of-global.inutan.com"
@@ -195,6 +193,10 @@ go run ./cmd/ofdecode \
 `-desc` 默认为仓库内置的 `./protocoldata/tables.gz`, 也可以指向任意版本的 `net_full_descriptor_set.bytes` 以解析对应版本的抓包
 
 携带 `-redact` 参数可自动抹掉 Token 字段, 便于分享抓包内容以排查问题
+
+### 项目文档
+
+`docs/` 下是镜像代码结构的文档, 详见 [docs/README_zh-Hans.md](docs/README_zh-Hans.md)
 
 ## 反馈
 
