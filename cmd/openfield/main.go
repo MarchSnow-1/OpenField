@@ -1,0 +1,178 @@
+// 本文件是 OpenField v0.1.0 主服务端的命令行入口，负责加载配置与协议描述集并并发启动 HTTP Dispatch、游戏 TCP 网关与日志 TCP 网关
+// 捕获 SIGINT/SIGTERM 信号后通过共享上下文触发全组件优雅退出
+//
+// This file is the CLI entrypoint for the OpenField v0.1.0 server, loading configuration and descriptors and starting HTTP Dispatch, the game TCP gateway, and the client log TCP gateway
+// It listens for SIGINT/SIGTERM to trigger coordinated graceful shutdown across all services via a shared context
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"gopkg.in/natefinch/lumberjack.v2"
+
+	"openfield/internal/config"
+	"openfield/internal/console"
+	"openfield/internal/dispatch"
+	"openfield/internal/game"
+	"openfield/internal/gamedata"
+	"openfield/internal/netx"
+	"openfield/internal/protocol"
+	"openfield/internal/store"
+	"openfield/protocoldata"
+)
+
+var version = "dev"
+
+func main() {
+	cfgPath := flag.String("config", "./configs/config.yaml", "Path to OpenField YAML config file")
+	debugFlag := flag.Bool("debug", false, "Enable debug mode to log all inbound/outbound packets")
+	tablesFlag := flag.String("tables", "", "Path to an external protocol data container")
+	flag.Parse()
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
+	if cfg.Log.Debug || *debugFlag {
+		netx.SetDebug(true)
+	}
+
+	// 日志同时输出到控制台与按大小滚动的文件，文件写入失败时仅告警并继续使用控制台
+	//
+	// Logs go to both the console and a size-rotated file; a file failure only warns and keeps console logging
+	if cfg.Log.Dir != "" {
+		if err := os.MkdirAll(cfg.Log.Dir, 0o755); err != nil {
+			log.Printf("[openfield] warning: create log dir %s: %v", cfg.Log.Dir, err)
+		} else {
+			log.SetOutput(io.MultiWriter(os.Stderr, &lumberjack.Logger{
+				Filename:   filepath.Join(cfg.Log.Dir, "openfield.log"),
+				MaxSize:    cfg.Log.MaxSizeMB,
+				MaxBackups: cfg.Log.MaxBackups,
+				MaxAge:     cfg.Log.MaxAgeDays,
+				Compress:   cfg.Log.Compress,
+				LocalTime:  true,
+			}))
+			log.Printf("[openfield] logging to %s", filepath.Join(cfg.Log.Dir, "openfield.log"))
+		}
+	}
+
+	tablesPath := *tablesFlag
+	if tablesPath == "" {
+		tablesPath = cfg.Server.TablesPath
+	}
+	reg, tables, data := loadStaticData(tablesPath)
+	game.SetSharedProtocolData(data)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	st, err := store.Open(ctx, store.Config{
+		Driver:          cfg.Storage.Driver,
+		DSN:             cfg.Storage.DSN,
+		MaxOpenConns:    cfg.Storage.MaxOpenConns,
+		MaxIdleConns:    cfg.Storage.MaxIdleConns,
+		ConnMaxLifetime: time.Duration(cfg.Storage.ConnMaxLifetimeSeconds) * time.Second,
+	})
+	if err != nil {
+		log.Fatalf("open storage (%s): %v", cfg.Storage.Driver, err)
+	}
+	defer st.Close()
+
+	log.Printf("[openfield] %s starting (opcodes=%d, items=%d, chars=%d, gachas=%d, shops=%d, storage=%s, region=%s, version=%s)",
+		version, len(reg.ByMsgID), len(tables.Items), len(tables.Characters), len(tables.Gachas), len(tables.Shops),
+		cfg.Storage.Driver, cfg.Server.Region, cfg.Server.CurrentVersion())
+
+	tokens := dispatch.NewTokenStore(st)
+	engine := game.NewEngine(cfg, reg, tokens, st)
+	engine.SetTables(tables)
+
+	readTimeout := time.Duration(cfg.Gateway.ReadTimeoutSeconds) * time.Second
+	dispatchSrv := dispatch.NewServer(cfg, tokens)
+	gameTCP := netx.NewServer("game-tcp", cfg.Gateway.ListenAddr, reg, engine, cfg.Gateway.SnappyThresholdBytes, readTimeout)
+	logTCP := netx.NewServer("log-tcp", cfg.Gateway.LogListenAddr, reg, engine, cfg.Gateway.SnappyThresholdBytes, readTimeout)
+
+	var wg sync.WaitGroup
+	startService := func(name string, fn func(context.Context) error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := fn(ctx); err != nil {
+				log.Printf("[%s] exited with error: %v", name, err)
+				stop()
+			}
+		}()
+	}
+
+	startService("dispatch", dispatchSrv.Start)
+	startService("game-tcp", gameTCP.Start)
+	if cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr {
+		startService("log-tcp", logTCP.Start)
+	}
+
+	cons := console.New(engine)
+	go cons.Run(ctx, os.Stdin, os.Stdout, stop)
+
+	<-ctx.Done()
+	log.Printf("[openfield] shutting down...")
+	wg.Wait()
+	log.Printf("[openfield] stopped cleanly")
+}
+
+// loadStaticData 按 tablesPath 加载协议数据容器并构造注册表与静态表
+// tablesPath 为空时直接退出，非空时只读取该路径，失败时直接退出且不回退
+// 启动期只解码容器，不生成协议数据
+//
+// loadStaticData loads the protocol data container selected by tablesPath and builds the registry and static tables
+// An empty tablesPath exits immediately, while a non-empty path is read exclusively and a failure exits without fallback
+// Startup only decodes the container; it does not generate protocol data
+func loadStaticData(tablesPath string) (*protocol.Registry, *gamedata.Tables, *protocoldata.Data) {
+	if tablesPath == "" {
+		fatalStartup("no protocol data container provided; pass -tables <path> or set server.tables_path")
+	}
+	data, err := protocoldata.LoadFrom(tablesPath)
+	if err != nil {
+		fatalStartup("load protocol data: %v", err)
+	}
+	if err := protocoldata.CheckSupported(data.FormatVersion()); err != nil {
+		fatalStartup("%v", err)
+	}
+	log.Printf("[protocoldata] container %s format=%s producer=%s source=%s", tablesPath, data.FormatVersion(), valueOrUnknown(data.ProducerVersion()), valueOrUnknown(data.SourceVersion()))
+	reg, err := protocol.LoadRegistryBytes(data.NetDescriptors())
+	if err != nil {
+		fatalStartup("load protocol descriptors: %v", err)
+	}
+	tables, err := gamedata.LoadProtocolData(data)
+	if err != nil {
+		fatalStartup("load static tables: %v", err)
+	}
+	return reg, tables, data
+}
+
+// fatalStartup 把启动期错误直接写到标准错误后退出，异步日志在退出前来不及刷新
+//
+// fatalStartup writes a startup error to standard error and exits because the asynchronous logger cannot flush before the process ends
+func fatalStartup(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "[openfield] "+format+"
+", args...)
+	os.Exit(1)
+}
+
+// valueOrUnknown 在版本为空时返回占位文本，避免日志出现空值
+//
+// valueOrUnknown returns a placeholder when the version is empty so the log line shows a placeholder instead of an empty value
+func valueOrUnknown(value string) string {
+	if value == "" {
+		return "(unknown)"
+	}
+	return value
+}
