@@ -26,7 +26,7 @@ This module is an in-memory state machine for large-world interactables, partiti
 | Excluded Item | Basis |
 | --- | --- |
 | Not responsible for MsgID routing and the authentication gate | The `OnPacket` `switch msgID` calls this module's handlers at `engine.go:692`, `engine.go:734-745`, `engine.go:912`, `engine.go:956`, `engine.go:1014-1017` |
-| Not responsible for channel membership, the on-screen cache, and 1206 construction | Provided by `SceneManager` in `scene.go`; `engine.go:1631` and `engine.go:1673` call `e.scenes` directly |
+| Not responsible for channel membership, the on-screen cache, and 1206 construction | Provided by `SceneManager` in `scene.go`; `engine.go:1635` and `engine.go:1677` call `e.scenes` directly |
 | Not responsible for the 1955 gathering weapon update logic | `handleCharacterGatherWeaponUpdate` is at `combat_world_ext.go:908`, with its entry at `engine.go:756` |
 | Not responsible for collectible and treasure box claim logic | `handleCollecting` is at `world_dungeon.go:862` and `handleTreasureBoxOpen` is at `world_dungeon.go:1037`; this module only reads their persisted results to construct 1016 |
 | Not responsible for player main archive and garden read/write | `engine.go:1214`, `loadGarden` / `saveGarden` in `garden.go`; this module reads via `e.store` and `e.loadGarden` |
@@ -36,10 +36,10 @@ This module is an in-memory state machine for large-world interactables, partiti
 | Adjacent Module | Boundary | Source Basis |
 | --- | --- | --- |
 | `netx.Session` | Handler parameter; obtains the player and channel via `PlayerInfo` / `Location`, and sends via `SendJSON` | `world_interact.go:304`, `world_interact.go:309`, `world_interact.go:246` |
-| `SceneManager` | `e.scenes.Peers` provides recipients in the same channel; `e.scenes.Join` is called when joining a channel | `world_interact.go:131`, `engine.go:1631` |
+| `SceneManager` | `e.scenes.Peers` provides recipients in the same channel; `e.scenes.Join` is called when joining a channel | `world_interact.go:131`, `engine.go:1635` |
 | `store.Store` | Area state is read/written via `GetArchiveKV` / `SetArchiveKV`; the host UID is resolved via `GetPlayer` | `area.go:46`, `area.go:59`, `world_interact.go:845` |
 | `gamedata.Tables` | `e.tables` and `e.configInt32` / `LoadSheet` provide seeds and level caps | `world_interact.go:1184`, `area.go:88` |
-| `Engine` | Handlers receive `*Engine` to reuse `loadAreas`, `loadWorldState`, `loadWorldExt`, and `invMu` | `world_interact.go:1248`, `world_interact.go:1284`, `world_interact.go:1508`, `area.go:72` |
+| `Engine` | Handlers receive `*Engine` to reuse `loadAreas`, `loadWorldState`, `loadWorldExt`, and `invMu` | `world_interact.go:1248`, `world_interact.go:1335`, `world_interact.go:1559`, `area.go:72` |
 
 ## 2. Core Data Structures and Persistence
 
@@ -55,7 +55,7 @@ This module is an in-memory state machine for large-world interactables, partiti
 | `chairSeatRelease` / `vehicleSeatRelease` | `Seat`,`Owner` | Not persisted; collected during locked deletion for broadcasting after unlocking | `world_interact.go:144-155` |
 | `sceneSeedConfig` | `areas []uint32`,`collections map[uint32]uint32` | Not persisted; read-only seed | `world_interact.go:1135-1138` |
 | `sceneSeedKey` / `sceneSeedCache` | `tables *gamedata.Tables`,`sceneID uint32`; `byKey map[sceneSeedKey]sceneSeedConfig` | Not persisted; cached by table instance and scene ID | `world_interact.go:1143-1151` |
-| `sceneTreasureBoxSeed` / `sceneTreasureBoxCache` | `BoxID`,`Index`; `sync.Once` and `byScene` | Not persisted; loaded only once on first access | `world_interact.go:1340-1348` |
+| `sceneTreasureBoxSeed` / `sceneTreasureBoxCache` | `BoxID`,`Index`; `sync.Once` and `byScene` | Not persisted; loaded only once on first access | `world_interact.go:1391-1399` |
 | `AreaProgress` | `Unlocked bool`,`Level uint32` | Stored in `player_kv`, see 2.2 | `area.go:24-27` |
 
 ### 2.2 Persistence Locations
@@ -67,7 +67,7 @@ This module is an in-memory state machine for large-world interactables, partiti
 | Opened status of treasure boxes, challenge/riddle/flag progress | `player_kv` | `worldExtNamespace = "world_ext"`,`worldExtKey = "state_json"` | `combat_world_ext.go:24-25`, `combat_world_ext.go:120`, `combat_world_ext.go:201` |
 | Chairs, vehicle seats, campfires, moon spots, weather, emotion moons, action study | Process memory only | No persistence key | `world_interact.go:33-45`, `world_interact.go:111-124` |
 
-The only read/write entry points for `player_kv` are `loadAreas` / `saveAreas`, `loadWorldState` / `saveWorldState`, and `loadWorldExt` / `saveWorldExt`; the seed snapshot itself is not written back to the archive (`world_interact.go:1249`, `world_interact.go:1284`, `world_interact.go:1508`). The test `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` asserts that memorial-server seeds are not written to the area archive (`world_interact_test.go:1527-1529`)
+The only read/write entry points for `player_kv` are `loadAreas` / `saveAreas`, `loadWorldState` / `saveWorldState`, and `loadWorldExt` / `saveWorldExt`; the seed snapshot itself is not written back to the archive (`world_interact.go:1249`, `world_interact.go:1335`, `world_interact.go:1559`). The test `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` asserts that memorial-server seeds are not written to the area archive (`world_interact_test.go:1527-1529`)
 
 ## 3. Protocol and Entry-Point Inventory
 
@@ -93,7 +93,7 @@ Message names and field types are provided by the `FileDescriptorSet` in `protoc
 
 | MsgID | Message Name | Direction | Handler | Core Fields and Units |
 | --- | --- | --- | --- | --- |
-| 1016 | SceneDataNotice | Server → Client | e.worldInteract.BuildSceneDataSnapshot(e, sess, sceneID, channelID, players, beacons) (engine.go:1646) | `status:enum`,`data:message` |
+| 1016 | SceneDataNotice | Server → Client | e.worldInteract.BuildSceneDataSnapshot(e, sess, sceneID, channelID, players, beacons) (engine.go:1650) | `status:enum`,`data:message` |
 | 1802 | SceneSitChairRsp | Server → Client | HandleSitChair (world_interact.go:348,world_interact.go:362),sendChairSeatState (world_interact.go:246) | `status:enum`,`playerId:uint32`,`chairId:int64`,`seatId:int32`,`isSit:bool` |
 | 2766 | SceneSitVehicleRsp | Server → Client | HandleSitVehicle (world_interact.go:431),sendVehicleSeatState (world_interact.go:267) | `status:enum`,`playerId:uint32`,`chairId:uint32`,`seatId:int32`,`isSit:bool`; the `chairId` field carries the vehicle number |
 | 1970 | SendActionNotice | Server → Client | sendSitActionCancel (world_interact.go:290) | `status:enum`,`actionId:uint32`,`fromPlayerId:uint32`,`fromPlayerName:string` |
@@ -117,9 +117,9 @@ Message names and field types are provided by the `FileDescriptorSet` in `protoc
 
 | MsgID | Message Name | Direction | Handler | Core Fields and Units |
 | --- | --- | --- | --- | --- |
-| 1005 | PlayerMainDataReq | Client → Server | e.handlePlayerMainData(sess, pkt) (engine.go:442); sends 1016 via `enterSceneAndBroadcastAt` (engine.go:1614) | No fields |
-| 1201 | ChangeSceneChannelReq | Client → Server | e.handleChangeSceneChannel(sess, pkt) (engine.go:466,engine.go:1774) | `scene_id:uint32`,`channel_label:uint32`,`pos:message`,`rot:message`,`target_player_label:uint32` |
-| 1202 | ChangeSceneChannelRsp | Server → Client | handleChangeSceneChannel (engine.go:1794,engine.go:1807) | `status:enum`,`scene_id:uint32`,`channel_id:uint32`,`channel_label:uint32`,`target_player_id:uint32` |
+| 1005 | PlayerMainDataReq | Client → Server | e.handlePlayerMainData(sess, pkt) (engine.go:442); sends 1016 via `enterSceneAndBroadcastAt` (engine.go:1618) | No fields |
+| 1201 | ChangeSceneChannelReq | Client → Server | e.handleChangeSceneChannel(sess, pkt) (engine.go:466,engine.go:1778) | `scene_id:uint32`,`channel_label:uint32`,`pos:message`,`rot:message`,`target_player_label:uint32` |
+| 1202 | ChangeSceneChannelRsp | Server → Client | handleChangeSceneChannel (engine.go:1798,engine.go:1811) | `status:enum`,`scene_id:uint32`,`channel_id:uint32`,`channel_label:uint32`,`target_player_id:uint32` |
 | 1955 | CharacterGatherWeaponUpdateReq | Client → Server | e.handleCharacterGatherWeaponUpdate(sess, pkt) (engine.go:756,combat_world_ext.go:908) | `character_id:uint32`,`weapon_id:uint32` |
 | 1741 | CollectingReq | Client → Server | e.handleCollecting(sess, pkt) (engine.go:670,world_dungeon.go:862) | `itemId:uint32` |
 | 1742 | CollectingRsp | Server → Client | handleCollecting (world_dungeon.go:862) | `status:enum`,`collections:message`,`items:message` |
@@ -129,7 +129,7 @@ Message names and field types are provided by the `FileDescriptorSet` in `protoc
 | 1747 | TreasureBoxPickupReq | Client → Server | e.handleTreasureBoxPickup(sess, pkt) (engine.go:676) | `boxType:enum`,`boxIndex:uint32`,`pickIndex:int32`,`loc_type:enum` |
 | 1751 | GatherReq | Client → Server | e.handleGather(sess, pkt) (engine.go:680) | `gatherItem:message` |
 | 1919 | SceneInterActionPlayStatusReq | Client → Server | e.handleSceneInterActionPlayStatus(sess, pkt) (engine.go:742) | `actionStatus:message`,`pushType:enum` |
-| 1922 | SceneInterActionPlayStatusNotice | Server → Client | engine.go:1661 unicasts a supplementary send by `GetKeptActionStatus` | `status:enum`,`actionStatus:message`,`pushType:enum`,`playerId:uint32` |
+| 1922 | SceneInterActionPlayStatusNotice | Server → Client | engine.go:1665 unicasts a supplementary send by `GetKeptActionStatus` | `status:enum`,`actionStatus:message`,`pushType:enum`,`playerId:uint32` |
 | 2578 | GetCollectMoonInfoRsp | Server → Client | Triggered by the 2577 request; the field `emotionMoons` shares its source with the 1016 emotion moons | `status:enum`,`sceneId:uint32`,`collectedMoonIds:uint32`,`emotionMoons:message` |
 | 1683 | TakeOutFurnitureReq | Client → Server | The comment on `ReleaseChairByID` notes it is called by 1683 (world_interact.go:811-815); no production call site is found in the current repository | `furnitureId:int64`,`isPutInPackage:bool` |
 
@@ -143,13 +143,13 @@ To be confirmed: the comment on `isWorldCombatSnapshotScene` says `NewSceneType`
 | `Area.AreaData` | `AreaID` | `AreaDataGroup[].AreaID` is expanded into `cfg.areas` in ascending order (`world_interact.go:1188-1205`) | A `LoadSheet` failure or a missing row returns an empty cfg (`world_interact.go:1189-1195`) |
 | `Area.AreaRelationData` | `areaID` | Integer fields starting with `Collect` in `AreaRelationDataGroup` are used as collectible IDs (`world_interact.go:1208-1236`) | A `LoadSheet` failure skips all collectibles (`world_interact.go:1209-1236`) |
 | `CollectionItem.CollectionItem` | `itemID` | `NewCollectionType` determines the collectible category (`world_interact.go:1229-1232`) | A missing field skips that collectible (`world_interact.go:1230-1232`) |
-| `TreasureBox.TreasureBox` | `boxID` | `NewTreasureBoxType` maps 2/3/4 to `ETreasureBoxType_Encounter` / `_Riddle` / `_Game` (`world_interact.go:1485-1499`) | Missing config or an unknown value returns `ETreasureBoxType_Normal` (`world_interact.go:1487-1499`) |
+| `TreasureBox.TreasureBox` | `boxID` | `NewTreasureBoxType` maps 2/3/4 to `ETreasureBoxType_Encounter` / `_Riddle` / `_Game` (`world_interact.go:1536-1550`) | Missing config or an unknown value returns `ETreasureBoxType_Normal` (`world_interact.go:1538-1550`) |
 | `Area.AreaLevelData` | `areaID` | `AreaMaxLevels` takes the maximum of `AreaLevelDataGroup[].AreaLevelID` (`gamedata/gamedata.go:1966-2000`), providing the level-up cap for 1905 (`area.go:88-91`) | When `AreaMaxLevel` returns 0, no level-up occurs (`area.go:89-91`) |
 | `Gather.Gather` | In-row `GatherGroupInfo[].NewGatherType` | `gatherTypesFromConfig` collects and deduplicates gathering types in ascending order (`world_dungeon.go:131-157`) | A missing table, row, or field returns an empty list (`world_dungeon.go:132-137`) |
 | `Gather.GatherRule` | `ruleID`; defaults to `rows[0]` | `WoodNum` / `StoneNum` / `ButterflyNum` / `WaterNum` / `PickNum` and the corresponding `LuckyFinish*` serve as quotas (`world_dungeon.go:119-124`,`world_dungeon.go:164-188`) | A missing row falls back to `Scene.GatherNumber`, then to the default row; when all are missing, it falls back to the built-in table (`world_dungeon.go:179-188`,`world_dungeon.go:254`) |
 | `Scene.GatherNumber` | `sceneID` | Secondary source of gathering quotas (`world_dungeon.go:179-183`) | A missing row falls through to the next level (`world_dungeon.go:183`) |
-| `Flag.Flag` | `sheetIDs("Flag", "Flag", nil)` | `e.tables.FlagIDs` fills 1016.flagIds (`world_interact.go:1587-1590`,`gamedata/gamedata.go:1601`) | When `e.tables` is nil, an empty slice is sent (`world_interact.go:1587-1588`) |
-| `ScenesConfigAsset.json` | `Scenes[].ID` or `SceneId`; `CollectionTreasureInfos[].ID` / `Index` | `loadSceneTreasureBoxSeeds` parses treasure box seeds (`world_interact.go:1365-1408`) | A missing file, a parse failure, or an empty parse result falls back to `builtinSceneTreasureBoxSeeds` (`world_interact.go:1366-1369`,`world_interact.go:1381-1383`,`world_interact.go:1404-1406`) |
+| `Flag.Flag` | `sheetIDs("Flag", "Flag", nil)` | `e.tables.FlagIDs` fills 1016.flagIds (`world_interact.go:1638-1641`,`gamedata/gamedata.go:1601`) | When `e.tables` is nil, an empty slice is sent (`world_interact.go:1638-1639`) |
+| `ScenesConfigAsset.json` | `Scenes[].ID` or `SceneId`; `CollectionTreasureInfos[].ID` / `Index` | `loadSceneTreasureBoxSeeds` parses treasure box seeds (`world_interact.go:1416-1459`) | A missing file, a parse failure, or an empty parse result falls back to `builtinSceneTreasureBoxSeeds` (`world_interact.go:1417-1420`,`world_interact.go:1432-1434`,`world_interact.go:1455-1457`) |
 | `protocoldata/tables.gz` | Not applicable | `defaultGatherTables` provides a fallback table for gathering quotas when no engine context is available (`world_dungeon.go:232-240`) | On a load failure it remains nil, and subsequent calls reuse it (`world_dungeon.go:233-239`) |
 
 The scene clock does not use configuration tables: `serverSceneTimeZone` is `time.FixedZone("UTC+8", 8*60*60)`, matching the 28800 seconds of 1004's `server_time_zone`, and `sceneTimeOfDaySeconds` takes the local clock time (`world_interact.go:986-1001`)
@@ -160,7 +160,7 @@ To be confirmed: `buildGatherLimits` writes `gatherNum` as a fixed 0, and a sour
 
 ### 5.1 Entering the Scene and Switching Channels Trigger 1016
 
-Both 1005 login and 1201 scene-channel switching enter `enterSceneAndBroadcastAt`; before joining, `ReleasePlayer` is called with the session's old position, and after `scenes.Join` succeeds the player list is built and `BuildSceneDataSnapshot` is called, followed by supplementary sends of 1922 and 1206 (`engine.go:1625-1677`)
+Both 1005 login and 1201 scene-channel switching enter `enterSceneAndBroadcastAt`; before joining, `ReleasePlayer` is called with the session's old position, and after `scenes.Join` succeeds the player list is built and `BuildSceneDataSnapshot` is called, followed by supplementary sends of 1922 and 1206 (`engine.go:1629-1681`)
 
 ```mermaid
 sequenceDiagram
@@ -183,7 +183,7 @@ sequenceDiagram
 | Step | Action | Source Location |
 | --- | --- | --- |
 | 1 | Read `m.weather`,`m.chairs`,`m.vehicles`,`m.campFires`,and `m.moonSpots` within `m.mu.RLock` | `world_interact.go:1019-1062` |
-| 2 | `buildSceneCollectionsSnapshot` reads the scene seed and `loadWorldState().CollectedItems` | `world_interact.go:1064`,`world_interact.go:1282-1335` |
+| 2 | `buildSceneCollectionsSnapshot` reads the scene seed and `loadWorldState().CollectedItems` | `world_interact.go:1064`,`world_interact.go:1333-1386` |
 | 3 | `e.sceneGatherLimits(sceneID)` generates `gatherLimits` | `world_interact.go:1067`,`world_dungeon.go:248-255` |
 | 4 | Reads the host's garden `placedCharacters` and `roomDecorList` via `resolveGardenOwnerPID` | `world_interact.go:1074-1080`,`world_interact.go:840-855` |
 | 5 | Writes base fields such as `sceneId`,`channelId`,`channel_label`,`players`,`tod_time`,and `weatherType` into `data` | `world_interact.go:1082-1099` |
@@ -208,11 +208,13 @@ graph TD
 
 #### Area Snapshot Overlay
 
-`buildWorldAreaSnapshot` first calls `e.loadAreas(pid)`, then emits entries in `configAreas` order. For areas without an archive, when `e.cfg == nil || e.cfg.Server.MemorialMode`, it sends `Unlock` / level 5 without writing to disk; non-memorial servers keep `Close` / level 0; saved entries override the seed; archived areas outside the config are appended in ascending ID order (`world_interact.go:1248-1273`)
+`buildWorldAreaSnapshot` first calls `e.loadAreas(pid)`, then emits entries in `configAreas` order. For areas without an archive, when `e.cfg == nil || e.cfg.Server.MemorialMode`, it sends `Unlock` / level 5 without writing to disk; non-memorial servers keep `Close` / level 0; saved entries override the seed; archived areas outside the config are appended in ascending ID order, but only those owned by the current scene (`world_interact.go:1248-1279`)
+
+`areaSceneOwners` resolves `Scene.Scene.AreaID` back to `Area.AreaData`'s `AreaDataGroup[].AreaID`, producing a many-to-many area-to-scene mapping, so area 3001 shared by scenes 3 and 6 is emitted only in those two scenes and does not leak into scene 2; without tables the mapping stays empty and out-of-config areas are skipped entirely (`world_interact.go:1281-1324`)
 
 #### Collectible and Treasure Box Snapshot Overlay
 
-`buildSceneCollectionsSnapshot` merges the seed categories with `loadWorldState().CollectedItems` and aggregates by category: the `itemMap` key is the decimal item number, collected items get `status=Reward` and the rest `NotReward`; `level` is the number collected in that category and `exp` is 0 (`world_interact.go:1282-1335`). `buildSceneTreasureBoxSnapshot` takes seeds from `sceneTreasureBoxesFor`, writes `TreasureBoxState_Open` when `TreasureRewards[boxID]` is true, and omits `state` for unopened boxes so the client applies the descriptor default of `Close`; opened boxes outside the config are appended (`world_interact.go:1507-1539`)
+`buildSceneCollectionsSnapshot` merges the seed categories with `loadWorldState().CollectedItems` and aggregates by category: the `itemMap` key is the decimal item number, collected items get `status=Reward` and the rest `NotReward`; `level` is the number collected in that category and `exp` is 0 (`world_interact.go:1333-1386`). `buildSceneTreasureBoxSnapshot` takes seeds from `sceneTreasureBoxesFor`, writes `TreasureBoxState_Open` when `TreasureRewards[boxID]` is true, and omits `state` for unopened boxes so the client applies the descriptor default of `Close`; opened boxes outside the config are appended (`world_interact.go:1558-1590`)
 
 #### Vehicle Seat Encoding
 
@@ -242,7 +244,7 @@ The `operate` field of 2743 accepts the name strings `OperateType_Place` / `Oper
 | `m.mu.RLock` | Snapshot reads | Reads the channel's weather and interactables inside `BuildSceneDataSnapshot`, calls `RUnlock` immediately after reading, and performs config and archive reads after unlocking | `world_interact.go:1019-1064` |
 | `e.invMu` | Area archive | Inside the lock, sequentially call `loadAreas`, modify `areas[areaID]`, and `saveAreas`; after unlocking, call `SendJSON` and log | `area.go:72-97` |
 | `sceneSeedCache` (`sync.RWMutex`) | `byKey` | `RLock` to check the cache first, scan the table on a miss, then `Lock` to write the cache; the key includes the table instance pointer | `world_interact.go:1148-1175` |
-| `sceneTreasureBoxCache` (`sync.Once`) | `byScene` | `loadSceneTreasureBoxSeeds` is called only once on first access; other accesses read the map directly | `world_interact.go:1345-1358` |
+| `sceneTreasureBoxCache` (`sync.Once`) | `byScene` | `loadSceneTreasureBoxSeeds` is called only once on first access; other accesses read the map directly | `world_interact.go:1396-1409` |
 
 Invariants and boundaries:
 
@@ -293,6 +295,7 @@ To be confirmed: the comment on `ReleaseChairByID` says it is called "for furnit
 | `TestChangeMusicalItemSelfSourceKeepsInstanceAsItem` | With a hand-held source, the instance ID is still handled as a musical item number | `go test ./internal/game -run TestChangeMusicalItemSelfSourceKeepsInstanceAsItem -count=1` |
 | `TestSceneDataNoticeSeedsAllInteractables` | For scenes 1003 and 1, 1016 fully delivers 2/8 areas, at least 40 collectibles, and 2/134 treasure boxes, and can be encoded round-trip | `go test ./internal/game -run TestSceneDataNoticeSeedsAllInteractables -count=1` |
 | `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` | Memorial-server seeds are not written to disk, explicit area archives take precedence, non-memorial servers do not fabricate unlocks, and opened treasure box states are merged | `go test ./internal/game -run TestSceneDataNoticeAreaArchiveOverridesMemorialSeed -count=1` |
+| `TestBuildWorldAreaSnapshotFiltersAreasByScene` | Out-of-config saved areas are emitted only in their owning scene, area 3001 of scene 3 does not leak into scene 2, and areas with no configured owner are dropped | `go test ./internal/game -run TestBuildWorldAreaSnapshotFiltersAreasByScene -count=1` |
 | `TestR4ExploreInitNotStartedUsesZeroStartTime` | 1820 for a not-yet-started dispatch has `startTime=0` and no `finishTime` | `go test ./internal/game -run TestR4ExploreInitNotStartedUsesZeroStartTime -count=1` |
 | `TestR4ExploreStartUsesMillisAndConfiguredDuration` | In 1822, `startTime` is Unix milliseconds and `FinishTime` follows the `NeedTime` config of 1800 seconds | `go test ./internal/game -run TestR4ExploreStartUsesMillisAndConfiguredDuration -count=1` |
 | `TestR4ExploreRewardAfterConfiguredDuration` | 1826 still grants a reward when the configured duration has passed and `FinishTime` is zero | `go test ./internal/game -run TestR4ExploreRewardAfterConfiguredDuration -count=1` |
@@ -310,4 +313,3 @@ Batch acceptance commands:
 | `go test ./internal/game -run 'TestBuildSceneDataSnapshot\|TestSceneDataGatherLimits\|TestSceneDataNotice\|TestSceneGardenData\|TestCollectingAndReward' -count=1` | 1016 snapshot, seeding, and encoding round trips |
 | `go test ./internal/game -run 'TestR4Explore' -count=1` | Exploration progress strict-decoding regression |
 | `go test ./internal/game -run 'TestSceneDataNoticeSeedsAllInteractables\|TestSceneDataNoticeAreaArchiveOverridesMemorialSeed\|TestSceneDataNoticeVehicleSeatInfoRoundTrip' -count=1 -v` | 1016 full seeding, area archives overriding memorial-server seeds, and vehicle seat `seatInfo` encoding round trips |
-
