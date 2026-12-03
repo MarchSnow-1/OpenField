@@ -26,7 +26,7 @@ import (
 // protocolTables lists the client table files the server reads
 // The list covers tables reached through literal LoadSheet calls plus the eleven tables the unlock lists and life professions load by variable name
 var protocolTables = []string{
-	"Ability", "Abyss", "Achieve", "Action", "Activity", "ActivityGift", "ActivityInvite",
+	"Ability", "Abyss", "Achieve", "AchieveQuest", "Action", "Activity", "ActivityGift", "ActivityInvite",
 	"ActivityQuest", "ActivityRegular", "ActivitySign", "ActivityTurntable", "ArchaeologyAchieve",
 	"Area", "Armor", "BattlePass", "BlessingTree", "BossRush", "Challenge", "Character", "CollectionItem",
 	"Cooking", "DailyTask", "Dungeon", "DyeStuff", "Explore", "Expression", "Fashion", "Fishing", "Flag",

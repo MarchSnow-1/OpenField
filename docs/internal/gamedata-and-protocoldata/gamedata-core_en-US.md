@@ -40,7 +40,7 @@ This module provides an in-memory loader for static game configuration tables: `
 
 ## 2. Core Data Structures and Persistence
 
-### 2.1 `Tables` Complete Field Table (`gamedata.go:319-426`, 80 fields in total)
+### 2.1 `Tables` Complete Field Table (`gamedata.go:319-429`, 83 fields in total)
 
 Descriptors, caches, and counters
 
@@ -102,6 +102,9 @@ Unlock, rules, and story indexes
 | `QuestConditions` | `map[uint32][]uint32` | `Quest.Quest`, `Quest.ConditionSetGroup` | List of quest condition IDs (`gamedata.go:1729-1746`) |
 | `Quests` | `map[uint32]QuestMeta` | `Quest.Quest` | Quest metadata and the next step ID within the same group (`gamedata.go:1729-1768`) |
 | `Achieves` | `map[uint32]AchieveCond` | `Achieve.Achieve` | Achievement or quest condition metadata (`gamedata.go:1769-1785`) |
+| `AchieveQuests` | `map[uint32]AchieveQuestDef` | `AchieveQuest.AchieveQuest` | Group reward pool `RewardID` indexed by `AchieveGroupID` (`gamedata.go:1884-1896`) |
+| `AchieveQuestGroups` | `map[uint32]AchieveQuestGroupDef` | `AchieveQuest.AchieveQuestGroup` | Single achievements and reward references indexed by row ID (`gamedata.go:1897-1917`) |
+| `AchieveRewardPools` | `map[uint32]uint32` | `AchieveQuest.AchieveQuestGroup` | Direct map from condition ID to reward pool ID (`gamedata.go:1905-1913`) |
 | `WorldLevelAchieves` | `[]uint32` | `Level.WorldLevel` | Deduplicated ascending list of `WorldLevelInfo.AchieveID` (`gamedata.go:1793-1810`) |
 | `MaxPlayerLevel` | `uint32` | `Level.PlayerLevel` | Maximum row ID (`gamedata.go:1786-1792`) |
 | `MaxWorldLevel` | `uint32` | `Level.WorldLevel` | Maximum value of the `Level` field (`gamedata.go:1793-1801`) |
@@ -192,11 +195,14 @@ Activity and life-profession indexes
 | `StoryChapterDef` | 496-499 | `ChapterID: uint32`, `StoryIDs: []uint32` |
 | `QuestMeta` | 504-512 | `ID: uint32`, `QuestGroup: uint32`, `NextQuestID: uint32`, `NewType: uint32`, `IsImmedReward: bool`, `RewardID: uint32`, `Conditions: []uint32` |
 | `AchieveCond` | 517-522 | `ID: uint32`, `CondType: uint32`, `Params: []uint32`, `CountParam: uint32` |
+| `AchieveQuestGroupInfoEntry` | 530-534 | `AchieveConditionID: uint32`, `GroupID: uint32`, `RewardID: uint32` |
+| `AchieveQuestGroupDef` | 539-542 | `ID: uint32`, `Infos: []AchieveQuestGroupInfoEntry` |
+| `AchieveQuestDef` | 547-551 | `ID: uint32`, `AchieveGroupID: uint32`, `RewardID: uint32` |
 | `QuickTier` | 1517-1521 | `PlayerLevel: uint32`, `Num: uint32`, `NeedVitalty: uint32` |
 | `RewardItem` | 1816-1819 | `ItemID: uint32`, `Count: uint32` |
 | `BreakTier` | 1911-1915 | `TopLevel: uint32`, `TopMaxLevel: uint32`, `Needs: []RewardItem` |
 
-There are 34 types in total, of which `ItemAmount`, `SceneConfigEntry`, and `MiniGameConfigEntry` are defined at `scenes.go:22-38`, and the activity and life-profession types are defined in `activity.go` and `life.go`
+There are 37 types in total, of which `ItemAmount`, `SceneConfigEntry`, and `MiniGameConfigEntry` are defined at `scenes.go:22-38`, and the activity and life-profession types are defined in `activity.go` and `life.go`
 
 ### 2.3 Persistence
 
@@ -246,6 +252,8 @@ This module has no protocol entry points; there are no MsgID constants or protoc
 | `FindFishInfo` | `func (t *Tables) FindFishInfo(id uint32) (FishInfoDef, bool)` | Looks up fish size configuration by ID | 1483-1489 |
 | `FindCharacterAchieveReward` | `func (t *Tables) FindCharacterAchieveReward(id uint32) (CharacterAchieveRewardDef, bool)` | Looks up character medal reward configuration by ID | 1494-1500 |
 | `FindByNum` | `func (d CharacterAchieveRewardDef) FindByNum(num uint32) (CharacterAchieveRewardEntry, bool)` | Looks up a medal reward entry by `Num` | 1505-1512 |
+| `AchieveGroupRewardPool` | `func (t *Tables) AchieveGroupRewardPool(groupID uint32) (uint32, bool)` | Looks up the group reward pool by group ID and returns false when the table or pool is missing | 1553-1559 |
+| `AchieveRewardPool` | `func (t *Tables) AchieveRewardPool(achieveID uint32) (uint32, bool)` | Looks up the single achievement reward pool by condition ID and returns false when the table or pool is missing | 1568-1574 |
 | `QuickRewardNum` | `func (t *Tables) QuickRewardNum(itemID, playerLevel uint32) (num, vitality uint32, ok bool)` | Gets the output and stamina cost of the highest tier not above the player level | 1528-1540 |
 | `GlobalInt` | `func (t *Tables) GlobalInt(key string, def int64) int64` | Gets the first integer of a global config item; falls back to `def` on failure | 1184-1194 |
 | `GlobalInts` | `func (t *Tables) GlobalInts(key string) []int64` | Gets all parseable integers of a global config item | 1199-1208 |
@@ -266,6 +274,7 @@ This module has no protocol entry points; there are no MsgID constants or protoc
 | `loadItems` | `func (t *Tables) loadItems()` | 782-801 |
 | `loadCharacters` | `func (t *Tables) loadCharacters()` | 803-831 |
 | `loadCharacterAchieveRewards` | `func (t *Tables) loadCharacterAchieveRewards()` | 833-856 |
+| `loadAchieveQuests` | `func (t *Tables) loadAchieveQuests()` | 1883-1918 |
 | `loadWeapons` | `func (t *Tables) loadWeapons()` | 858-883 |
 | `loadArmors` | `func (t *Tables) loadArmors()` | 885-909 |
 | `loadFashions` | `func (t *Tables) loadFashions()` | 911-936 |
@@ -340,6 +349,8 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 | `Quest.Quest` | `Quests`, `QuestConditions` | `ID` | `loadUnlockLists` (`gamedata.go:1729`) |
 | `Quest.ConditionSetGroup` | `QuestConditions` | `ID`, linked by `ConditionSetGroupID` (`gamedata.go:1738`) | `loadUnlockLists` (`gamedata.go:1730`) |
 | `Achieve.Achieve` | `Achieves` | `ID` | `loadUnlockLists` (`gamedata.go:1769`) |
+| `AchieveQuest.AchieveQuest` | `AchieveQuests` | `ID`, indexed by `AchieveGroupID` (`gamedata.go:1846-1849`) | `loadUnlockLists` (`gamedata.go:1848`) |
+| `AchieveQuest.AchieveQuestGroup` | `AchieveQuestGroups`, `AchieveRewardPools` | `ID`, with the reward pool indexed by `AchieveQuestGroupInfo.AchieveConditionID` | `loadUnlockLists` (`gamedata.go:1848`) |
 | `Level.PlayerLevel` | `MaxPlayerLevel` | `ID` | `loadUnlockLists` (`gamedata.go:1786`) |
 | `Level.WorldLevel` | `MaxWorldLevel`, `WorldLevelAchieves` | `ID`, with the level taken from the `Level` field (`gamedata.go:1799`) | `loadUnlockLists` (`gamedata.go:1793`) |
 | `MoonStone.StoneAreaData` | `BadgeAreas`, `BadgeAreaOrder` | `ID`, indexed by `SceneID` (`gamedata.go:2017-2028`) | `loadMoonStone` (`gamedata.go:2006`) |
@@ -448,6 +459,7 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 | `loadUnlockLists` runs after `loadItems`, reading `BagItemTag` of `Items` to build the cosmetic item list | `gamedata.go:632`, `gamedata.go:645`, `gamedata.go:1615-1623` |
 | Inside `loadUnlockLists`, the Wishing Tree main table and info table are loaded first, then root nodes are computed from `RelateBoxID == 0` | `gamedata.go:1629-1686` |
 | Inside `loadUnlockLists`, `loadMoonStone` and `loadAbilities` are called in sequence | `gamedata.go:1687-1688` |
+| `loadAchieveQuests` runs after the `Achieve.Achieve` conditions are loaded, and both AchieveQuest sheets only register reward pool IDs during this warm-up | `gamedata.go:1848`, `gamedata.go:1883-1918` |
 | `loadMoonStone` first builds `unlockByID` and `questByID` from `StoneAreaData`, then reads `StoneUnlockData` and `StoneRewardQuestData` | `gamedata.go:2010-2011`, `gamedata.go:2040`, `gamedata.go:2071` |
 | `loadAreas` first builds `maxByLevelID`, then uses `AreaData` to write `AreaMaxLevels` | `gamedata.go:1975-1985`, `gamedata.go:1993-2001` |
 | When reading `Shop.Grid`, `loadShops` accesses `Shop.Pool` through `shopPoolWishlist`; both tables are served by the same cache | `gamedata.go:1055-1092`, `gamedata.go:1142` |

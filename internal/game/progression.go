@@ -1216,6 +1216,42 @@ func (e *Engine) handleGetAchieveOneGroup(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
+// achievementConfigRewards 按奖励池 ID 展开成就配置奖励，并在缺表或空池时记录日志
+// 返回空列表表示这次无法按配置发奖，调用方据此决定是否走兜底
+//
+// achievementConfigRewards expands configured achievement rewards by pool ID and logs missing or empty pools
+// An empty result means the configured grant is unavailable and the caller may choose a fallback
+func (e *Engine) achievementConfigRewards(poolID uint32, source string) []gamedata.RewardItem {
+	if e.tables == nil || poolID == 0 {
+		log.Printf("[game] achievement reward config unavailable for %s pool %d", source, poolID)
+		return nil
+	}
+	rewards := e.tables.PoolRewards(poolID)
+	if len(rewards) == 0 {
+		log.Printf("[game] achievement reward config empty for %s pool %d", source, poolID)
+		return nil
+	}
+	return rewards
+}
+
+// grantAchievementRewards 逐项发放成就奖励并把回包条目追加到 out
+// 空道具或零数量条目跳过，GrantItem 失败时立即返回错误避免写出不完整账本
+//
+// grantAchievementRewards grants each achievement reward and appends response entries to out
+// Empty item IDs or zero counts are skipped, and a failed GrantItem returns early so no incomplete ledger is written
+func (e *Engine) grantAchievementRewards(pid uint32, rewards []gamedata.RewardItem, out *[]map[string]any) error {
+	for _, reward := range rewards {
+		if reward.ItemID == 0 || reward.Count == 0 {
+			continue
+		}
+		if _, _, err := e.GrantItem(pid, reward.ItemID, int64(reward.Count)); err != nil {
+			return err
+		}
+		*out = append(*out, e.buildSinglePackItem(reward.ItemID, int64(reward.Count)))
+	}
+	return nil
+}
+
 func (e *Engine) handleGetAchieveGroupAward(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1231,13 +1267,24 @@ func (e *Engine) handleGetAchieveGroupAward(sess *netx.Session, pkt netx.Packet)
 		deny(progStatusRepeated)
 		return
 	}
-	// 成就分组 ID 必须存在于静态 Achieve 表，非法 ID 不给发奖
-	// The achievement group ID must exist in the static Achieve table, and invalid IDs grant nothing
-	if !e.achievementIDKnown(gid) {
+	// 分组编号不在 Achieve 表的条件编号列里，按面板同一分组口径校验前缀，未知分组不发奖
+	// A group ID does not appear among the condition IDs in the Achieve table, so validate its prefix with the panel grouping rule and grant nothing for unknown groups
+	if !e.achievementGroupKnown(gid) {
 		deny(progStatusNotFound)
 		return
 	}
-	grant := func() error { _, _, err := e.GrantItem(pid, 102, 100); return err }
+	rewards := []gamedata.RewardItem(nil)
+	if poolID, ok := e.tables.AchieveGroupRewardPool(gid); ok {
+		rewards = e.achievementConfigRewards(poolID, "achieve group")
+	} else {
+		log.Printf("[game] achieve group %d has no reward pool config", gid)
+	}
+	if len(rewards) == 0 {
+		log.Printf("[game] achieve group %d falls back to item 102 x100", gid)
+		rewards = []gamedata.RewardItem{{ItemID: 102, Count: 100}}
+	}
+	rewardItems := make([]map[string]any, 0, len(rewards))
+	grant := func() error { return e.grantAchievementRewards(pid, rewards, &rewardItems) }
 	if err := e.claimProgressionGrantLocked(pid, &st, func() { st.RewardedGroups[gid] = true }, grant); err != nil {
 		deny(progStatusSysErr)
 		return
@@ -1245,7 +1292,7 @@ func (e *Engine) handleGetAchieveGroupAward(sess *netx.Session, pkt netx.Packet)
 	e.unlockPlayer(pid)
 	_ = sess.SendJSON(1756, pkt.Head.PacketID, map[string]any{
 		"status":  progStatusOK,
-		"rewards": []map[string]any{e.buildSinglePackItem(102, 100)},
+		"rewards": rewardItems,
 	})
 }
 
@@ -1270,7 +1317,18 @@ func (e *Engine) handleGetOneAchieveAward(sess *netx.Session, pkt netx.Packet) {
 	}
 	// 成就 ID 有效性已由 achievementIDKnown 校验，进度由任务条件侧独立维护
 	// Achievement ID validity is covered by achievementIDKnown, while condition progress is maintained on the quest side
-	grant := func() error { _, _, err := e.GrantItem(pid, 102, 20); return err }
+	rewards := []gamedata.RewardItem(nil)
+	if poolID, ok := e.tables.AchieveRewardPool(aid); ok {
+		rewards = e.achievementConfigRewards(poolID, "achieve")
+	} else {
+		log.Printf("[game] achieve %d has no reward pool config", aid)
+	}
+	if len(rewards) == 0 {
+		log.Printf("[game] achieve %d falls back to item 102 x20", aid)
+		rewards = []gamedata.RewardItem{{ItemID: 102, Count: 20}}
+	}
+	rewardItems := make([]map[string]any, 0, len(rewards))
+	grant := func() error { return e.grantAchievementRewards(pid, rewards, &rewardItems) }
 	if err := e.claimProgressionGrantLocked(pid, &st, func() { st.RewardedAchieves[aid] = true }, grant); err != nil {
 		deny(progStatusSysErr)
 		return
@@ -1278,7 +1336,7 @@ func (e *Engine) handleGetOneAchieveAward(sess *netx.Session, pkt netx.Packet) {
 	e.unlockPlayer(pid)
 	_ = sess.SendJSON(1760, pkt.Head.PacketID, map[string]any{
 		"status":  progStatusOK,
-		"rewards": []map[string]any{e.buildSinglePackItem(102, 20)},
+		"rewards": rewardItems,
 	})
 }
 
@@ -2348,4 +2406,23 @@ func (e *Engine) handleBattlePassQuestReward(sess *netx.Session, pkt netx.Packet
 		"currentTotalExp": lv*battlePassExpPerLevel + exp,
 		"currentExp":      exp,
 	})
+}
+
+// achievementGroupKnown 判断分组 ID 在静态 Achieve 表中是否有关联条件
+// Achieve 表只存条件编号，分组编号取条件编号除以一万后的前缀，与成就面板的分组口径一致
+// 分组领奖按前缀查表，单条成就领奖仍由 achievementIDKnown 精确校验条件编号
+//
+// achievementGroupKnown reports whether a group ID has related conditions in the static Achieve table
+// The Achieve table stores condition IDs only, and a group ID is the prefix of a condition ID divided by ten thousand, matching the panel grouping rule
+// Group rewards look up by that prefix, while single achievement rewards keep the exact condition check in achievementIDKnown
+func (e *Engine) achievementGroupKnown(gid uint32) bool {
+	if e.tables == nil || gid == 0 {
+		return false
+	}
+	for id := range e.tables.Achieves {
+		if id/10000 == gid/10000 {
+			return true
+		}
+	}
+	return false
 }

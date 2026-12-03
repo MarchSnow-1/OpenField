@@ -149,7 +149,7 @@
 | `config/ScenesConfigAsset.json` | `os.ReadFile`，`build.go:206-210` | `buildSceneAssets` 生成场景与小游戏行集 | 返回错误并附 `Hint` |
 | `extract_meta.txt` | `os.ReadFile`，`meta.go:22-25` | 提供容器的 `sourceVersion` | 返回空字符串，`cmd/ofextract/main.go:229-231` 记录告警 |
 
-`protocolTables` 列出 60 个表名（`build.go:28-37`），`textSheets` 列出 2 个子表名（`build.go:42`）。待确认：`build.go:23-27` 的注释提到「解锁列表与生活职业按变量名加载的十一张表」，注释未逐一列出这 11 张表名。
+`protocolTables` 列出 61 个表名（`build.go:28-37`），新增 `AchieveQuest` 供成就领奖读取，`textSheets` 列出 2 个子表名（`build.go:42`）。待确认：`build.go:23-27` 的注释提到「解锁列表与生活职业按变量名加载的十一张表」，注释未逐一列出这 11 张表名。
 
 ### 4.2 运行期消费的容器段
 
