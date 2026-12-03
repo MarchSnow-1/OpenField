@@ -496,13 +496,13 @@ sequenceDiagram
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
-| `TestFriendRspStrictFields`（`social_pet_test.go:182`） | 1740 `info` / `friend_intimacy` 严格编码 | `go test ./internal/game -run TestFriendRspStrictFields -count=1` |
-| `TestOtherPlayerInfoRspStrictFields`（`social_pet_test.go:234`） | 1966 字段严格编码 | `go test ./internal/game -run TestOtherPlayerInfoRspStrictFields -count=1` |
-| `TestFriendCardDisplayFields`（`social_pet_test.go:281`） | 1740/1966 展示编号补默认值 | `go test ./internal/game -run TestFriendCardDisplayFields -count=1` |
-| `TestGetPetStrictFields`（`social_pet_test.go:348`） | 4540 权威字段齐全 | `go test ./internal/game -run TestGetPetStrictFields -count=1` |
-| `TestPetCaptureNatureAndIntegrityIDs`（`social_pet_test.go:459`） | 性格/资质模板编号范围与回退 | `go test ./internal/game -run TestPetCaptureNatureAndIntegrityIDs -count=1` |
-| `TestPetDecomposeRemovesRealInstances`（`social_pet_test.go:558`） | 4536 真删实例、重复编号只结算一次 | `go test ./internal/game -run TestPetDecomposeRemovesRealInstances -count=1` |
-| `TestFriendApplyBidirectionalIndex`（`social_pet_test.go:605`） | 申请双向索引与同意后清理 | `go test ./internal/game -run TestFriendApplyBidirectionalIndex -count=1` |
+| `TestFriendRspStrictFields`（`social_pet_test.go:181`） | 1740 `info` / `friend_intimacy` 严格编码 | `go test ./internal/game -run TestFriendRspStrictFields -count=1` |
+| `TestOtherPlayerInfoRspStrictFields`（`social_pet_test.go:233`） | 1966 字段严格编码 | `go test ./internal/game -run TestOtherPlayerInfoRspStrictFields -count=1` |
+| `TestFriendCardDisplayFields`（`social_pet_test.go:280`） | 1740/1966 展示编号补默认值 | `go test ./internal/game -run TestFriendCardDisplayFields -count=1` |
+| `TestGetPetStrictFields`（`social_pet_test.go:347`） | 4540 权威字段齐全，样本按最小 MonsterID 选取 | `go test ./internal/game -run TestGetPetStrictFields -count=1` |
+| `TestPetCaptureNatureAndIntegrityIDs`（`social_pet_test.go:458`） | 性格/资质模板编号范围与回退 | `go test ./internal/game -run TestPetCaptureNatureAndIntegrityIDs -count=1` |
+| `TestPetDecomposeRemovesRealInstances`（`social_pet_test.go:568`） | 4536 真删实例、重复编号只结算一次 | `go test ./internal/game -run TestPetDecomposeRemovesRealInstances -count=1` |
+| `TestFriendApplyBidirectionalIndex`（`social_pet_test.go:615`） | 申请双向索引与同意后清理 | `go test ./internal/game -run TestFriendApplyBidirectionalIndex -count=1` |
 | `TestFriendSearchNotFound`（`friend_search_test.go:86`） | 未找到回 `StatusCode_PLAYER_NOT_FOUND` 且无 `data` | `go test ./internal/game -run TestFriendSearchNotFound -count=1` |
 | `TestFriendSearchByUID`（`friend_search_test.go:102`） | 纯数字按 ID 搜索 | `go test ./internal/game -run TestFriendSearchByUID -count=1` |
 | `TestFriendSearchByNickname`（`friend_search_test.go:129`） | 昵称搜索 | `go test ./internal/game -run TestFriendSearchByNickname -count=1` |

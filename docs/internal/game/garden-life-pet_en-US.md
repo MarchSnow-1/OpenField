@@ -496,13 +496,13 @@ Test files use `net.Pipe()` or a temporary SQLite database, and protocol payload
 
 | Test Function | Verification | Command |
 | --- | --- | --- |
-| `TestFriendRspStrictFields` (`social_pet_test.go:182`) | 1740 `info` / `friend_intimacy` strict encoding | `go test ./internal/game -run TestFriendRspStrictFields -count=1` |
-| `TestOtherPlayerInfoRspStrictFields` (`social_pet_test.go:234`) | 1966 strict field encoding | `go test ./internal/game -run TestOtherPlayerInfoRspStrictFields -count=1` |
-| `TestFriendCardDisplayFields` (`social_pet_test.go:281`) | 1740/1966 display IDs filled with defaults | `go test ./internal/game -run TestFriendCardDisplayFields -count=1` |
-| `TestGetPetStrictFields` (`social_pet_test.go:348`) | 4540 authoritative fields complete | `go test ./internal/game -run TestGetPetStrictFields -count=1` |
-| `TestPetCaptureNatureAndIntegrityIDs` (`social_pet_test.go:459`) | Nature/completeness template ID range and fallback | `go test ./internal/game -run TestPetCaptureNatureAndIntegrityIDs -count=1` |
-| `TestPetDecomposeRemovesRealInstances` (`social_pet_test.go:558`) | 4536 actually deletes instances and settles duplicate IDs only once | `go test ./internal/game -run TestPetDecomposeRemovesRealInstances -count=1` |
-| `TestFriendApplyBidirectionalIndex` (`social_pet_test.go:605`) | Bidirectional application index and cleanup after acceptance | `go test ./internal/game -run TestFriendApplyBidirectionalIndex -count=1` |
+| `TestFriendRspStrictFields` (`social_pet_test.go:181`) | 1740 `info` / `friend_intimacy` strict encoding | `go test ./internal/game -run TestFriendRspStrictFields -count=1` |
+| `TestOtherPlayerInfoRspStrictFields` (`social_pet_test.go:233`) | 1966 strict field encoding | `go test ./internal/game -run TestOtherPlayerInfoRspStrictFields -count=1` |
+| `TestFriendCardDisplayFields` (`social_pet_test.go:280`) | 1740/1966 display IDs filled with defaults | `go test ./internal/game -run TestFriendCardDisplayFields -count=1` |
+| `TestGetPetStrictFields` (`social_pet_test.go:347`) | 4540 authoritative fields complete with the smallest MonsterID sample | `go test ./internal/game -run TestGetPetStrictFields -count=1` |
+| `TestPetCaptureNatureAndIntegrityIDs` (`social_pet_test.go:458`) | Nature/completeness template ID range and fallback | `go test ./internal/game -run TestPetCaptureNatureAndIntegrityIDs -count=1` |
+| `TestPetDecomposeRemovesRealInstances` (`social_pet_test.go:568`) | 4536 actually deletes instances and settles duplicate IDs only once | `go test ./internal/game -run TestPetDecomposeRemovesRealInstances -count=1` |
+| `TestFriendApplyBidirectionalIndex` (`social_pet_test.go:615`) | Bidirectional application index and cleanup after acceptance | `go test ./internal/game -run TestFriendApplyBidirectionalIndex -count=1` |
 | `TestFriendSearchNotFound` (`friend_search_test.go:86`) | Not found returns `StatusCode_PLAYER_NOT_FOUND` without `data` | `go test ./internal/game -run TestFriendSearchNotFound -count=1` |
 | `TestFriendSearchByUID` (`friend_search_test.go:102`) | Purely numeric input searched by ID | `go test ./internal/game -run TestFriendSearchByUID -count=1` |
 | `TestFriendSearchByNickname` (`friend_search_test.go:129`) | Nickname search | `go test ./internal/game -run TestFriendSearchByNickname -count=1` |

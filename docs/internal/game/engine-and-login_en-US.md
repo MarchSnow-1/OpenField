@@ -651,3 +651,9 @@ go test ./internal/game/ -count=1 -v
 | 1321 `use_time` | The unit of the `uint32` field | The descriptor gives only the type; the handler does not read it |
 | 2201 `game_launch_time` | The unit of the `int64` field | The current `handleClientLogAuth` reads only `log_server_token` |
 | Frame count after 1005 | Event snapshots, wishing trees, and chat history make the frame count vary with the save data and time | Tests use a "collect all required MsgIDs" check rather than a fixed frame count |
+
+## 8. Engine lifecycle
+
+`NewEngine` starts the `runSceneSyncLoop` ticker, and `Close` closes the stop channel and waits for the goroutine to exit (`engine.go:150`, `engine.go:189`)
+Repeated calls close the channel once, and no further 1206 batching or periodic time sync runs after it returns
+Tests call `Close` from cleanup through `NewTestEngine` so engine instances and sync ticker goroutines do not accumulate across cases (`testengine_lifecycle_test.go:21`)

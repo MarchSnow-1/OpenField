@@ -651,3 +651,9 @@ go test ./internal/game/ -count=1 -v
 | 1321 `use_time` | `uint32` 字段的单位 | 描述符只给类型，处理器未读取 |
 | 2201 `game_launch_time` | `int64` 字段的单位 | 当前 `handleClientLogAuth` 只读取 `log_server_token` |
 | 1005 之后的帧数 | 活动快照、祈愿树、聊天历史使帧数随存档与时间变化 | 测试按“收齐必需编号”判定，不按固定帧数 |
+
+## 8. 引擎生命周期
+
+`NewEngine` 启动 `runSceneSyncLoop` 后台节拍，`Close` 关闭停止通道并等待协程退出（`engine.go:150`、`engine.go:189`）
+重复调用只关闭一次，返回后不再产生 1206 合并广播与周期对时
+测试通过 `NewTestEngine` 在清理阶段调用 `Close`，避免引擎与同步节拍协程跨用例累积（`testengine_lifecycle_test.go:21`）
