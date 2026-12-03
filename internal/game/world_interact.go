@@ -1099,7 +1099,7 @@ func (m *WorldInteractManager) BuildSceneDataSnapshot(e *Engine, sess *netx.Sess
 	}
 	if isWorldCombatSnapshotScene(e, sceneID) {
 		data["areas"] = m.buildWorldAreaSnapshot(e, pid, sceneID)
-		challenges, riddles, flags, flagIDs := m.buildWorldCombatSnapshot(e, pid)
+		challenges, riddles, flags, flagIDs := m.buildWorldCombatSnapshot(e, pid, sceneID)
 		data["challenges"] = challenges
 		data["riddles"] = riddles
 		data["flags"] = flags
@@ -1589,17 +1589,24 @@ func (m *WorldInteractManager) buildSceneTreasureBoxSnapshot(e *Engine, pid, sce
 	return out
 }
 
-// buildWorldCombatSnapshot 复用 e.loadWorldExt 构造挑战、谜题与旗标快照
+// buildWorldCombatSnapshot 复用 e.loadWorldExt 构造挑战、谜题与旗标快照，只下发归属当前 sceneID 的进度
+// 三类编号都按 combatSceneOwnersFor 的配置反查过滤，解析不到归属的编号丢弃并打日志
 // 旗标 ID 另外取自已加载的 Flag 配置表，保持 1016.flagIds 与客户端解锁列表一致
 //
-// buildWorldCombatSnapshot reuses e.loadWorldExt to build challenge, riddle, and flag snapshots
+// buildWorldCombatSnapshot reuses e.loadWorldExt to build snapshots and emits only progress owned by the current sceneID
+// All three ID kinds are filtered through the config reverse lookup, and IDs without an owner are dropped with a log line
 // Flag IDs additionally come from the loaded Flag config so 1016.flagIds matches the client unlock list
-func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid uint32) ([]map[string]any, []map[string]any, []map[string]any, []uint32) {
+func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid, sceneID uint32) ([]map[string]any, []map[string]any, []map[string]any, []uint32) {
 	st := e.loadWorldExt(pid)
+	owners := combatSceneOwnersFor(e)
 	challenges := make([]map[string]any, 0, len(st.ChallengeBestTimes)+len(st.ChallengeStars))
 	seenChallenge := make(map[uint32]bool)
 	for cid, useTime := range st.ChallengeBestTimes {
 		seenChallenge[cid] = true
+		if !owners.challenges[cid][sceneID] {
+			logCombatSnapshotDrop("challenge", pid, sceneID, cid)
+			continue
+		}
 		challenges = append(challenges, map[string]any{
 			"challengeId": cid,
 			"useTime":     useTime,
@@ -1611,6 +1618,10 @@ func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid uint32) (
 		if seenChallenge[cid] {
 			continue
 		}
+		if !owners.challenges[cid][sceneID] {
+			logCombatSnapshotDrop("challenge", pid, sceneID, cid)
+			continue
+		}
 		challenges = append(challenges, map[string]any{
 			"challengeId": cid,
 			"star":        star,
@@ -1620,6 +1631,10 @@ func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid uint32) (
 
 	riddles := make([]map[string]any, 0, len(st.RiddleStates))
 	for rid, rstate := range st.RiddleStates {
+		if !owners.riddles[rid][sceneID] {
+			logCombatSnapshotDrop("riddle", pid, sceneID, rid)
+			continue
+		}
 		riddles = append(riddles, map[string]any{
 			"riddleId": rid,
 			"state":    rstate,
@@ -1629,6 +1644,10 @@ func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid uint32) (
 
 	flags := make([]map[string]any, 0, len(st.FlagBattleStates))
 	for bid, fstate := range st.FlagBattleStates {
+		if !owners.flags[bid][sceneID] {
+			logCombatSnapshotDrop("flag", pid, sceneID, bid)
+			continue
+		}
 		flags = append(flags, map[string]any{
 			"battleId":    bid,
 			"state":       fstate,

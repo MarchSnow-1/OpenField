@@ -31,11 +31,11 @@ func isHomeGardenScene(sceneID uint32) bool {
 	return sceneID == DefaultGuideSceneID || sceneID == DefaultHubSceneID
 }
 
-// repairPlayerDataOnLogin 在 1005 主数据组装前修正主档频道号与角色武器预设引用
+// repairPlayerDataOnLogin 在 1005 主数据组装前修正主档频道号、角色武器预设引用与 world_ext 残留
 // 非家园场景的频道号等于玩家编号或超出公共频道上界时回落到 1，家园场景保留房主频道
 // 武器预设与装备表脱节时优先按角色已穿戴武器对齐预设，其次把空闲武器实例归还角色
 //
-// repairPlayerDataOnLogin corrects the profile channel and character weapon preset references before 1005 assembly
+// repairPlayerDataOnLogin corrects the profile channel, weapon preset references, and world_ext residue before 1005 assembly
 // Outside home scenes a channel equal to the player ID or above the public channel bound falls back to 1, while home scenes keep owner channels
 // A weapon reference detached from the equipment bag is aligned to a worn weapon first, or to an unclaimed weapon instance when available
 func (e *Engine) repairPlayerDataOnLogin(pid uint32, profile *store.PlayerProfile) {
@@ -52,7 +52,7 @@ func (e *Engine) repairPlayerDataOnLogin(pid uint32, profile *store.PlayerProfil
 		}
 		log.Printf("[game] repair login channel pid=%d scene=%d channel=%d -> 1", pid, profile.SceneID, from)
 	}
-	e.repairLoginWeaponReferences(pid)
+	e.repairLoginStateOnLoad(pid)
 }
 
 // activePresetWeapon 读取角色在用装备预设的武器实例号，预设不存在时返回 0
@@ -169,5 +169,64 @@ func (e *Engine) repairLoginWeaponReferences(pid uint32) {
 	}
 	if rosterChanged {
 		_ = e.saveCharacters(pid, roster)
+	}
+}
+
+// repairLoginStateOnLoad 在同一登录入口里先清理 world_ext 残留再对齐武器预设
+// 两段检查按固定顺序执行，每段都只在确有改动时写回对应存档
+//
+// repairLoginStateOnLoad clears world_ext residue before aligning weapon presets from one login entry
+// Both checks run in a fixed order and each persists only when it actually changes state
+func (e *Engine) repairLoginStateOnLoad(pid uint32) {
+	e.repairWorldExtSceneState(pid)
+	e.repairLoginWeaponReferences(pid)
+}
+
+// repairWorldExtSceneState 清理 world_ext 里配置中根本不存在的谜题与旗标编号，以及采集武器值为 0 的残留
+// 跨场景但配置合法的进度保持原状，快照组装时才按当前场景过滤，玩家回到原场景仍能看到原进度
+// 表或子表缺失时跳过按配置的清理，避免把全部进度当成无效编号
+//
+// repairWorldExtSceneState drops riddle and flag IDs absent from config plus zero-valued gather weapons from world_ext
+// Legally configured progress from other scenes stays intact because filtering happens at snapshot assembly and the player can return to that scene
+// Config-based cleanup is skipped when tables or sheets are missing so a full archive is not treated as invalid IDs
+func (e *Engine) repairWorldExtSceneState(pid uint32) {
+	if pid == 0 || e.store == nil {
+		return
+	}
+	owners := combatSceneOwnersFor(e)
+	st := e.loadWorldExt(pid)
+	changed := false
+
+	if len(owners.riddles) > 0 {
+		for rid := range st.RiddleStates {
+			if owners.riddles[rid] != nil {
+				continue
+			}
+			delete(st.RiddleStates, rid)
+			log.Printf("[game] repair login world_ext riddle pid=%d id=%d -> dropped", pid, rid)
+			changed = true
+		}
+	}
+	if len(owners.flags) > 0 {
+		for bid := range st.FlagBattleStates {
+			if owners.flags[bid] != nil {
+				continue
+			}
+			delete(st.FlagBattleStates, bid)
+			delete(st.FlagBattleTimes, bid)
+			log.Printf("[game] repair login world_ext flag pid=%d id=%d -> dropped", pid, bid)
+			changed = true
+		}
+	}
+	for weaponID, value := range st.GatherWeapons {
+		if value != 0 {
+			continue
+		}
+		delete(st.GatherWeapons, weaponID)
+		log.Printf("[game] repair login world_ext gather weapon pid=%d id=%d -> dropped", pid, weaponID)
+		changed = true
+	}
+	if changed {
+		e.saveWorldExt(pid, st)
 	}
 }
