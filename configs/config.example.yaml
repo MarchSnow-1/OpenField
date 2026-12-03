@@ -27,12 +27,12 @@ dispatch:
   #
   # Extra SAN hosts for the self-signed certificate, use the real client-facing host with example.com as placeholder
   tls_extra_hosts:
-    - "example.com"
+    - "sdkapi-of-global.inutan.com"
   # OAuth successUrl/cancelUrl 允许的额外回调主机，未列出的外部域名会被拒绝
   #
   # Extra hosts allowed in OAuth successUrl/cancelUrl, external hosts not listed here are rejected
   oauth_callback_hosts:
-    - "example.com"
+    - "sdkapi-of-global.inutan.com"
   public_gate_ip: "127.0.0.1"
   public_gate_port: 11001
   public_log_ip: "127.0.0.1"
