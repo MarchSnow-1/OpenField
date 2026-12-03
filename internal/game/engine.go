@@ -94,6 +94,9 @@ type Engine struct {
 	privChatHist   map[string][]map[string]any
 	logTokenMu     sync.RWMutex
 	logTokensByPID map[uint32]string
+	stopOnce       sync.Once
+	stopCh         chan struct{}
+	doneCh         chan struct{}
 }
 
 // NewEngine 创建绑定配置、协议注册表、令牌存储与统一持久化接口的游戏引擎实例
@@ -132,9 +135,24 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 		roomChatHist:   make(map[uint32][]map[string]any),
 		privChatHist:   make(map[string][]map[string]any),
 		logTokensByPID: make(map[uint32]string),
+		stopCh:         make(chan struct{}),
+		doneCh:         make(chan struct{}),
 	}
 	go e.runSceneSyncLoop(targetTPS)
 	return e
+}
+
+// Close 停止后台场景同步节拍并等待 runSceneSyncLoop 退出
+// 重复调用只生效一次，调用返回后不再产生 1206 合并广播与周期对时
+//
+// Close stops the background scene sync ticker and waits for runSceneSyncLoop to exit
+// Repeated calls take effect once, and no further 1206 batching or periodic time sync happens after it returns
+func (e *Engine) Close() {
+	if e == nil {
+		return
+	}
+	e.stopOnce.Do(func() { close(e.stopCh) })
+	<-e.doneCh
 }
 
 // ServerStats 返回当前服务端的实时 TPS、包速率与资源指标快照
@@ -175,6 +193,7 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 	interval := time.Second / time.Duration(targetTPS)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	defer close(e.doneCh)
 
 	windowStart := time.Now()
 	lastTimeSync := time.Now()
@@ -186,7 +205,12 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 	prev1203 := e.metrics.recv1203.Load()
 	prev1206 := e.metrics.sent1206.Load()
 
-	for range ticker.C {
+	for {
+		select {
+		case <-e.stopCh:
+			return
+		case <-ticker.C:
+		}
 		tickStart := time.Now()
 		batches := e.scenes.DrainPendingSync()
 		for key, byPID := range batches {

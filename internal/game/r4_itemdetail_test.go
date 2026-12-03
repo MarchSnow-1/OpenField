@@ -228,7 +228,7 @@ func TestBuildPackItemForPlayerUsesPersistedInstance(t *testing.T) {
 		t.Fatalf("open sqlite: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := NewEngine(testConfig(t), env.reg, nil, st)
+	e := NewTestEngine(t, testConfig(t), env.reg, nil, st)
 	e.SetTables(env.tables)
 	details, ok := e.grantEquipmentInstancesIfApplicable(20001, itemID, 1)
 	if !ok || len(details) != 1 {

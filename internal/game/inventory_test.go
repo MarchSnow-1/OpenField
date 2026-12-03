@@ -53,7 +53,7 @@ func newInventoryTestEnv(t *testing.T) *inventoryTestEnv {
 
 	tokens := dispatch.NewTokenStore(st)
 	_, _ = tokens.IssueOrGet("example")
-	e := NewEngine(testConfig(t), reg, tokens, st)
+	e := NewTestEngine(t, testConfig(t), reg, tokens, st)
 	e.SetTables(tables)
 	return &inventoryTestEnv{reg: reg, tables: tables, e: e, st: st}
 }

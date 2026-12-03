@@ -13,7 +13,7 @@ import (
 
 func TestR3MPNotInTeamNotice(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	c := newMPTestClient(t, reg, e, 31, 3101, "example_loner")
 
@@ -32,7 +32,7 @@ func TestR3MPNotInTeamNotice(t *testing.T) {
 
 func TestR3MPBeaconNoticeKeysUseOwner(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	c := newMPTestClient(t, reg, e, 37, 3701, "example_leader")
 	c.sess.SetLocation(game.DefaultHubSceneID, 1)
@@ -90,7 +90,7 @@ func TestR3MPBeaconNoticeKeysUseOwner(t *testing.T) {
 
 func TestR3MPRoomDismissOnTeamDismiss(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 32, 3201, "example_leader")
 	member := newMPTestClient(t, reg, e, 33, 3202, "example_member")
@@ -140,7 +140,7 @@ func TestR3MPRoomDismissOnTeamDismiss(t *testing.T) {
 
 func TestR3MPRoomDismissOnLastExit(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	leader := newMPTestClient(t, reg, e, 34, 3401, "example_leader")
 	member := newMPTestClient(t, reg, e, 35, 3402, "example_member")

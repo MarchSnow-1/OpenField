@@ -34,7 +34,7 @@ func gachaShopSetup(t *testing.T) (*protocol.Registry, *gamedata.Tables, *game.E
 		t.Fatalf("open sqlite: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := game.NewEngine(testConfig(t), reg, nil, st)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, st)
 	e.SetTables(tables)
 	return reg, tables, e, st
 }

@@ -73,7 +73,7 @@ func newR2EngineHarness(t *testing.T) *r2EngineHarness {
 	t.Cleanup(func() { _ = st.Close() })
 	tokens := dispatch.NewTokenStore(st)
 	return &r2EngineHarness{
-		t: t, reg: reg, e: NewEngine(testConfig(t), reg, tokens, st),
+		t: t, reg: reg, e: NewTestEngine(t, testConfig(t), reg, tokens, st),
 		tokens: tokens, store: st,
 	}
 }

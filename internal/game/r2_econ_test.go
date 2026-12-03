@@ -52,7 +52,7 @@ func newEconTestEnv(t *testing.T) *econTestEnv {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	e := NewEngine(testConfig(t), reg, nil, st)
+	e := NewTestEngine(t, testConfig(t), reg, nil, st)
 	e.SetTables(tables)
 	return &econTestEnv{reg: reg, tables: tables, st: st, e: e}
 }

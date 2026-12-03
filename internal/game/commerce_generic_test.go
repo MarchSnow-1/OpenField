@@ -49,7 +49,7 @@ func newCommerceStoreHarnessWithConfig(t *testing.T, pid uint32, cfg *config.Con
 		t.Fatalf("open sqlite: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := game.NewEngine(cfg, reg, nil, st)
+	e := game.NewTestEngine(t, cfg, reg, nil, st)
 	if err := st.SavePlayer(context.Background(), &store.PlayerProfile{
 		PlayerID: pid, PlayerName: "example", Level: 1,
 		SceneID: game.DefaultHubSceneID, ChannelID: 1,
@@ -120,7 +120,7 @@ func findBufferedFrame(c *mpTestClient, msgID uint32) (mpFrame, bool) {
 
 func TestGenericGameAChannel(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 20, 601, "example")
 
 	game.HandleGeneric(e, game.NewMPManager(), c.sess,
@@ -190,7 +190,7 @@ func TestGenericGameAChannel(t *testing.T) {
 
 func TestGenericGameBSceneAAndSceneB(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
 	c := newMPTestClient(t, reg, e, 21, 602, "example")
 
@@ -278,7 +278,7 @@ func TestGmCode(t *testing.T) {
 	reg := mpRegistry(t)
 	cfg := testConfig(t)
 	cfg.Server.OpenGM = false
-	closedEngine := game.NewEngine(cfg, reg, nil, nil)
+	closedEngine := game.NewTestEngine(t, cfg, reg, nil, nil)
 	closed := newMPTestClient(t, reg, closedEngine, 30, 701, "example")
 	game.HandleGmCode(closedEngine, closed.sess,
 		closed.packet(1013, map[string]any{"param": "unlock_all"}))
@@ -288,7 +288,7 @@ func TestGmCode(t *testing.T) {
 
 	cfg = testConfig(t)
 	cfg.Server.OpenGM = true
-	e := game.NewEngine(cfg, reg, nil, nil)
+	e := game.NewTestEngine(t, cfg, reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 31, 702, "example")
 	game.HandleGmCode(e, c.sess, c.packet(1013, map[string]any{
 		"param": "goto_scene 9999 2;reconnectTest;badcmd",
@@ -310,7 +310,7 @@ func TestGmCode(t *testing.T) {
 func TestCommerceFlows(t *testing.T) {
 	reg := mpRegistry(t)
 	cfg := testConfig(t)
-	e := game.NewEngine(cfg, reg, nil, nil)
+	e := game.NewTestEngine(t, cfg, reg, nil, nil)
 	e.SetTables(commerceClientTables(t))
 	c := newMPTestClient(t, reg, e, 40, 801, "example")
 
@@ -326,7 +326,7 @@ func TestCommerceFlows(t *testing.T) {
 
 	cfgClosed := testConfig(t)
 	cfgClosed.Server.MemorialMode = false
-	eClosed := game.NewEngine(cfgClosed, reg, nil, nil)
+	eClosed := game.NewTestEngine(t, cfgClosed, reg, nil, nil)
 	closed := newMPTestClient(t, reg, eClosed, 41, 802, "example")
 	game.HandleCreatePayOrder(eClosed, closed.sess, closed.packet(2101, map[string]any{}))
 	if got := statusOf(closed.readUntil(2102)); got != "StatusCode_FAIL" {
@@ -373,7 +373,7 @@ func TestCommerceFlows(t *testing.T) {
 
 func TestRedemptionCodes(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 50, 901, "example")
 
 	game.HandleUseRedemptionCode(e, c.sess, c.packet(2151, map[string]any{"code": "unknown_example"}))
@@ -518,7 +518,7 @@ func TestMonthCardRewardFollowsGlobalConfig(t *testing.T) {
 // TestEmotionMoonGenericMsgID verifies the 2304 emotion-moon reply restores generic_msg_id so callbacks stay correlated
 func TestEmotionMoonGenericMsgID(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 50103, 503, "example")
 
 	game.HandleGeneric(e, game.NewMPManager(), c.sess, c.packet(2303, map[string]any{
@@ -543,7 +543,7 @@ func TestGmGotoSceneBroadcasts1016(t *testing.T) {
 	reg := mpRegistry(t)
 	cfg := testConfig(t)
 	cfg.Server.OpenGM = true
-	e := game.NewEngine(cfg, reg, nil, nil)
+	e := game.NewTestEngine(t, cfg, reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 50104, 504, "example")
 
 	game.HandleGmCode(e, c.sess, c.packet(1013, map[string]any{
@@ -663,7 +663,7 @@ func TestBattlePassBuyExpConfiguredCap(t *testing.T) {
 	}
 
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	e.SetTables(tables)
 	c := newMPTestClient(t, reg, e, 811, 811, "example")
 	buys := (maxExp + 999) / 1000
@@ -716,7 +716,7 @@ func TestBattlePassLevelCapFromConfig(t *testing.T) {
 		ID: bpID, MaxExp: 100000,
 		Levels: []gamedata.BattlePassLevelDef{{Level: 1}, {Level: 2}, {Level: 3}},
 	}
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	e.SetTables(tables)
 	c := newMPTestClient(t, reg, e, 812, 812, "example")
 
@@ -745,7 +745,7 @@ func TestBattlePassLevelCapFromConfig(t *testing.T) {
 // An engine with empty tables finds no battle-pass entry, so the sixteenth purchase after fifteen successful ones must be rejected
 func TestBattlePassBuyExpFallbackWithoutConfig(t *testing.T) {
 	reg := mpRegistry(t)
-	e := game.NewEngine(testConfig(t), reg, nil, nil)
+	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 813, 813, "example")
 	for i := 1; i <= 15; i++ {
 		game.HandleBattlePassBuyExp(e, c.sess, c.packet(2131, map[string]any{"activityBattlePassId": uint32(10007)}))

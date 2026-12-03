@@ -47,7 +47,7 @@ func newFriendSearchEnv(t *testing.T) *friendSearchEnv {
 
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(st)
-	engine := NewEngine(cfg, reg, tokens, st)
+	engine := NewTestEngine(t, cfg, reg, tokens, st)
 	acc, _ := tokens.IssueOrGet("example")
 	profile := engine.loadOrCreateProfile(acc.UID, acc.Username)
 

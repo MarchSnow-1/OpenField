@@ -42,7 +42,7 @@ func mailEnergySetupWithTables(t *testing.T, memorialSupplyMail bool, tables *ga
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := testConfig(t)
 	cfg.Gameplay.MemorialSupplyMail = memorialSupplyMail
-	e := game.NewEngine(cfg, reg, nil, st)
+	e := game.NewTestEngine(t, cfg, reg, nil, st)
 	if tables != nil {
 		e.SetTables(tables)
 	}
