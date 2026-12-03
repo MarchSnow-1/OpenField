@@ -1,0 +1,1414 @@
+// 本文件实现 OpenField 的角色列表持久化、编队管理、角色养成（升级/突破/升星/技能）与时装预设处理器
+// 角色和编队数据以 JSON 存入统一存储接口的 player_kv（namespace="characters"），避免频繁修改关系表结构
+//
+// This file implements character roster persistence, team updates, character progression (level/break/star/skill), and outfit preset handlers
+// Character and team state are persisted as JSON in player_kv (namespace="characters") via store.Store for schema flexibility
+package game
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"sort"
+	"strconv"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+
+	"openfield/internal/gamedata"
+	"openfield/internal/netx"
+)
+
+const (
+	charNamespace = "characters"
+	charRosterKey = "roster_json"
+	charTeamKey   = "team_json"
+
+	// 角色养成回包状态字面量取自 net_full_descriptor_set.bytes 的 StatusCode 枚举名
+	//
+	// Character progression status literals use the StatusCode enum names from net_full_descriptor_set.bytes
+	charStatusOK        = "StatusCode_OK"
+	charStatusNotFound  = "StatusCode_CFG_NOT_FOUND"
+	charStatusItemShort = "StatusCode_ITEM_NOT_ENOUGH"
+
+	// 角色升级表不可用时每本经验书给出的保底经验值，用于纪念模式下的本地体验
+	//
+	// Fallback experience per book when the level table is unavailable, keeping local play usable in memorial mode
+	defaultCharBookExp uint32 = 1000
+
+	// 技能等级上限在没有 SpellInfo 配置时使用的保底值
+	//
+	// Fallback skill level cap when no SpellInfo configuration is present
+	defaultSkillMaxLevel uint32 = 20
+)
+
+// charDynamicInt32 从动态配置行读取单个 int32 字段，字段不存在或非标量时返回 0
+//
+// charDynamicInt32 reads one int32 field from a dynamic config row, returning 0 when the field is missing or non-scalar
+func charDynamicInt32(row *dynamicpb.Message, name string) int32 {
+	if row == nil {
+		return 0
+	}
+	fd := row.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd == nil || fd.IsList() {
+		return 0
+	}
+	switch fd.Kind() {
+	case protoreflect.Int32Kind, protoreflect.Int64Kind,
+		protoreflect.Uint32Kind, protoreflect.Uint64Kind:
+		return int32(row.Get(fd).Int())
+	default:
+		return 0
+	}
+}
+
+// charDynamicInt32List 从动态配置行读取 repeated int32 字段
+//
+// charDynamicInt32List reads a repeated int32 field from a dynamic config row
+func charDynamicInt32List(row *dynamicpb.Message, name string) []int32 {
+	if row == nil {
+		return nil
+	}
+	fd := row.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd == nil || !fd.IsList() {
+		return nil
+	}
+	switch fd.Kind() {
+	case protoreflect.Int32Kind, protoreflect.Int64Kind,
+		protoreflect.Uint32Kind, protoreflect.Uint64Kind:
+	default:
+		return nil
+	}
+	list := row.Get(fd).List()
+	out := make([]int32, 0, list.Len())
+	for i := 0; i < list.Len(); i++ {
+		out = append(out, int32(list.Get(i).Int()))
+	}
+	return out
+}
+
+// charDynamicRows 从动态配置行读取 repeated message 子行
+//
+// charDynamicRows reads repeated message sub-rows from a dynamic config row
+func charDynamicRows(row *dynamicpb.Message, name string) []*dynamicpb.Message {
+	if row == nil {
+		return nil
+	}
+	fd := row.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd == nil || !fd.IsList() || fd.Kind() != protoreflect.MessageKind {
+		return nil
+	}
+	list := row.Get(fd).List()
+	out := make([]*dynamicpb.Message, 0, list.Len())
+	for i := 0; i < list.Len(); i++ {
+		if sub, ok := list.Get(i).Message().(*dynamicpb.Message); ok {
+			out = append(out, sub)
+		}
+	}
+	return out
+}
+
+// consumeCharMaterials 先聚合材料需求并核对余额，全部满足后逐个扣除
+// 任一项不足时直接返回 false 且不改动背包，调用方据此拒绝本次养成
+//
+// consumeCharMaterials aggregates material needs, checks balances, then deducts each item
+// It returns false without touching the inventory when any balance is short, so the caller rejects the upgrade
+func (e *Engine) consumeCharMaterials(pid uint32, needs []gamedata.RewardItem) bool {
+	merged := make(map[uint32]int64)
+	for _, need := range needs {
+		if need.ItemID != 0 && need.Count > 0 {
+			merged[need.ItemID] += int64(need.Count)
+		}
+	}
+	if len(merged) == 0 {
+		return true
+	}
+	inv := e.loadInventory(pid)
+	for itemID, count := range merged {
+		if inv[itemID] < count {
+			return false
+		}
+	}
+	for itemID, count := range merged {
+		ok, err := e.ConsumeItem(pid, itemID, count)
+		if !ok || err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// charMaterialDetail 构造养成扣费的 ItemDetail 回包结构
+//
+// charMaterialDetail builds the ItemDetail response entry for a progression material deduction
+func (e *Engine) charMaterialDetail(itemID uint32, count uint32) map[string]any {
+	return e.buildSinglePackItem(itemID, int64(count))
+}
+
+// CharacterState 描述持久化保存的单个角色运行时状态
+//
+// CharacterState holds the persisted runtime state for one owned character
+type CharacterState struct {
+	CharacterID               uint32            `json:"character_id"`
+	Level                     uint32            `json:"level"`
+	MaxLevel                  uint32            `json:"max_level"`
+	Exp                       uint32            `json:"exp"`
+	Star                      uint32            `json:"star"`
+	InUseEquipmentPresetIndex uint32            `json:"in_use_equipment_preset_index"`
+	EquipmentPresets          []map[string]any  `json:"equipment_presets"`
+	InUseOutfitPresetIndex    uint32            `json:"in_use_outfit_preset_index"`
+	OutfitPresets             []map[string]any  `json:"outfit_presets"`
+	Skills                    map[uint32]uint32 `json:"skills"`
+	FishingRodInstanceID      uint32            `json:"fishing_rod_instance_id"`
+	InsectNetInstanceID       uint32            `json:"insect_net_instance_id"`
+	LoggingAxeInstanceID      uint32            `json:"logging_axe_instance_id"`
+	MiningHammerInstanceID    uint32            `json:"mining_hammer_instance_id"`
+	// 纪念章 MASTER 付费解锁标记，持久化后客户端按此字段解锁 MASTER 栏
+	//
+	// Paid unlock flag for the memorial MASTER tab, persisted so the client unlocks the MASTER tab from this field
+	IsUnlockPayment bool `json:"is_unlock_payment"`
+}
+
+// TeamState 描述持久化保存的三人出战编队
+//
+// TeamState holds the persisted 3-slot active character team
+type TeamState struct {
+	Char1 uint32 `json:"char1"`
+	Char2 uint32 `json:"char2"`
+	Char3 uint32 `json:"char3"`
+}
+
+func (e *Engine) defaultCharacterState(charID uint32) CharacterState {
+	clothes := DefaultStarterClothesID
+	hair := DefaultStarterHairID
+	var hat, orn uint32
+	skills := map[uint32]uint32{}
+
+	if charID == DefaultStarterCharID {
+		// 初始主角保留默认服装、发型与技能编号，避免客户端网格加载失败
+		//
+		// Keep the default clothes, hair, and skills for the starter character so Unity renders the mesh reliably
+		skills[1010700] = 1
+		skills[1010715] = 1
+		skills[1010725] = 1
+	} else if e.tables != nil {
+		if def, ok := e.tables.Characters[charID]; ok {
+			if def.ClothID != 0 {
+				clothes = def.ClothID
+			}
+			if def.HairID != 0 {
+				hair = def.HairID
+			}
+			hat = def.HatID
+			orn = def.OrnID
+			for _, sid := range def.SpellIDs {
+				skills[sid] = 1
+			}
+		}
+	}
+
+	presets := make([]map[string]any, 0, 3)
+	for i := uint32(0); i < 3; i++ {
+		p := map[string]any{
+			"presetIndex":    i,
+			"clothes":        clothes,
+			"hair":           hair,
+			"outfitHideInfo": map[string]any{},
+		}
+		if hat != 0 {
+			p["hat"] = hat
+		}
+		if orn != 0 {
+			p["ornament"] = orn
+		}
+		presets = append(presets, p)
+	}
+
+	maxLevel := uint32(20)
+	if e.tables != nil {
+		if lv := e.tables.InitialMaxLevel(charID); lv > 0 {
+			maxLevel = lv
+		}
+	}
+
+	return CharacterState{
+		CharacterID:            charID,
+		Level:                  1,
+		MaxLevel:               maxLevel,
+		Exp:                    0,
+		Star:                   1,
+		InUseOutfitPresetIndex: 0,
+		OutfitPresets:          presets,
+		Skills:                 skills,
+	}
+}
+
+func (c CharacterState) toProtoMap() map[string]any {
+	skillList := make([]map[string]any, 0, len(c.Skills))
+	sids := make([]uint32, 0, len(c.Skills))
+	for sid := range c.Skills {
+		sids = append(sids, sid)
+	}
+	sort.Slice(sids, func(i, j int) bool { return sids[i] < sids[j] })
+	for _, sid := range sids {
+		skillList = append(skillList, map[string]any{
+			"skillId":    sid,
+			"skillLevel": c.Skills[sid],
+		})
+	}
+	if len(skillList) == 0 {
+		skillList = []map[string]any{
+			{"skillId": uint32(1010700), "skillLevel": uint32(1)},
+			{"skillId": uint32(1010715), "skillLevel": uint32(1)},
+			{"skillId": uint32(1010725), "skillLevel": uint32(1)},
+		}
+	}
+
+	presets := make([]map[string]any, 0, 3)
+	for _, p := range c.OutfitPresets {
+		cp := make(map[string]any, len(p)+1)
+		for k, v := range p {
+			cp[k] = v
+		}
+		if _, ok := cp["outfitHideInfo"]; !ok {
+			cp["outfitHideInfo"] = map[string]any{}
+		}
+		presets = append(presets, cp)
+	}
+	for uint32(len(presets)) < 3 {
+		presets = append(presets, map[string]any{
+			"presetIndex":    uint32(len(presets)),
+			"clothes":        DefaultStarterClothesID,
+			"hair":           DefaultStarterHairID,
+			"outfitHideInfo": map[string]any{},
+		})
+	}
+
+	// 老存档可能只保存了部分装备预设，补齐到三槽时必须保留已有槽位的武器实例号
+	//
+	// Old saves may persist only part of the equipment presets, so padding to three slots must keep the weapon instance IDs already stored
+	equipPresets := make([]map[string]any, 0, 3)
+	for _, p := range c.EquipmentPresets {
+		cp := make(map[string]any, len(p))
+		for k, v := range p {
+			cp[k] = v
+		}
+		equipPresets = append(equipPresets, cp)
+	}
+	for uint32(len(equipPresets)) < 3 {
+		equipPresets = append(equipPresets, map[string]any{"presetIndex": uint32(len(equipPresets))})
+	}
+
+	appearance := map[string]any{
+		"badge":      5000,
+		"umbrellaId": 4050,
+	}
+	for _, slot := range toolAppearanceSlots {
+		if id := slot.get(c); id != 0 {
+			appearance[slot.appearanceField] = id
+		}
+	}
+
+	return map[string]any{
+		"characterId":               c.CharacterID,
+		"level":                     c.Level,
+		"maxLevel":                  c.MaxLevel,
+		"exp":                       c.Exp,
+		"star":                      c.Star,
+		"inUseEquipmentPresetIndex": c.InUseEquipmentPresetIndex,
+		"inUseOutfitPresetIndex":    c.InUseOutfitPresetIndex,
+		"equipmentPresets":          equipPresets,
+		"outfitPresets":             presets,
+		"characterAppearance":       appearance,
+		"characterSkillList":        skillList,
+		"isUnlockPayment":           c.IsUnlockPayment,
+	}
+}
+
+// notifyCharacterUnlockPayment 在纪念章 MASTER 付费解锁购买成功后下发 2128，客户端据此立即解锁 MASTER 栏
+// 该通知只携带角色编号，客户端收到后将对应角色的 isUnlockPayment 置为 true 并刷新界面
+//
+// notifyCharacterUnlockPayment pushes 2128 after a memorial MASTER paid unlock purchase so the client unlocks the MASTER tab immediately
+// The notice carries only the character ID, and the client sets that character's isUnlockPayment to true and refreshes the UI on receipt
+func (e *Engine) notifyCharacterUnlockPayment(sess *netx.Session, charID uint32) {
+	if sess == nil || charID == 0 {
+		return
+	}
+	_ = sess.SendJSON(2128, 0, map[string]any{
+		"status":      "StatusCode_OK",
+		"characterId": charID,
+	})
+}
+
+func (e *Engine) loadCharacters(pid uint32) map[uint32]CharacterState {
+	roster := make(map[uint32]CharacterState)
+	if e.store != nil && pid != 0 {
+		if raw, err := e.store.GetArchiveKV(context.Background(), pid, charNamespace, charRosterKey); err == nil && raw != "" {
+			var list []CharacterState
+			if err := json.Unmarshal([]byte(raw), &list); err == nil {
+				for _, c := range list {
+					if c.CharacterID != 0 {
+						if c.Skills == nil {
+							c.Skills = map[uint32]uint32{}
+						}
+						roster[c.CharacterID] = c
+					}
+				}
+			}
+		}
+	}
+	if _, ok := roster[DefaultStarterCharID]; !ok {
+		roster[DefaultStarterCharID] = e.defaultCharacterState(DefaultStarterCharID)
+		_ = e.saveCharacters(pid, roster)
+	}
+	return roster
+}
+
+func (e *Engine) saveCharacters(pid uint32, roster map[uint32]CharacterState) error {
+	if e.store == nil || pid == 0 {
+		return nil
+	}
+	list := make([]CharacterState, 0, len(roster))
+	for _, c := range roster {
+		list = append(list, c)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].CharacterID < list[j].CharacterID })
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return e.store.SetArchiveKV(context.Background(), pid, charNamespace, charRosterKey, string(raw))
+}
+
+// EnsureCharacter 确保指定玩家已拥有 charID 对应的角色，如尚未拥有则按配置表模板创建并持久化
+//
+// EnsureCharacter unlocks charID for playerID using the static template when not yet owned and persists the roster
+func (e *Engine) EnsureCharacter(pid, charID uint32) bool {
+	if pid == 0 || charID == 0 {
+		return false
+	}
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	roster := e.loadCharacters(pid)
+	if _, exists := roster[charID]; exists {
+		return false
+	}
+	roster[charID] = e.defaultCharacterState(charID)
+	_ = e.saveCharacters(pid, roster)
+	return true
+}
+
+// MarkCharacterUnlockPaymentByCharID 将指定角色的 IsUnlockPayment 标记为 true 并持久化
+// 角色不存在时按静态配置创建默认状态，避免解锁标记写入空角色
+//
+// MarkCharacterUnlockPaymentByCharID sets IsUnlockPayment to true for the given character and persists the roster
+// It creates the default state from static config when the character is missing so the unlock flag is not lost on an absent character
+func (e *Engine) MarkCharacterUnlockPaymentByCharID(pid, charID uint32) error {
+	if pid == 0 || charID == 0 {
+		return nil
+	}
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		ch = e.defaultCharacterState(charID)
+	}
+	ch.IsUnlockPayment = true
+	roster[charID] = ch
+	return e.saveCharacters(pid, roster)
+}
+
+// MarkCharacterUnlockPaymentByShopID 根据纪念章商店编号推导角色编号并标记解锁
+//
+// MarkCharacterUnlockPaymentByShopID derives the character ID from the memorial shop ID and marks the unlock flag
+func (e *Engine) MarkCharacterUnlockPaymentByShopID(pid, shopID uint32) error {
+	if shopID < 1000000 {
+		return nil
+	}
+	return e.MarkCharacterUnlockPaymentByCharID(pid, shopID-1000000)
+}
+
+// 为兼容不同调用命名提供别名
+//
+// Aliases kept for callers that use alternate method names
+func (e *Engine) UnlockCharacterPayment(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) SetCharacterUnlockPayment(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) SetCharacterIsUnlockPayment(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) UnlockCharacterPaymentByShop(pid, shopID uint32) error {
+	return e.MarkCharacterUnlockPaymentByShopID(pid, shopID)
+}
+func (e *Engine) SetCharacterUnlockPaymentByShop(pid, shopID uint32) error {
+	return e.MarkCharacterUnlockPaymentByShopID(pid, shopID)
+}
+func (e *Engine) MarkCharacterUnlockPayment(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) MarkCharacterUnlockPaymentByShop(pid, shopID uint32) error {
+	return e.MarkCharacterUnlockPaymentByShopID(pid, shopID)
+}
+
+// 额外别名，覆盖不同调用命名习惯
+//
+// Extra aliases covering alternate caller naming habits
+func (e *Engine) MarkCharacterUnlockPaymentByCharIDAlias(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) MarkCharacterUnlockPaymentByShopIDAlias(pid, shopID uint32) error {
+	return e.MarkCharacterUnlockPaymentByShopID(pid, shopID)
+}
+func (e *Engine) SetCharacterUnlockPaymentByCharID(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) SetCharacterUnlockPaymentByShopID(pid, shopID uint32) error {
+	return e.MarkCharacterUnlockPaymentByShopID(pid, shopID)
+}
+func (e *Engine) UnlockCharacterPaymentByCharID(pid, charID uint32) error {
+	return e.MarkCharacterUnlockPaymentByCharID(pid, charID)
+}
+func (e *Engine) UnlockCharacterPaymentByShopID(pid, shopID uint32) error {
+	return e.MarkCharacterUnlockPaymentByShopID(pid, shopID)
+}
+
+func (e *Engine) buildPlayerCharactersProto(pid uint32) []map[string]any {
+	roster := e.ensureDefaultEquipment(pid)
+	if roster == nil {
+		roster = e.loadCharacters(pid)
+	}
+	ids := make([]uint32, 0, len(roster))
+	for id := range roster {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	out := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, roster[id].toProtoMap())
+	}
+	return out
+}
+
+func (e *Engine) loadTeam(pid uint32) TeamState {
+	team := TeamState{Char1: DefaultStarterCharID}
+	if e.store != nil && pid != 0 {
+		if raw, err := e.store.GetArchiveKV(context.Background(), pid, charNamespace, charTeamKey); err == nil && raw != "" {
+			var saved TeamState
+			if err := json.Unmarshal([]byte(raw), &saved); err == nil && saved.Char1 != 0 {
+				return saved
+			}
+		}
+	}
+	return team
+}
+
+func (e *Engine) saveTeam(pid uint32, team TeamState) error {
+	if e.store == nil || pid == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(team)
+	if err != nil {
+		return err
+	}
+	return e.store.SetArchiveKV(context.Background(), pid, charNamespace, charTeamKey, string(raw))
+}
+
+func (e *Engine) handleUpdateTeam(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	team := TeamState{
+		Char1: readUint32Field(req, "char1"),
+		Char2: readUint32Field(req, "char2"),
+		Char3: readUint32Field(req, "char3"),
+	}
+	if team.Char1 == 0 {
+		team.Char1 = DefaultStarterCharID
+	}
+	_ = e.saveTeam(pid, team)
+	_ = sess.SendJSON(1642, pkt.Head.PacketID, map[string]any{"status": "StatusCode_OK"})
+	e.broadcastScenePlayerUpdate(sess, "SceneActionType_UPDATE_TEAM")
+}
+
+func (e *Engine) handleCharacterLevelUp(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "charId")
+
+	var totalCount uint32
+	if nums, ok := req["nums"].([]any); ok {
+		for _, v := range nums {
+			switch n := v.(type) {
+			case float64:
+				if n > 0 {
+					totalCount += uint32(n)
+				}
+			case string:
+				if parsed, err := strconv.ParseInt(n, 10, 64); err == nil && parsed > 0 {
+					totalCount += uint32(parsed)
+				}
+			case int64:
+				if n > 0 {
+					totalCount += uint32(n)
+				}
+			}
+		}
+	}
+	if totalCount == 0 {
+		totalCount = 1
+	}
+
+	reject := func(status string, level uint32, exp uint32) {
+		_ = sess.SendJSON(1040, pkt.Head.PacketID, map[string]any{
+			"status": status, "charId": charID, "level": level, "exp": exp,
+		})
+	}
+	if charID == 0 {
+		reject(charStatusNotFound, 0, 0)
+		return
+	}
+
+	e.lockPlayer(pid)
+	defer e.unlockPlayer(pid)
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound, 0, 0)
+		return
+	}
+	level, maxLevel, exp := ch.Level, ch.MaxLevel, ch.Exp
+	e.invMu.Unlock()
+
+	if level >= maxLevel {
+		_ = sess.SendJSON(1040, pkt.Head.PacketID, map[string]any{
+			"status": charStatusOK, "charId": charID, "level": level, "exp": exp,
+		})
+		return
+	}
+
+	// 升级按 Character.Level 的 NeedExp 累加经验，每本经验书提供当前等级对应的经验
+	// 请求未带道具 ID 且在纪念模式下免扣费，保证本地体验仍可升级
+	// Level ups add NeedExp from Character.Level for each experience book consumed
+	// Requests without an explicit item ID are free in memorial mode so local play stays usable
+	bookExp := defaultCharBookExp
+	if e.tables != nil {
+		if rows, err := e.tables.LoadSheet("Character", "Level"); err == nil {
+			for _, row := range rows {
+				for _, info := range charDynamicRows(row, "LevelInfo") {
+					if int32(level) == charDynamicInt32(info, "Level") {
+						if need := charDynamicInt32(info, "NeedExp"); need > 0 {
+							bookExp = uint32(need)
+						}
+						break
+					}
+				}
+			}
+		}
+	}
+	needs := e.charLevelUpMaterials(req, totalCount)
+	if len(needs) > 0 && !e.consumeCharMaterials(pid, needs) {
+		reject(charStatusItemShort, level, exp)
+		return
+	}
+
+	e.invMu.Lock()
+	roster = e.loadCharacters(pid)
+	ch, ok = roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound, 0, 0)
+		return
+	}
+	expAdd := uint64(bookExp) * uint64(totalCount)
+	if expAdd > uint64(^uint32(0))-uint64(ch.Exp) {
+		ch.Exp = ^uint32(0)
+	} else {
+		ch.Exp += uint32(expAdd)
+	}
+	ch.Level = uint32(minUint64(uint64(ch.Level)+uint64(totalCount), uint64(ch.MaxLevel)))
+	roster[charID] = ch
+	saveErr := e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+	if saveErr != nil {
+		reject(charStatusOK, 0, 0)
+		return
+	}
+
+	_ = sess.SendJSON(1040, pkt.Head.PacketID, map[string]any{
+		"status": charStatusOK,
+		"charId": ch.CharacterID,
+		"level":  ch.Level,
+		"exp":    ch.Exp,
+	})
+	e.notifyCharacterLevelExp(sess, ch)
+}
+
+// notifyCharacterLevelExp 在角色经验变化后下发 1044，供客户端按绝对值刷新角色等级与经验
+// 载荷只带发生变化的角色，level 与 exp 都是新绝对值，客户端自行计算结算增量
+//
+// notifyCharacterLevelExp pushes 1044 after a character exp change so the client refreshes level and exp from absolute values
+// The payload carries only the changed character, with level and exp as new absolute values for the client to derive the delta
+func (e *Engine) notifyCharacterLevelExp(sess *netx.Session, ch CharacterState) {
+	if sess == nil || ch.CharacterID == 0 {
+		return
+	}
+	_ = sess.SendJSON(1044, 0, map[string]any{
+		"status": "StatusCode_OK",
+		"charLevels": []map[string]any{
+			{
+				"characterId": ch.CharacterID,
+				"level":       ch.Level,
+				"exp":         ch.Exp,
+			},
+		},
+	})
+}
+
+// charLevelUpMaterials 决定升级消耗的材料
+// 请求带明确道具 ID 时按其扣除，纪念模式且未带道具 ID 时免扣费，其余情况从 Item 表取经验书道具
+//
+// charLevelUpMaterials resolves the materials consumed by a level up
+// An explicit item ID in the request is deducted, memorial mode without an item ID is free, and otherwise the first ExpBook item from the Item table is used
+func (e *Engine) charLevelUpMaterials(req map[string]any, count uint32) []gamedata.RewardItem {
+	if count == 0 {
+		return nil
+	}
+	if itemID := readUint32Field(req, "itemId"); itemID != 0 {
+		return []gamedata.RewardItem{{ItemID: itemID, Count: count}}
+	}
+	if e.cfg == nil || e.cfg.Server.MemorialMode {
+		return nil
+	}
+	if e.tables == nil {
+		return nil
+	}
+	rows, err := e.tables.LoadSheet("Item", "Item")
+	if err != nil {
+		return nil
+	}
+	var bookID uint32
+	for id, row := range rows {
+		if id <= 0 || charDynamicInt32(row, "NewBagItemTag") != 19 {
+			continue
+		}
+		if bookID == 0 || uint32(id) < bookID {
+			bookID = uint32(id)
+		}
+	}
+	if bookID == 0 {
+		return nil
+	}
+	return []gamedata.RewardItem{{ItemID: bookID, Count: count}}
+}
+
+// minUint64 返回两个 uint64 中较小的一个，用于升级时截断等级与经验上界
+//
+// minUint64 returns the smaller of two uint64 values, used to clamp level and experience bounds on upgrades
+func minUint64(a, b uint64) uint64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func (e *Engine) handleCharacterLevelBreak(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "charId")
+	reject := func(status string) {
+		_ = sess.SendJSON(1042, pkt.Head.PacketID, map[string]any{
+			"status": status, "charId": charID, "level": 0, "exp": 0, "maxLevel": 0,
+		})
+	}
+	if charID == 0 {
+		reject(charStatusNotFound)
+		return
+	}
+
+	e.lockPlayer(pid)
+	defer e.unlockPlayer(pid)
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound)
+		return
+	}
+
+	// 按 LevelRule 表突破：等级需到达当前上限，突破后上限提升到该档位的 TopMaxLevel
+	// 先校验材料余额再扣除，全部成功后才提升 MaxLevel 并落库
+	//
+	// Break per the LevelRule table: the level must reach the current cap, and the cap rises to the tier TopMaxLevel
+	// Materials are checked and deducted first, and only a full success raises MaxLevel and persists the roster
+	var target uint32
+	var needs []gamedata.RewardItem
+	if e.tables != nil {
+		for _, tier := range e.tables.BreakTiers(charID) {
+			if tier.TopLevel == ch.MaxLevel && tier.TopMaxLevel > ch.MaxLevel && ch.Level >= ch.MaxLevel {
+				target = tier.TopMaxLevel
+				needs = tier.Needs
+				break
+			}
+		}
+	}
+	if target == 0 {
+		e.invMu.Unlock()
+		_ = sess.SendJSON(1042, pkt.Head.PacketID, map[string]any{
+			"status": charStatusOK, "charId": ch.CharacterID,
+			"level": ch.Level, "exp": ch.Exp, "maxLevel": ch.MaxLevel,
+		})
+		return
+	}
+	// 扣费在 invMu 之外进行，ConsumeItem 内部会自行加 invMu
+	// 余额不足时立即拒绝，MaxLevel 保持原值
+	// Deduction runs outside invMu because ConsumeItem takes invMu internally
+	// A short balance rejects the request and leaves MaxLevel unchanged
+	e.invMu.Unlock()
+	if !e.consumeCharMaterials(pid, needs) {
+		reject(charStatusItemShort)
+		return
+	}
+	e.invMu.Lock()
+	roster = e.loadCharacters(pid)
+	ch, ok = roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound)
+		return
+	}
+	// 重新校验突破档位仍匹配，避免并发请求在链路上重复抬升上限
+	// The tier is rechecked so concurrent requests cannot raise the cap twice on the wire
+	stillValid := false
+	if e.tables != nil {
+		for _, tier := range e.tables.BreakTiers(charID) {
+			if tier.TopLevel == ch.MaxLevel && tier.TopMaxLevel == target {
+				stillValid = true
+				break
+			}
+		}
+	}
+	if stillValid {
+		ch.MaxLevel = target
+		roster[charID] = ch
+	}
+	saveErr := e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+	if saveErr != nil {
+		reject(charStatusOK)
+		return
+	}
+	log.Printf("[game] CharacterLevelBreak pid=%d char=%d level=%d maxLevel=%d", pid, charID, ch.Level, ch.MaxLevel)
+
+	_ = sess.SendJSON(1042, pkt.Head.PacketID, map[string]any{
+		"status":   charStatusOK,
+		"charId":   ch.CharacterID,
+		"level":    ch.Level,
+		"exp":      ch.Exp,
+		"maxLevel": ch.MaxLevel,
+	})
+}
+
+// charStarCost 从 Character.CharacterStar 表读取当前星级升到下一星需要的碎片数量
+// 星级上限取表内 StarInfo 的最大 Star，表不可用时回退到 6 星与 1 片
+// 角色没有 StarEffectID 配置时按 Character 表 ID 兜底查行
+//
+// charStarCost reads the fragment count needed to reach the next star from Character.CharacterStar
+// The cap is the largest Star in StarInfo, falling back to 6 stars and 1 fragment when the table is missing
+// It falls back to the Character table ID when StarEffectID is absent from the character definition
+func (e *Engine) charStarCost(charID, star uint32) (count uint32, maxStar uint32) {
+	count, maxStar = 1, 6
+	if e.tables == nil {
+		return
+	}
+	rows, err := e.tables.LoadSheet("Character", "CharacterStar")
+	if err != nil || len(rows) == 0 {
+		return
+	}
+	starRuleID := int32(charID)
+	if charRows, err := e.tables.LoadSheet("Character", "Character"); err == nil {
+		if def, ok := charRows[int32(charID)]; ok {
+			if v := charDynamicInt32(def, "StarEffectID"); v > 0 {
+				starRuleID = v
+			}
+		}
+	}
+	row, ok := rows[starRuleID]
+	if !ok {
+		return
+	}
+	foundMax := false
+	for _, info := range charDynamicRows(row, "StarInfo") {
+		s := uint32(charDynamicInt32(info, "Star"))
+		if s > maxStar || !foundMax {
+			maxStar, foundMax = s, true
+		}
+		if s == star {
+			if need := charDynamicInt32(info, "ItemNum"); need > 0 {
+				count = uint32(need)
+			}
+		}
+	}
+	return
+}
+
+// charRepeatItemID 返回角色的升星碎片道具 ID
+//
+// charRepeatItemID returns the fragment item ID used for a character's star ups
+func (e *Engine) charRepeatItemID(charID uint32) uint32 {
+	if e.tables == nil {
+		return 0
+	}
+	if rows, err := e.tables.LoadSheet("Character", "Character"); err == nil {
+		if def, ok := rows[int32(charID)]; ok {
+			if v := charDynamicInt32(def, "RepeatItemID"); v > 0 {
+				return uint32(v)
+			}
+		}
+	}
+	return 0
+}
+
+func (e *Engine) handleCharacterStarUp(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "charId")
+	reject := func(status string, star uint32) {
+		_ = sess.SendJSON(1038, pkt.Head.PacketID, map[string]any{
+			"status": status, "charId": charID, "star": star, "items": []any{},
+		})
+	}
+	if charID == 0 {
+		reject(charStatusNotFound, 0)
+		return
+	}
+
+	e.lockPlayer(pid)
+	defer e.unlockPlayer(pid)
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound, 0)
+		return
+	}
+	star := ch.Star
+	e.invMu.Unlock()
+
+	need, cap := e.charStarCost(charID, star)
+	if star >= cap {
+		_ = sess.SendJSON(1038, pkt.Head.PacketID, map[string]any{
+			"status": charStatusOK, "charId": charID, "star": star, "items": []any{},
+		})
+		return
+	}
+	fragmentID := e.charRepeatItemID(charID)
+	if fragmentID == 0 || need == 0 {
+		reject(charStatusNotFound, star)
+		return
+	}
+	needs := []gamedata.RewardItem{{ItemID: fragmentID, Count: need}}
+	if !e.consumeCharMaterials(pid, needs) {
+		reject(charStatusItemShort, star)
+		return
+	}
+
+	e.invMu.Lock()
+	roster = e.loadCharacters(pid)
+	ch, ok = roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound, 0)
+		return
+	}
+	ch.Star++
+	roster[charID] = ch
+	saveErr := e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+	if saveErr != nil {
+		reject(charStatusOK, star)
+		return
+	}
+
+	_ = sess.SendJSON(1038, pkt.Head.PacketID, map[string]any{
+		"status": charStatusOK,
+		"charId": ch.CharacterID,
+		"star":   ch.Star,
+		"items":  []map[string]any{e.charMaterialDetail(fragmentID, need)},
+	})
+}
+
+// charSkillMaterials 按技能与当前等级读取技能升级消耗
+// 先从 Spell.SpellInfo 按 skillID 找技能行，遍历 SpellConfigureItems 找到 Level == curLv 的条目并读取 CostID
+// CostID 为 0 时视为无消耗，返回空切片；否则从 Spell.SpellLevelUpInfo 按 CostID 读取并解析 SpellLevelUpInfoItem 的 ItemID 与 Num 并行数组
+// 配置缺失或目标等级超出范围时返回 nil，调用方据此拒绝升级；不再回退到最小 ID 行
+//
+// charSkillMaterials reads skill upgrade costs by skill and current level
+// It first finds the skill row in Spell.SpellInfo, locates the SpellConfigureItems entry whose Level equals curLv, and reads its CostID
+// A zero CostID means no cost and returns an empty slice; otherwise Spell.SpellLevelUpInfo is read by CostID and its SpellLevelUpInfoItem ItemID and Num parallel arrays are parsed
+// It returns nil when the configuration is missing or the target level is out of range, so the caller rejects the upgrade; it never falls back to the smallest ID row
+func (e *Engine) charSkillMaterials(skillID uint32, curLv uint32) []gamedata.RewardItem {
+	if e.tables == nil {
+		return nil
+	}
+	rows, err := e.tables.LoadSheet("Spell", "SpellInfo")
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	row, ok := rows[int32(skillID)]
+	if !ok {
+		return nil
+	}
+	var costID int32
+	foundLevel := false
+	for _, sub := range charDynamicRows(row, "SpellConfigureItems") {
+		if charDynamicInt32(sub, "Level") == int32(curLv) {
+			costID = charDynamicInt32(sub, "CostID")
+			foundLevel = true
+			break
+		}
+	}
+	if !foundLevel {
+		return nil
+	}
+	if costID == 0 {
+		return []gamedata.RewardItem{}
+	}
+	lrows, err := e.tables.LoadSheet("Spell", "SpellLevelUpInfo")
+	if err != nil || len(lrows) == 0 {
+		return nil
+	}
+	lrow, ok := lrows[costID]
+	if !ok || lrow == nil {
+		return nil
+	}
+	var out []gamedata.RewardItem
+	for _, sub := range charDynamicRows(lrow, "SpellLevelUpInfoItem") {
+		ids := charDynamicInt32List(sub, "ItemID")
+		nums := charDynamicInt32List(sub, "Num")
+		for i, id := range ids {
+			if i >= len(nums) || id <= 0 || nums[i] <= 0 {
+				continue
+			}
+			out = append(out, gamedata.RewardItem{ItemID: uint32(id), Count: uint32(nums[i])})
+		}
+	}
+	if out == nil {
+		out = []gamedata.RewardItem{}
+	}
+	return out
+}
+
+// charOwnsSkill 判断技能是否属于角色配置表中的 SpellIDs、ExSpellIDs 或 HandSpellID
+//
+// charOwnsSkill reports whether a skill belongs to the character's SpellIDs, ExSpellIDs, or HandSpellID
+func (e *Engine) charOwnsSkill(charID, skillID uint32) bool {
+	if e.tables == nil {
+		return false
+	}
+	if def, ok := e.tables.Characters[charID]; ok {
+		for _, id := range def.SpellIDs {
+			if id == skillID {
+				return true
+			}
+		}
+	}
+	if rows, err := e.tables.LoadSheet("Character", "Character"); err == nil {
+		if def, ok := rows[int32(charID)]; ok {
+			for _, name := range []string{"SpellIDs", "ExSpellIDs", "HandSpellID"} {
+				for _, id := range charDynamicInt32List(def, name) {
+					if uint32(id) == skillID {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (e *Engine) handleCharacterSkillLevelUp(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "char_id")
+	skillID := readUint32Field(req, "skill_id")
+	reject := func(status string, level uint32) {
+		_ = sess.SendJSON(1036, pkt.Head.PacketID, map[string]any{
+			"status": status, "char_id": charID,
+			"skill": map[string]any{"skillId": skillID, "skillLevel": level},
+			"items": []any{},
+		})
+	}
+	if charID == 0 || skillID == 0 {
+		reject(charStatusNotFound, 0)
+		return
+	}
+
+	e.lockPlayer(pid)
+	defer e.unlockPlayer(pid)
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound, 0)
+		return
+	}
+	curLv := ch.Skills[skillID]
+	e.invMu.Unlock()
+
+	// 技能必须属于角色配置，且当前等级未超过保底上限
+	// 纪念模式下角色配置未加载时允许已有技能继续升级
+	// The skill must belong to the character config and stay below the fallback cap
+	// Already-owned skills may keep leveling in memorial mode when the character table is absent
+	if e.tables != nil && len(e.tables.Characters) > 0 && !e.charOwnsSkill(charID, skillID) && curLv == 0 {
+		reject(charStatusNotFound, curLv)
+		return
+	}
+	if curLv >= defaultSkillMaxLevel {
+		reject(charStatusOK, curLv)
+		return
+	}
+	needs := e.charSkillMaterials(skillID, curLv)
+	if e.tables != nil && len(e.tables.Characters) > 0 && needs == nil {
+		reject(charStatusNotFound, curLv)
+		return
+	}
+	if len(needs) > 0 && !e.consumeCharMaterials(pid, needs) {
+		reject(charStatusItemShort, curLv)
+		return
+	}
+
+	e.invMu.Lock()
+	roster = e.loadCharacters(pid)
+	ch, ok = roster[charID]
+	if !ok {
+		e.invMu.Unlock()
+		reject(charStatusNotFound, 0)
+		return
+	}
+	if ch.Skills == nil {
+		ch.Skills = map[uint32]uint32{}
+	}
+	ch.Skills[skillID]++
+	newLv := ch.Skills[skillID]
+	roster[charID] = ch
+	saveErr := e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+	if saveErr != nil {
+		reject(charStatusOK, curLv)
+		return
+	}
+
+	items := make([]map[string]any, 0, len(needs))
+	for _, need := range needs {
+		items = append(items, e.charMaterialDetail(need.ItemID, need.Count))
+	}
+	_ = sess.SendJSON(1036, pkt.Head.PacketID, map[string]any{
+		"status":  charStatusOK,
+		"char_id": ch.CharacterID,
+		"skill": map[string]any{
+			"skillId":    skillID,
+			"skillLevel": newLv,
+		},
+		"items": items,
+	})
+}
+
+func (e *Engine) handleOutfitPresetUpdate(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "charId")
+	if charID == 0 {
+		charID = DefaultStarterCharID
+	}
+	preset, _ := req["preset"].(map[string]any)
+	if preset == nil {
+		preset = map[string]any{"presetIndex": uint32(0)}
+	}
+	presetIdx := readUint32Field(preset, "presetIndex")
+
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		ch = e.defaultCharacterState(charID)
+	}
+	replaced := false
+	for i, existing := range ch.OutfitPresets {
+		if readUint32Field(existing, "presetIndex") == presetIdx {
+			ch.OutfitPresets[i] = preset
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		ch.OutfitPresets = append(ch.OutfitPresets, preset)
+	}
+	roster[charID] = ch
+	_ = e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+
+	_ = sess.SendJSON(1658, pkt.Head.PacketID, map[string]any{
+		"status": "StatusCode_OK",
+		"charId": charID,
+		"preset": preset,
+	})
+	e.notifyOutfitPresetUpdate(sess, pid)
+	e.broadcastScenePlayerUpdate(sess, "SceneActionType_UPDATE_FASHION")
+}
+
+func (e *Engine) handleOutfitPresetSwitch(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "charId")
+	idx := readUint32Field(req, "usePresetIndex")
+	if charID == 0 {
+		charID = DefaultStarterCharID
+	}
+
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		ch = e.defaultCharacterState(charID)
+	}
+	ch.InUseOutfitPresetIndex = idx
+	roster[charID] = ch
+	_ = e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+
+	_ = sess.SendJSON(1660, pkt.Head.PacketID, map[string]any{
+		"status":         "StatusCode_OK",
+		"charId":         charID,
+		"usePresetIndex": idx,
+	})
+	e.notifyOutfitPresetUpdate(sess, pid)
+	e.broadcastScenePlayerUpdate(sess, "SceneActionType_UPDATE_FASHION")
+}
+
+func (e *Engine) handleOutfitHideSwitch(sess *netx.Session, pkt netx.Packet) {
+	pid, _ := sess.PlayerInfo()
+	req := e.decodeReqMap(pkt)
+	charID := readUint32Field(req, "charId")
+	if charID == 0 {
+		charID = DefaultStarterCharID
+	}
+	hideInfo, _ := req["hideInfo"].(map[string]any)
+	if hideInfo == nil {
+		hideInfo = map[string]any{}
+	}
+
+	e.invMu.Lock()
+	roster := e.loadCharacters(pid)
+	ch, ok := roster[charID]
+	if !ok {
+		ch = e.defaultCharacterState(charID)
+	}
+	for i, existing := range ch.OutfitPresets {
+		if readUint32Field(existing, "presetIndex") == ch.InUseOutfitPresetIndex {
+			existing["outfitHideInfo"] = hideInfo
+			ch.OutfitPresets[i] = existing
+			break
+		}
+	}
+	roster[charID] = ch
+	_ = e.saveCharacters(pid, roster)
+	e.invMu.Unlock()
+
+	_ = sess.SendJSON(1662, pkt.Head.PacketID, map[string]any{
+		"status":   "StatusCode_OK",
+		"charId":   charID,
+		"hideInfo": hideInfo,
+	})
+	e.notifyOutfitPresetUpdate(sess, pid)
+	e.broadcastScenePlayerUpdate(sess, "SceneActionType_UPDATE_FASHION")
+}
+
+// notifyOutfitPresetUpdate 下发 1650，按角色携带完整 outfitPresets 快照供客户端整槽覆盖
+// 客户端读取 characterId 与 outfitPresets，不读取 inUseOutfitPresetIndex，因此载荷不包含该字段
+//
+// notifyOutfitPresetUpdate pushes 1650 with a full outfitPresets snapshot per character for whole-slot client overwrite
+// The client reads characterId and outfitPresets while ignoring inUseOutfitPresetIndex, so the payload leaves that field out
+func (e *Engine) notifyOutfitPresetUpdate(sess *netx.Session, pid uint32) {
+	if sess == nil || pid == 0 {
+		return
+	}
+	roster := e.loadCharacters(pid)
+	ids := make([]uint32, 0, len(roster))
+	for id := range roster {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	chars := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		proto := roster[id].toProtoMap()
+		chars = append(chars, map[string]any{
+			"characterId":   id,
+			"outfitPresets": proto["outfitPresets"],
+		})
+	}
+	_ = sess.SendJSON(1650, 0, map[string]any{
+		"status": "StatusCode_OK",
+		"chars":  chars,
+	})
+}
+
+// buildSceneOutfitPreset 将角色当前生效的时装预设与染色方案转换为 SceneCharacterOutfitPreset 结构，供 1016 与 1208 同步给同频道其他玩家
+//
+// buildSceneOutfitPreset converts a character's active outfit preset and saved dye schemes into SceneCharacterOutfitPreset for 1016 and 1208 peer sync
+func (e *Engine) buildSceneOutfitPreset(pid uint32, ch CharacterState) map[string]any {
+	var preset map[string]any
+	for _, p := range ch.OutfitPresets {
+		if readUint32Field(p, "presetIndex") == ch.InUseOutfitPresetIndex {
+			preset = p
+			break
+		}
+	}
+	if preset == nil && len(ch.OutfitPresets) > 0 {
+		preset = ch.OutfitPresets[0]
+	}
+
+	readPart := func(camel, snake string) uint32 {
+		if v := readUint32Field(preset, camel); v != 0 {
+			return v
+		}
+		return readUint32Field(preset, snake)
+	}
+
+	dyeState := e.loadDyeState(pid)
+	buildDye := func(itemID uint32, schemeKeyCamel, schemeKeySnake string) map[string]any {
+		schemeIdx := readUint32Field(preset, schemeKeyCamel)
+		if schemeIdx == 0 {
+			schemeIdx = readUint32Field(preset, schemeKeySnake)
+		}
+		out := map[string]any{
+			"isUnLock": true,
+		}
+		if itemID != 0 {
+			if byIdx, ok := dyeState.Schemes[itemID]; ok {
+				if colors := byIdx[schemeIdx]; len(colors) > 0 {
+					cList := make([]map[string]any, 0, len(colors))
+					for _, c := range colors {
+						cList = append(cList, c.toProtoMap())
+					}
+					out["colors"] = cList
+				}
+			}
+		}
+		return out
+	}
+
+	out := map[string]any{}
+	type partSpec struct {
+		camel, snake           string
+		dyeField               string
+		schemeCamel, schemeSnk string
+	}
+	parts := []partSpec{
+		{"hat", "hat", "hatDyeScheme", "hatDyeSchemeIndex", "hat_dye_scheme_index"},
+		{"hair", "hair", "hairDyeScheme", "hairDyeSchemeIndex", "hair_dye_scheme_index"},
+		{"clothes", "clothes", "clothDyeScheme", "clothDyeSchemeIndex", "cloth_dye_scheme_index"},
+		{"ornament", "ornament", "ornDyeScheme", "ornDyeSchemeIndex", "orn_dye_scheme_index"},
+		{"pendTop", "pend_top", "pendTopDyeScheme", "pendTopDyeSchemeIndex", "pend_top_dye_scheme_index"},
+		{"pendChest", "pend_chest", "pendChestDyeScheme", "pendChestDyeSchemeIndex", "pend_chest_dye_scheme_index"},
+		{"pendPelvis", "pend_pelvis", "pendPelvisDyeScheme", "pendPelvisDyeSchemeIndex", "pend_pelvis_dye_scheme_index"},
+		{"pendUpFace", "pend_up_face", "pendUpFaceDyeScheme", "pendUpFaceDyeSchemeIndex", "pend_up_face_dye_scheme_index"},
+		{"pendDownFace", "pend_down_face", "pendDownFaceDyeScheme", "pendDownFaceDyeSchemeIndex", "pend_down_face_dye_scheme_index"},
+		{"pendLeftHand", "pend_left_hand", "pendLeftHandDyeScheme", "pendLeftHandDyeSchemeIndex", "pend_left_hand_dye_scheme_index"},
+		{"pendRightHand", "pend_right_hand", "pendRightHandDyeScheme", "pendRightHandDyeSchemeIndex", "pend_right_hand_dye_scheme_index"},
+		{"pendLeftFoot", "pend_left_foot", "pendLeftFootDyeScheme", "pendLeftFootDyeSchemeIndex", "pend_left_foot_dye_scheme_index"},
+		{"pendRightFoot", "pend_right_foot", "pendRightFootDyeScheme", "pendRightFootDyeSchemeIndex", "pend_right_foot_dye_scheme_index"},
+	}
+	for _, ps := range parts {
+		if id := readPart(ps.camel, ps.snake); id != 0 {
+			out[ps.camel] = id
+			out[ps.dyeField] = buildDye(id, ps.schemeCamel, ps.schemeSnk)
+		}
+	}
+	if _, ok := out["clothes"]; !ok {
+		out["clothes"] = DefaultStarterClothesID
+		out["clothDyeScheme"] = map[string]any{"isUnLock": true}
+	}
+	if _, ok := out["hair"]; !ok {
+		out["hair"] = DefaultStarterHairID
+		out["hairDyeScheme"] = map[string]any{"isUnLock": true}
+	}
+	if hi, ok := preset["outfitHideInfo"].(map[string]any); ok {
+		out["hideInfo"] = hi
+	} else if hi, ok := preset["hideInfo"].(map[string]any); ok {
+		out["hideInfo"] = hi
+	} else {
+		out["hideInfo"] = map[string]any{}
+	}
+	return out
+}
+
+// broadcastScenePlayerUpdate 向同场景频道内的其他玩家广播当前玩家的最新角色编队或装扮快照
+//
+// broadcastScenePlayerUpdate broadcasts the player's latest ScenePlayer snapshot to peers in the same channel
+func (e *Engine) broadcastScenePlayerUpdate(sess *netx.Session, actionType string) {
+	pid, _ := sess.PlayerInfo()
+	sceneID, channelID := sess.Location()
+	if pid == 0 || sceneID == 0 {
+		return
+	}
+	peers := e.scenes.Peers(sceneID, channelID, sess.ID())
+	if len(peers) == 0 {
+		return
+	}
+	sp := e.buildLiveScenePlayer(sess)
+	notice := map[string]any{
+		"status": "StatusCode_OK",
+		"data": []map[string]any{
+			{
+				"player_id": pid,
+				"serverData": []map[string]any{
+					{
+						"action_type": actionType,
+						"player":      sp,
+					},
+				},
+			},
+		},
+	}
+	for _, peer := range peers {
+		_ = peer.SendJSON(1208, 0, notice)
+	}
+}
+
+func (e *Engine) handleUnlockHeadList(sess *netx.Session, pkt netx.Packet) {
+	heads := []uint32{9005}
+	if e.tables != nil && len(e.tables.Heads) > 0 {
+		heads = e.tables.Heads
+	}
+	_ = sess.SendJSON(1530, pkt.Head.PacketID, map[string]any{
+		"status": "StatusCode_OK",
+		"heads":  heads,
+	})
+}
+
+func readUint32Field(m map[string]any, key string) uint32 {
+	if m == nil {
+		return 0
+	}
+	switch v := m[key].(type) {
+	case float64:
+		if v > 0 {
+			return uint32(v)
+		}
+	case uint32:
+		return v
+	case int:
+		if v > 0 {
+			return uint32(v)
+		}
+	}
+	return 0
+}
