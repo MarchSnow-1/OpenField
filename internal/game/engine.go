@@ -1329,6 +1329,11 @@ func (e *Engine) handlePlayerMainData(sess *netx.Session, pkt netx.Packet) {
 	pid, name := sess.PlayerInfo()
 	profile := e.loadOrCreateProfile(pid, name)
 
+	// 主数据组装前先做一次轻量自检，异常频道号与武器预设脱节在此修正后再进入 1006 与 1016
+	//
+	// Run a light self-check before main data assembly so abnormal channels and stale weapon presets are corrected before 1006 and 1016
+	e.repairPlayerDataOnLogin(pid, profile)
+
 	team := e.loadTeam(pid)
 	teamMap := map[string]any{"char1": team.Char1}
 	if team.Char2 != 0 {
