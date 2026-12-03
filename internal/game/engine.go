@@ -97,6 +97,9 @@ type Engine struct {
 	stopOnce       sync.Once
 	stopCh         chan struct{}
 	doneCh         chan struct{}
+	fishingLifeMu  sync.Mutex
+	fishingClosing bool
+	fishingWG      sync.WaitGroup
 }
 
 // NewEngine 创建绑定配置、协议注册表、令牌存储与统一持久化接口的游戏引擎实例
@@ -142,16 +145,18 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 	return e
 }
 
-// Close 停止后台场景同步节拍并等待 runSceneSyncLoop 退出
-// 重复调用只生效一次，调用返回后不再产生 1206 合并广播与周期对时
+// Close 停止后台场景同步节拍与待下发的钓鱼结果，并等待相关协程退出
+// 重复调用只生效一次，调用返回后不再写库、广播 1206 或推送周期对时
 //
-// Close stops the background scene sync ticker and waits for runSceneSyncLoop to exit
-// Repeated calls take effect once, and no further 1206 batching or periodic time sync happens after it returns
+// Close stops the background scene sync ticker and pending fishing results, then waits for their goroutines to exit
+// Repeated calls take effect once, and no further store writes, 1206 batching, or periodic time sync happen after it returns
 func (e *Engine) Close() {
 	if e == nil {
 		return
 	}
 	e.stopOnce.Do(func() { close(e.stopCh) })
+	e.cancelFishingWork()
+	e.fishingWG.Wait()
 	<-e.doneCh
 }
 
