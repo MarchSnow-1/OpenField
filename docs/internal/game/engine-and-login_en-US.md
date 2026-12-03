@@ -654,6 +654,6 @@ go test ./internal/game/ -count=1 -v
 
 ## 8. Engine lifecycle
 
-`NewEngine` starts the `runSceneSyncLoop` ticker, and `Close` closes the stop channel and waits for the goroutine to exit (`engine.go:150`, `engine.go:189`)
-Repeated calls close the channel once, and no further 1206 batching or periodic time sync runs after it returns
-Tests call `Close` from cleanup through `NewTestEngine` so engine instances and sync ticker goroutines do not accumulate across cases (`testengine_lifecycle_test.go:21`)
+`NewEngine` starts the `runSceneSyncLoop` ticker, and `Close` closes the stop channel and waits for the goroutine to exit (`engine.go:153`, `engine.go:194`)
+`Close` also cancels pending fishing results and waits for their goroutines, so no store writes, 1206 batching, or periodic time sync run after it returns
+Tests call `Close` from cleanup through `NewTestEngine` so engine instances and background goroutines do not accumulate across cases (`testengine_lifecycle_test.go:25`)

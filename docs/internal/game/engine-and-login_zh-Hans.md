@@ -654,6 +654,6 @@ go test ./internal/game/ -count=1 -v
 
 ## 8. 引擎生命周期
 
-`NewEngine` 启动 `runSceneSyncLoop` 后台节拍，`Close` 关闭停止通道并等待协程退出（`engine.go:150`、`engine.go:189`）
-重复调用只关闭一次，返回后不再产生 1206 合并广播与周期对时
-测试通过 `NewTestEngine` 在清理阶段调用 `Close`，避免引擎与同步节拍协程跨用例累积（`testengine_lifecycle_test.go:21`）
+`NewEngine` 启动 `runSceneSyncLoop` 后台节拍，`Close` 关闭停止通道并等待协程退出（`engine.go:153`、`engine.go:194`）
+`Close` 同时取消待下发的钓鱼结果并等待其协程，返回后不再写库、广播 1206 与周期对时
+测试通过 `NewTestEngine` 在清理阶段调用 `Close`，避免引擎与后台协程跨用例累积（`testengine_lifecycle_test.go:25`）
