@@ -1,0 +1,14 @@
+{
+  "name": "openfield",
+  "version": "0.0.0",
+  "scripts": {
+    "version": "auto-changelog -p && git add CHANGELOG.md"
+  },
+  "author": "MarchSnow",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "auto-changelog": "^2.5.0",
+    "auto-changelog-plus": "^1.2.3"
+  }
+}

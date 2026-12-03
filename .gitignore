@@ -1,0 +1,51 @@
+# Local temporary workspace scripts and scratch configs
+/.dev/
+
+# Binaries & build artifacts
+/bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+*.test
+
+# Every data/ directory is local runtime state and is never committed
+data/
+
+# Local protocol data containers are generated per machine and never committed
+protocoldata/tables.gz
+/tables.gz
+*.ofpd
+
+# Packet captures stay local
+*.pcap
+*.pcapng
+
+# Local databases & logs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/logs/
+*.log
+
+# Local configs & TLS keys
+configs/config.yaml
+configs/config.local.yaml
+*.pem
+*.key
+*.crt
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# NPM
+node_modules/
+
+# Session artifacts written by the development harness
+/.dsh-drop/
