@@ -1,8 +1,8 @@
 # 引擎与登录
 
-> 覆盖源码：`internal/game/engine.go`、`internal/game/unlock.go`
+> 覆盖源码：`internal/game/engine.go`、`internal/game/unlock.go`、`internal/game/player_selfheal.go`
 > 核对基线：`61f2604`
-> 最后核对：2026-12-03
+> 最后核对：2026-12-04
 
 ## 1. 模块定位与职责边界
 
@@ -16,7 +16,7 @@
 | 心跳、主动下线、日志鉴权 | 1007/1008、1009/1010、2201/2202 | `engine.go:1705`、`engine.go:1718`、`engine.go:2406` |
 | 场景同步节拍 | `runSceneSyncLoop` 把 1203 记录合并为 1206；1208/1352 周期对时 | `engine.go:171-255`、`engine.go:2590`、`engine.go:2657` |
 | 未路由请求兜底 | 仅对名字以 `Req` 结尾且相邻 `Rsp` 存在的消息回最小 `StatusCode_OK` | `engine.go:1036-1047`、`protocol/registry.go:340-352` |
-| 登录读档自检与自动纠错 | `repairPlayerDataOnLogin` 在 1006 组装前修正异常频道号与武器预设引用 | `engine.go:1335`、`player_selfheal.go:41` |
+| 登录读档自检与自动纠错 | `repairPlayerDataOnLogin` 在 1006 组装前修正异常频道号、武器预设引用与 world_ext 残留 | `engine.go:1335`、`player_selfheal.go:41` |
 
 明确不负责的部分：
 
@@ -545,14 +545,15 @@ flowchart TD
 
 ### 5.5 登录读档自检与自动纠错
 
-1005 在组装主数据前调用 `repairPlayerDataOnLogin`，只处理两类历史存档偏差，两个分支都只在确有修改时落盘（`engine.go:1335`、`player_selfheal.go:41`）：
+1005 在组装主数据前调用 `repairPlayerDataOnLogin`，处理异常频道号、武器预设脱节与 world_ext 残留三类历史存档偏差，三个分支都只在确有修改时落盘（`engine.go:1335`、`player_selfheal.go:41`、`player_selfheal.go:180-192`）：
 
 | 自检项 | 触发条件 | 修复动作 | 落盘与日志 |
 | --- | --- | --- | --- |
 | 非家园场景异常频道号 | `SceneID` 不是 100 / 9999，且 `ChannelID == pid` 或 `ChannelID > 1000` | `ChannelID` 重置为 1 | 仅在确有修改时 `SavePlayer`，打印 `[game] repair login channel ...`（`player_selfheal.go:45-54`） |
 | 武器预设与 `wearer_id` 脱节 | 在用预设的 `weapon` 实例不存在，或该实例的 `wearer_id` 不是本角色 | 优先改写本角色穿戴中的武器实例；无穿戴武器时把未被他人引用的空闲实例补成本角色 | 仅在确有修改时保存角色表或装备包，打印 `[game] repair login weapon ...`（`player_selfheal.go:120-173`） |
+| world_ext 残留 | 谜题与旗标编号在配置中不存在，或 `gather_weapons` 中武器值为 0 | 删除不存在的谜题与旗标编号及其旗标用时，删除零值采集武器；配置表缺失时只清理零值采集武器 | 仅在确有修改时 `saveWorldExt`，打印 `[game] repair login world_ext ...`（`player_selfheal.go:192-231`、`world_combat_scene.go:43`） |
 
-家园场景 100 与 9999 的频道号即房主 UID，因此跳过频道号自检（`player_selfheal.go:30-32`）。武器自检不新增任何装备实例，被其他角色占用的实例保持原状（`player_selfheal.go:157-165`）。
+家园场景 100 与 9999 的频道号即房主 UID，因此跳过频道号自检（`player_selfheal.go:30-32`）。武器自检不新增任何装备实例，被其他角色占用的实例保持原状（`player_selfheal.go:157-165`）。world_ext 自检不删除跨场景但配置合法的进度，1016 组装时才按当前场景过滤，玩家回到原场景仍能看到原进度（`world_interact.go:1599`、`world_combat_scene.go:43`）。
 
 ## 6. 并发、锁顺序与不变量
 
@@ -617,6 +618,7 @@ flowchart TD
 | `TestClientLogAuthRequiresIssuedToken` | 2201 只接受 1004 签发的随机令牌；非法令牌与未认证会话均返回 `StatusCode_INVALID_TOKEN` | `engine_test.go:957-990` |
 | `TestChangeSceneChannelAppliesTeleport` | 1201 的 `pos` / `rot` 在切频道后的 1016 中生效 | `engine_test.go:995-1025` |
 | `TestRepairPlayerDataOnLoginResetsAbnormalChannel` | 非家园场景的 `channel_id == pid` 或 `> 1000` 回落为 1 并落盘，家园场景 100 / 9999 保留房主频道 | `player_selfheal_test.go:18-59` |
+| `TestRepairWorldExtSceneStateKeepsCrossSceneProgress` | 登录自检保留场景 1001 谜题与场景 4 旗标，删除配置不存在的编号与零值采集武器；空表时不按配置删除 | `player_selfheal_test.go:223-290` |
 
 验收命令（在仓库根目录执行）：
 
@@ -632,6 +634,9 @@ go test ./internal/game/ -run 'TestSceneSnapshotAndEnterBroadcast|TestNonHubScen
 
 # 认证、日志令牌与商店初始化
 go test ./internal/game/ -run 'TestUnauthenticated1003Rejected|TestClientLogAuthRequiresIssuedToken|TestShopInitNoticeCarriesPlayerShop' -count=1 -v
+
+# 登录读档自检与 world_ext 残留清理
+go test ./internal/game/ -run 'TestRepairPlayerDataOnLogin|TestRepairWorldExtSceneState' -count=1 -v
 
 # 本模块全部测试
 go test ./internal/game/ -count=1 -v

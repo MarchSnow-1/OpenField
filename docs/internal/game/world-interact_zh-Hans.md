@@ -1,8 +1,8 @@
 # 世界交互与区域
 
-> 覆盖源码：`internal/game/world_interact.go`、`internal/game/area.go`
+> 覆盖源码：`internal/game/world_interact.go`、`internal/game/world_combat_scene.go`、`internal/game/area.go`
 > 核对基线：`61f2604`
-> 最后核对：2026-12-03
+> 最后核对：2026-12-04
 
 ## 1. 模块定位与职责边界
 
@@ -19,6 +19,7 @@
 | 情绪月亮与动作学习 | `world_interact.go:665`、`world_interact.go:695` | 2581 回 2582 并防重；2209 回 2210，新解锁时广播 2212 |
 | 天气与清理 | `world_interact.go:735`、`world_interact.go:764`、`world_interact.go:816` | `SetWeather` 广播 1918；`ReleasePlayer` 清座位与篝火并广播 1802/2766/1926；`ReleaseChairByID` 按椅子清座 |
 | 1016 全量快照 | `world_interact.go:1008` | `BuildSceneDataSnapshot` 组装场景快照，按当前场景种子化区域、收集物与宝箱后叠加玩家存档 |
+| 1016 探索进度按场景过滤 | `world_interact.go:1102`、`world_interact.go:1599`、`world_combat_scene.go:43` | `buildWorldCombatSnapshot` 接收当前 sceneID，只下发配置归属该场景的挑战、谜题与旗标进度 |
 | 区域装置 | `area.go:66`、`area.go:104` | `handleAreaOperate` 处理 1901/1903/1905 并回 `msgID+1`；`handleAreaAchieveList` 回 1908 |
 
 ### 1.2 不负责的范围
@@ -56,6 +57,7 @@
 | `sceneSeedConfig` | `areas []uint32`、`collections map[uint32]uint32` | 不持久化，只读种子 | `world_interact.go:1135-1138` |
 | `sceneSeedKey` / `sceneSeedCache` | `tables *gamedata.Tables`、`sceneID uint32`；`byKey map[sceneSeedKey]sceneSeedConfig` | 不持久化，按表实例与场景 ID 缓存 | `world_interact.go:1143-1151` |
 | `sceneTreasureBoxSeed` / `sceneTreasureBoxCache` | `BoxID`、`Index`；`sync.Once` 与 `byScene` | 不持久化，首次访问只加载一次 | `world_interact.go:1391-1399` |
+| `combatSceneOwners` / `combatSceneOwnerCache` | `flags`、`riddles`、`challenges` 三个编号到场景集合的映射；按表实例缓存 | 不持久化，首次访问扫表后缓存，表实例不同则重新构建 | `world_combat_scene.go:22-39` |
 | `AreaProgress` | `Unlocked bool`、`Level uint32` | 存 `player_kv`，见 2.2 | `area.go:24-27` |
 
 ### 2.2 持久化位置
@@ -148,7 +150,10 @@
 | `Gather.Gather` | 行内 `GatherGroupInfo[].NewGatherType` | `gatherTypesFromConfig` 收集并升序去重采集类型（`world_dungeon.go:131-157`） | 表、行或字段缺失返回空列表（`world_dungeon.go:132-137`） |
 | `Gather.GatherRule` | `ruleID`；默认取 `rows[0]` | `WoodNum` / `StoneNum` / `ButterflyNum` / `WaterNum` / `PickNum` 及对应 `LuckyFinish*` 作为配额（`world_dungeon.go:119-124`、`world_dungeon.go:164-188`） | 缺行时回退 `Scene.GatherNumber`，再回退默认行；全部缺失时回退内置表（`world_dungeon.go:179-188`、`world_dungeon.go:254`） |
 | `Scene.GatherNumber` | `sceneID` | 采集配额的次选来源（`world_dungeon.go:179-183`） | 缺行继续下一级（`world_dungeon.go:183`） |
-| `Flag.Flag` | `sheetIDs("Flag", "Flag", nil)` | `e.tables.FlagIDs` 填充 1016.flagIds（`world_interact.go:1638-1641`、`gamedata/gamedata.go:1601`） | `e.tables` 为 nil 时下发空切片（`world_interact.go:1638-1639`） |
+| `Flag.Flag` | `sheetIDs("Flag", "Flag", nil)` | `e.tables.FlagIDs` 填充 1016.flagIds（`world_interact.go:1657-1660`、`gamedata/gamedata.go:1601`） | `e.tables` 为 nil 时下发空切片（`world_interact.go:1657-1658`） |
+| `Flag.Flag` | `FlagGroupInfo[].RelationID` | `scanCombatSceneOwners` 把旗标战斗编号映射到同行 `SceneID`，只下发归属当前场景的 1016.flags（`world_combat_scene.go:80-98`） | 行、RelationID 或 SceneID 缺失时该编号无归属，快照丢弃并打印 `[game] combat snapshot drop flag ...` |
+| `Riddle.Riddle` | `AssetFullName` | 家族名取 `Level/Riddle/<Family>/` 第三段，与 `Scene.SceneName` 的 `Assets/Scenes/<Family>/` 对齐（`world_combat_scene.go:116-130`、`world_combat_scene.go:141-181`） | 家族或行缺失时无归属，快照丢弃并打印 `[game] combat snapshot drop riddle ...` |
+| `Challenge.Challenge` | `SceneID`；缺省时 `AssetFullName` | 优先用 `SceneID` 定位场景，缺失时按资源家族兜底（`world_combat_scene.go:100-114`） | 两个字段都不可用时无归属，快照丢弃并打印 `[game] combat snapshot drop challenge ...` |
 | `ScenesConfigAsset.json` | `Scenes[].ID` 或 `SceneId`；`CollectionTreasureInfos[].ID` / `Index` | `loadSceneTreasureBoxSeeds` 解析宝箱种子（`world_interact.go:1416-1459`） | 文件不存在、解析失败或解析结果为空时回退 `builtinSceneTreasureBoxSeeds`（`world_interact.go:1417-1420`、`world_interact.go:1432-1434`、`world_interact.go:1455-1457`） |
 | `protocoldata/tables.gz` | 不适用 | `defaultGatherTables` 为无引擎上下文的采集配额提供兜底表（`world_dungeon.go:232-240`） | 加载失败后保留 nil，后续调用沿用（`world_dungeon.go:233-239`） |
 
@@ -187,7 +192,7 @@ sequenceDiagram
 | 3 | `e.sceneGatherLimits(sceneID)` 生成 `gatherLimits` | `world_interact.go:1067`、`world_dungeon.go:248-255` |
 | 4 | 按 `resolveGardenOwnerPID` 读取房主花园的 `placedCharacters` 与 `roomDecorList` | `world_interact.go:1074-1080`、`world_interact.go:840-855` |
 | 5 | 基础字段 `sceneId`、`channelId`、`channel_label`、`players`、`tod_time`、`weatherType` 等写入 `data` | `world_interact.go:1082-1099` |
-| 6 | `isWorldCombatSnapshotScene` 为真时追加 `areas`、`challenges`、`riddles`、`flags`、`flagIds`、`treasureBoxes`、`dungeons` | `world_interact.go:1100-1109`、`world_interact.go:1120-1130` |
+| 6 | `isWorldCombatSnapshotScene` 为真时追加 `areas`、`challenges`、`riddles`、`flags`、`flagIds`、`treasureBoxes`、`dungeons`，其中三类探索进度按当前 sceneID 过滤 | `world_interact.go:1100-1109`、`world_interact.go:1120-1130`、`world_interact.go:1599-1663` |
 
 ```mermaid
 graph TD
@@ -215,6 +220,12 @@ graph TD
 #### 收集物与宝箱快照叠加
 
 `buildSceneCollectionsSnapshot` 把种子分类与 `loadWorldState().CollectedItems` 合并，按分类聚合：`itemMap` 的键为十进制物品号，已收集项 `status=Reward`，其余 `NotReward`；`level` 为该分类已收集数量，`exp` 为 0（`world_interact.go:1333-1386`）。`buildSceneTreasureBoxSnapshot` 从 `sceneTreasureBoxesFor` 取种子，`TreasureRewards[boxID]` 为真时写 `TreasureBoxState_Open`，未开箱省略 `state` 让客户端按 descriptor 默认的 `Close` 处理；配置外但已开的宝箱追加输出（`world_interact.go:1558-1590`）
+
+#### 战斗进度快照的场景过滤
+
+`combatSceneOwnersFor` 按表实例缓存三类反查映射：`Flag.Flag.FlagGroupInfo[].RelationID` 关联旗标战斗编号并取同行 `SceneID`，`Challenge.Challenge` 优先读 `SceneID` 再用资源家族兜底，`Riddle.Riddle` 取 `Level/Riddle/<Family>/` 的家族名（`world_combat_scene.go:43-98`）
+
+`sceneAssetFamilies` 从 `Scene.SceneName` 的 `Assets/Scenes/<Family>/` 建立家族到场景的反查，`TestSceneBattle00x` 归一为 `SceneBattle00x`，场景 1 与 3、场景 2 与 4、场景 5 与 6 因共用家族而共享归属；`buildWorldCombatSnapshot` 对三类编号逐条判断当前 sceneID 是否在归属集合中，解析不到归属的编号不下发并打一条日志，存档中的跨场景进度保持原状（`world_interact.go:1599-1663`、`world_combat_scene.go:141-231`）
 
 #### 载具座位编码
 
@@ -296,6 +307,7 @@ descriptor 中 `seatInfo` 为 `map<int32,uint32>`，protojson 只接受座位号
 | `TestSceneDataNoticeSeedsAllInteractables` | 1003 与 1 场景的 1016 全量下发 2/8 个区域、至少 40 个收集物、2/134 个宝箱，且可编码往返 | `go test ./internal/game -run TestSceneDataNoticeSeedsAllInteractables -count=1` |
 | `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` | 纪念服种子不写盘、显式区域存档优先、非纪念服不伪造解锁、已开宝箱状态合并 | `go test ./internal/game -run TestSceneDataNoticeAreaArchiveOverridesMemorialSeed -count=1` |
 | `TestBuildWorldAreaSnapshotFiltersAreasByScene` | 配置外存档区域只在归属场景下发，场景 3 的 3001 不泄露到场景 2，无归属配置的区域被丢弃 | `go test ./internal/game -run TestBuildWorldAreaSnapshotFiltersAreasByScene -count=1` |
+| `TestBuildWorldCombatSnapshotFiltersProgressByScene` | 场景 1001 的谜题与场景 4/5 的旗标只在本场景 1016 出现，场景 1 不含它们，挑战只留在场景 1，过滤不删存档 | `go test ./internal/game -run TestBuildWorldCombatSnapshotFiltersProgressByScene -count=1` |
 | `TestR4ExploreInitNotStartedUsesZeroStartTime` | 1820 未开始派遣 `startTime=0` 且不含 `finishTime` | `go test ./internal/game -run TestR4ExploreInitNotStartedUsesZeroStartTime -count=1` |
 | `TestR4ExploreStartUsesMillisAndConfiguredDuration` | 1822 `startTime` 为 Unix 毫秒，`FinishTime` 按 `NeedTime` 配置 1800 秒 | `go test ./internal/game -run TestR4ExploreStartUsesMillisAndConfiguredDuration -count=1` |
 | `TestR4ExploreRewardAfterConfiguredDuration` | 超过配置时长且 `FinishTime` 为零时 1826 仍发奖 | `go test ./internal/game -run TestR4ExploreRewardAfterConfiguredDuration -count=1` |
@@ -303,13 +315,13 @@ descriptor 中 `seatInfo` 为 `map<int32,uint32>`，protojson 只接受座位号
 | `TestR4ExploreLegacySecondArchiveMigrates` | 旧存档秒级 `start_time` 提升为毫秒并可领奖 | `go test ./internal/game -run TestR4ExploreLegacySecondArchiveMigrates -count=1` |
 | `TestR4ExploreQuickFinishReportsMillis` | 1824 `startTime` 为毫秒且加速后立即可领奖 | `go test ./internal/game -run TestR4ExploreQuickFinishReportsMillis -count=1` |
 
-`world_interact_test.go` 共 28 个顶层测试函数，`r4_explore_test.go` 共 6 个顶层测试函数，合计 34 个
+`world_interact_test.go` 共 29 个顶层测试函数，`r4_explore_test.go` 共 6 个顶层测试函数，合计 35 个
 
 批量验收命令：
 
 | 命令 | 用途 |
 | --- | --- |
 | `go test ./internal/game -run 'TestSitChair\|TestSitVehicle\|TestReleaseChairByID\|TestSitSeatReleasedOnPlayerLeave\|TestCampFire\|TestMoonSpot\|TestActionStudyAndWeather' -count=1` | 座位、篝火、月影点与天气处理器 |
-| `go test ./internal/game -run 'TestBuildSceneDataSnapshot\|TestSceneDataGatherLimits\|TestSceneDataNotice\|TestSceneGardenData\|TestCollectingAndReward' -count=1` | 1016 快照、种子化与编码往返 |
+| `go test ./internal/game -run 'TestBuildSceneDataSnapshot\|TestBuildWorldCombatSnapshotFiltersProgressByScene\|TestSceneDataGatherLimits\|TestSceneDataNotice\|TestSceneGardenData\|TestCollectingAndReward' -count=1` | 1016 快照、按场景过滤、种子化与编码往返 |
 | `go test ./internal/game -run 'TestR4Explore' -count=1` | 探索进度严格解码回归 |
 | `go test ./internal/game -run 'TestSceneDataNoticeSeedsAllInteractables\|TestSceneDataNoticeAreaArchiveOverridesMemorialSeed\|TestSceneDataNoticeVehicleSeatInfoRoundTrip' -count=1 -v` | 1016 全量种子化、区域存档覆盖纪念服种子与载具座位 `seatInfo` 编码往返 |

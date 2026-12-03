@@ -1,8 +1,8 @@
 # World Interaction and Areas
 
-> Source files: `internal/game/world_interact.go`, `internal/game/area.go`
+> Source files: `internal/game/world_interact.go`, `internal/game/world_combat_scene.go`, `internal/game/area.go`
 > Baseline commit: `61f2604`
-> Last verified: 2026-12-03
+> Last verified: 2026-12-04
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -19,6 +19,7 @@ This module is an in-memory state machine for large-world interactables, partiti
 | Emotion moon and action study | `world_interact.go:665`, `world_interact.go:695` | 2581 replies with 2582 with deduplication; 2209 replies with 2210, broadcasting 2212 on a new unlock |
 | Weather and cleanup | `world_interact.go:735`, `world_interact.go:764`, `world_interact.go:816` | `SetWeather` broadcasts 1918; `ReleasePlayer` clears seats and campfires and broadcasts 1802/2766/1926; `ReleaseChairByID` clears seats by chair |
 | 1016 full snapshot | `world_interact.go:1008` | `BuildSceneDataSnapshot` assembles the scene snapshot, seeding areas, collectibles, and treasure boxes for the current scene and then overlaying player archives |
+| Per-scene filtering of 1016 exploration progress | `world_interact.go:1102`, `world_interact.go:1599`, `world_combat_scene.go:43` | `buildWorldCombatSnapshot` receives the current scene ID and emits only challenges, riddles, and flags whose config owner matches that scene |
 | Area devices | `area.go:66`, `area.go:104` | `handleAreaOperate` handles 1901/1903/1905 and replies with `msgID+1`; `handleAreaAchieveList` replies with 1908 |
 
 ### 1.2 Scope of Non-Responsibility
@@ -56,6 +57,7 @@ This module is an in-memory state machine for large-world interactables, partiti
 | `sceneSeedConfig` | `areas []uint32`,`collections map[uint32]uint32` | Not persisted; read-only seed | `world_interact.go:1135-1138` |
 | `sceneSeedKey` / `sceneSeedCache` | `tables *gamedata.Tables`,`sceneID uint32`; `byKey map[sceneSeedKey]sceneSeedConfig` | Not persisted; cached by table instance and scene ID | `world_interact.go:1143-1151` |
 | `sceneTreasureBoxSeed` / `sceneTreasureBoxCache` | `BoxID`,`Index`; `sync.Once` and `byScene` | Not persisted; loaded only once on first access | `world_interact.go:1391-1399` |
+| `combatSceneOwners` / `combatSceneOwnerCache` | Three ID-to-scene maps named `flags`, `riddles`, and `challenges`; cached by table instance | Not persisted; scanned once on first access and rebuilt for a different table instance | `world_combat_scene.go:22-39` |
 | `AreaProgress` | `Unlocked bool`,`Level uint32` | Stored in `player_kv`, see 2.2 | `area.go:24-27` |
 
 ### 2.2 Persistence Locations
@@ -148,7 +150,10 @@ To be confirmed: the comment on `isWorldCombatSnapshotScene` says `NewSceneType`
 | `Gather.Gather` | In-row `GatherGroupInfo[].NewGatherType` | `gatherTypesFromConfig` collects and deduplicates gathering types in ascending order (`world_dungeon.go:131-157`) | A missing table, row, or field returns an empty list (`world_dungeon.go:132-137`) |
 | `Gather.GatherRule` | `ruleID`; defaults to `rows[0]` | `WoodNum` / `StoneNum` / `ButterflyNum` / `WaterNum` / `PickNum` and the corresponding `LuckyFinish*` serve as quotas (`world_dungeon.go:119-124`,`world_dungeon.go:164-188`) | A missing row falls back to `Scene.GatherNumber`, then to the default row; when all are missing, it falls back to the built-in table (`world_dungeon.go:179-188`,`world_dungeon.go:254`) |
 | `Scene.GatherNumber` | `sceneID` | Secondary source of gathering quotas (`world_dungeon.go:179-183`) | A missing row falls through to the next level (`world_dungeon.go:183`) |
-| `Flag.Flag` | `sheetIDs("Flag", "Flag", nil)` | `e.tables.FlagIDs` fills 1016.flagIds (`world_interact.go:1638-1641`,`gamedata/gamedata.go:1601`) | When `e.tables` is nil, an empty slice is sent (`world_interact.go:1638-1639`) |
+| `Flag.Flag` | `sheetIDs("Flag", "Flag", nil)` | `e.tables.FlagIDs` fills 1016.flagIds (`world_interact.go:1657-1660`,`gamedata/gamedata.go:1601`) | When `e.tables` is nil, an empty slice is sent (`world_interact.go:1657-1658`) |
+| `Flag.Flag` | `FlagGroupInfo[].RelationID` | `scanCombatSceneOwners` maps flag battle IDs to the `SceneID` on the same row, so 1016.flags emits only battles owned by the current scene (`world_combat_scene.go:80-98`) | A missing row, relation, or scene leaves the battle ID without an owner, and the snapshot drops it with `[game] combat snapshot drop flag ...` |
+| `Riddle.Riddle` | `AssetFullName` | The family is the third segment of `Level/Riddle/<Family>/`, matched against `Assets/Scenes/<Family>/` in `Scene.SceneName` (`world_combat_scene.go:116-130`,`world_combat_scene.go:141-181`) | A missing family or row leaves no owner, and the snapshot drops the ID with `[game] combat snapshot drop riddle ...` |
+| `Challenge.Challenge` | `SceneID`; `AssetFullName` as fallback | `SceneID` locates the scene first, and the asset family is the fallback (`world_combat_scene.go:100-114`) | When neither field yields an owner, the snapshot drops the ID with `[game] combat snapshot drop challenge ...` |
 | `ScenesConfigAsset.json` | `Scenes[].ID` or `SceneId`; `CollectionTreasureInfos[].ID` / `Index` | `loadSceneTreasureBoxSeeds` parses treasure box seeds (`world_interact.go:1416-1459`) | A missing file, a parse failure, or an empty parse result falls back to `builtinSceneTreasureBoxSeeds` (`world_interact.go:1417-1420`,`world_interact.go:1432-1434`,`world_interact.go:1455-1457`) |
 | `protocoldata/tables.gz` | Not applicable | `defaultGatherTables` provides a fallback table for gathering quotas when no engine context is available (`world_dungeon.go:232-240`) | On a load failure it remains nil, and subsequent calls reuse it (`world_dungeon.go:233-239`) |
 
@@ -187,7 +192,7 @@ sequenceDiagram
 | 3 | `e.sceneGatherLimits(sceneID)` generates `gatherLimits` | `world_interact.go:1067`,`world_dungeon.go:248-255` |
 | 4 | Reads the host's garden `placedCharacters` and `roomDecorList` via `resolveGardenOwnerPID` | `world_interact.go:1074-1080`,`world_interact.go:840-855` |
 | 5 | Writes base fields such as `sceneId`,`channelId`,`channel_label`,`players`,`tod_time`,and `weatherType` into `data` | `world_interact.go:1082-1099` |
-| 6 | When `isWorldCombatSnapshotScene` is true, appends `areas`,`challenges`,`riddles`,`flags`,`flagIds`,`treasureBoxes`,and `dungeons` | `world_interact.go:1100-1109`,`world_interact.go:1120-1130` |
+| 6 | When `isWorldCombatSnapshotScene` is true, appends `areas`,`challenges`,`riddles`,`flags`,`flagIds`,`treasureBoxes`,and `dungeons`, with three exploration-progress kinds filtered by the current scene ID | `world_interact.go:1100-1109`,`world_interact.go:1120-1130`,`world_interact.go:1599-1663` |
 
 ```mermaid
 graph TD
@@ -215,6 +220,12 @@ graph TD
 #### Collectible and Treasure Box Snapshot Overlay
 
 `buildSceneCollectionsSnapshot` merges the seed categories with `loadWorldState().CollectedItems` and aggregates by category: the `itemMap` key is the decimal item number, collected items get `status=Reward` and the rest `NotReward`; `level` is the number collected in that category and `exp` is 0 (`world_interact.go:1333-1386`). `buildSceneTreasureBoxSnapshot` takes seeds from `sceneTreasureBoxesFor`, writes `TreasureBoxState_Open` when `TreasureRewards[boxID]` is true, and omits `state` for unopened boxes so the client applies the descriptor default of `Close`; opened boxes outside the config are appended (`world_interact.go:1558-1590`)
+
+#### Per-Scene Filtering of Combat Snapshots
+
+`combatSceneOwnersFor` caches three reverse maps by table instance: `Flag.Flag.FlagGroupInfo[].RelationID` links flag battle IDs to the `SceneID` on the same row, `Challenge.Challenge` prefers `SceneID` and falls back to the asset family, and `Riddle.Riddle` takes the family from `Level/Riddle/<Family>/` (`world_combat_scene.go:43-98`)
+
+`sceneAssetFamilies` builds a family-to-scene reverse map from `Assets/Scenes/<Family>/` in `Scene.SceneName`, normalizes `TestSceneBattle00x` to `SceneBattle00x`, and lets scenes 1 and 3, 2 and 4, and 5 and 6 share ownership through common families; `buildWorldCombatSnapshot` checks the current scene ID against each ID's owner set, drops IDs without an owner with one log line, and leaves cross-scene progress in the archive untouched (`world_interact.go:1599-1663`,`world_combat_scene.go:141-231`)
 
 #### Vehicle Seat Encoding
 
@@ -296,6 +307,7 @@ To be confirmed: the comment on `ReleaseChairByID` says it is called "for furnit
 | `TestSceneDataNoticeSeedsAllInteractables` | For scenes 1003 and 1, 1016 fully delivers 2/8 areas, at least 40 collectibles, and 2/134 treasure boxes, and can be encoded round-trip | `go test ./internal/game -run TestSceneDataNoticeSeedsAllInteractables -count=1` |
 | `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` | Memorial-server seeds are not written to disk, explicit area archives take precedence, non-memorial servers do not fabricate unlocks, and opened treasure box states are merged | `go test ./internal/game -run TestSceneDataNoticeAreaArchiveOverridesMemorialSeed -count=1` |
 | `TestBuildWorldAreaSnapshotFiltersAreasByScene` | Out-of-config saved areas are emitted only in their owning scene, area 3001 of scene 3 does not leak into scene 2, and areas with no configured owner are dropped | `go test ./internal/game -run TestBuildWorldAreaSnapshotFiltersAreasByScene -count=1` |
+| `TestBuildWorldCombatSnapshotFiltersProgressByScene` | A scene 1001 riddle and scene 4/5 flags appear only in their own 1016, scene 1 omits them, the challenge stays in scene 1, and filtering does not delete the archive | `go test ./internal/game -run TestBuildWorldCombatSnapshotFiltersProgressByScene -count=1` |
 | `TestR4ExploreInitNotStartedUsesZeroStartTime` | 1820 for a not-yet-started dispatch has `startTime=0` and no `finishTime` | `go test ./internal/game -run TestR4ExploreInitNotStartedUsesZeroStartTime -count=1` |
 | `TestR4ExploreStartUsesMillisAndConfiguredDuration` | In 1822, `startTime` is Unix milliseconds and `FinishTime` follows the `NeedTime` config of 1800 seconds | `go test ./internal/game -run TestR4ExploreStartUsesMillisAndConfiguredDuration -count=1` |
 | `TestR4ExploreRewardAfterConfiguredDuration` | 1826 still grants a reward when the configured duration has passed and `FinishTime` is zero | `go test ./internal/game -run TestR4ExploreRewardAfterConfiguredDuration -count=1` |
@@ -303,13 +315,13 @@ To be confirmed: the comment on `ReleaseChairByID` says it is called "for furnit
 | `TestR4ExploreLegacySecondArchiveMigrates` | Legacy archives with second-level `start_time` are promoted to milliseconds and become claimable | `go test ./internal/game -run TestR4ExploreLegacySecondArchiveMigrates -count=1` |
 | `TestR4ExploreQuickFinishReportsMillis` | In 1824, `startTime` is in milliseconds and the reward is immediately claimable after acceleration | `go test ./internal/game -run TestR4ExploreQuickFinishReportsMillis -count=1` |
 
-`world_interact_test.go` has 28 top-level test functions and `r4_explore_test.go` has 6, totaling 34
+`world_interact_test.go` has 29 top-level test functions and `r4_explore_test.go` has 6, totaling 35
 
 Batch acceptance commands:
 
 | Command | Purpose |
 | --- | --- |
 | `go test ./internal/game -run 'TestSitChair\|TestSitVehicle\|TestReleaseChairByID\|TestSitSeatReleasedOnPlayerLeave\|TestCampFire\|TestMoonSpot\|TestActionStudyAndWeather' -count=1` | Seat, campfire, moon spot, and weather handlers |
-| `go test ./internal/game -run 'TestBuildSceneDataSnapshot\|TestSceneDataGatherLimits\|TestSceneDataNotice\|TestSceneGardenData\|TestCollectingAndReward' -count=1` | 1016 snapshot, seeding, and encoding round trips |
+| `go test ./internal/game -run 'TestBuildSceneDataSnapshot\|TestBuildWorldCombatSnapshotFiltersProgressByScene\|TestSceneDataGatherLimits\|TestSceneDataNotice\|TestSceneGardenData\|TestCollectingAndReward' -count=1` | 1016 snapshots, per-scene filtering, seeding, and encoding round trips |
 | `go test ./internal/game -run 'TestR4Explore' -count=1` | Exploration progress strict-decoding regression |
 | `go test ./internal/game -run 'TestSceneDataNoticeSeedsAllInteractables\|TestSceneDataNoticeAreaArchiveOverridesMemorialSeed\|TestSceneDataNoticeVehicleSeatInfoRoundTrip' -count=1 -v` | 1016 full seeding, area archives overriding memorial-server seeds, and vehicle seat `seatInfo` encoding round trips |
