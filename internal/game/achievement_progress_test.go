@@ -8,6 +8,7 @@ package game
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"testing"
 	"time"
 
@@ -492,5 +493,229 @@ func TestNpcTalkRecordsAchievementFinishTime(t *testing.T) {
 	}
 	if got := st.AchieveFinishTimes[achieveID]; got < before || got > time.Now().Unix() {
 		t.Fatalf("npc talk achievement finishTime = %d, want between %d and now", got, before)
+	}
+}
+
+// TestAchievementGroupAwardUsesGroupPrefix 验证 1755 分组领奖按 Achieve 表的分组前缀校验并按配置发奖
+// 6001 分组只有 60010011 一类条件编号而没有 60010000 行，满进度后领取应成功且只发一次
+// 分组奖励池 106 配置的是招募券 104 一个，未知分组回 CFG_NOT_FOUND 且不写账本
+//
+// TestAchievementGroupAwardUsesGroupPrefix verifies that the 1755 group claim validates the group prefix in the Achieve table
+// Group 6001 has condition IDs such as 60010011 but no 60010000 row, so a completed group claim succeeds and grants only once
+// The group reward pool 106 configures one recruitment ticket 104, while an unknown group returns CFG_NOT_FOUND without writing the ledger
+func TestAchievementGroupAwardUsesGroupPrefix(t *testing.T) {
+	const (
+		pid     = uint32(105105)
+		groupID = uint32(60010000)
+		itemID  = uint32(104)
+		grant   = int64(1)
+	)
+	env := newProgTestEnv(t, pid)
+	tables := sharedClientTables(t)
+	env.engine.SetTables(tables)
+	if env.engine.achievementIDKnown(groupID) {
+		t.Fatalf("group ID %d must not be an exact Achieve condition ID", groupID)
+	}
+
+	st := env.engine.loadProgression(pid)
+	members := 0
+	for id, cond := range tables.Achieves {
+		if id/10000 != groupID/10000 {
+			continue
+		}
+		need := cond.CountParam
+		if need == 0 {
+			need = 1
+		}
+		st.QuestProgress[id] = need
+		members++
+	}
+	if members == 0 {
+		t.Fatalf("bundled Achieve table has no member in group %d", groupID)
+	}
+	if err := env.engine.saveProgression(pid, st); err != nil {
+		t.Fatalf("seed completed achievement group: %v", err)
+	}
+
+	claim := func(gid uint32) map[string]any {
+		pkt := env.progPacket(t, 1755, map[string]any{"groupId": gid})
+		env.engine.handleGetAchieveGroupAward(env.sess, pkt)
+		return env.progReadUntil(t, 1756)
+	}
+
+	rsp := claim(groupID)
+	if progStatus(t, rsp) != progStatusOK {
+		t.Fatalf("group claim status = %q, want OK: %+v", progStatus(t, rsp), rsp)
+	}
+	if got := progRewardItemID(t, rsp); got != itemID {
+		t.Fatalf("group reward item = %d, want %d", got, itemID)
+	}
+	if got := env.engine.loadInventory(pid)[itemID]; got != grant {
+		t.Fatalf("group reward balance = %d, want %d", got, grant)
+	}
+	if !env.engine.loadProgression(pid).RewardedGroups[groupID] {
+		t.Fatalf("group ledger missing %d", groupID)
+	}
+
+	rsp = claim(groupID)
+	if progStatus(t, rsp) != progStatusRepeated {
+		t.Fatalf("replayed group claim status = %q, want REPEAT_GET_REWARD", progStatus(t, rsp))
+	}
+	if got := env.engine.loadInventory(pid)[itemID]; got != grant {
+		t.Fatalf("replayed group claim balance = %d, want %d", got, grant)
+	}
+
+	rsp = claim(99990000)
+	if progStatus(t, rsp) != progStatusNotFound {
+		t.Fatalf("unknown group status = %q, want CFG_NOT_FOUND", progStatus(t, rsp))
+	}
+	if env.engine.loadProgression(pid).RewardedGroups[99990000] {
+		t.Fatal("unknown group was written into the ledger")
+	}
+	if got := env.engine.loadInventory(pid)[itemID]; got != grant {
+		t.Fatalf("unknown group claim balance = %d, want %d", got, grant)
+	}
+}
+
+// achieveRewardItem 读取 1756 或 1760 回包中唯一奖励的道具编号与数量
+//
+// achieveRewardItem reads the item ID and count of the single reward in a 1756 or 1760 response
+func achieveRewardItem(t *testing.T, rsp map[string]any) (uint32, int64) {
+	t.Helper()
+	items, ok := rsp["rewards"].([]any)
+	if !ok || len(items) != 1 {
+		t.Fatalf("rewards = %+v, want one item", rsp["rewards"])
+	}
+	item, ok := items[0].(map[string]any)
+	if !ok {
+		t.Fatalf("reward is not an object: %+v", items[0])
+	}
+	mainItem, ok := item["mainItem"].(map[string]any)
+	if !ok {
+		t.Fatalf("mainItem missing: %+v", item)
+	}
+	baseItem, ok := mainItem["baseItem"].(map[string]any)
+	if !ok {
+		t.Fatalf("baseItem missing: %+v", mainItem)
+	}
+	num, ok := baseItem["num"].(string)
+	if !ok {
+		t.Fatalf("baseItem num = %v, want string", baseItem["num"])
+	}
+	count, err := strconv.ParseInt(num, 10, 64)
+	if err != nil {
+		t.Fatalf("parse reward num %q: %v", num, err)
+	}
+	return readUint32Field(mainItem, "itemId"), count
+}
+
+// TestAchieveRewardsFollowClientConfig 验证 1755 与 1760 按 AchieveQuest 配置的奖励池发货
+// 示例编号 7001xxxx 只作为占位，奖励池取自内置客户端表：106 为招募券 104 一个，103 为星石 102 五个
+// 60070001 为星石 60 个，60080172 为星石 100 个
+//
+// TestAchieveRewardsFollowClientConfig verifies that 1755 and 1760 grant rewards from AchieveQuest configured pools
+// Example IDs 7001xxxx are placeholders, while pools come from the bundled client table: 106 is one ticket 104 and 103 is five stones 102
+// Pool 60070001 grants 60 stones 102 and pool 60080172 grants 100 stones 102
+func TestAchieveRewardsFollowClientConfig(t *testing.T) {
+	const (
+		pid     = uint32(105106)
+		groupID = uint32(70010000)
+	)
+	env := newProgTestEnv(t, pid)
+	tables := freshClientTables(t)
+	for _, id := range []uint32{70010011, 70010012, 70010013} {
+		tables.Achieves[id] = gamedata.AchieveCond{ID: id, CountParam: 1}
+	}
+	tables.AchieveQuests[groupID] = gamedata.AchieveQuestDef{ID: 70010000, AchieveGroupID: groupID, RewardID: 106}
+	tables.AchieveRewardPools[70010011] = 103
+	tables.AchieveRewardPools[70010012] = 60070001
+	tables.AchieveRewardPools[70010013] = 60080172
+	env.engine.SetTables(tables)
+	st := env.engine.loadProgression(pid)
+	st.QuestProgress[70010011] = 1
+	if err := env.engine.saveProgression(pid, st); err != nil {
+		t.Fatalf("seed example group progress: %v", err)
+	}
+
+	env.engine.handleGetAchieveGroupAward(env.sess, env.progPacket(t, 1755, map[string]any{"groupId": groupID}))
+	groupRsp := env.progReadUntil(t, 1756)
+	if progStatus(t, groupRsp) != progStatusOK {
+		t.Fatalf("group claim status = %q, want OK: %+v", progStatus(t, groupRsp), groupRsp)
+	}
+	if itemID, count := achieveRewardItem(t, groupRsp); itemID != 104 || count != 1 {
+		t.Fatalf("group reward = %d x%d, want 104 x1", itemID, count)
+	}
+	if got := env.engine.loadInventory(pid)[104]; got != 1 {
+		t.Fatalf("group reward balance = %d, want 1", got)
+	}
+
+	balance := int64(0)
+	for _, tc := range []struct {
+		achieveID uint32
+		poolID    uint32
+		count     int64
+	}{
+		{70010011, 103, 5},
+		{70010012, 60070001, 60},
+		{70010013, 60080172, 100},
+	} {
+		env.engine.handleGetOneAchieveAward(env.sess, env.progPacket(t, 1759, map[string]any{"achieveId": tc.achieveID}))
+		rsp := env.progReadUntil(t, 1760)
+		if progStatus(t, rsp) != progStatusOK {
+			t.Fatalf("achieve %d status = %q, want OK: %+v", tc.achieveID, progStatus(t, rsp), rsp)
+		}
+		if itemID, count := achieveRewardItem(t, rsp); itemID != 102 || count != tc.count {
+			t.Fatalf("achieve %d reward = %d x%d, want 102 x%d", tc.achieveID, itemID, count, tc.count)
+		}
+		balance += tc.count
+		if got := int64(env.engine.loadInventory(pid)[102]); got != balance {
+			t.Fatalf("achieve %d balance = %d, want %d", tc.achieveID, got, balance)
+		}
+	}
+}
+
+// TestAchieveRewardsFallBackWithoutConfig 验证 AchieveQuest 缺行或奖励池为空时仍按内置兜底发货并写账本
+// 示例编号 7001xxxx 只在 Achieve 表登记，不写入 AchieveQuests 与 AchieveRewardPools
+//
+// TestAchieveRewardsFallBackWithoutConfig verifies that missing AchieveQuest rows or empty pools still grant the built-in fallback and write the ledger
+// Example IDs 7001xxxx are registered only in the Achieve table, with no AchieveQuests or AchieveRewardPools entries
+func TestAchieveRewardsFallBackWithoutConfig(t *testing.T) {
+	const (
+		pid     = uint32(105107)
+		groupID = uint32(70010000)
+		aid     = uint32(70010011)
+	)
+	env := newProgTestEnv(t, pid)
+	tables := freshClientTables(t)
+	tables.Achieves[aid] = gamedata.AchieveCond{ID: aid, CountParam: 1}
+	env.engine.SetTables(tables)
+	st := env.engine.loadProgression(pid)
+	st.QuestProgress[aid] = 1
+	if err := env.engine.saveProgression(pid, st); err != nil {
+		t.Fatalf("seed example progress: %v", err)
+	}
+
+	env.engine.handleGetAchieveGroupAward(env.sess, env.progPacket(t, 1755, map[string]any{"groupId": groupID}))
+	groupRsp := env.progReadUntil(t, 1756)
+	if progStatus(t, groupRsp) != progStatusOK {
+		t.Fatalf("group fallback status = %q, want OK: %+v", progStatus(t, groupRsp), groupRsp)
+	}
+	if itemID, count := achieveRewardItem(t, groupRsp); itemID != 102 || count != 100 {
+		t.Fatalf("group fallback reward = %d x%d, want 102 x100", itemID, count)
+	}
+	if !env.engine.loadProgression(pid).RewardedGroups[groupID] {
+		t.Fatal("group fallback did not write the ledger")
+	}
+
+	env.engine.handleGetOneAchieveAward(env.sess, env.progPacket(t, 1759, map[string]any{"achieveId": aid}))
+	oneRsp := env.progReadUntil(t, 1760)
+	if progStatus(t, oneRsp) != progStatusOK {
+		t.Fatalf("achieve fallback status = %q, want OK: %+v", progStatus(t, oneRsp), oneRsp)
+	}
+	if itemID, count := achieveRewardItem(t, oneRsp); itemID != 102 || count != 20 {
+		t.Fatalf("achieve fallback reward = %d x%d, want 102 x20", itemID, count)
+	}
+	if !env.engine.loadProgression(pid).RewardedAchieves[aid] {
+		t.Fatal("achieve fallback did not write the ledger")
 	}
 }
