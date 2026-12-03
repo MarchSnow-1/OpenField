@@ -1,0 +1,73 @@
+# OpenField 示例配置
+# 复制为 configs/config.yaml 后按本地环境调整
+#
+# OpenField Example Configuration
+# Copy to configs/config.yaml and adjust for your local environment
+
+server:
+  region: "jp_global_prod"
+  server_id: "31000"
+  program_version: "2026-10-24-12-00-58"
+  patch_version: "2026-11-25-17-28-12"
+  memorial_mode: true
+  open_gm: false
+
+dispatch:
+  listen_addr: "0.0.0.0:18881"
+  # OAuth HTTPS 监听地址，留空时不启动 443 监听
+  #
+  # OAuth HTTPS listen address, leave empty to disable the 443 listener
+  oauth_listen_addr: "0.0.0.0:443"
+  # OAuth 证书与私钥路径，不存在时服务端自动生成自签证书并写入这两个路径
+  #
+  # OAuth certificate and key paths, the server generates a self-signed pair here when absent
+  tls_cert_file: "./data/tls/server.crt"
+  tls_key_file: "./data/tls/server.key"
+  # 自签证书额外 SAN 主机，按客户端实际访问域名填写，示例值请用 example.com 占位
+  #
+  # Extra SAN hosts for the self-signed certificate, use the real client-facing host with example.com as placeholder
+  tls_extra_hosts:
+    - "example.com"
+  # OAuth successUrl/cancelUrl 允许的额外回调主机，未列出的外部域名会被拒绝
+  #
+  # Extra hosts allowed in OAuth successUrl/cancelUrl, external hosts not listed here are rejected
+  oauth_callback_hosts:
+    - "example.com"
+  public_gate_ip: "127.0.0.1"
+  public_gate_port: 11001
+  public_log_ip: "127.0.0.1"
+  public_log_port: 21001
+  resource_base_urls:
+    - "http://127.0.0.1:18881/Resources"
+  photo_dir: "./data/photo"
+  notices: []
+  # 登录页地址列表，客户端读取 loginUrl/name 两个字段
+  #
+  # Login page URL list, the client reads loginUrl and name fields
+  login_urls: []
+
+gateway:
+  listen_addr: "0.0.0.0:11001"
+  log_listen_addr: "0.0.0.0:21001"
+  snappy_threshold_bytes: 1024
+  read_timeout_seconds: 60
+
+storage:
+  driver: "sqlite"
+  dsn: "./data/openfield.db"
+
+# 玩法开关：纪念服全物品补给邮件，默认 true 保留本地测试体验，常规服请设为 false
+#
+# Gameplay switch: all-items supply mail for memorial servers, true by default for local testing, set false on production
+gameplay:
+  memorial_supply_mail: true
+
+# 日志文件输出目录：dir 留空时不写入文件日志；服务端正常运行时控制台输出保留
+#
+# Log file output directory: an empty dir disables file logs; console output is kept while the server is running
+log:
+  dir: "./logs"
+  max_size_mb: 20
+  max_backups: 10
+  max_age_days: 14
+  compress: true
