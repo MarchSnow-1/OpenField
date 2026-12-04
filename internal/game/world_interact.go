@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -1408,6 +1409,25 @@ func sceneTreasureBoxesFor(sceneID uint32) []sceneTreasureBoxSeed {
 	return sceneTreasureBoxCache.byScene[sceneID]
 }
 
+// sceneTreasureBoxIDFor 在当前场景种子中按场景内索引反查宝箱配置编号
+// 请求只携带场景内索引，反查结果用于确认该索引在当前场景有对应箱体配置
+//
+// sceneTreasureBoxIDFor resolves the box config ID by the scene-local index of the current scene
+// The request only carries a scene-local index, and the lookup confirms that the index maps to a configured box
+func sceneTreasureBoxIDFor(sceneID, index uint32) (uint32, bool) {
+	for _, seed := range sceneTreasureBoxesFor(sceneID) {
+		if seed.Index == index {
+			return seed.BoxID, true
+		}
+	}
+	return 0, false
+}
+
+// sceneTreasureBoxEmptyWarn 记录已经告警过的空种子场景，避免每次进场都刷同一条日志
+//
+// sceneTreasureBoxEmptyWarn tracks scenes already warned about empty seeds so repeated entry does not spam the log
+var sceneTreasureBoxEmptyWarn sync.Map
+
 // loadSceneTreasureBoxSeeds 从工作目录向上查找客户端 ScenesConfigAsset.json 并解析宝箱索引
 // 文件不存在时退回到内置的大世界与星愿学院种子，保证未携带客户端配置的环境也能进场快照
 //
@@ -1552,39 +1572,34 @@ func sceneTreasureBoxType(e *Engine, boxID uint32) string {
 
 // buildSceneTreasureBoxSnapshot 按当前场景的配置宝箱种子构造 1016.treasureBoxes，并合并玩家已开状态
 // 已开标 TreasureBoxState_Open，未开箱省略 state 让客户端按 descriptor 默认的 Close 处理
+// 场景宝箱只认 SceneOpenedBoxes 的 sceneID:index 账本，TreasureRewards 不参与场景快照
+// 已开箱回填持久化的 nextRefreshTime 且 rewards 留空，避免进场时被客户端塞进待领列表
 //
 // buildSceneTreasureBoxSnapshot builds 1016.treasureBoxes from the current scene's configured seeds and merges saved open state
 // Opened boxes carry TreasureBoxState_Open while unopened boxes omit state so the client uses the descriptor's Close default
+// The snapshot only reads the sceneID:index ledger in SceneOpenedBoxes, and TreasureRewards never feeds the scene snapshot
+// Opened boxes also carry the persisted nextRefreshTime with no rewards so entry snapshots do not populate the client pending list
 func (m *WorldInteractManager) buildSceneTreasureBoxSnapshot(e *Engine, pid, sceneID uint32) []map[string]any {
 	st := e.loadWorldExt(pid)
 	seeds := sceneTreasureBoxesFor(sceneID)
-	out := make([]map[string]any, 0, len(seeds)+len(st.TreasureRewards))
-	seen := make(map[uint32]bool, len(seeds))
+	if len(seeds) == 0 {
+		if _, warned := sceneTreasureBoxEmptyWarn.LoadOrStore(sceneID, true); !warned {
+			log.Printf("[game] warn: scene %d has no treasure box seed, 1016 cannot return opened state; client scene config is required", sceneID)
+		}
+	}
+	out := make([]map[string]any, 0, len(seeds))
 	for _, seed := range seeds {
-		seen[seed.BoxID] = true
 		entry := map[string]any{
 			"boxId": seed.BoxID,
 			"index": seed.Index,
 			"type":  sceneTreasureBoxType(e, seed.BoxID),
 		}
-		if st.TreasureRewards[seed.BoxID] {
+		key := sceneOpenedBoxKey(sceneID, seed.Index)
+		if st.SceneOpenedBoxes[key] {
 			entry["state"] = "TreasureBoxState_Open"
+			entry["nextRefreshTime"] = st.SceneBoxRefreshTimes[key]
 		}
 		out = append(out, entry)
-	}
-	extra := make([]uint32, 0)
-	for boxID := range st.TreasureRewards {
-		if !seen[boxID] {
-			extra = append(extra, boxID)
-		}
-	}
-	sort.Slice(extra, func(i, j int) bool { return extra[i] < extra[j] })
-	for _, boxID := range extra {
-		out = append(out, map[string]any{
-			"boxId": boxID,
-			"type":  sceneTreasureBoxType(e, boxID),
-			"state": "TreasureBoxState_Open",
-		})
 	}
 	return out
 }
