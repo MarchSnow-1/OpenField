@@ -16,6 +16,7 @@
 [![License](https://img.shields.io/github/license/MarchSnow-1/OpenField?style=for-the-badge)](LICENSE)
 [![GitHub Last Commit](https://img.shields.io/github/last-commit/MarchSnow-1/OpenField?style=for-the-badge)](https://github.com/MarchSnow-1/OpenField/commits/main/)
 ![GitHub Repo stars](https://img.shields.io/github/stars/MarchSnow-1/OpenField?style=for-the-badge)
+[![Total Download](https://img.shields.io/github/downloads/MarchSnow-1/OpenField/total?style=for-the-badge)](https://github.com/MarchSnow-1/OpenField/releases)
 
 [English](README.md) | [简体中文](README_zh-Hans.md)
 
