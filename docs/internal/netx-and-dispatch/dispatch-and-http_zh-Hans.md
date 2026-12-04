@@ -128,7 +128,7 @@ MsgID 索引方式
 | Method | Path | 请求字段 | 响应字段 | 用途 |
 | --- | --- | --- | --- | --- |
 | 未校验 | `/` | 无 | 文本 `OpenField Dispatch OK`，`Content-Type: text/plain; charset=utf-8` | 根路径探活；`r.URL.Path != "/"` 时返回 404（`server.go:461-468`） |
-| 未校验 | `/dispatch/client_hot_update` | 表单/查询 `version`、`version2`、`os`、`accountType`；`version` 与 `os` 参与 `resolveClientVersion` | `status`、`message`、`hotOssUrl`、`currentVersion`、`server`、`ssAppId`、`ssServerUrl`、`open_gm`、`open_error_log`、`open_netConnecting_log`、`ipAddress`、`payUrl`、`isTestServer`、`error_log_level`、`server_id`、`open_cs`、`serverTime`（Unix 毫秒） | 热更与区服信息下发（`server.go:470-499`、`server.go:527-546`） |
+| 未校验 | `/dispatch/client_hot_update` | 表单/查询 `version`、`version2`、`os`、`accountType`；`version` 与 `os` 参与 `resolveClientVersion` | `status`、`message`、`hotOssUrl`、`currentVersion`、`server`、`ssAppId`、`ssServerUrl`、`open_gm`、`open_error_log`、`open_netConnecting_log`、`ipAddress`、`payUrl`、`isTestServer`、`error_log_level`、`server_id`、`open_cs`、`serverTime`（Unix 毫秒） | 热更与区服信息下发（`server.go:470-499`、`server.go:527-551`） |
 | 未校验 | `/dispatch/region_info` | 表单/查询 `version`、`os`、`accountType`（用于日志与版本计算） | `status`、`message`、`gate_tcp_ip`、`gate_tcp_port`、`is_server_open`、`text`、`client_log_tcp_ip`、`client_log_tcp_port`、`currentVersion`、`photo_share_cdn_url` | 网关地址与开服状态下发（`server.go:501-520`） |
 | 未校验 | `/dispatch/get_login_url_list` | 无 | `data`，元素字段 `loginUrl`、`name` | 登录入口列表；`LoginURLs` 为 nil 时输出空数组（`server.go:603-611`） |
 | 未校验 | `/dispatch/get_notice_list` | 无 | `data`（公告条目数组）、`serverTime`（Unix 毫秒） | 公告列表；`Notices` 为 nil 时输出空数组（`server.go:613-622`） |
@@ -160,6 +160,16 @@ MsgID 索引方式
 | 未校验 | `/photo/` | 路径后缀；去 `/photo/` 与 `thumb/` 前缀后须为纯数字或数字加 `.webp` | `image/webp` 文件字节；非法文件名 404 | 照片文件服务；仅 `cfg.Dispatch.PhotoDir` 非空时挂载（`server.go:453-458`、`server.go:673-714`） |
 
 两条中间件对所有路由生效：`loggingMiddleware` 记录 method、path 与耗时（`server.go:1090-1096`），`limitRequestBodyMiddleware` 用 `http.MaxBytesReader` 将请求体限制为 `maxRequestBodyBytes = 8 << 20`（`server.go:42`、`server.go:1098-1110`）
+
+`client_hot_update` 与 `region_info` 的 `currentVersion` 由 `resolveClientVersion` 按 `os` 分派：程序版本回显客户端上报的 `version`，patch 版本只在配置值为 `2026-11-25-17-28-12` 时按平台替换，PC 的 `os=0` 与 `accountType=16666` 保留该配置值（`internal/dispatch/server.go:527-551`）
+
+| 平台 | `os` | `accountType` | 程序版本 | 清单 patch 版本 | `currentVersion` |
+| --- | --- | --- | --- | --- | --- |
+| PC | `0` | `16666` | `2026-10-24-12-00-58` | `2026-11-25-17-28-12` | `2026-10-24-12-00-58_2026-11-25-17-28-12` |
+| Android | `1` | `17777` | `2026-10-24-14-26-45` | `2026-11-25-17-28-15` | `2026-10-24-14-26-45_2026-11-25-17-28-15` |
+| iOS | `2` | `18888` | `2026-10-24-14-25-51` | `2026-11-25-17-28-26` | `2026-10-24-14-25-51_2026-11-25-17-28-26` |
+
+客户端上报的 `version` 已带下划线时原样返回；未上报 `version` 时走 `cfg.Server.CurrentVersion()`；`os` 不匹配分支或配置 patch 值变化时沿用配置 patch（`internal/dispatch/server.go:527-551`）
 
 `http.Server` 超时设置：`ReadHeaderTimeout = 10s`、`ReadTimeout = 30s`、`WriteTimeout = 60s`、`IdleTimeout = 120s`（`server.go:38-43`、`server.go:344-360`）
 
@@ -262,7 +272,7 @@ MsgID 索引方式
 | `Dispatch.LoginURLs` | nil | `server.go:604-607` | `/dispatch/get_login_url_list` 的 `data` | nil 时输出空数组 |
 | `Dispatch.MobileDefaultAccount` | 未设置 | `server.go:999-1006` | 移动端登录默认账号 | 空串时游客走 `ios_visitor`，其余走 `ios_player` |
 | `Server.Region` / `ServerID` / `OpenGM` | `jp_global_prod` / `31000` / `false` | `server.go:485`、`server.go:488`、`server.go:495` | `client_hot_update` 下发字段 | 源码未对空值做分支，原样下发 |
-| `Server.ProgramVersion` / `PatchVersion` | `2026-10-24-12-00-58` / `2026-11-25-17-28-12` | `server.go:527-546`、`config.go:181-190` | 计算 `currentVersion` | 客户端未上报 `version` 时走 `cfg.Server.CurrentVersion()` |
+| `Server.ProgramVersion` / `PatchVersion` | `2026-10-24-12-00-58` / `2026-11-25-17-28-12` | `server.go:527-551`、`config.go:181-190` | 计算 `currentVersion` | 客户端未上报 `version` 时走 `cfg.Server.CurrentVersion()` |
 
 ## 5. 关键调用链与状态机
 
@@ -405,6 +415,7 @@ sequenceDiagram
 | `TestAuthenticateWithoutAccountStoreRejected` | 无账号存储时 `Authenticate` 返回错误且不建号 | `go test ./internal/dispatch/ -run TestAuthenticateWithoutAccountStoreRejected -count=1` |
 | `TestAPILoginWithoutAccountStoreRejected` | 无账号存储时 `/api/login` 返回 `success = false` 且无 `successUrl` | `go test ./internal/dispatch/ -run TestAPILoginWithoutAccountStoreRejected -count=1` |
 | `TestDispatchMobileVersionAndLANHostAdaptation` | `os=2` 的版本映射、局域网 IP 改写与 `/v2/system/init` 响应 | `go test ./internal/dispatch/ -run TestDispatchMobileVersionAndLANHostAdaptation -count=1` |
+| `TestDispatchAndroidVersionAndPCDefault` | `os=1` 的安卓版本映射与 PC 缺省版本保持 | `go test ./internal/dispatch/ -run TestDispatchAndroidVersionAndPCDefault -count=1` |
 | `TestMobileSDKv2LoginAndVisitorFlow` | 游客与账号登录签发令牌，且令牌可被 `ResolveByToken` 解析 | `go test ./internal/dispatch/ -run TestMobileSDKv2LoginAndVisitorFlow -count=1` |
 
 ### 7.2 Console 测试

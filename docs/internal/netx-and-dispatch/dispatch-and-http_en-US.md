@@ -128,7 +128,7 @@ Password hashing: `hashPassword` generates a 16-byte salt and stores `salt$hex(s
 | Method | Path | Request Fields | Response Fields | Purpose |
 | --- | --- | --- | --- | --- |
 | Not validated | `/` | None | Text `OpenField Dispatch OK`, `Content-Type: text/plain; charset=utf-8` | Root-path health check; returns 404 when `r.URL.Path != "/"` (`server.go:461-468`) |
-| Not validated | `/dispatch/client_hot_update` | Form/query `version`, `version2`, `os`, `accountType`; `version` and `os` participate in `resolveClientVersion` | `status`, `message`, `hotOssUrl`, `currentVersion`, `server`, `ssAppId`, `ssServerUrl`, `open_gm`, `open_error_log`, `open_netConnecting_log`, `ipAddress`, `payUrl`, `isTestServer`, `error_log_level`, `server_id`, `open_cs`, `serverTime` (Unix milliseconds) | Delivers hot-update and server/region information (`server.go:470-499`, `server.go:527-546`) |
+| Not validated | `/dispatch/client_hot_update` | Form/query `version`, `version2`, `os`, `accountType`; `version` and `os` participate in `resolveClientVersion` | `status`, `message`, `hotOssUrl`, `currentVersion`, `server`, `ssAppId`, `ssServerUrl`, `open_gm`, `open_error_log`, `open_netConnecting_log`, `ipAddress`, `payUrl`, `isTestServer`, `error_log_level`, `server_id`, `open_cs`, `serverTime` (Unix milliseconds) | Delivers hot-update and server/region information (`server.go:470-499`, `server.go:527-551`) |
 | Not validated | `/dispatch/region_info` | Form/query `version`, `os`, `accountType` (used for logging and version calculation) | `status`, `message`, `gate_tcp_ip`, `gate_tcp_port`, `is_server_open`, `text`, `client_log_tcp_ip`, `client_log_tcp_port`, `currentVersion`, `photo_share_cdn_url` | Delivers gateway address and server-open status (`server.go:501-520`) |
 | Not validated | `/dispatch/get_login_url_list` | None | `data`, with element fields `loginUrl` and `name` | Login entry list; outputs an empty array when `LoginURLs` is nil (`server.go:603-611`) |
 | Not validated | `/dispatch/get_notice_list` | None | `data` (array of notice entries), `serverTime` (Unix milliseconds) | Notice list; outputs an empty array when `Notices` is nil (`server.go:613-622`) |
@@ -160,6 +160,16 @@ Password hashing: `hashPassword` generates a 16-byte salt and stores `salt$hex(s
 | Not validated | `/photo/` | Path suffix; after removing the `/photo/` and `thumb/` prefixes, the remainder must be digits only or digits plus `.webp` | `image/webp` file bytes; 404 for invalid filenames | Photo file service; mounted only when `cfg.Dispatch.PhotoDir` is non-empty (`server.go:453-458`, `server.go:673-714`) |
 
 Two middleware functions apply to all routes: `loggingMiddleware` records the method, path, and duration (`server.go:1090-1096`), while `limitRequestBodyMiddleware` uses `http.MaxBytesReader` to limit the request body to `maxRequestBodyBytes = 8 << 20` (`server.go:42`, `server.go:1098-1110`)
+
+The `currentVersion` of `client_hot_update` and `region_info` is dispatched by `os` in `resolveClientVersion`: the program version echoes the client's reported `version`, and the patch version is replaced per platform only when the configured value is `2026-11-25-17-28-12`; PC with `os=0` and `accountType=16666` keeps the configured value (`internal/dispatch/server.go:527-551`)
+
+| Platform | `os` | `accountType` | Program version | Manifest patch version | `currentVersion` |
+| --- | --- | --- | --- | --- | --- |
+| PC | `0` | `16666` | `2026-10-24-12-00-58` | `2026-11-25-17-28-12` | `2026-10-24-12-00-58_2026-11-25-17-28-12` |
+| Android | `1` | `17777` | `2026-10-24-14-26-45` | `2026-11-25-17-28-15` | `2026-10-24-14-26-45_2026-11-25-17-28-15` |
+| iOS | `2` | `18888` | `2026-10-24-14-25-51` | `2026-11-25-17-28-26` | `2026-10-24-14-25-51_2026-11-25-17-28-26` |
+
+A reported `version` already containing an underscore is returned as-is; when no `version` is reported, `cfg.Server.CurrentVersion()` is used; an unmatched `os` or a changed configured patch value keeps the configured patch (`internal/dispatch/server.go:527-551`)
 
 `http.Server` timeout settings: `ReadHeaderTimeout = 10s`, `ReadTimeout = 30s`, `WriteTimeout = 60s`, `IdleTimeout = 120s` (`server.go:38-43`, `server.go:344-360`)
 
@@ -262,7 +272,7 @@ Default values come from `internal/config/config.go:181-206`; the readers are `i
 | `Dispatch.LoginURLs` | nil | `server.go:604-607` | `data` of `/dispatch/get_login_url_list` | When nil, an empty array is output |
 | `Dispatch.MobileDefaultAccount` | Not set | `server.go:999-1006` | Default account for mobile login | When empty, guests use `ios_visitor` and others use `ios_player` |
 | `Server.Region` / `ServerID` / `OpenGM` | `jp_global_prod` / `31000` / `false` | `server.go:485`, `server.go:488`, `server.go:495` | Fields delivered by `client_hot_update` | The source has no branch for an empty value and delivers it as-is |
-| `Server.ProgramVersion` / `PatchVersion` | `2026-10-24-12-00-58` / `2026-11-25-17-28-12` | `server.go:527-546`, `config.go:181-190` | Computes `currentVersion` | When the client does not report `version`, `cfg.Server.CurrentVersion()` is used |
+| `Server.ProgramVersion` / `PatchVersion` | `2026-10-24-12-00-58` / `2026-11-25-17-28-12` | `server.go:527-551`, `config.go:181-190` | Computes `currentVersion` | When the client does not report `version`, `cfg.Server.CurrentVersion()` is used |
 
 ## 5. Key Call Chains and State Machines
 
@@ -405,6 +415,7 @@ The test file `internal/dispatch/server_test.go` uses package `dispatch_test`, `
 | `TestAuthenticateWithoutAccountStoreRejected` | Without an account store, `Authenticate` returns an error and does not create an account | `go test ./internal/dispatch/ -run TestAuthenticateWithoutAccountStoreRejected -count=1` |
 | `TestAPILoginWithoutAccountStoreRejected` | Without an account store, `/api/login` returns `success = false` and no `successUrl` | `go test ./internal/dispatch/ -run TestAPILoginWithoutAccountStoreRejected -count=1` |
 | `TestDispatchMobileVersionAndLANHostAdaptation` | Version mapping for `os=2`, LAN IP rewriting, and the `/v2/system/init` response | `go test ./internal/dispatch/ -run TestDispatchMobileVersionAndLANHostAdaptation -count=1` |
+| `TestDispatchAndroidVersionAndPCDefault` | Android version mapping for `os=1` and the unchanged PC default | `go test ./internal/dispatch/ -run TestDispatchAndroidVersionAndPCDefault -count=1` |
 | `TestMobileSDKv2LoginAndVisitorFlow` | Guest and account logins issue tokens that can be resolved by `ResolveByToken` | `go test ./internal/dispatch/ -run TestMobileSDKv2LoginAndVisitorFlow -count=1` |
 
 ### 7.2 Console Tests
