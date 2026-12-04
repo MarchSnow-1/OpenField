@@ -11,24 +11,25 @@ package console
 
 import (
 	"fmt"
-	"strings"
 	"sync"
+
+	"openfield/internal/i18n"
 )
 
 // Language 表示控制台当前使用的输出语言模式
 //
 // Language represents the current console output language mode
-type Language string
+type Language = i18n.Language
 
 const (
 	// LangZhHans 只输出中文文案
 	//
 	// LangZhHans renders Chinese messages only
-	LangZhHans Language = "zh-Hans"
+	LangZhHans = i18n.LangZhHans
 	// LangEnUS 只输出英文文案
 	//
 	// LangEnUS renders English messages only
-	LangEnUS Language = "en-US"
+	LangEnUS = i18n.LangEnUS
 )
 
 // ResolveLanguage 把配置值或命令参数归一化为受支持的语言模式
@@ -37,14 +38,7 @@ const (
 // ResolveLanguage normalizes a configuration value or command argument into a supported language mode
 // An empty or unknown value returns en-US, and common aliases map to their corresponding languages
 func ResolveLanguage(raw string) Language {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "en", "en-us", "en_us", "english":
-		return LangEnUS
-	case "zh", "zh-hans", "zh_hans", "zh-cn", "chinese":
-		return LangZhHans
-	default:
-		return LangEnUS
-	}
+	return i18n.ResolveLanguage(raw)
 }
 
 // IsSupportedLanguage 判断归一化后的取值是否为可直接设置的语言模式
@@ -53,9 +47,7 @@ func ResolveLanguage(raw string) Language {
 // IsSupportedLanguage reports whether a normalized value is a directly selectable language mode
 // Aliases are handled during resolution, so only the two official values are accepted here
 func IsSupportedLanguage(raw string) bool {
-	value := strings.ToLower(strings.TrimSpace(raw))
-	return value == strings.ToLower(string(LangZhHans)) ||
-		value == strings.ToLower(string(LangEnUS))
+	return i18n.IsSupportedLanguage(raw)
 }
 
 // render 按指定语言模式渲染一条文案
@@ -184,10 +176,10 @@ var zhHansMessages = map[string]string{
 	"help_quit_usage": `用法: quit   （别名: exit, stop）`,
 	"help_quit_desc":  `  优雅关闭 OpenField 服务端并释放端口与数据库连接`,
 
-	"help_language_usage":     `用法: language [zh-Hans|en-US]`,
-	"help_language_values":    `  zh-Hans    : 仅输出中文文案`,
-	"help_language_en":        `  en-US      : 仅输出英文文案`,
-	"help_language_priority":  `  查看当前语言时不填写参数；运行时设置的优先级高于 console.language 配置项，未配置或未识别时回落到 en-US`,
+	"help_language_usage":    `用法: language [zh-Hans|en-US]`,
+	"help_language_values":   `  zh-Hans    : 仅输出中文文案`,
+	"help_language_en":       `  en-US      : 仅输出英文文案`,
+	"help_language_priority": `  查看当前语言时不填写参数；运行时设置的优先级高于 console.language 配置项，未配置或未识别时回落到 en-US`,
 
 	"photo_usage":       `用法: photo reset <uid|all>  （或 'photoreset <uid|all>'）`,
 	"photo_invalid_uid": `无效的 uid %q：必须是正整数或 'all'`,
@@ -353,10 +345,10 @@ var enUSMessages = map[string]string{
 	"help_quit_usage": `Usage: quit   (alias: exit, stop)`,
 	"help_quit_desc":  `  Gracefully shut down the OpenField server and release ports and database connections`,
 
-	"help_language_usage":     `Usage: language [zh-Hans|en-US]`,
-	"help_language_values":    `  zh-Hans    : Render Chinese messages only`,
-	"help_language_en":        `  en-US      : Render English messages only`,
-	"help_language_priority":  `  Leave the argument out to show the current language; the runtime value overrides console.language, and an unset or unknown value falls back to en-US`,
+	"help_language_usage":    `Usage: language [zh-Hans|en-US]`,
+	"help_language_values":   `  zh-Hans    : Render Chinese messages only`,
+	"help_language_en":       `  en-US      : Render English messages only`,
+	"help_language_priority": `  Leave the argument out to show the current language; the runtime value overrides console.language, and an unset or unknown value falls back to en-US`,
 
 	"photo_usage":       `Usage: photo reset <uid|all>  (or 'photoreset <uid|all>')`,
 	"photo_invalid_uid": `Invalid uid %q: must be a positive integer or 'all'`,
