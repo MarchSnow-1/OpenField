@@ -756,7 +756,7 @@ func (s *Server) handleOAuthPage(w http.ResponseWriter, r *http.Request) {
 	if cancelTarget == "" {
 		cancelTarget = `""`
 	}
-	page := oauthLoginHTML
+	page := strings.Replace(oauthLoginHTML, "__CANCEL_BUTTON__", cancelButtonHTML(targets["cancelUrl"]), 1)
 	page = strings.Replace(page, "__SUCCESS_URL__", successTarget, 1)
 	page = strings.Replace(page, "__CANCEL_URL__", cancelTarget, 1)
 	page = strings.Replace(page, "__ALLOW_SUFFIX__", allowSuffix, 1)
@@ -1123,6 +1123,8 @@ const oauthLoginHTML = `<!DOCTYPE html>
   input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; margin-bottom: 12px; }
   button.submit { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
   button.submit:hover { background: #1d4ed8; }
+  button.cancel { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #374151; font-size: 14px; cursor: pointer; }
+  button.cancel:hover { background: #f3f4f6; }
   .err { color: #dc2626; font-size: 12px; margin-top: 8px; min-height: 16px; }
 </style>
 </head>
@@ -1133,10 +1135,26 @@ const oauthLoginHTML = `<!DOCTYPE html>
   <input id="u" type="email" placeholder="Email (邮箱)" maxlength="128" />
   <input id="p" type="password" placeholder="Password (密码)" maxlength="128" />
   <button id="btn" class="submit" onclick="doSubmit()">Login / 登录</button>
+  __CANCEL_BUTTON__
   <div id="err" class="err"></div>
 </div>
 <script>
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSubmit(); });
+const customCancel = __CANCEL_URL__;
+function doCancel() {
+  if (customCancel) { window.location.href = customCancel; }
+}
+// 已知失败文案映射为双语提示，未知消息保留服务端原文供排障
+// Known failure messages map to bilingual hints, while unknown messages keep the server text for troubleshooting
+const loginErrors = new Map([
+  ["account not found; create one via server console 'account create <user> <pass>'", '账号不存在，请在服务端控制台创建账号 / Account not found, create one via the server console'],
+  ["incorrect password", '密码错误 / Incorrect password'],
+  ["invalid request body", '请求体非法 / Invalid request body']
+]);
+function showLoginError(errEl, msg) {
+  errEl.title = msg || '';
+  errEl.textContent = loginErrors.get(msg) || msg || 'Login failed / 登录失败';
+}
 async function doSubmit() {
   const errEl = document.getElementById('err');
   errEl.textContent = '';
@@ -1145,7 +1163,6 @@ async function doSubmit() {
   if (!email) { errEl.textContent = 'Email is required'; return; }
   if (!password) { errEl.textContent = 'Password is required'; return; }
   const customSuccess = __SUCCESS_URL__;
-  const customCancel = __CANCEL_URL__;
   const res = await fetch('/api/login', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -1161,13 +1178,23 @@ async function doSubmit() {
     const allowSuffix = __ALLOW_SUFFIX__;
     window.location.href = (customSuccess || data.successUrl) + ((isRelative || allowSuffix) ? suffix : '');
   } else {
-    if (customCancel) {
-      window.location.href = customCancel;
-      return;
-    }
-    errEl.textContent = data.msg || 'Login failed';
+    // 认证失败只展示服务端消息，取消跳转由用户点击取消按钮触发
+    // Authentication failures only display the server message, and cancel redirects require an explicit button click
+    showLoginError(errEl, data.msg);
   }
 }
 </script>
 </body>
 </html>`
+
+// cancelButtonHTML 按 cancelUrl 是否存在渲染取消按钮，按钮点击是取消跳转的入口
+// 未提供合法 cancelUrl 时占位符替换为空，页面不出现取消按钮
+//
+// cancelButtonHTML renders the cancel button only when a cancelUrl is present, and clicking it is the cancel redirect entry
+// Without a valid cancelUrl the placeholder is replaced with an empty string and the page has no cancel button
+func cancelButtonHTML(cancelTarget string) string {
+	if cancelTarget == "" {
+		return ""
+	}
+	return `<button id="cancelBtn" class="cancel" type="button" onclick="doCancel()">Cancel / 取消</button>`
+}

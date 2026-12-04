@@ -11,7 +11,7 @@
 | Responsibility | Implementation Location | Description |
 | --- | --- | --- |
 | HTTP Dispatch compatibility routes | `internal/dispatch/server.go:411-459` | `registerRoutes` registers 30 `mux.HandleFunc` entries and 1 `mux.Handle` entry, covering startup validation, notices, HTTPDNS, static resources, and photo paths |
-| PC SDK OAuth login page and redirect validation | `internal/dispatch/server.go:716-826`, `internal/dispatch/server.go:1112-1173` | `handleOAuthPage` validates `successUrl` / `cancelUrl`; the page script calls `/api/login` and redirects |
+| PC SDK OAuth login page and redirect validation | `internal/dispatch/server.go:716-826`, `internal/dispatch/server.go:1112-1200` | `handleOAuthPage` validates `successUrl` / `cancelUrl`; the page script calls `/api/login`, displays failures in place, and requires a button click to cancel |
 | Mobile QuickSDK v2 compatibility routes | `internal/dispatch/server.go:436-447`, `internal/dispatch/server.go:961-1083` | 6 login and registration routes, initialization, online reporting, and the `/v2/` fallback |
 | Accounts and session tokens | `internal/dispatch/server.go:45-321` | `TokenStore` manages `UID`, `Username`, and `Token`; when `store.AccountStore` is injected, unified storage is used |
 | Local 443 HTTPS certificate | `internal/dispatch/tls.go:25-94` | Loads existing certificate files when present; otherwise generates a self-signed ECDSA certificate and writes it to disk |
@@ -135,7 +135,7 @@ Password hashing: `hashPassword` generates a 16-byte salt and stores `salt$hex(s
 | Not validated | `/dispatch/get_notice_url_list` | None | `data` (empty array of strings) | Notice image list, containing only the `data` key (`server.go:624-628`) |
 | Not validated | `/Packages/ForceUpdateConfig.json` | None | `ChannelForceUpdateConfigs` (empty array) | Fallback for forced-update configuration, avoiding a 404 that would trigger the client's forced-update prompt (`server.go:630-637`) |
 | Not validated | `/resolve` | Query `domain`; uses `example.com` when empty | `host`, `ttl` (`60`), `ips`, `cip`, `cl` (`[3]`) | Offline HTTPDNS fallback, echoing `domain` into `host` (`server.go:639-666`) |
-| Not validated | `/openapi/oauth` | Query `successUrl`, `cancelUrl` | HTML page with placeholders `__SUCCESS_URL__`, `__CANCEL_URL__`, and `__ALLOW_SUFFIX__` replaced | PC SDK OAuth login page (`server.go:723-766`) |
+| Not validated | `/openapi/oauth` | Query `successUrl`, `cancelUrl` | HTML page with placeholders `__SUCCESS_URL__`, `__CANCEL_URL__`, `__CANCEL_BUTTON__`, and `__ALLOW_SUFFIX__` replaced | PC SDK OAuth login page with no redirect on failure (`server.go:723-766`) |
 | Not validated | `/open/oauth` | Same as `/openapi/oauth` | Same as `/openapi/oauth` | Alias of the OAuth login page, sharing `handleOAuthPage` (`server.go:424-425`) |
 | POST; other methods 405 | `/api/register` | JSON request body `username`, `password` | `success`, `successUrl`; on failure `success`, `msg` | Creates an account with a password hash and delivers the login-success URL (`server.go:828-850`) |
 | POST; other methods 405 | `/api/login` | JSON request body `email`, `username`, `password`; uses `username` when `email` is empty | `success`, `successUrl`; on failure `success`, `msg` | Validates the password and issues a new token (`server.go:852-879`) |
@@ -171,9 +171,10 @@ Two middleware functions apply to all routes: `loggingMiddleware` records the me
 | 2 | `handleOAuthPage` calls `isTrustedRedirect` on each of the two parameters; failure returns 400 `untrusted redirect url` | `server.go:727-735`, `server.go:775-807` |
 | 3 | Sets `allowSuffix = "true"` only when the key is `successUrl` and `isOAuthCallbackHost(raw)` is true | `server.go:741-743`, `server.go:814-826` |
 | 4 | Valid values are escaped with `json.Marshal` and then replace the page template placeholders; the response header is `Cache-Control: no-store` | `server.go:744-765` |
-| 5 | The page script does `POST /api/login` with a request body of `{"email": ..., "password": ...}` | `server.go:1149-1154` |
+| 5 | The page script does `POST /api/login` with a request body of `{"email": ..., "password": ...}` | `server.go:1166-1171` |
 | 6 | `buildLoginSuccessURL` generates `/loginSuccess.html?uid=...&username=...&userToken=...&authToken=...&timeleft=-1` | `server.go:881-889` |
-| 7 | On success, the page redirects to `(customSuccess || data.successUrl) + ((isRelative || allowSuffix) ? suffix : '')`; on failure, it redirects to `customCancel` or displays `data.msg` | `server.go:1155-1169` |
+| 7 | On success, the page redirects to `(customSuccess || data.successUrl) + ((isRelative || allowSuffix) ? suffix : '')`; on failure, it only displays the bilingual `data.msg`, and cancel redirects require a button click | `server.go:1172-1184` |
+| 8 | With a valid `cancelUrl`, `cancelButtonHTML` renders the cancel button and clicking `doCancel` is the only cancel redirect; without `cancelUrl`, no button is rendered | `server.go:1143-1146`, `server.go:1190-1199` |
 
 `successUrl` / `cancelUrl` Whitelist Rules
 
@@ -181,7 +182,7 @@ Two middleware functions apply to all routes: `loggingMiddleware` records the me
 | --- | --- | --- | --- | --- |
 | Both | Empty after `strings.TrimSpace` | Skipped directly | Page placeholder takes `""` | `server.go:728-731`, `server.go:751-758` |
 | Both | Contains `\`, `\r`, `\n`, or `\x00` | `isTrustedRedirect` returns false | HTTP 400 | `server.go:776-778`, `server.go:732-735` |
-| Both | A relative path with no scheme and no host, not starting with `//` | Treated as a local callback | Allowed; the page appends the credential query string according to `isRelative` | `server.go:783-787`, `server.go:1158-1162` |
+| Both | A relative path with no scheme and no host, not starting with `//` | Treated as a local callback | Allowed; the page appends the credential query string according to `isRelative` | `server.go:783-787`, `server.go:1175-1179` |
 | Both | A protocol-relative address starting with `//` | `isTrustedRedirect` returns false | HTTP 400 | `server.go:784-786` |
 | Both | An absolute URL whose scheme is not `http` / `https` | `isTrustedRedirect` returns false | HTTP 400 | `server.go:789-791` |
 | Both | URL with `u.User` (userinfo) | `isTrustedRedirect` returns false | HTTP 400 | `server.go:792-794` |
@@ -189,8 +190,8 @@ Two middleware functions apply to all routes: `loggingMiddleware` records the me
 | Both | Host matches `TLSExtraHosts` or `OAuthCallbackHosts` | `strings.EqualFold(strings.TrimSpace(h), host)` | Allowed | `server.go:799-805` |
 | Both | Other hosts | None of the above branches match | HTTP 400 | `server.go:806`, `server.go:732-735` |
 | `successUrl` | Host matches `OAuthCallbackHosts` | `isOAuthCallbackHost` is true | `allowSuffix = "true"`; the page appends the credential query string | `server.go:741-743`, `server.go:814-826` |
-| `successUrl` | An allowed absolute address whose host is not in `OAuthCallbackHosts` (for example, only in `TLSExtraHosts`) | `isOAuthCallbackHost` is false | `allowSuffix = "false"`; the page discards everything after `?` in `data.successUrl` | `server.go:741-743`, `server.go:1156-1162` |
-| `cancelUrl` | Any valid value | The condition `key == "successUrl"` does not hold | Does not participate in setting `allowSuffix`; the failure branch redirects directly to `customCancel` | `server.go:741`, `server.go:1164-1167` |
+| `successUrl` | An allowed absolute address whose host is not in `OAuthCallbackHosts` (for example, only in `TLSExtraHosts`) | `isOAuthCallbackHost` is false | `allowSuffix = "false"`; the page discards everything after `?` in `data.successUrl` | `server.go:741-743`, `server.go:1173-1179` |
+| `cancelUrl` | Any valid value | The condition `key == "successUrl"` does not hold | Does not participate in setting `allowSuffix`; it only renders the cancel button, which redirects on click | `server.go:741`, `server.go:1143-1146`, `server.go:1190-1199` |
 | Both | Any valid value | `json.Marshal(raw)` succeeds | Injected into the page script after escaping and parsed as a string | `server.go:744-750`, `server.go:760-761` |
 
 To be confirmed: the comment at `server.go:770` mentions a whitelist path on the SDK callback domain, but `isTrustedRedirect` (`server.go:775-807`) validates only the host, not the path segment
@@ -300,11 +301,12 @@ sequenceDiagram
 | --- | --- | --- |
 | 1 | The login window visits the OAuth page, carrying `successUrl` / `cancelUrl` | `internal/dispatch/server.go:723-731` |
 | 2 | `isTrustedRedirect` validates each item; failure returns 400, and on success the host determines whether to set `allowSuffix` | `internal/dispatch/server.go:732-765`, `internal/dispatch/server.go:775-826` |
-| 3 | The page submits email and password to `/api/login`; `Authenticate` validates the password hash and updates the token | `internal/dispatch/server.go:1149-1154`, `internal/dispatch/server.go:852-879`, `internal/dispatch/server.go:272-299` |
+| 3 | The page submits email and password to `/api/login`; `Authenticate` validates the password hash and updates the token | `internal/dispatch/server.go:1166-1171`, `internal/dispatch/server.go:852-879`, `internal/dispatch/server.go:272-299` |
 | 4 | `buildLoginSuccessURL` builds a relative URL containing `uid`, `username`, `userToken`, `authToken`, and `timeleft=-1` | `internal/dispatch/server.go:881-889` |
-| 5 | The page decides based on `isRelative` and `allowSuffix` whether to append the credential string after `?` to the target URL | `internal/dispatch/server.go:1156-1162` |
-| 6 | When TCP `1001` arrives, `Engine.handleVerifyLoginToken` calls `ResolveByToken` with the request field `login_token` | `internal/game/engine.go:1109-1119` |
-| 7 | On validation failure, it returns `1002`, sets `StatusCode_INVALID_TOKEN`, and closes the session; on success, it continues with login binding | `internal/game/engine.go:1120-1129`, `internal/game/engine.go:1132-1182` |
+| 5 | The page decides based on `isRelative` and `allowSuffix` whether to append the credential string after `?` to the target URL | `internal/dispatch/server.go:1173-1179` |
+| 6 | On failure, the page only shows a bilingual hint from the server message; without `cancelUrl` no cancel button is rendered, and clicking the button is the only cancel redirect | `internal/dispatch/server.go:1143-1146`, `internal/dispatch/server.go:1180-1184`, `internal/dispatch/server.go:1190-1199` |
+| 7 | When TCP `1001` arrives, `Engine.handleVerifyLoginToken` calls `ResolveByToken` with the request field `login_token` | `internal/game/engine.go:1109-1119` |
+| 8 | On validation failure, it returns `1002`, sets `StatusCode_INVALID_TOKEN`, and closes the session; on success, it continues with login binding | `internal/game/engine.go:1120-1129`, `internal/game/engine.go:1132-1182` |
 
 ```mermaid
 sequenceDiagram
@@ -368,7 +370,8 @@ sequenceDiagram
 | Without an account store, password authentication does not create an account | `Authenticate` returns an error directly (`server.go:298`); the test `TestAuthenticateWithoutAccountStoreRejected` asserts that the list is empty |
 | In-memory UIDs increment starting from `1000001` | After `nextUID.Store(1000000)`, `Add(1)` is used (`server.go:74`, `server.go:108`, `server.go:262`) |
 | Request body overruns are turned into read errors | All handlers are wrapped uniformly with `http.MaxBytesReader` (`server.go:1103-1110`); the limit is at `server.go:42` |
-| Only callback hosts declared in `oauth_callback_hosts` receive the credential query string | `allowSuffix` is determined by `isOAuthCallbackHost` (`server.go:741-743`, `server.go:814-826`); the page discards or appends `suffix` accordingly (`server.go:1156-1162`) |
+| Only callback hosts declared in `oauth_callback_hosts` receive the credential query string | `allowSuffix` is determined by `isOAuthCallbackHost` (`server.go:741-743`, `server.go:814-826`); the page discards or appends `suffix` accordingly (`server.go:1173-1179`) |
+| Login failures only display the server message, and cancel redirects require an explicit button click | `showLoginError` translates three common messages into bilingual hints and leaves other messages as-is in both `textContent` and `title` (`server.go:1147-1157`, `server.go:1180-1184`); the button is rendered only when `cancelUrl` is non-empty (`server.go:1190-1199`) |
 | Photo paths stay within the configured directory | `validPhotoName` rejects `/`, `\`, `..`, an empty basename, and non-digit characters (`server.go:700-714`), followed by `filepath.Join(photoDir, name)` (`server.go:681`) |
 | The login-entry and notice endpoints do not return JSON null | nil slices are replaced with empty slices before encoding (`server.go:604-607`, `server.go:614-617`) |
 | Blank console lines produce no output, and `quit` triggers the callback once | `Execute` returns an empty string for empty fields (`console.go:98-101`); `quit` uses `return` in `Run` to end the loop (`console.go:83-88`) |
@@ -390,6 +393,10 @@ The test file `internal/dispatch/server_test.go` uses package `dispatch_test`, `
 | `TestOAuthRedirectWhitelist` | Relative paths, loopback, and configured hosts are allowed; external domains, protocol-relative addresses, `javascript:`, and userinfo return 400 | `go test ./internal/dispatch/ -run TestOAuthRedirectWhitelist -count=1` |
 | `TestOAuthTokenSuffixNotLeaked` | An absolute redirect only in `tls_extra_hosts` gets `allowSuffix = false` | `go test ./internal/dispatch/ -run TestOAuthTokenSuffixNotLeaked -count=1` |
 | `TestOAuthTokenSuffixAllowedForCallbackHost` | A host in `oauth_callback_hosts` gets `allowSuffix = true` | `go test ./internal/dispatch/ -run TestOAuthTokenSuffixAllowedForCallbackHost -count=1` |
+| `TestOAuthLoginFailureStaysOnPage` | The failure branch does not redirect and shows three bilingual hints | `go test ./internal/dispatch/ -run TestOAuthLoginFailureStaysOnPage -count=1` |
+| `TestOAuthCancelRequiresExplicitClick` | With `cancelUrl` injected, the only cancel redirect is inside `doCancel` | `go test ./internal/dispatch/ -run TestOAuthCancelRequiresExplicitClick -count=1` |
+| `TestOAuthCancelButtonOmittedWithoutCancelURL` | No button without `cancelUrl`, and a button when it is present | `go test ./internal/dispatch/ -run TestOAuthCancelButtonOmittedWithoutCancelURL -count=1` |
+| `TestOAuthCancelURLJSONEscaped` | Quotes in `cancelUrl` stay escaped on injection and the button renders | `go test ./internal/dispatch/ -run TestOAuthCancelURLJSONEscaped -count=1` |
 | `TestNoticeListArrayShape` | Empty and non-empty notices both output arrays of objects and authoritative field key names | `go test ./internal/dispatch/ -run TestNoticeListArrayShape -count=1` |
 | `TestLoginUrlListConfigured` | When `login_urls` is configured, `loginUrl` / `name` are output | `go test ./internal/dispatch/ -run TestLoginUrlListConfigured -count=1` |
 | `TestMemorialSupplyMailDefault` | `gameplay.memorial_supply_mail` is enabled by default and can be overridden by YAML | `go test ./internal/dispatch/ -run TestMemorialSupplyMailDefault -count=1` |
