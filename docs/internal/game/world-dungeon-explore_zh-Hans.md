@@ -27,7 +27,7 @@
 | 不负责 MsgID 路由 | 三块处理器均由 `Engine.OnPacket` 的 `switch msgID` 调用（`internal/game/engine.go:437-954`）；认证与去重在进入处理器之前执行（`internal/game/engine.go:372-435`） |
 | 不负责静态表加载 | 三块只调用 `e.tables.LoadSheet`、`e.configInt32` 等读取接口（`internal/game/world_dungeon.go:35-71`、`internal/game/combat_world_ext.go:38-82`、`internal/game/abyss_bossrush.go:227-339`），表加载在 `internal/gamedata` |
 | 不负责背包与装备包的底层持久化 | 通过 `loadInventory` / `saveInventory`、`loadEquipBag` / `saveEquipBag` 调用存储层（`internal/game/world_dungeon.go:722-743`、`internal/game/combat_world_ext.go:796-805`、`internal/game/combat_world_ext.go:1175-1251`） |
-| 不负责月影点摆放与 1016 快照组装 | 摆放状态机在 `internal/game/world_interact.go:578`，`1016 SceneDataNotice` 的 riddles/dungeons 快照由 `buildWorldCombatSnapshot`（`internal/game/world_interact.go:1546-1593`）与 `buildWorldDungeonSnapshot`（`internal/game/world_interact.go:1598`）读取本文覆盖的存档字段后组装 |
+| 不负责月影点摆放与 1016 快照组装 | 摆放状态机在 `internal/game/world_interact.go:578`，`1016 SceneDataNotice` 的 riddles/dungeons 快照由 `buildWorldCombatSnapshot`（`internal/game/world_interact.go:1626-1690`）与 `buildWorldDungeonSnapshot`（`internal/game/world_interact.go:1695-1710`）读取本文覆盖的存档字段后组装 |
 | 不负责真实排行榜服务 | 深渊好友榜、全服榜与 BossRush 好友榜、详情、终止接口只回空列表或状态（`internal/game/abyss_bossrush.go:550-562`、`internal/game/abyss_bossrush.go:775-802`） |
 
 ### 1.3 与相邻模块的边界
@@ -77,7 +77,7 @@
 | 语音 | `VoiceRegions`、`VoicePlayingID`、`VoicePlayingUntil` | `VoicePlayingUntil` 为 Unix 毫秒截止时刻，播放互斥窗口常量 `voicePlaybackDurationMillis = 3000`（`internal/game/combat_world_ext.go:30`、`internal/game/combat_world_ext.go:887-898`） |
 | 铭文 | `WeaponInscriptions`、`InscriptionLevels` | 两者键均为武器实例号（`internal/game/combat_world_ext.go:798-803`） |
 | 副本扩展 | `DungeonOperateStart`、`DungeonOperateDungeonID` | `DungeonOperateStart` 为 Unix 毫秒计时起点（`internal/game/combat_world_ext.go:759-771`） |
-| 副本领奖与考古 | `GatherWeapons`、`TreasureRewards`、`TreasureAchieves`、`TreasureDigs`、`DungeonTaskClaimed`、`DungeonStarClaimed` | `internal/game/combat_world_ext.go:699-739`、`internal/game/combat_world_ext.go:1434-1529` |
+| 副本领奖与考古 | `GatherWeapons`、`TreasureRewards`、`SceneOpenedBoxes`、`TreasureAchieves`、`TreasureDigs`、`DungeonTaskClaimed`、`DungeonStarClaimed` | `internal/game/combat_world_ext.go:699-739`、`internal/game/combat_world_ext.go:1434-1550` |
 
 ### 2.4 `AbyssBossRushState` 与 `BossRushStageStat`（`internal/game/abyss_bossrush.go:34-56`）
 
@@ -145,8 +145,8 @@
 | 1742 | CollectingRsp | 服务端→客户端 | `handleCollecting`（world_dungeon.go:893） | `status`、`collections`、`items` |
 | 1744 | CollectionRewardRsp | 服务端→客户端 | `handleCollectionReward`（world_dungeon.go:949） | `status`、`items`、`collectionRewardData`、`itemId` |
 | 1998 | GetCollectItemIdsRsp | 服务端→客户端 | `handleGetCollectItemIds`（world_dungeon.go:978） | `status`、`itemIds` |
-| 1746 | TreasureBoxOpenRsp | 服务端→客户端 | `handleTreasureBoxOpen`（world_dungeon.go:1053） | `status`、`items`、`nextRefreshTime`（10 位 Unix 秒） |
-| 1748 | TreasureBoxPickupRsp | 服务端→客户端 | `handleTreasureBoxPickup`（world_dungeon.go:1076） | `status`、`items` |
+| 1746 | TreasureBoxOpenRsp | 服务端→客户端 | `handleTreasureBoxOpen`（world_dungeon.go:1057） | `status`、`items` 非空且每条带 `packType: PackType_TempStorageArea`、`nextRefreshTime`（Unix 毫秒字符串，已落盘）；本帧不入包 |
+| 1748 | TreasureBoxPickupRsp | 服务端→客户端 | `handleTreasureBoxPickup`（world_dungeon.go:1126） | `status`、`items` 非货币条目带 `packType: PackType_TempPack`，货币不带；本帧真正入包 |
 | 1750 | PickupRsp | 服务端→客户端 | `handlePickup`（world_dungeon.go:1100） | `status`、`items` |
 | 1752 | GatherRsp | 服务端→客户端 | `handleGather`（world_dungeon.go:1159） | `status`、`index`、`items`、`itemLevel`、`groupGatherLimit`、`sceneGatherLimit` |
 | 1452 | GamePlayRewardRsp | 服务端→客户端 | `handleGamePlayReward`（world_dungeon.go:1201） | `status`、`dynamicTreasureBoxInfo{boxId,index}` |
@@ -287,9 +287,9 @@
 | `Scene.Scene` | `sceneId` | 取 `GatherRuleID`（`internal/game/world_dungeon.go:168-177`） | 表或行缺失时跳过该级查找 |
 | `Reward.RewardPool` | 池 ID，经 `e.tables.PoolRewards` 展开 | 奖励池展开，`configPoolRewards` 与宝箱池校验共用（`internal/game/world_dungeon.go:274-285`、`internal/game/world_dungeon.go:1001-1025`） | 池为空时返回 nil，调用方回 `StatusCode_OK` 与空 `items`（`internal/game/world_dungeon.go:280-283`、`internal/game/world_dungeon.go:1033-1035`） |
 | `TreasureBoxes`（`e.tables.TreasureBoxes`） | 宝箱配置 ID | 按请求索引定位 `RewardPoolID`（`internal/game/world_dungeon.go:991-1025`） | 直接命中失败时取静态表中编号最小且奖励池非空的宝箱；无可发池时返回 0，回包保持空 `items` |
-| `CollectionItem.CollectionItem` | 条目 ID 或 `Item.RelateID`；按 `NewCollectionType` 取分类 | `collectionTypeOfItem` 判定月影点 type 10（`internal/game/world_dungeon.go:785-816`、`internal/game/world_dungeon.go:434-440`） | 表/行缺失时返回 `ok=false`，月影点回退不成立 |
+| `CollectionItem.CollectionItem` | 条目 ID 或 `Item.RelateID`；按 `NewCollectionType` 取分类 | `collectionTypeOfItem` 判定月影点 type 10，并要求编号段为 1100 或 1105（`internal/game/world_dungeon.go:785-816`、`internal/game/world_dungeon.go:444-455`） | 表/行缺失或不在两段内时返回 `ok=false`，月影点兜底不成立 |
 | `CollectionItem.CollectionItemBook/File/Data/Item/Portal/Tape`、`CollectItemPhotoItem` | 收集物 ID | `collectionConfigReward` 逐个查找 `RewardID`（`internal/game/world_dungeon.go:323-346`） | 所有子表未命中或 `RewardID` 非正时返回 nil，不发奖 |
-| `MoonStone.StoneUnlockData` | `StoneUnlockDataGroupInfo.BoxID` | `moonConfigReward` 按 `ItemID`/`ItemCount` 生成月石奖励（`internal/game/world_dungeon.go:390-427`） | 无奖励行时：命中已配置雪花球月影点发 `gamedata.MoonShardItemID` 一件；否则 2576 回 `StatusCode_CFG_NOT_FOUND` 且不落库（`internal/game/world_dungeon.go:2606-2615`） |
+| `MoonStone.StoneUnlockData` | `StoneUnlockDataGroupInfo.BoxID` | `moonConfigReward` 按 `ItemID`/`ItemCount` 生成月石奖励（`internal/game/world_dungeon.go:390-427`） | 无奖励行时：命中 1100 或 1105 段的已配置月影点发 `gamedata.MoonShardItemID` 一件；否则 2576 回 `StatusCode_CFG_NOT_FOUND` 且不落库（`internal/game/world_dungeon.go:2624-2633`） |
 | `Dungeon.Dungeon` | `dungeon_id` | `RewardID` 用于结算/任务/星级奖励（`internal/game/world_dungeon.go:309-316`）；`SceneID` 用于采集规则（`internal/game/world_dungeon.go:2438-2448`）；`StarTimer1/2/3` 用于 1348 星级（`internal/game/combat_world_ext.go:265-277`） | `RewardID` 缺失返回 nil 与空奖励；`SceneID` 缺失时 `sceneID=0` 并走内置默认规则；星级配置缺失或顺序异常回退三星 |
 | `Explore.ExploreArea` / `Explore.ExploreActivity` | `exploreId` | `NeedTime`（秒）推导派遣结束时间（`internal/game/world_dungeon.go:516-541`）；`ExploreAreaItem.RewarItemID` 或 `SpecialRewardItemID` 提供奖励（`internal/game/world_dungeon.go:353-389`、`internal/game/world_dungeon.go:447-462`） | 表/行/字段缺失时 `NeedTime` 用 `defaultExploreNeedTimeSec = 1800` 秒；奖励返回 nil |
 | `Explore.ExploreInterval` | 间隙 ID | `Time`/`RetentionTime`/`NeedItemID`/`QuickNeedItem`/`QuickNeedItemCount`/`MemberCount`（`internal/game/world_dungeon.go:1606-1648`） | 表缺失、无有效行或 `TimeSec<=0` 时 `intervalConfigs` 返回空列表，派遣结算不发现新间隙（`internal/game/world_dungeon.go:1431-1436`） |
@@ -326,11 +326,13 @@ graph TD
 
 | 请求 | 防重键 | 奖励池定位 | 回包 |
 | --- | --- | --- | --- |
-| 1745 `TreasureBoxOpenReq` | `boxDedupKey("open", req, "treasureBoxIndex", "", 0)`（`internal/game/world_dungeon.go:1040`） | `treasureBoxConfigRewards(req, "treasureBoxIndex", "TreasureBoxOpen")`（`internal/game/world_dungeon.go:1052`） | 1746 `status`、`items`、`nextRefreshTime = now+24h` 的 10 位 Unix 秒（`internal/game/world_dungeon.go:1053-1057`） |
-| 1747 `TreasureBoxPickupReq` | `boxDedupKey("pick", req, "boxIndex", "pick", pickIndex)`（`internal/game/world_dungeon.go:1063`） | `treasureBoxConfigRewards(req, "boxIndex", "TreasureBoxPickup")`（`internal/game/world_dungeon.go:1075`） | 1748 `status`、`items`（`internal/game/world_dungeon.go:1076-1079`） |
-| 1749 `PickupReq` | `"drop:"+dropItemIndex+":"+pickIndex`（`internal/game/world_dungeon.go:1087`） | `treasureBoxConfigRewards(req, "dropItemIndex", "Pickup")`（`internal/game/world_dungeon.go:1099`） | 1750 `status`、`items`（`internal/game/world_dungeon.go:1100-1103`） |
+| 1745 `TreasureBoxOpenReq` | `boxDedupKey("open", sceneID, req, "treasureBoxIndex", "", 0)`（`internal/game/world_dungeon.go:783-788`、`1060-1062`） | `treasureBoxConfigRewards(req, "treasureBoxIndex", "TreasureBoxOpen")`（`internal/game/world_dungeon.go:1088`） | 1746 `status`、非空 `items`（`packType: PackType_TempStorageArea`，不入包）、`nextRefreshTime = now+24h` 的 Unix 毫秒（`internal/game/world_dungeon.go:1105-1124`） |
+| 1747 `TreasureBoxPickupReq` | 先校验 `SceneOpenedBoxes[sceneID:index]` 再 `claimOnce("pick:"+sceneID+":"+boxIndex)`，`pickIndex` 不入键（`internal/game/world_dungeon.go:1128-1143`） | `treasureBoxConfigRewards(req, "boxIndex", "TreasureBoxPickup")` 逐项 `GrantItem`，真实入包只发生一次（`internal/game/world_dungeon.go:1154-1160`） | 1748 `status`、`items`（非货币带 `PackType_TempPack` 与递增 `tempPackIndex`，货币不带）仅供弹窗（`internal/game/world_dungeon.go:1161-1165`） |
+| 1749 `PickupReq` | `"drop:"+sceneID+":"+dropItemIndex+":"+pickIndex`（`internal/game/world_dungeon.go:1101-1104`） | `treasureBoxConfigRewards(req, "dropItemIndex", "Pickup")`（`internal/game/world_dungeon.go:1116`） | 1750 `status`、`items`（`internal/game/world_dungeon.go:1117-1120`） |
 
-三条链路都先经 `claimOnce` 在 `ClaimedBoxes` 登记，重复请求回 `StatusCode_REPEAT_GET_REWARD` 且不再发奖（`internal/game/world_dungeon.go:672-696`）；奖励池由 `treasureBoxRewardPoolID` 按索引直接命中，未命中时取编号最小且奖励池非空的静态宝箱行（`internal/game/world_dungeon.go:991-1025`）
+1745 与 1749 经 `claimOnce` 在 `ClaimedBoxes` 登记，重复请求回 `StatusCode_REPEAT_GET_REWARD` 且不再发奖（`internal/game/world_dungeon.go:688-706`）；防重键包含 `sceneID` 后旧无场景编号记录不再命中，老玩家可能对同一箱再领一次；1747 的拾取账本负责唯一入包，1746 只把奖励放进暂存区不发货；两条链路合起来让同一箱只发一次。1745 开箱成功后写 `WorldExtState.SceneOpenedBoxes[sceneID:index]` 与 `SceneBoxRefreshTimes[sceneID:index]`，1016 只按场景账本回显 Open 与持久化的毫秒 `nextRefreshTime`，`TreasureRewards` 保留给图鉴/4524（`combat_world_ext.go:221-243`、`world_interact.go:1580-1605`）
+
+旧档迁移在同一趟读取里完成：`SceneBoxRefreshTimes` 中小于 `exploreMilliThreshold` 的秒级值按毫秒乘 1000，同时按 `scene:index` 补登记 `pick:<scene>:<index>`，因为这类箱子在旧流程开箱时已发货；毫秒级新箱不补登记。`ClaimedBoxes` 中带箱型、地点与 `pickIndex` 的旧六段拾取键也会兜底迁移为箱子粒度键，不删除旧键，重复读取保持幂等（`combat_world_ext.go:188-199`、`combat_world_ext.go:238-248`、`world_dungeon.go:625-640`、`world_dungeon.go:683-697`）
 
 ### 5.3 间隙探索状态机
 
@@ -351,9 +353,9 @@ graph TD
 
 ### 5.4 月影点领取与解谜进度
 
-月影点领取链：`2575 CollectMoonReq` → `handleCollectMoon` 校验 `moonId` 与 `CollectedMoons` → `moonConfigReward` 读 `MoonStone.StoneUnlockData`；编号 `mid/10000 == 1105` 且 `collectionTypeOfItem(mid) == 10` 时走 `isSnowGlobeMoonSpot` 兜底发 `gamedata.MoonShardItemID` 一件（`internal/game/world_dungeon.go:2585-2625`、`internal/game/world_dungeon.go:390-440`）。领取状态写入 `world/state_json` 的 `CollectedMoons`，2577 按编号升序遍历出 `collectedMoonIds`（`internal/game/world_dungeon.go:2628-2643`）
+月影点领取链：`2575 CollectMoonReq` → `handleCollectMoon` 校验 `moonId` 与 `CollectedMoons` → `moonConfigReward` 读 `MoonStone.StoneUnlockData`；编号段为 1100 或 1105 且 `collectionTypeOfItem(mid) == 10` 时走 `isSnowGlobeMoonSpot` 兜底发 `gamedata.MoonShardItemID` 一件（`internal/game/world_dungeon.go:2602-2643`、`internal/game/world_dungeon.go:442-455`）。领取状态写入 `world/state_json` 的 `CollectedMoons`，2577 按编号升序遍历出 `collectedMoonIds`（`internal/game/world_dungeon.go:2628-2643`）
 
-解谜进度链：`1323 RiddleStateUpdateReq` 在 `battle_state == "Finish" && is_win` 且首次完成时置 `firstClear`，递增 `DynamicBoxSeq` 写入 `RiddleStates[rid]`，1324 回 `riddle_data` 与 `dynamicTreasureBoxBaseInfo`，并按 `RewardPoolID`/`RepeatRewardPoolID` 发奖（`internal/game/combat_world_ext.go:470-528`）。`1016 SceneDataNotice` 的 `riddles` 由 `buildWorldCombatSnapshot` 读取同一份 `RiddleStates` 组装（`internal/game/world_interact.go:1546-1593`）
+解谜进度链：`1323 RiddleStateUpdateReq` 在 `battle_state == "Finish" && is_win` 且首次完成时置 `firstClear`，递增 `DynamicBoxSeq` 写入 `RiddleStates[rid]`，1324 回 `riddle_data` 与 `dynamicTreasureBoxBaseInfo`，并按 `RewardPoolID`/`RepeatRewardPoolID` 发奖（`internal/game/combat_world_ext.go:470-528`）。`1016 SceneDataNotice` 的 `riddles` 由 `buildWorldCombatSnapshot` 读取同一份 `RiddleStates` 组装（`internal/game/world_interact.go:1626-1690`）
 
 ### 5.5 深渊赛季与编队
 
@@ -424,11 +426,17 @@ graph TD
 | --- | --- | --- |
 | `TestR2CollectMoonValidatesConfigAndRepeat` | 2575 配置校验、重复领取与未配置编号不落库（`internal/game/r2_world_test.go:36`） | `go test ./internal/game -run TestR2CollectMoonValidatesConfigAndRepeat -count=1` |
 | `TestCollectMoonSnowGlobeSpotsGrantShardAndDedup` | 1105 段月影点发默认月亮碎片并按编号去重（`internal/game/r2_world_test.go:76`） | `go test ./internal/game -run TestCollectMoonSnowGlobeSpotsGrantShardAndDedup -count=1` |
+| `TestCollectMoonOverworldType10Spot` | 1100 段 type10 月影点 11001002 发默认月亮碎片并落库（`internal/game/r2_world_test.go:121`） | `go test ./internal/game -run TestCollectMoonOverworldType10Spot -count=1` |
 | `TestR2DungeonFinishAndSweepRejectReplay` | 1339/1353 按副本实例与进入轮次拒绝重复结算（`internal/game/r2_world_test.go:163`） | `go test ./internal/game -run TestR2DungeonFinishAndSweepRejectReplay -count=1` |
 | `TestR2CollectCoinRejectsReplayAndNoDungeon` | 1341 在无副本或重复索引时不铸币（`internal/game/r2_world_test.go:226`） | `go test ./internal/game -run TestR2CollectCoinRejectsReplayAndNoDungeon -count=1` |
 | `TestR2ExploreQuickFinishAndCollectRejectForgedEID` | 1823/1829 拒绝伪造或未开始的派遣编号（`internal/game/r2_world_test.go:247`） | `go test ./internal/game -run TestR2ExploreQuickFinishAndCollectRejectForgedEID -count=1` |
-| `TestR2TreasureBoxDedupKeysDistinct` | 1745/1747 的防重键按箱型、索引与地点区分（`internal/game/r2_world_test.go:298`） | `go test ./internal/game -run TestR2TreasureBoxDedupKeysDistinct -count=1` |
-| `TestR2TreasureBoxOpenGrantsConfiguredRewards` | 1746 的 `items` 来自配置奖励池（`internal/game/r2_world_test.go:333`） | `go test ./internal/game -run TestR2TreasureBoxOpenGrantsConfiguredRewards -count=1` |
+| `TestR2TreasureBoxDedupKeysDistinct` | 1745 按箱型、索引、地点区分防重键，1747 按箱子粒度只发一次（`internal/game/r2_world_test.go:326`） | `go test ./internal/game -run TestR2TreasureBoxDedupKeysDistinct -count=1` |
+| `TestIssue8PickupRequiresOpenAndIgnoresPickIndex` | 未开箱直接 1747 不发货，换 `pickIndex` 重放同一箱仍只发一次（`internal/game/issue8_treasure_box_test.go:119`） | `go test ./internal/game -run TestIssue8PickupRequiresOpenAndIgnoresPickIndex -count=1` |
+| `TestIssue8LegacySecondsBoxMigrated` | 秒级旧值归一为毫秒并补登记拾取键，旧箱点开不再发货且重复读取幂等（`internal/game/issue8_legacy_test.go:48`） | `go test ./internal/game -run TestIssue8LegacySecondsBoxMigrated -count=1` |
+| `TestIssue8LegacyPickKeyMigrated` | 带旧六段拾取键的箱子补登记后不二次发货（`internal/game/issue8_legacy_test.go:73`） | `go test ./internal/game -run TestIssue8LegacyPickKeyMigrated -count=1` |
+| `TestIssue8MillisecondBoxNotMigrated` | 毫秒级新箱不被迁移逻辑占键，1747 可正常入包（`internal/game/issue8_legacy_test.go:95`） | `go test ./internal/game -run TestIssue8MillisecondBoxNotMigrated -count=1` |
+| `TestR2TreasureBoxOpenStagesConfiguredRewards` | 1746 的 `items` 为暂存区条目且拾取前余额不变（`internal/game/r2_world_test.go:363`） | `go test ./internal/game -run TestR2TreasureBoxOpenStagesConfiguredRewards -count=1` |
+| `TestIssue8OpenedBoxStateRoundTripAndSceneIsolation` | 防重键与回显账本都按 sceneID 隔离，重复开箱仍回 `REPEAT_GET_REWARD`（`internal/game/issue8_treasure_box_test.go:46`） | `go test ./internal/game -run TestIssue8OpenedBoxStateRoundTripAndSceneIsolation -count=1` |
 | `TestR2GatherTypeFollowsRewardConfig` | 1752 的 `gatherType` 随配置 `NewGatherType` 变化（`internal/game/r2_world_test.go:468`） | `go test ./internal/game -run TestR2GatherTypeFollowsRewardConfig -count=1` |
 | `TestR2DungeonGatherLimitsFollowConfig` | 1336 的采集上限随场景与 `Gather.GatherRule` 配置变化（`internal/game/r2_world_test.go:502`） | `go test ./internal/game -run TestR2DungeonGatherLimitsFollowConfig -count=1` |
 | `TestR2BlessTreeUnlockAtomicUnderConcurrency` | 并发 2587 只有一个请求通过（`internal/game/r2_world_test.go:554`） | `go test ./internal/game -run TestR2BlessTreeUnlockAtomicUnderConcurrency -count=1` |
