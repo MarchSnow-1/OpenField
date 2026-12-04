@@ -332,6 +332,8 @@ graph TD
 
 1745 与 1749 经 `claimOnce` 在 `ClaimedBoxes` 登记，重复请求回 `StatusCode_REPEAT_GET_REWARD` 且不再发奖（`internal/game/world_dungeon.go:688-706`）；防重键包含 `sceneID` 后旧无场景编号记录不再命中，老玩家可能对同一箱再领一次；1747 的拾取账本负责唯一入包，1746 只把奖励放进暂存区不发货；两条链路合起来让同一箱只发一次。1745 开箱成功后写 `WorldExtState.SceneOpenedBoxes[sceneID:index]` 与 `SceneBoxRefreshTimes[sceneID:index]`，1016 只按场景账本回显 Open 与持久化的毫秒 `nextRefreshTime`，`TreasureRewards` 保留给图鉴/4524（`combat_world_ext.go:221-243`、`world_interact.go:1580-1605`）
 
+旧档迁移在同一趟读取里完成：`SceneBoxRefreshTimes` 中小于 `exploreMilliThreshold` 的秒级值按毫秒乘 1000，同时按 `scene:index` 补登记 `pick:<scene>:<index>`，因为这类箱子在旧流程开箱时已发货；毫秒级新箱不补登记。`ClaimedBoxes` 中带箱型、地点与 `pickIndex` 的旧六段拾取键也会兜底迁移为箱子粒度键，不删除旧键，重复读取保持幂等（`combat_world_ext.go:188-199`、`combat_world_ext.go:238-248`、`world_dungeon.go:625-640`、`world_dungeon.go:683-697`）
+
 ### 5.3 间隙探索状态机
 
 1825 结算派遣后，如果当前间隙为空，`discoverIntervalLocked` 按 `IntervalDone % len(configs)` 选一条 `Explore.ExploreInterval` 配置，写入 `IntervalID`、`SourceExploreID`、`CreateTime`、`ExpireTime`，并推 1832（`internal/game/world_dungeon.go:1415-1445`、`internal/game/world_dungeon.go:1708-1726`）
@@ -430,6 +432,9 @@ graph TD
 | `TestR2ExploreQuickFinishAndCollectRejectForgedEID` | 1823/1829 拒绝伪造或未开始的派遣编号（`internal/game/r2_world_test.go:247`） | `go test ./internal/game -run TestR2ExploreQuickFinishAndCollectRejectForgedEID -count=1` |
 | `TestR2TreasureBoxDedupKeysDistinct` | 1745 按箱型、索引、地点区分防重键，1747 按箱子粒度只发一次（`internal/game/r2_world_test.go:326`） | `go test ./internal/game -run TestR2TreasureBoxDedupKeysDistinct -count=1` |
 | `TestIssue8PickupRequiresOpenAndIgnoresPickIndex` | 未开箱直接 1747 不发货，换 `pickIndex` 重放同一箱仍只发一次（`internal/game/issue8_treasure_box_test.go:119`） | `go test ./internal/game -run TestIssue8PickupRequiresOpenAndIgnoresPickIndex -count=1` |
+| `TestIssue8LegacySecondsBoxMigrated` | 秒级旧值归一为毫秒并补登记拾取键，旧箱点开不再发货且重复读取幂等（`internal/game/issue8_legacy_test.go:48`） | `go test ./internal/game -run TestIssue8LegacySecondsBoxMigrated -count=1` |
+| `TestIssue8LegacyPickKeyMigrated` | 带旧六段拾取键的箱子补登记后不二次发货（`internal/game/issue8_legacy_test.go:73`） | `go test ./internal/game -run TestIssue8LegacyPickKeyMigrated -count=1` |
+| `TestIssue8MillisecondBoxNotMigrated` | 毫秒级新箱不被迁移逻辑占键，1747 可正常入包（`internal/game/issue8_legacy_test.go:95`） | `go test ./internal/game -run TestIssue8MillisecondBoxNotMigrated -count=1` |
 | `TestR2TreasureBoxOpenStagesConfiguredRewards` | 1746 的 `items` 为暂存区条目且拾取前余额不变（`internal/game/r2_world_test.go:363`） | `go test ./internal/game -run TestR2TreasureBoxOpenStagesConfiguredRewards -count=1` |
 | `TestIssue8OpenedBoxStateRoundTripAndSceneIsolation` | 防重键与回显账本都按 sceneID 隔离，重复开箱仍回 `REPEAT_GET_REWARD`（`internal/game/issue8_treasure_box_test.go:46`） | `go test ./internal/game -run TestIssue8OpenedBoxStateRoundTripAndSceneIsolation -count=1` |
 | `TestR2GatherTypeFollowsRewardConfig` | 1752 的 `gatherType` 随配置 `NewGatherType` 变化（`internal/game/r2_world_test.go:468`） | `go test ./internal/game -run TestR2GatherTypeFollowsRewardConfig -count=1` |
