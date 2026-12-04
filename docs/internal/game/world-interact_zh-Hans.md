@@ -19,7 +19,7 @@
 | 情绪月亮与动作学习 | `world_interact.go:665`、`world_interact.go:695` | 2581 回 2582 并防重；2209 回 2210，新解锁时广播 2212 |
 | 天气与清理 | `world_interact.go:735`、`world_interact.go:764`、`world_interact.go:816` | `SetWeather` 广播 1918；`ReleasePlayer` 清座位与篝火并广播 1802/2766/1926；`ReleaseChairByID` 按椅子清座 |
 | 1016 全量快照 | `world_interact.go:1008` | `BuildSceneDataSnapshot` 组装场景快照，按当前场景种子化区域、收集物与宝箱后叠加玩家存档 |
-| 1016 探索进度按场景过滤 | `world_interact.go:1102`、`world_interact.go:1599`、`world_combat_scene.go:43` | `buildWorldCombatSnapshot` 接收当前 sceneID，只下发配置归属该场景的挑战、谜题与旗标进度 |
+| 1016 探索进度按场景过滤 | `world_interact.go:1102`、`world_interact.go:1626`、`world_combat_scene.go:43` | `buildWorldCombatSnapshot` 接收当前 sceneID，只下发配置归属该场景的挑战、谜题与旗标进度 |
 | 区域装置 | `area.go:66`、`area.go:104` | `handleAreaOperate` 处理 1901/1903/1905 并回 `msgID+1`；`handleAreaAchieveList` 回 1908 |
 
 ### 1.2 不负责的范围
@@ -66,7 +66,7 @@
 | --- | --- | --- | --- |
 | 区域开关与等级 | `player_kv` | `areaNamespace = "area"`、`areaStateKey = "areas_json"`，值为 `map[uint32]AreaProgress` 的 JSON | `area.go:17-18`、`area.go:41-61` |
 | 收集物已领状态、副本进入次数 | `player_kv` | `worldNamespace = "world"`、`worldStoreKey = "state_json"` | `world_dungeon.go:26-27`、`world_dungeon.go:564`、`world_dungeon.go:776` |
-| 宝箱已开状态、挑战/谜题/旗标进度 | `player_kv` | `worldExtNamespace = "world_ext"`、`worldExtKey = "state_json"` | `combat_world_ext.go:24-25`、`combat_world_ext.go:120`、`combat_world_ext.go:201` |
+| 场景宝箱已开状态与刷新时间、图鉴/考古宝箱状态、挑战/谜题/旗标进度 | `player_kv` | `worldExtNamespace = "world_ext"`、`worldExtKey = "state_json"`；场景宝箱键为 `SceneOpenedBoxes[sceneID:index]` 与 `SceneBoxRefreshTimes[sceneID:index]`，图鉴/考古仍用 `TreasureRewards[boxID]` | `combat_world_ext.go:24-25`、`combat_world_ext.go:127`、`combat_world_ext.go:207`、`combat_world_ext.go:221-243` |
 | 椅子、载具座位、篝火、月影点、天气、情绪月亮、动作学习 | 仅进程内存 | 无持久键 | `world_interact.go:33-45`、`world_interact.go:111-124` |
 
 `player_kv` 的读写入口只有 `loadAreas` / `saveAreas`、`loadWorldState` / `saveWorldState` 与 `loadWorldExt` / `saveWorldExt`，种子快照本身不写回存档（`world_interact.go:1249`、`world_interact.go:1335`、`world_interact.go:1559`）。测试 `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` 断言纪念服种子不写入区域存档（`world_interact_test.go:1527-1529`）
@@ -154,7 +154,7 @@
 | `Flag.Flag` | `FlagGroupInfo[].RelationID` | `scanCombatSceneOwners` 把旗标战斗编号映射到同行 `SceneID`，只下发归属当前场景的 1016.flags（`world_combat_scene.go:80-98`） | 行、RelationID 或 SceneID 缺失时该编号无归属，快照丢弃并打印 `[game] combat snapshot drop flag ...` |
 | `Riddle.Riddle` | `AssetFullName` | 家族名取 `Level/Riddle/<Family>/` 第三段，与 `Scene.SceneName` 的 `Assets/Scenes/<Family>/` 对齐（`world_combat_scene.go:116-130`、`world_combat_scene.go:141-181`） | 家族或行缺失时无归属，快照丢弃并打印 `[game] combat snapshot drop riddle ...` |
 | `Challenge.Challenge` | `SceneID`；缺省时 `AssetFullName` | 优先用 `SceneID` 定位场景，缺失时按资源家族兜底（`world_combat_scene.go:100-114`） | 两个字段都不可用时无归属，快照丢弃并打印 `[game] combat snapshot drop challenge ...` |
-| `ScenesConfigAsset.json` | `Scenes[].ID` 或 `SceneId`；`CollectionTreasureInfos[].ID` / `Index` | `loadSceneTreasureBoxSeeds` 解析宝箱种子（`world_interact.go:1416-1459`） | 文件不存在、解析失败或解析结果为空时回退 `builtinSceneTreasureBoxSeeds`（`world_interact.go:1417-1420`、`world_interact.go:1432-1434`、`world_interact.go:1455-1457`） |
+| `ScenesConfigAsset.json` | `Scenes[].ID` 或 `SceneId`；`CollectionTreasureInfos[].ID` / `Index` | `loadSceneTreasureBoxSeeds` 只解析 `Scenes`，`Dungeons` 中的 815 条宝箱信息不加载（`world_interact.go:1436-1479`） | 文件不存在、解析失败或解析结果为空时回退 `builtinSceneTreasureBoxSeeds`（`world_interact.go:1437-1440`、`world_interact.go:1452-1454`、`world_interact.go:1475-1477`）；某场景种子为空时 1016 不下发宝箱，首次触发打一条限流 WARN（`world_interact.go:1583-1588`） |
 | `protocoldata/tables.gz` | 不适用 | `defaultGatherTables` 为无引擎上下文的采集配额提供兜底表（`world_dungeon.go:232-240`） | 加载失败后保留 nil，后续调用沿用（`world_dungeon.go:233-239`） |
 
 场景时钟不取配置表：`serverSceneTimeZone` 为 `time.FixedZone("UTC+8", 8*60*60)`，与 1004 的 `server_time_zone` 28800 秒一致，`sceneTimeOfDaySeconds` 取本地钟面时间（`world_interact.go:986-1001`）
@@ -219,7 +219,7 @@ graph TD
 
 #### 收集物与宝箱快照叠加
 
-`buildSceneCollectionsSnapshot` 把种子分类与 `loadWorldState().CollectedItems` 合并，按分类聚合：`itemMap` 的键为十进制物品号，已收集项 `status=Reward`，其余 `NotReward`；`level` 为该分类已收集数量，`exp` 为 0（`world_interact.go:1333-1386`）。`buildSceneTreasureBoxSnapshot` 从 `sceneTreasureBoxesFor` 取种子，`TreasureRewards[boxID]` 为真时写 `TreasureBoxState_Open`，未开箱省略 `state` 让客户端按 descriptor 默认的 `Close` 处理；配置外但已开的宝箱追加输出（`world_interact.go:1558-1590`）
+`buildSceneCollectionsSnapshot` 把种子分类与 `loadWorldState().CollectedItems` 合并，按分类聚合：`itemMap` 的键为十进制物品号，已收集项 `status=Reward`，其余 `NotReward`；`level` 为该分类已收集数量，`exp` 为 0（`world_interact.go:1333-1386`）。`buildSceneTreasureBoxSnapshot` 从 `sceneTreasureBoxesFor` 取种子，只按 `SceneOpenedBoxes[sceneID:index]` 判定已开，`TreasureRewards` 不参与场景快照；已开写 `TreasureBoxState_Open` 与持久化的 `nextRefreshTime`，`rewards` 留空；未开箱省略 `state`、`rewards` 与 `nextRefreshTime`，让客户端按 descriptor 默认的 `Close` 处理（`world_interact.go:1580-1605`）
 
 #### 战斗进度快照的场景过滤
 
@@ -306,6 +306,8 @@ descriptor 中 `seatInfo` 为 `map<int32,uint32>`，protojson 只接受座位号
 | `TestChangeMusicalItemSelfSourceKeepsInstanceAsItem` | 手持来源下实例号仍作为乐器物品号处理 | `go test ./internal/game -run TestChangeMusicalItemSelfSourceKeepsInstanceAsItem -count=1` |
 | `TestSceneDataNoticeSeedsAllInteractables` | 1003 与 1 场景的 1016 全量下发 2/8 个区域、至少 40 个收集物、2/134 个宝箱，且可编码往返 | `go test ./internal/game -run TestSceneDataNoticeSeedsAllInteractables -count=1` |
 | `TestSceneDataNoticeAreaArchiveOverridesMemorialSeed` | 纪念服种子不写盘、显式区域存档优先、非纪念服不伪造解锁、已开宝箱状态合并 | `go test ./internal/game -run TestSceneDataNoticeAreaArchiveOverridesMemorialSeed -count=1` |
+| `TestIssue8OpenedBoxStateRoundTripAndSceneIsolation` | 1745 开箱后 1016 回显 Open、已开箱带 `nextRefreshTime` 且不带 `rewards`、重复开箱回 `REPEAT_GET_REWARD`、相同索引跨场景不串状态 | `go test ./internal/game -run TestIssue8OpenedBoxStateRoundTripAndSceneIsolation -count=1` |
+| `TestIssue8LegacyTreasureRewardsIgnored` | 旧 `TreasureRewards[boxID]` 不再让宝箱回显 Open，场景快照只认场景账本 | `go test ./internal/game -run TestIssue8LegacyTreasureRewardsIgnored -count=1` |
 | `TestBuildWorldAreaSnapshotFiltersAreasByScene` | 配置外存档区域只在归属场景下发，场景 3 的 3001 不泄露到场景 2，无归属配置的区域被丢弃 | `go test ./internal/game -run TestBuildWorldAreaSnapshotFiltersAreasByScene -count=1` |
 | `TestBuildWorldCombatSnapshotFiltersProgressByScene` | 场景 1001 的谜题与场景 4/5 的旗标只在本场景 1016 出现，场景 1 不含它们，挑战只留在场景 1，过滤不删存档 | `go test ./internal/game -run TestBuildWorldCombatSnapshotFiltersProgressByScene -count=1` |
 | `TestR4ExploreInitNotStartedUsesZeroStartTime` | 1820 未开始派遣 `startTime=0` 且不含 `finishTime` | `go test ./internal/game -run TestR4ExploreInitNotStartedUsesZeroStartTime -count=1` |
