@@ -520,10 +520,10 @@ func (s *Server) handleRegionInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolveClientVersion 根据客户端在表单或查询参数中上报的 program version 与 os 构造兼容的 currentVersion
-// 移动端（iOS/Android）的程序版本号与热更清单时间戳均与 PC 端不同，按 os 匹配可避免强更拦截与清单 404
+// 程序版本回显客户端上报值，patch 版本按 os 分别替换为对应客户端的热更清单版本，避免强更拦截与清单 404
 //
 // resolveClientVersion builds a compatible currentVersion from the client's reported program version and os
-// Mobile clients (iOS/Android) use different program and patch versions than PC, so matching by os avoids force-update blocks and manifest 404s
+// The program version echoes the client's reported value, and the patch version is replaced per os with the client's manifest version to avoid force-update blocks and manifest 404s
 func (s *Server) resolveClientVersion(r *http.Request) string {
 	_ = r.ParseForm()
 	reqVer := strings.TrimSpace(r.FormValue("version"))
@@ -534,6 +534,11 @@ func (s *Server) resolveClientVersion(r *http.Request) string {
 		return reqVer
 	}
 	patchVer := s.cfg.Server.PatchVersion
+	// Android (os=1) 国际服内置资源清单版本为 2026-11-25-17-28-15（与 PC 2026-11-25-17-28-12 不同）
+	// Android (os=1) global client manifest patch version is 2026-11-25-17-28-15 (differs from PC's 2026-11-25-17-28-12)
+	if strings.TrimSpace(r.FormValue("os")) == "1" && patchVer == "2026-11-25-17-28-12" {
+		patchVer = "2026-11-25-17-28-15"
+	}
 	// iOS (os=2) 国际服内置资源清单版本为 2026-11-25-17-28-26（与 PC 2026-11-25-17-28-12 差 14 秒）
 	// iOS (os=2) global client manifest patch version is 2026-11-25-17-28-26 (14s ahead of PC's 2026-11-25-17-28-12)
 	if strings.TrimSpace(r.FormValue("os")) == "2" && patchVer == "2026-11-25-17-28-12" {
