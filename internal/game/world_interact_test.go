@@ -1535,7 +1535,8 @@ func TestSceneDataNoticeAreaArchiveOverridesMemorialSeed(t *testing.T) {
 	}
 
 	ext := h.engine.loadWorldExt(pid)
-	ext.TreasureRewards[153001] = true
+	ext.SceneOpenedBoxes[sceneOpenedBoxKey(1003, 0)] = true
+	ext.SceneBoxRefreshTimes[sceneOpenedBoxKey(1003, 0)] = 1796456821000
 	h.engine.saveWorldExt(pid, ext)
 	snapshot = h.manager.BuildSceneDataSnapshot(h.engine, peer.sess, 1003, 1, nil, nil)
 	boxes, ok := snapshot["treasureBoxes"].([]map[string]any)

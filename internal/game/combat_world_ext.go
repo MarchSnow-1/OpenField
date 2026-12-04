@@ -11,6 +11,7 @@ import (
 	"log"
 	"math/rand"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -110,6 +111,13 @@ type WorldExtState struct {
 	DungeonOperateDungeonID uint32            `json:"dungeon_operate_dungeon_id"`
 	GatherWeapons           map[uint32]uint32 `json:"gather_weapons"`
 	TreasureRewards         map[uint32]bool   `json:"treasure_rewards"`
+	// SceneOpenedBoxes 记录场景宝箱的已开状态，键为 sceneID:index
+	// 旧 TreasureRewards 保留给图鉴与考古领奖，本字段才是 1016 场景宝箱回显的数据源
+	//
+	// SceneOpenedBoxes records opened scene boxes keyed by sceneID:index
+	// Legacy TreasureRewards stays with illustration and archaeology rewards, while this field feeds the 1016 treasure box snapshot
+	SceneOpenedBoxes        map[string]bool   `json:"scene_opened_boxes"`
+	SceneBoxRefreshTimes    map[string]int64  `json:"scene_box_refresh_times"`
 	TreasureAchieves        map[uint32]bool   `json:"treasure_achieves"`
 	TreasureDigs            map[uint32]bool   `json:"treasure_digs"`
 	DungeonTaskClaimed      map[uint32]bool   `json:"dungeon_task_claimed"`
@@ -130,6 +138,8 @@ func (e *Engine) loadWorldExt(pid uint32) WorldExtState {
 		InscriptionLevels:  make(map[uint32]uint32),
 		GatherWeapons:      make(map[uint32]uint32),
 		TreasureRewards:    make(map[uint32]bool),
+		SceneOpenedBoxes:   make(map[string]bool),
+		SceneBoxRefreshTimes: make(map[string]int64),
 		TreasureAchieves:   make(map[uint32]bool),
 		TreasureDigs:       make(map[uint32]bool),
 		DungeonTaskClaimed: make(map[uint32]bool),
@@ -172,6 +182,24 @@ func (e *Engine) loadWorldExt(pid uint32) WorldExtState {
 				if st.TreasureRewards == nil {
 					st.TreasureRewards = make(map[uint32]bool)
 				}
+				if st.SceneOpenedBoxes == nil {
+					st.SceneOpenedBoxes = make(map[string]bool)
+				}
+				if st.SceneBoxRefreshTimes == nil {
+					st.SceneBoxRefreshTimes = make(map[string]int64)
+				}
+				// 旧存档的宝箱刷新时间是秒级，客户端按毫秒解析
+				// 秒级同时表示该箱在旧流程里已经发货，读取时先补拾取账本再归一单位
+				// Legacy archives stored treasure refresh times in seconds while the client parses milliseconds
+				// A second-level value also means the box was already granted by the old flow, so register the pickup ledger before normalizing the unit
+				for key, ts := range st.SceneBoxRefreshTimes {
+					if ts > 0 && ts < exploreMilliThreshold {
+						e.migrateLegacyTreasurePickKey(pid, key)
+					}
+					if normalized := normalizeTreasureRefreshUnixMilli(ts); normalized != ts {
+						st.SceneBoxRefreshTimes[key] = normalized
+					}
+				}
 				if st.TreasureAchieves == nil {
 					st.TreasureAchieves = make(map[uint32]bool)
 				}
@@ -200,6 +228,43 @@ func (e *Engine) saveWorldExt(pid uint32, st WorldExtState) {
 	if raw, err := json.Marshal(st); err == nil {
 		_ = e.store.SetArchiveKV(context.Background(), pid, worldExtNamespace, worldExtKey, string(raw))
 	}
+}
+
+// normalizeTreasureRefreshUnixMilli 把旧存档的秒级宝箱刷新时间提升为毫秒
+// 时间戳小于毫秒阈值时视为 Unix 秒，非正值按零处理，已是毫秒的值保持原样
+//
+// normalizeTreasureRefreshUnixMilli upgrades second-level treasure refresh times from older archives to milliseconds
+// Values below the millisecond threshold are treated as Unix seconds, non-positive values become zero, and existing millisecond values stay unchanged
+func normalizeTreasureRefreshUnixMilli(ts int64) int64 {
+	if ts <= 0 {
+		return 0
+	}
+	if ts < exploreMilliThreshold {
+		return ts * 1000
+	}
+	return ts
+}
+
+// sceneOpenedBoxKey 用场景编号与场景内索引构造场景宝箱状态键
+// 客户端配置中同一 BoxID 会跨场景或多个索引复用，因此不能用 BoxID 单独标识一个箱体实例
+//
+// sceneOpenedBoxKey builds the opened-box key from the scene ID and the scene-local index
+// Client config reuses one BoxID across scenes and indices, so the box ID alone cannot identify one box instance
+func sceneOpenedBoxKey(sceneID, index uint32) string {
+	return strconv.FormatUint(uint64(sceneID), 10) + ":" + strconv.FormatUint(uint64(index), 10)
+}
+
+// markSceneBoxOpened 在 WorldExt 中登记场景宝箱已开状态与下次刷新时间并落盘，调用方需持有 invMu
+// 该账本与 1016 快照共用同一把键，避免开箱账本和回显账本再次分裂
+//
+// markSceneBoxOpened records one opened scene box and its next refresh time in WorldExt, with the caller holding invMu
+// The snapshot reads the same key so the claim ledger and the display ledger cannot drift apart again
+func (e *Engine) markSceneBoxOpened(pid, sceneID, index uint32, nextRefreshTime int64) {
+	st := e.loadWorldExt(pid)
+	key := sceneOpenedBoxKey(sceneID, index)
+	st.SceneOpenedBoxes[key] = true
+	st.SceneBoxRefreshTimes[key] = nextRefreshTime
+	e.saveWorldExt(pid, st)
 }
 
 // configStarTimers 从指定子表读取 StarTimer1/2/3，并要求三个秒级阈值按 1>2>3 递减排列
