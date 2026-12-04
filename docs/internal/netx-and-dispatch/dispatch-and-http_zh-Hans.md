@@ -11,7 +11,7 @@
 | 职责 | 实现位置 | 说明 |
 | --- | --- | --- |
 | HTTP Dispatch 兼容路由 | `internal/dispatch/server.go:411-459` | `registerRoutes` 注册 30 条 `mux.HandleFunc` 与 1 条 `mux.Handle`，覆盖启动校验、公告、HTTPDNS、静态资源与照片路径 |
-| PC SDK OAuth 登录页与回跳校验 | `internal/dispatch/server.go:716-826`、`internal/dispatch/server.go:1112-1173` | `handleOAuthPage` 校验 `successUrl` / `cancelUrl`，页面脚本调用 `/api/login` 并跳转 |
+| PC SDK OAuth 登录页与回跳校验 | `internal/dispatch/server.go:716-826`、`internal/dispatch/server.go:1112-1200` | `handleOAuthPage` 校验 `successUrl` / `cancelUrl`，页面脚本调用 `/api/login`，失败时在页面显示消息，取消需点击按钮 |
 | 移动端 QuickSDK v2 兼容路由 | `internal/dispatch/server.go:436-447`、`internal/dispatch/server.go:961-1083` | 6 条登录注册路由、初始化、在线上报与 `/v2/` 兜底 |
 | 账号与会话令牌 | `internal/dispatch/server.go:45-321` | `TokenStore` 管理 `UID`、`Username`、`Token`，注入 `store.AccountStore` 时走统一存储 |
 | 本地 443 HTTPS 证书 | `internal/dispatch/tls.go:25-94` | 已有证书文件则加载，否则生成自签名 ECDSA 证书并落盘 |
@@ -135,7 +135,7 @@ MsgID 索引方式
 | 未校验 | `/dispatch/get_notice_url_list` | 无 | `data`（空字符串数组） | 公告图片列表，只含 `data` 键（`server.go:624-628`） |
 | 未校验 | `/Packages/ForceUpdateConfig.json` | 无 | `ChannelForceUpdateConfigs`（空数组） | 强更配置兜底，避免 404 触发客户端强更提示（`server.go:630-637`） |
 | 未校验 | `/resolve` | 查询 `domain`，为空时用 `example.com` | `host`、`ttl`（`60`）、`ips`、`cip`、`cl`（`[3]`） | HTTPDNS 离线兜底，回显 `domain` 到 `host`（`server.go:639-666`） |
-| 未校验 | `/openapi/oauth` | 查询 `successUrl`、`cancelUrl` | HTML 页面，占位符 `__SUCCESS_URL__`、`__CANCEL_URL__`、`__ALLOW_SUFFIX__` 被替换 | PC SDK OAuth 登录页（`server.go:723-766`） |
+| 未校验 | `/openapi/oauth` | 查询 `successUrl`、`cancelUrl` | HTML 页面，占位符 `__SUCCESS_URL__`、`__CANCEL_URL__`、`__CANCEL_BUTTON__`、`__ALLOW_SUFFIX__` 被替换 | PC SDK OAuth 登录页，失败不自动跳转（`server.go:723-766`） |
 | 未校验 | `/open/oauth` | 同 `/openapi/oauth` | 同 `/openapi/oauth` | OAuth 登录页别名，共用 `handleOAuthPage`（`server.go:424-425`） |
 | POST，其他方法 405 | `/api/register` | JSON 请求体 `username`、`password` | `success`、`successUrl`；失败时 `success`、`msg` | 创建带密码哈希的账号并下发登录成功 URL（`server.go:828-850`） |
 | POST，其他方法 405 | `/api/login` | JSON 请求体 `email`、`username`、`password`；`email` 为空时取 `username` | `success`、`successUrl`；失败时 `success`、`msg` | 校验密码并签发新令牌（`server.go:852-879`） |
@@ -171,9 +171,10 @@ MsgID 索引方式
 | 2 | `handleOAuthPage` 对两个参数分别调用 `isTrustedRedirect`，未通过返回 400 `untrusted redirect url` | `server.go:727-735`、`server.go:775-807` |
 | 3 | 仅当键为 `successUrl` 且 `isOAuthCallbackHost(raw)` 为真时置 `allowSuffix = "true"` | `server.go:741-743`、`server.go:814-826` |
 | 4 | 合法值经 `json.Marshal` 转义后替换页面模板占位符，响应头 `Cache-Control: no-store` | `server.go:744-765` |
-| 5 | 页面脚本 `POST /api/login`，请求体为 `{"email": ..., "password": ...}` | `server.go:1149-1154` |
+| 5 | 页面脚本 `POST /api/login`，请求体为 `{"email": ..., "password": ...}` | `server.go:1166-1171` |
 | 6 | `buildLoginSuccessURL` 生成 `/loginSuccess.html?uid=...&username=...&userToken=...&authToken=...&timeleft=-1` | `server.go:881-889` |
-| 7 | 成功时页面跳转 `(customSuccess || data.successUrl) + ((isRelative || allowSuffix) ? suffix : '')`；失败时跳转 `customCancel` 或显示 `data.msg` | `server.go:1155-1169` |
+| 7 | 成功时页面跳转 `(customSuccess || data.successUrl) + ((isRelative || allowSuffix) ? suffix : '')`；失败时只显示双语化的 `data.msg`，取消跳转只由取消按钮触发 | `server.go:1172-1184` |
+| 8 | `cancelUrl` 合法时 `cancelButtonHTML` 渲染取消按钮，点击 `doCancel` 才跳转；未传 `cancelUrl` 时不渲染按钮 | `server.go:1143-1146`、`server.go:1190-1199` |
 
 `successUrl` / `cancelUrl` 白名单规则
 
@@ -181,7 +182,7 @@ MsgID 索引方式
 | --- | --- | --- | --- | --- |
 | 两者 | `strings.TrimSpace` 后为空 | 直接跳过 | 页面占位符取 `""` | `server.go:728-731`、`server.go:751-758` |
 | 两者 | 含 `\`、`\r`、`\n`、`\x00` | `isTrustedRedirect` 返回 false | HTTP 400 | `server.go:776-778`、`server.go:732-735` |
-| 两者 | 无 scheme 且无 host 的相对路径，且不以 `//` 开头 | 视为本机回调 | 放行；页面按 `isRelative` 追加凭证查询串 | `server.go:783-787`、`server.go:1158-1162` |
+| 两者 | 无 scheme 且无 host 的相对路径，且不以 `//` 开头 | 视为本机回调 | 放行；页面按 `isRelative` 追加凭证查询串 | `server.go:783-787`、`server.go:1175-1179` |
 | 两者 | 以 `//` 开头的协议相对地址 | `isTrustedRedirect` 返回 false | HTTP 400 | `server.go:784-786` |
 | 两者 | 绝对 URL 的 scheme 不是 `http` / `https` | `isTrustedRedirect` 返回 false | HTTP 400 | `server.go:789-791` |
 | 两者 | URL 带 `u.User`（userinfo） | `isTrustedRedirect` 返回 false | HTTP 400 | `server.go:792-794` |
@@ -189,8 +190,8 @@ MsgID 索引方式
 | 两者 | 主机命中 `TLSExtraHosts` 或 `OAuthCallbackHosts` | `strings.EqualFold(strings.TrimSpace(h), host)` | 放行 | `server.go:799-805` |
 | 两者 | 其他主机 | 上述分支均未命中 | HTTP 400 | `server.go:806`、`server.go:732-735` |
 | `successUrl` | 主机命中 `OAuthCallbackHosts` | `isOAuthCallbackHost` 为真 | `allowSuffix = "true"`，页面追加密钥查询串 | `server.go:741-743`、`server.go:814-826` |
-| `successUrl` | 放行的绝对地址但主机不在 `OAuthCallbackHosts`（例如只在 `TLSExtraHosts`） | `isOAuthCallbackHost` 为假 | `allowSuffix = "false"`，页面丢弃 `data.successUrl` 的 `?` 之后内容 | `server.go:741-743`、`server.go:1156-1162` |
-| `cancelUrl` | 任意合法值 | 条件 `key == "successUrl"` 不成立 | 不参与 `allowSuffix` 置位；失败分支直接跳转 `customCancel` | `server.go:741`、`server.go:1164-1167` |
+| `successUrl` | 放行的绝对地址但主机不在 `OAuthCallbackHosts`（例如只在 `TLSExtraHosts`） | `isOAuthCallbackHost` 为假 | `allowSuffix = "false"`，页面丢弃 `data.successUrl` 的 `?` 之后内容 | `server.go:741-743`、`server.go:1173-1179` |
+| `cancelUrl` | 任意合法值 | 条件 `key == "successUrl"` 不成立 | 不参与 `allowSuffix` 置位；只用于渲染取消按钮，点击后才跳转 | `server.go:741`、`server.go:1143-1146`、`server.go:1190-1199` |
 | 两者 | 任意合法值 | `json.Marshal(raw)` 成功 | 转义后注入页面脚本，按字符串解析 | `server.go:744-750`、`server.go:760-761` |
 
 待确认：`server.go:770` 的注释提到 SDK 回调域名上的白名单路径，但 `isTrustedRedirect`（`server.go:775-807`）只校验主机，未校验路径段
@@ -300,11 +301,12 @@ sequenceDiagram
 | --- | --- | --- |
 | 1 | 登录窗口访问 OAuth 页，携带 `successUrl` / `cancelUrl` | `internal/dispatch/server.go:723-731` |
 | 2 | `isTrustedRedirect` 逐项校验；失败返回 400，成功后按主机决定是否置 `allowSuffix` | `internal/dispatch/server.go:732-765`、`internal/dispatch/server.go:775-826` |
-| 3 | 页面提交邮箱与密码到 `/api/login`，`Authenticate` 校验密码哈希并更新令牌 | `internal/dispatch/server.go:1149-1154`、`internal/dispatch/server.go:852-879`、`internal/dispatch/server.go:272-299` |
+| 3 | 页面提交邮箱与密码到 `/api/login`，`Authenticate` 校验密码哈希并更新令牌 | `internal/dispatch/server.go:1166-1171`、`internal/dispatch/server.go:852-879`、`internal/dispatch/server.go:272-299` |
 | 4 | `buildLoginSuccessURL` 拼出含 `uid`、`username`、`userToken`、`authToken`、`timeleft=-1` 的相对 URL | `internal/dispatch/server.go:881-889` |
-| 5 | 页面按 `isRelative` 与 `allowSuffix` 决定是否把 `?` 后的凭证串拼到目标 URL | `internal/dispatch/server.go:1156-1162` |
-| 6 | TCP `1001` 到达时，`Engine.handleVerifyLoginToken` 用请求字段 `login_token` 调 `ResolveByToken` | `internal/game/engine.go:1109-1119` |
-| 7 | 校验失败回 `1002` 并置 `StatusCode_INVALID_TOKEN` 后关闭会话；校验成功继续登录绑定 | `internal/game/engine.go:1120-1129`、`internal/game/engine.go:1132-1182` |
+| 5 | 页面按 `isRelative` 与 `allowSuffix` 决定是否把 `?` 后的凭证串拼到目标 URL | `internal/dispatch/server.go:1173-1179` |
+| 6 | 失败时页面只展示服务端消息的双语提示，未传 `cancelUrl` 时不渲染取消按钮，点击按钮才跳转 | `internal/dispatch/server.go:1143-1146`、`internal/dispatch/server.go:1180-1184`、`internal/dispatch/server.go:1190-1199` |
+| 7 | TCP `1001` 到达时，`Engine.handleVerifyLoginToken` 用请求字段 `login_token` 调 `ResolveByToken` | `internal/game/engine.go:1109-1119` |
+| 8 | 校验失败回 `1002` 并置 `StatusCode_INVALID_TOKEN` 后关闭会话；校验成功继续登录绑定 | `internal/game/engine.go:1120-1129`、`internal/game/engine.go:1132-1182` |
 
 ```mermaid
 sequenceDiagram
@@ -368,7 +370,8 @@ sequenceDiagram
 | 无账号存储时密码认证不建号 | `Authenticate` 直接返回错误（`server.go:298`），测试 `TestAuthenticateWithoutAccountStoreRejected` 断言列表为空 |
 | 内存 UID 从 `1000001` 起递增 | `nextUID.Store(1000000)` 后用 `Add(1)`（`server.go:74`、`server.go:108`、`server.go:262`） |
 | 请求体超限转为读取错误 | 所有处理器外层统一 `http.MaxBytesReader`（`server.go:1103-1110`），上限见 `server.go:42` |
-| 只有声明在 `oauth_callback_hosts` 的回调主机收到凭证查询串 | `allowSuffix` 由 `isOAuthCallbackHost` 决定（`server.go:741-743`、`server.go:814-826`），页面据此丢弃或追加 `suffix`（`server.go:1156-1162`） |
+| 只有声明在 `oauth_callback_hosts` 的回调主机收到凭证查询串 | `allowSuffix` 由 `isOAuthCallbackHost` 决定（`server.go:741-743`、`server.go:814-826`），页面据此丢弃或追加 `suffix`（`server.go:1173-1179`） |
+| 登录失败只展示服务端消息，取消跳转只由取消按钮点击触发 | `showLoginError` 把三类常见 msg 译为双语提示，其余原样显示并写入 `title`（`server.go:1147-1157`、`server.go:1180-1184`）；按钮仅在 `cancelUrl` 非空时渲染（`server.go:1190-1199`） |
 | 照片路径不越出配置目录 | `validPhotoName` 拒绝 `/`、`\`、`..`、空基名与非数字字符（`server.go:700-714`），随后 `filepath.Join(photoDir, name)`（`server.go:681`） |
 | 登录入口与公告接口不返回 JSON null | nil 切片被替换为空切片再编码（`server.go:604-607`、`server.go:614-617`） |
 | 控制台空行不产生输出，`quit` 只触发一次回调 | `Execute` 空字段返回空串（`console.go:98-101`），`quit` 在 `Run` 中 `return` 结束循环（`console.go:83-88`） |
@@ -390,6 +393,10 @@ sequenceDiagram
 | `TestOAuthRedirectWhitelist` | 相对路径、回环与配置主机放行；外部域名、协议相对地址、`javascript:` 与 userinfo 返回 400 | `go test ./internal/dispatch/ -run TestOAuthRedirectWhitelist -count=1` |
 | `TestOAuthTokenSuffixNotLeaked` | 仅在 `tls_extra_hosts` 的绝对回跳得到 `allowSuffix = false` | `go test ./internal/dispatch/ -run TestOAuthTokenSuffixNotLeaked -count=1` |
 | `TestOAuthTokenSuffixAllowedForCallbackHost` | `oauth_callback_hosts` 中的主机得到 `allowSuffix = true` | `go test ./internal/dispatch/ -run TestOAuthTokenSuffixAllowedForCallbackHost -count=1` |
+| `TestOAuthLoginFailureStaysOnPage` | 失败分支不跳转且展示三类双语文案 | `go test ./internal/dispatch/ -run TestOAuthLoginFailureStaysOnPage -count=1` |
+| `TestOAuthCancelRequiresExplicitClick` | `cancelUrl` 注入后只在 `doCancel` 点击函数里跳转 | `go test ./internal/dispatch/ -run TestOAuthCancelRequiresExplicitClick -count=1` |
+| `TestOAuthCancelButtonOmittedWithoutCancelURL` | 无 `cancelUrl` 时不渲染按钮，传入时渲染 | `go test ./internal/dispatch/ -run TestOAuthCancelButtonOmittedWithoutCancelURL -count=1` |
+| `TestOAuthCancelURLJSONEscaped` | `cancelUrl` 中的引号转义后注入并渲染按钮 | `go test ./internal/dispatch/ -run TestOAuthCancelURLJSONEscaped -count=1` |
 | `TestNoticeListArrayShape` | 空与非空公告均输出对象数组及权威字段键名 | `go test ./internal/dispatch/ -run TestNoticeListArrayShape -count=1` |
 | `TestLoginUrlListConfigured` | 已配置 `login_urls` 时输出 `loginUrl` / `name` | `go test ./internal/dispatch/ -run TestLoginUrlListConfigured -count=1` |
 | `TestMemorialSupplyMailDefault` | `gameplay.memorial_supply_mail` 默认开启且可被 YAML 覆盖 | `go test ./internal/dispatch/ -run TestMemorialSupplyMailDefault -count=1` |
