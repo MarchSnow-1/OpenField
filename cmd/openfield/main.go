@@ -97,13 +97,15 @@ func main() {
 
 	// 版本未知时无论开关如何都提示自行检查更新且不发请求
 	// 开关关闭且版本已知时保持静默，开启时用内置地址启动检查
+	// 日志语种跟随 cfg.Console.Language，由 i18n 归一化后输出单语
 	//
 	// An unknown version always prompts a manual check without a request, regardless of the switch
 	// With the switch off and a known version the check stays silent, and when on it checks the built-in endpoints
+	// Log language follows cfg.Console.Language and is rendered as a single language through i18n
 	if cfg.UpdateCheck.Enabled {
-		go updatecheck.CheckDefault(ctx, version, log.Printf)
+		go updatecheck.CheckDefault(ctx, version, cfg.Console.Language, log.Printf)
 	} else {
-		go updatecheck.Check(ctx, "", "", version, log.Printf)
+		go updatecheck.Check(ctx, "", "", version, cfg.Console.Language, log.Printf)
 	}
 
 	tokens := dispatch.NewTokenStore(st)

@@ -108,7 +108,7 @@ func TestCheckSkipsRequestForDevVersion(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), srv.URL, "", updatecheck.DevVersion, logf)
+	updatecheck.Check(context.Background(), srv.URL, "", updatecheck.DevVersion, "en-US", logf)
 
 	if n := calls.Load(); n != 0 {
 		t.Errorf("request count = %d, want 0 for dev version", n)
@@ -121,7 +121,7 @@ func TestCheckSkipsRequestForDevVersion(t *testing.T) {
 func TestCheckSkipsRequestForEmptyURL(t *testing.T) {
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), "", "", "0.1.4-beta5-gabc1234", logf)
+	updatecheck.Check(context.Background(), "", "", "0.1.4-beta5-gabc1234", "en-US", logf)
 	if len(logs) != 0 {
 		t.Errorf("logs = %v, want none for empty URL", logs)
 	}
@@ -143,7 +143,7 @@ func TestCheckSwitchOnlyControlsNetwork(t *testing.T) {
 	collect := func(url, current string) []string {
 		var logs []string
 		logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-		updatecheck.Check(context.Background(), url, "", current, logf)
+		updatecheck.Check(context.Background(), url, "", current, "en-US", logf)
 		return logs
 	}
 
@@ -180,7 +180,7 @@ func TestCheckLogsNewerVersion(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), srv.URL, "", "0.1.4-beta5-gabc1234", logf)
+	updatecheck.Check(context.Background(), srv.URL, "", "0.1.4-beta5-gabc1234", "en-US", logf)
 
 	if len(logs) != 1 {
 		t.Fatalf("logs = %v, want one line", logs)
@@ -203,7 +203,7 @@ func TestCheckNetworkFailureOnlyLogs(t *testing.T) {
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	done := make(chan struct{})
 	go func() {
-		updatecheck.Check(context.Background(), url, "", "0.1.4", logf)
+		updatecheck.Check(context.Background(), url, "", "0.1.4", "en-US", logf)
 		close(done)
 	}()
 	select {
@@ -226,7 +226,7 @@ func TestCheckCancelledContextMakesNoRequest(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	updatecheck.Check(ctx, srv.URL, "", "0.1.4", nil)
+	updatecheck.Check(ctx, srv.URL, "", "0.1.4", "en-US", nil)
 	if n := calls.Load(); n != 0 {
 		t.Errorf("request count = %d, want 0 for cancelled context", n)
 	}
@@ -304,7 +304,7 @@ func TestCheckFallsBackAfterAPIThrottled(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", logf)
+	updatecheck.Check(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", "en-US", logf)
 
 	if len(logs) != 1 || !strings.Contains(logs[0], "0.2.0") {
 		t.Errorf("logs = %v, want one newer-version line from the fallback", logs)
@@ -322,7 +322,7 @@ func TestCheckFallsBackAfterAPIConnectionFailure(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), apiURL, page.URL, "0.1.4-beta5-gabc1234", logf)
+	updatecheck.Check(context.Background(), apiURL, page.URL, "0.1.4-beta5-gabc1234", "en-US", logf)
 
 	if len(logs) != 1 || !strings.Contains(logs[0], "0.2.0") {
 		t.Errorf("logs = %v, want one newer-version line from the fallback", logs)
@@ -341,7 +341,7 @@ func TestCheckBothEndpointsFailWritesOneLog(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", logf)
+	updatecheck.Check(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", "en-US", logf)
 
 	if len(logs) != 1 || !strings.Contains(logs[0], "check skipped") {
 		t.Errorf("logs = %v, want one skip line after both endpoints fail", logs)
@@ -356,7 +356,7 @@ func TestCheckPageOnlySkipsAPI(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), "", page.URL, "0.1.4-beta5-gabc1234", logf)
+	updatecheck.Check(context.Background(), "", page.URL, "0.1.4-beta5-gabc1234", "en-US", logf)
 
 	if len(logs) != 1 || !strings.Contains(logs[0], "0.2.0") {
 		t.Errorf("logs = %v, want one newer-version line from the page-only check", logs)
@@ -371,8 +371,83 @@ func TestCheckPageOnlySkipsAPI(t *testing.T) {
 func TestCheckDefaultWithDevVersionMakesNoRequest(t *testing.T) {
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.CheckDefault(context.Background(), updatecheck.DevVersion, logf)
+	updatecheck.CheckDefault(context.Background(), updatecheck.DevVersion, "en-US", logf)
 	if len(logs) != 1 || !strings.Contains(logs[0], "version unknown") {
 		t.Errorf("logs = %v, want one manual-check line", logs)
+	}
+}
+
+// 本组测试验证更新检查日志按语言输出单语，未支持值回落到英文
+// 中文输出不得含常用英文词，英文输出不得含汉字，测试只用 example 通用占位
+//
+// This group verifies that update check logs render one language and unsupported values fall back to English
+// Chinese output must not contain common English words, English output must not contain Han characters, and tests only use example fixtures
+func TestCheckLogLanguage(t *testing.T) {
+	collectDev := func(language string) string {
+		var logs []string
+		logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		updatecheck.Check(context.Background(), "", "", updatecheck.DevVersion, language, logf)
+		if len(logs) != 1 {
+			t.Fatalf("language %q produced %d logs, want 1", language, len(logs))
+		}
+		return logs[0]
+	}
+
+	zh := collectDev("zh-Hans")
+	if !strings.Contains(zh, "版本未知") || strings.Contains(zh, "version unknown") {
+		t.Errorf("zh-Hans log = %q, want Chinese only", zh)
+	}
+
+	en := collectDev("en-US")
+	if !strings.Contains(en, "version unknown") || strings.Contains(en, "版本未知") {
+		t.Errorf("en-US log = %q, want English only", en)
+	}
+
+	for _, raw := range []string{"", "  ", "bilingual", "both", "dual", "example"} {
+		fallback := collectDev(raw)
+		if !strings.Contains(fallback, "version unknown") || strings.Contains(fallback, "版本未知") {
+			t.Errorf("language %q log = %q, want English fallback", raw, fallback)
+		}
+	}
+}
+
+func TestCheckNewerVersionLogLanguage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"tag_name":"0.2.0"}`)
+	}))
+	defer srv.Close()
+
+	collect := func(language string) string {
+		var logs []string
+		logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		updatecheck.Check(context.Background(), srv.URL, "", "0.1.4-beta5-gabc1234", language, logf)
+		if len(logs) != 1 {
+			t.Fatalf("language %q produced %d logs, want 1", language, len(logs))
+		}
+		return logs[0]
+	}
+
+	zh := collect("zh-Hans")
+	if !strings.Contains(zh, "发现新版本") || strings.Contains(zh, "update available") {
+		t.Errorf("zh-Hans newer-version log = %q, want Chinese only", zh)
+	}
+	en := collect("en-US")
+	if !strings.Contains(en, "update available") || strings.Contains(en, "发现新版本") {
+		t.Errorf("en-US newer-version log = %q, want English only", en)
+	}
+}
+
+func TestCheckFailureLogsAreLocalized(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer api.Close()
+
+	var logs []string
+	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	updatecheck.Check(context.Background(), api.URL, "", "0.1.4-beta5-gabc1234", "zh-Hans", logf)
+
+	if len(logs) != 1 || !strings.Contains(logs[0], "检查跳过") || strings.Contains(logs[0], "check skipped") {
+		t.Errorf("zh-Hans failure log = %v, want Chinese only", logs)
 	}
 }
