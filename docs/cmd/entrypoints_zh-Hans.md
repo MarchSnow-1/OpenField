@@ -43,7 +43,7 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | `internal/game` | `game.NewEngine` 构造引擎，`engine.SetTables` 注入静态表 | `openfield/main.go:89-90` |
 | `internal/dispatch` | `NewTokenStore` 与 `NewServer` 构造 HTTP Dispatch | `openfield/main.go:88`、`openfield/main.go:93` |
 | `internal/netx` | `NewServer` 构造两个 TCP 网关，`SetDebug` 切换全量报文日志 | `openfield/main.go:45`、`openfield/main.go:94-95` |
-| `internal/console` | `console.New` 与 `cons.Run` 在同一上下文内运行交互控制台 | `openfield/main.go:115-116` |
+| `internal/console` | `console.NewWithLanguage` 按 `cfg.Console.Language` 构造控制台，与 `cons.Run` 在同一上下文内运行 | `openfield/main.go:115-116` |
 | `protocoldata` | `Load` / `Decode` / `Inspect` / `Build` / `ClientDataVersion` 分别对应读取、解码、审阅、生成与版本摘要 | `openfield/main.go:130`、`ofdecode/main.go:54`、`ofextract/main.go:65`、`ofextract/main.go:229`、`ofextract/main.go:232` |
 | `pkg/pcapreader` | `ReadTCPSegments` 与 `ReassembleStream` 提供分段与流重组 | `ofdecode/main.go:91`、`ofdecode/main.go:125` |
 | `pkg/unityfs`、`pkg/il2cppproto` | 清单解析、资源包读取与 C# 网络描述符提取 | `ofextract/main.go:106-155`、`ofextract/main.go:204` |
@@ -241,7 +241,7 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | 15 | 定义 `wg` 与 `startService`：先 `wg.Add(1)`，再起 goroutine 调用 `fn(ctx)` | `openfield/main.go:97-107` |
 | 16 | `startService("dispatch", dispatchSrv.Start)` 与 `startService("game-tcp", gameTCP.Start)` | `openfield/main.go:109-110` |
 | 17 | `cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr` 时启动 `logTCP.Start` | `openfield/main.go:111-113` |
-| 18 | `console.New(engine)`，`go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:115-116` |
+| 18 | `console.NewWithLanguage(engine, cfg.Console.Language)`，`go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:115-116` |
 | 19 | `<-ctx.Done()` → 打印关闭日志 → `wg.Wait()` → 打印完成日志 | `openfield/main.go:118-121` |
 
 ```mermaid

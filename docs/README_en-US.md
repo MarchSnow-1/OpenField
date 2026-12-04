@@ -40,6 +40,7 @@ This directory holds the Chinese documentation that mirrors the code structure: 
 | `internal/config-and-store/store.md` | The `Store` interface, SQLite/MySQL dialects, 4 SQL tables, and `player_kv` namespace/key conventions |
 | `internal/netx-and-dispatch/netx.md` | TCP frame format, the `flag` bitmask of `PacketHead`, Snappy, sequence numbers, sessions, and outbound queues |
 | `internal/netx-and-dispatch/dispatch-and-http.md` | 31 HTTP Dispatch routes, the OAuth callback whitelist, the console, and the `protocol.Registry` codec entry point |
+| `internal/console/console_i18n.md` | Console message lookup, Chinese/English entry alignment, language priority, and the `language` command |
 
 ### 2.4 Static Data
 

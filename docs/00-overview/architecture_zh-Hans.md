@@ -47,7 +47,7 @@ graph TD
 | 配置加载（步骤 1–4） | `flag.Parse()` → `config.Load(*cfgPath)` → `netx.SetDebug(true)`（条件）→ `log.SetOutput(io.MultiWriter(...))` | `entrypoints_zh-Hans.md:227-230`；`main.go:36-65` |
 | 静态表预热（步骤 5） | `loadStaticData()`：`protocoldata.Load()` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)`；启动期只解码，数据先由 `cmd/ofextract` 写入 `protocoldata/tables.gz` | `entrypoints_zh-Hans.md:231`；`main.go:67`、`:124-144`；`protocoldata_zh-Hans.md:98-101` |
 | Engine 构造（步骤 6–10） | `signal.NotifyContext` → `store.Open` → 打印版本与计数 → `dispatch.NewTokenStore(st)` → `game.NewEngine(cfg, reg, tokens, st)` → `engine.SetTables(tables)` | `entrypoints_zh-Hans.md:232-236`；`main.go:69-90` |
-| 监听启动（步骤 11–18） | 计算 `readTimeout`；构造 `dispatchSrv`、`gameTCP`、`logTCP`；`startService` 启动 dispatch / game-tcp，日志 TCP 在地址非空且不同于游戏地址时启动；`console.New(engine)` 启动控制台 | `entrypoints_zh-Hans.md:237-244`；`main.go:92-116` |
+| 监听启动（步骤 11–18） | 计算 `readTimeout`；构造 `dispatchSrv`、`gameTCP`、`logTCP`；`startService` 启动 dispatch / game-tcp，日志 TCP 在地址非空且不同于游戏地址时启动；`console.NewWithLanguage(engine, cfg.Console.Language)` 启动控制台 | `entrypoints_zh-Hans.md:237-244`；`main.go:92-116` |
 | 退出（步骤 19） | `<-ctx.Done()` → 关闭日志 → `wg.Wait()` → 完成日志；`defer st.Close()` 先于 `defer stop()` | `entrypoints_zh-Hans.md:245`、`:264-272`；`main.go:118-121` |
 
 ## 4. 端口与配置总览
