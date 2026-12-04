@@ -17,14 +17,26 @@ import (
 //
 // Config holds all runtime configuration sections for the OpenField server
 type Config struct {
-	Server   ServerConfig   `yaml:"server"`
-	Dispatch DispatchConfig `yaml:"dispatch"`
-	Gateway  GatewayConfig  `yaml:"gateway"`
-	Storage  StorageConfig  `yaml:"storage"`
-	Gameplay GameplayConfig `yaml:"gameplay"`
-	Commerce CommerceConfig `yaml:"commerce"`
-	Log      LogConfig      `yaml:"log"`
-	Console  ConsoleConfig  `yaml:"console"`
+	Server      ServerConfig      `yaml:"server"`
+	Dispatch    DispatchConfig    `yaml:"dispatch"`
+	Gateway     GatewayConfig     `yaml:"gateway"`
+	Storage     StorageConfig     `yaml:"storage"`
+	Gameplay    GameplayConfig    `yaml:"gameplay"`
+	Commerce    CommerceConfig    `yaml:"commerce"`
+	Log         LogConfig         `yaml:"log"`
+	Console     ConsoleConfig     `yaml:"console"`
+	UpdateCheck UpdateCheckConfig `yaml:"update_check"`
+}
+
+// UpdateCheckConfig 描述启动期服务端版本更新检查的开关
+// Enabled 默认开启，设为 false 可关闭检查，关闭时不联网且版本已知时保持静默
+// 检查地址由 updatecheck 包内置，不接受配置
+//
+// UpdateCheckConfig describes the switch for the startup server-version update check
+// Enabled is on by default and can be set to false to turn the check off, which makes no request and stays silent for known versions
+// The check endpoints are built into the updatecheck package and are not configurable
+type UpdateCheckConfig struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // CommerceConfig 描述运营侧码类奖励的物品清单
@@ -242,6 +254,9 @@ func Default() *Config {
 			Compress:   true,
 		},
 		Console: ConsoleConfig{Language: "en-US"},
+		UpdateCheck: UpdateCheckConfig{
+			Enabled: true,
+		},
 	}
 }
 
