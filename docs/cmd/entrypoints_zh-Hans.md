@@ -14,10 +14,10 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | --- | --- | --- |
 | `openfield` | 解析 `-config` 与 `-debug`，加载 YAML 配置 | `openfield/main.go:37-47` |
 | `openfield` | 配置控制台与按大小滚动的文件日志 | `openfield/main.go:49-66` |
-| `openfield` | 从内置容器加载协议注册表与静态表 | `openfield/main.go:68`、`openfield/main.go:138-158` |
-| `openfield` | 打开存储、构造 Engine 与三个服务并启动 | `openfield/main.go:74-135` |
-| `openfield` | 捕获中断信号并等待服务协程退出 | `openfield/main.go:71-72`、`openfield/main.go:132-135` |
-| `openfield` | 配置允许时异步检查版本更新并按结果写一条日志 | `openfield/main.go:100-100` |
+| `openfield` | 从内置容器加载协议注册表与静态表 | `openfield/main.go:68`、`openfield/main.go:140-160` |
+| `openfield` | 打开存储、构造 Engine 与三个服务并启动 | `openfield/main.go:74-137` |
+| `openfield` | 捕获中断信号并等待服务协程退出 | `openfield/main.go:71-72`、`openfield/main.go:134-137` |
+| `openfield` | 配置允许时异步检查版本更新并按结果写一条日志 | `openfield/main.go:102-102` |
 | `ofdecode` | 列出全部 `MsgID` 到 ProtoName 的映射 | `ofdecode/main.go:80-87` |
 | `ofdecode` | 按端口与主机筛选 pcap 中的 TCP 流，重组并解码为 `DecodedRecord` | `ofdecode/main.go:97-138`、`ofdecode/main.go:163-235` |
 | `ofdecode` | 输出 JSONL 或控制台摘要，按需脱敏 | `ofdecode/main.go:140-160`、`ofdecode/main.go:238-272` |
@@ -28,13 +28,13 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 
 | 不负责项 | 依据 |
 | --- | --- |
-| `openfield` 不解析客户端资源，不从客户端目录生成协议数据 | 启动期只调用 `protocoldata.Load()` 解码内置容器（`openfield/main.go:138-158`），生成由 `ofextract` 完成（`ofextract/main.go:88-106`） |
-| `openfield` 不实现 HTTP 与 TCP 监听本身 | 只把 `dispatchSrv.Start`、`gameTCP.Start`、`logTCP.Start` 交给 `startService`（`openfield/main.go:111-127`） |
-| `openfield` 不直接按静态表名读取游戏表 | 只调用 `gamedata.LoadProtocolData(data)` 整体加载（`openfield/main.go:153`） |
+| `openfield` 不解析客户端资源，不从客户端目录生成协议数据 | 启动期只调用 `protocoldata.Load()` 解码内置容器（`openfield/main.go:140-160`），生成由 `ofextract` 完成（`ofextract/main.go:88-106`） |
+| `openfield` 不实现 HTTP 与 TCP 监听本身 | 只把 `dispatchSrv.Start`、`gameTCP.Start`、`logTCP.Start` 交给 `startService`（`openfield/main.go:113-129`） |
+| `openfield` 不直接按静态表名读取游戏表 | 只调用 `gamedata.LoadProtocolData(data)` 整体加载（`openfield/main.go:155`） |
 | `ofdecode` 不读取实时网络数据，也不解码非 OverField 帧格式的流 | 只调用 `pcapreader.ReadTCPSegments` 读已有文件（`ofdecode/main.go:97`），按固定帧格式推进 `pos`（`ofdecode/main.go:188-233`） |
 | `ofextract` 不写入客户端目录 | 客户端目录只作为输入（`ofextract/main.go:2-6`），写出目标只有临时目录与 `-protocoldata` 路径（`ofextract/main.go:93-97`、`ofextract/main.go:242-249`） |
-| 三个入口都不处理游戏业务逻辑 | 业务回调由 `game.NewEngine` 构造并注入 `netx.NewServer`（`openfield/main.go:103-109`），`cmd/` 目录只有三个 `main.go` |
-| `openfield` 不在主线程检查版本更新 | 启动后总在独立协程调用 `updatecheck.Check`，开关只决定传入的地址是否可联网，检查失败不改变启动流程（`openfield/main.go:100-100`） |
+| 三个入口都不处理游戏业务逻辑 | 业务回调由 `game.NewEngine` 构造并注入 `netx.NewServer`（`openfield/main.go:105-111`），`cmd/` 目录只有三个 `main.go` |
+| `openfield` 不在主线程检查版本更新 | 启动后总在独立协程调用 `updatecheck.Check`，开关只决定传入的地址是否可联网，检查失败不改变启动流程（`openfield/main.go:102-102`） |
 
 ### 1.3 与相邻模块的边界
 
@@ -42,15 +42,15 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | --- | --- | --- |
 | `internal/config` | 由 `config.Load` 提供 `*config.Config` | `openfield/main.go:41`、`internal/config/config.go:260-276` |
 | `internal/store` | `store.Open` 按 `cfg.Storage` 打开句柄，主函数退出时关闭 | `openfield/main.go:74-84` |
-| `internal/game` | `game.NewEngine` 构造引擎，`engine.SetTables` 注入静态表 | `openfield/main.go:103-104` |
-| `internal/dispatch` | `NewTokenStore` 与 `NewServer` 构造 HTTP Dispatch | `openfield/main.go:102`、`openfield/main.go:107` |
-| `internal/netx` | `NewServer` 构造两个 TCP 网关，`SetDebug` 切换全量报文日志 | `openfield/main.go:46`、`openfield/main.go:108-109` |
-| `internal/console` | `console.NewWithLanguage` 按 `cfg.Console.Language` 构造控制台，与 `cons.Run` 在同一上下文内运行 | `openfield/main.go:129-130` |
-| `internal/updatecheck` | 把由开关决定的地址与注入版本传给 `updatecheck.Check` | `openfield/main.go:100-100`、`internal/config/config.go:36-39` |
-| `protocoldata` | `Load` / `Decode` / `Inspect` / `Build` / `ClientDataVersion` 分别对应读取、解码、审阅、生成与版本摘要 | `openfield/main.go:144`、`ofdecode/main.go:55`、`ofextract/main.go:66`、`ofextract/main.go:235`、`ofextract/main.go:238` |
+| `internal/game` | `game.NewEngine` 构造引擎，`engine.SetTables` 注入静态表 | `openfield/main.go:105-106` |
+| `internal/dispatch` | `NewTokenStore` 与 `NewServer` 构造 HTTP Dispatch | `openfield/main.go:104`、`openfield/main.go:109` |
+| `internal/netx` | `NewServer` 构造两个 TCP 网关，`SetDebug` 切换全量报文日志 | `openfield/main.go:46`、`openfield/main.go:110-111` |
+| `internal/console` | `console.NewWithLanguage` 按 `cfg.Console.Language` 构造控制台，与 `cons.Run` 在同一上下文内运行 | `openfield/main.go:131-132` |
+| `internal/updatecheck` | 把由开关决定的地址与注入版本传给 `updatecheck.Check` | `openfield/main.go:102-102`、`internal/config/config.go:36-39` |
+| `protocoldata` | `Load` / `Decode` / `Inspect` / `Build` / `ClientDataVersion` 分别对应读取、解码、审阅、生成与版本摘要 | `openfield/main.go:146`、`ofdecode/main.go:55`、`ofextract/main.go:66`、`ofextract/main.go:235`、`ofextract/main.go:238` |
 | `pkg/pcapreader` | `ReadTCPSegments` 与 `ReassembleStream` 提供分段与流重组 | `ofdecode/main.go:97`、`ofdecode/main.go:131` |
 | `pkg/unityfs`、`pkg/il2cppproto` | 清单解析、资源包读取与 C# 网络描述符提取 | `ofextract/main.go:112-161`、`ofextract/main.go:210` |
-| `internal/protocol` | `LoadRegistryBytes` / `LoadRegistry` / `DecodePacketHead` / `DecodeBody` / `MarshalJSON` | `openfield/main.go:149`、`ofdecode/main.go:59`、`ofdecode/main.go:61`、`ofdecode/main.go:193`、`ofdecode/main.go:204`、`ofdecode/main.go:220` |
+| `internal/protocol` | `LoadRegistryBytes` / `LoadRegistry` / `DecodePacketHead` / `DecodeBody` / `MarshalJSON` | `openfield/main.go:151`、`ofdecode/main.go:59`、`ofdecode/main.go:61`、`ofdecode/main.go:193`、`ofdecode/main.go:204`、`ofdecode/main.go:220` |
 
 ## 2. 核心数据结构与持久化
 
@@ -129,7 +129,7 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | `ofextract` 的 `-protocoldata` 把容器写到目标路径，中间目录在 `run` 返回时删除 | `ofextract/main.go:88-106`、`ofextract/main.go:234-251` |
 | `openfield` 在 `cfg.Log.Dir` 非空时写 `openfield.log`，滚动参数来自 `cfg.Log` | `openfield/main.go:52-66` |
 | `openfield` 的存储句柄来自 `store.Open`，后端由 `cfg.Storage.DSN` 指定 | `openfield/main.go:74-84`、`internal/config/config.go:225-231` |
-| 内置协议数据容器是只读输入，启动期只解码不生成 | `openfield/main.go:144-156`、`ofdecode/main.go:54-61` |
+| 内置协议数据容器是只读输入，启动期只解码不生成 | `openfield/main.go:146-158`、`ofdecode/main.go:54-61` |
 
 ## 3. 协议与入口清单
 
@@ -170,7 +170,7 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 
 | 二进制 | 调用形式 | 正常结束 | 提前终止或返回 |
 | --- | --- | --- | --- |
-| `openfield` | `go run ./cmd/openfield [-config <path>] [-debug]` | `<-ctx.Done()` 后 `wg.Wait()`（`openfield/main.go:132-135`） | `config.Load`、`store.Open` 或 `loadStaticData` 失败时 `log.Fatalf`（`openfield/main.go:41-44`、`openfield/main.go:81-83`、`openfield/main.go:144-156`） |
+| `openfield` | `go run ./cmd/openfield [-config <path>] [-debug]` | `<-ctx.Done()` 后 `wg.Wait()`（`openfield/main.go:134-137`） | `config.Load`、`store.Open` 或 `loadStaticData` 失败时 `log.Fatalf`（`openfield/main.go:41-44`、`openfield/main.go:81-83`、`openfield/main.go:146-158`） |
 | `ofdecode` | `go run ./cmd/ofdecode [-list-opcodes] [-pcap <path>] [-desc <path>] [-port <n>] [-host <ip>] [-out <path>] [-redact]` | `-list-opcodes` 打印后 `return`（`ofdecode/main.go:86`）；解码后输出结果（`ofdecode/main.go:140-160`） | `loadRegistry` 失败时 `log.Fatalf`（`ofdecode/main.go:75-78`）；未给出 `-pcap` 时 `log.Fatal`（`ofdecode/main.go:93-95`） |
 | `ofextract` | `go run ./cmd/ofextract [-inspect <path>]`，或 `go run ./cmd/ofextract -client <dir> -protocoldata <path>` | `-inspect` 打印后 `return`（`ofextract/main.go:65-71`）；`run` 成功返回（`ofextract/main.go:80-83`） | 缺 `-client` 或 `-protocoldata` 时 `log.Fatal`（`ofextract/main.go:73-78`）；`run` 出错时 `log.Fatalf`（`ofextract/main.go:80-83`） |
 
@@ -178,7 +178,7 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 
 | 二进制 | 协议入口 | 依据 |
 | --- | --- | --- |
-| `openfield` | 无硬编码 `MsgID`；`reg` 注入 `game.NewEngine` 与两个 `netx.NewServer`，启动日志打印 `len(reg.ByMsgID)` | `openfield/main.go:86-88`、`openfield/main.go:103`、`openfield/main.go:108-109` |
+| `openfield` | 无硬编码 `MsgID`；`reg` 注入 `game.NewEngine` 与两个 `netx.NewServer`，启动日志打印 `len(reg.ByMsgID)` | `openfield/main.go:86-88`、`openfield/main.go:105`、`openfield/main.go:110-111` |
 | `ofdecode` | 无硬编码 `MsgID`；`reg.SortedOpcodes()` 列出映射，`DecodePacketHead` 与 `DecodeBody` 按帧解析 | `ofdecode/main.go:81-85`、`ofdecode/main.go:193`、`ofdecode/main.go:204` |
 | `ofextract` | 无协议入口；只提取 `net_full_descriptor_set.bytes` 供容器使用 | `ofextract/main.go:203-229` |
 
@@ -201,16 +201,16 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | `storage.max_open_conns` | `0` | `MaxOpenConns`（`openfield/main.go:77`） | 回退 `Default()`（`internal/config/config.go:228`） |
 | `storage.max_idle_conns` | `0` | `MaxIdleConns`（`openfield/main.go:78`） | 回退 `Default()`（`internal/config/config.go:229`） |
 | `storage.conn_max_lifetime_seconds` | `3600` | 乘 `time.Second` 得 `ConnMaxLifetime`（`openfield/main.go:79`） | 回退 `Default()`（`internal/config/config.go:230`） |
-| `gateway.listen_addr` | `0.0.0.0:11001` | `netx.NewServer("game-tcp", ...)` 的地址（`openfield/main.go:108`） | 回退 `Default()`（`internal/config/config.go:219`） |
-| `gateway.log_listen_addr` | `0.0.0.0:21001` | `netx.NewServer("log-tcp", ...)` 的地址（`openfield/main.go:109`）；非空且不等于 `ListenAddr` 时才启动（`openfield/main.go:125-127`） | 空串时跳过 `log-tcp` 启动（`openfield/main.go:125`） |
-| `gateway.snappy_threshold_bytes` | `1024` | 传给两个 `netx.NewServer`（`openfield/main.go:108-109`） | 回退 `Default()`（`internal/config/config.go:221`） |
-| `gateway.read_timeout_seconds` | `300` | 乘 `time.Second` 得 `readTimeout`（`openfield/main.go:106`） | 回退 `Default()`（`internal/config/config.go:222`） |
+| `gateway.listen_addr` | `0.0.0.0:11001` | `netx.NewServer("game-tcp", ...)` 的地址（`openfield/main.go:110`） | 回退 `Default()`（`internal/config/config.go:219`） |
+| `gateway.log_listen_addr` | `0.0.0.0:21001` | `netx.NewServer("log-tcp", ...)` 的地址（`openfield/main.go:111`）；非空且不等于 `ListenAddr` 时才启动（`openfield/main.go:127-129`） | 空串时跳过 `log-tcp` 启动（`openfield/main.go:127`） |
+| `gateway.snappy_threshold_bytes` | `1024` | 传给两个 `netx.NewServer`（`openfield/main.go:110-111`） | 回退 `Default()`（`internal/config/config.go:221`） |
+| `gateway.read_timeout_seconds` | `300` | 乘 `time.Second` 得 `readTimeout`（`openfield/main.go:108`） | 回退 `Default()`（`internal/config/config.go:222`） |
 | `server.region` | `jp_global_prod` | 启动日志（`openfield/main.go:88`） | 回退 `Default()`（`internal/config/config.go:195`） |
 | `server.program_version` / `server.patch_version` | `2026-10-24-12-00-58` / `2026-11-25-17-28-12` | `CurrentVersion()` 拼入启动日志（`openfield/main.go:88`、`internal/config/config.go:281-286`） | `PatchVersion` 为空时 `CurrentVersion()` 只返回 `ProgramVersion`（`internal/config/config.go:282-285`） |
-| `dispatch.*` | 见 `internal/config/config.go:202-217` | `cfg` 整体传给 `dispatch.NewServer`（`openfield/main.go:107`） | 回退 `Default()` 的对应字段（`internal/config/config.go:202-217`） |
-| `update_check.enabled` | `true` | 默认开启，为真时用内置地址调用 `updatecheck.CheckDefault`（`openfield/main.go:98`） | 显式写 `false` 时用空地址调用 `Check` 并保持静默（`internal/config/config.go:253`） |
+| `dispatch.*` | 见 `internal/config/config.go:202-217` | `cfg` 整体传给 `dispatch.NewServer`（`openfield/main.go:109`） | 回退 `Default()` 的对应字段（`internal/config/config.go:202-217`） |
+| `update_check.enabled` | `true` | 默认开启，为真时用内置地址调用 `updatecheck.CheckDefault`（`openfield/main.go:100`） | 显式写 `false` 时用空地址调用 `Check` 并保持静默（`internal/config/config.go:253`） |
 
-版本更新检查在启动日志之后由独立协程执行：两个检查地址内置在 `internal/updatecheck`，不接受配置；版本未知（`dev` 或空）时无论开关如何都输出一条提示且不发请求；开关关闭且版本已知时保持静默且零外联；开关开启时 `CheckDefault` 先请求内置 API 地址，非 2xx、限流、超时、解析失败或空 tag 都回退到内置发布页地址一次，从最终 URL 的 `/releases/tag/` 段取 tag 且不读正文，最终主机与配置不符或无 tag 段则报错；只取版本号不读 release 内容，回退成功不记中间日志，最终失败只写一条且不影响启动；版本比较用 `golang.org/x/mod/semver` 做语义化版本判定，核心版本按数字比较，预发布段按 semver 规则比较；两个 commit 构建的先后按预发布段字典序判定，不代表真实提交时间，只在核心版本与 beta 计数相同时影响结果
+版本更新检查在启动日志之后由独立协程执行，日志语种跟随 `console.language`，由 `internal/i18n` 归一化后从 `internal/updatecheck` 自己的中英表中选一侧输出单语：两个检查地址内置在 `internal/updatecheck`，不接受配置；版本未知（`dev` 或空）时无论开关如何都输出一条提示且不发请求；开关关闭且版本已知时保持静默且零外联；开关开启时 `CheckDefault` 先请求内置 API 地址，非 2xx、限流、超时、解析失败或空 tag 都回退到内置发布页地址一次，从最终 URL 的 `/releases/tag/` 段取 tag 且不读正文，最终主机与配置不符或无 tag 段则报错；只取版本号不读 release 内容，回退成功不记中间日志，最终失败只写一条且不影响启动；版本比较用 `golang.org/x/mod/semver` 做语义化版本判定，核心版本按数字比较，预发布段按 semver 规则比较；两个 commit 构建的先后按预发布段字典序判定，不代表真实提交时间，只在核心版本与 beta 计数相同时影响结果
 
 ### 4.2 静态数据来源
 
@@ -218,8 +218,8 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 
 | 来源 | 用途 | 缺失时行为 |
 | --- | --- | --- |
-| 内置容器 `protocoldata/tables.gz` | `protocoldata.Load()` 后取 `NetDescriptors()`，再分别构造注册表与静态表（`openfield/main.go:144-156`） | `Load` 失败时 `log.Fatalf` 并提示运行 `cmd/ofextract`（`openfield/main.go:145-147`）；描述符或表加载失败同样终止（`openfield/main.go:150-156`） |
-| 容器中的网络描述符 | `protocol.LoadRegistryBytes(data.NetDescriptors())`（`openfield/main.go:149`）；`ofdecode` 对 `OFPD` 容器走同一路径（`ofdecode/main.go:54-60`） | 解码失败时 `log.Fatalf`（`openfield/main.go:150-152`）；裸描述符走 `protocol.LoadRegistry(path)`（`ofdecode/main.go:61`） |
+| 内置容器 `protocoldata/tables.gz` | `protocoldata.Load()` 后取 `NetDescriptors()`，再分别构造注册表与静态表（`openfield/main.go:146-158`） | `Load` 失败时 `log.Fatalf` 并提示运行 `cmd/ofextract`（`openfield/main.go:147-149`）；描述符或表加载失败同样终止（`openfield/main.go:152-158`） |
+| 容器中的网络描述符 | `protocol.LoadRegistryBytes(data.NetDescriptors())`（`openfield/main.go:151`）；`ofdecode` 对 `OFPD` 容器走同一路径（`ofdecode/main.go:54-60`） | 解码失败时 `log.Fatalf`（`openfield/main.go:152-154`）；裸描述符走 `protocol.LoadRegistry(path)`（`ofdecode/main.go:61`） |
 | `ofextract` 的 `targetSpecs` 资源路径前缀 | 筛选 `pb` / `config` / `tables` 三类 TextAsset（`ofextract/main.go:35-54`、`ofextract/main.go:125-133`） | 单个 bundle 的 `ResolveBundleFile` 失败时打印 WARN 并跳过（`ofextract/main.go:138-142`） |
 | `ofextract` 的 `extract_meta.txt` | 记录包版本、清单版本与提取数量，供容器记录来源版本（`ofextract/main.go:164-172`） | `ClientDataVersion(rawDir)` 为空时打印 WARN，容器记录空来源版本（`ofextract/main.go:235-237`） |
 
@@ -235,22 +235,22 @@ openfield 启动服务端，ofdecode 读取 pcap 文件并输出解码记录，o
 | 2 | `config.Load(*cfgPath)`，失败则 `log.Fatalf` | `openfield/main.go:41-44` |
 | 3 | `cfg.Log.Debug` 与 `*debugFlag` 取或为真时调用 `netx.SetDebug(true)` | `openfield/main.go:45-47` |
 | 4 | `cfg.Log.Dir` 非空时 `os.MkdirAll`，随后 `log.SetOutput(io.MultiWriter(os.Stderr, &lumberjack.Logger{...}))` | `openfield/main.go:52-66` |
-| 5 | `loadStaticData()`：`protocoldata.Load()` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)` | `openfield/main.go:68`、`openfield/main.go:143-158` |
+| 5 | `loadStaticData()`：`protocoldata.Load()` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)` | `openfield/main.go:68`、`openfield/main.go:145-160` |
 | 6 | `signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)`，`defer stop()` | `openfield/main.go:71-72` |
 | 7 | `store.Open(ctx, store.Config{...})`，`defer st.Close()` | `openfield/main.go:74-84` |
 | 8 | 打印版本与静态数据计数 | `openfield/main.go:86-88` |
-| 9 | 按开关算出 `checkURL`，再 `go updatecheck.Check(ctx, checkURL, version, log.Printf)` | `openfield/main.go:100-100` |
-| 10 | `tokens := dispatch.NewTokenStore(st)` | `openfield/main.go:102` |
-| 11 | `engine := game.NewEngine(cfg, reg, tokens, st)`，`engine.SetTables(tables)` | `openfield/main.go:103-104` |
-| 12 | `readTimeout := time.Duration(cfg.Gateway.ReadTimeoutSeconds) * time.Second` | `openfield/main.go:106` |
-| 13 | `dispatchSrv := dispatch.NewServer(cfg, tokens)`，构造 HTTP Dispatch | `openfield/main.go:107` |
-| 14 | `gameTCP := netx.NewServer("game-tcp", cfg.Gateway.ListenAddr, reg, engine, ...)` | `openfield/main.go:108` |
-| 15 | `logTCP := netx.NewServer("log-tcp", cfg.Gateway.LogListenAddr, reg, engine, ...)` | `openfield/main.go:109` |
-| 16 | 定义 `wg` 与 `startService`：先 `wg.Add(1)`，再起 goroutine 调用 `fn(ctx)` | `openfield/main.go:111-121` |
-| 17 | `startService("dispatch", dispatchSrv.Start)` 与 `startService("game-tcp", gameTCP.Start)` | `openfield/main.go:124-125` |
-| 18 | `cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr` 时启动 `logTCP.Start` | `openfield/main.go:126-128` |
-| 19 | `console.NewWithLanguage(engine, cfg.Console.Language)`，`go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:130-131` |
-| 20 | `<-ctx.Done()` → 打印关闭日志 → `wg.Wait()` → 打印完成日志 | `openfield/main.go:133-136` |
+| 9 | 按开关算出 `checkURL`，再 `go updatecheck.Check(ctx, checkURL, version, log.Printf)` | `openfield/main.go:102-102` |
+| 10 | `tokens := dispatch.NewTokenStore(st)` | `openfield/main.go:104` |
+| 11 | `engine := game.NewEngine(cfg, reg, tokens, st)`，`engine.SetTables(tables)` | `openfield/main.go:105-106` |
+| 12 | `readTimeout := time.Duration(cfg.Gateway.ReadTimeoutSeconds) * time.Second` | `openfield/main.go:108` |
+| 13 | `dispatchSrv := dispatch.NewServer(cfg, tokens)`，构造 HTTP Dispatch | `openfield/main.go:109` |
+| 14 | `gameTCP := netx.NewServer("game-tcp", cfg.Gateway.ListenAddr, reg, engine, ...)` | `openfield/main.go:110` |
+| 15 | `logTCP := netx.NewServer("log-tcp", cfg.Gateway.LogListenAddr, reg, engine, ...)` | `openfield/main.go:111` |
+| 16 | 定义 `wg` 与 `startService`：先 `wg.Add(1)`，再起 goroutine 调用 `fn(ctx)` | `openfield/main.go:113-123` |
+| 17 | `startService("dispatch", dispatchSrv.Start)` 与 `startService("game-tcp", gameTCP.Start)` | `openfield/main.go:126-127` |
+| 18 | `cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr` 时启动 `logTCP.Start` | `openfield/main.go:128-130` |
+| 19 | `console.NewWithLanguage(engine, cfg.Console.Language)`，`go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:132-133` |
+| 20 | `<-ctx.Done()` → 打印关闭日志 → `wg.Wait()` → 打印完成日志 | `openfield/main.go:135-138` |
 
 ```mermaid
 graph TD
@@ -274,9 +274,9 @@ graph TD
 | 触发条件 | 动作 | 源码位置 |
 | --- | --- | --- |
 | `os.Interrupt` 或 `syscall.SIGTERM` | `signal.NotifyContext` 取消 `ctx` | `openfield/main.go:71` |
-| 任一服务的 `fn(ctx)` 返回错误 | 打印 `[%s] exited with error` 并调用 `stop()` | `openfield/main.go:116-119` |
-| 控制台调用传入的 `stop` | 取消同一个 `ctx` | `openfield/main.go:129-130` |
-| `ctx.Done()` 关闭 | 打印 `[openfield] shutting down...`，`wg.Wait()` 后打印 `[openfield] stopped cleanly` | `openfield/main.go:132-135` |
+| 任一服务的 `fn(ctx)` 返回错误 | 打印 `[%s] exited with error` 并调用 `stop()` | `openfield/main.go:118-121` |
+| 控制台调用传入的 `stop` | 取消同一个 `ctx` | `openfield/main.go:131-132` |
+| `ctx.Done()` 关闭 | 打印 `[openfield] shutting down...`，`wg.Wait()` 后打印 `[openfield] stopped cleanly` | `openfield/main.go:134-137` |
 | 主函数返回 | `defer st.Close()` 先于 `defer stop()` 执行 | `openfield/main.go:72`、`openfield/main.go:84` |
 
 ### 5.3 `ofdecode` 解码链路
@@ -335,14 +335,14 @@ graph TD
 
 | 对象 | 运行协程 | 说明 | 源码位置 |
 | --- | --- | --- | --- |
-| `dispatchSrv.Start`、`gameTCP.Start`、`logTCP.Start` | `startService` 各起一个 goroutine | 每个服务 `wg.Add(1)` 并在返回时 `defer wg.Done()` | `openfield/main.go:111-127` |
-| `cons.Run` | 独立 goroutine | 共享 `ctx` 与 `stop` | `openfield/main.go:130-131` |
-| `updatecheck.Check` | 独立 goroutine，启动后总是运行 | 共享 `ctx`，只写日志且不计入 `wg`；开关通过传入空地址关闭联网 | `openfield/main.go:100-100` |
+| `dispatchSrv.Start`、`gameTCP.Start`、`logTCP.Start` | `startService` 各起一个 goroutine | 每个服务 `wg.Add(1)` 并在返回时 `defer wg.Done()` | `openfield/main.go:113-129` |
+| `cons.Run` | 独立 goroutine | 共享 `ctx` 与 `stop` | `openfield/main.go:132-133` |
+| `updatecheck.Check` | 独立 goroutine，启动后总是运行 | 共享 `ctx`，只写日志且不计入 `wg`；开关通过传入空地址关闭联网 | `openfield/main.go:102-102` |
 | `signal.NotifyContext` | 源码未显示协程细节 | 捕获 `os.Interrupt` 与 `syscall.SIGTERM`，返回 `ctx` 与 `stop` | `openfield/main.go:71-72` |
 | `decodeOverFieldStream` | `main` 协程内逐流调用 | 单流字节顺序处理，`pos = bodyEnd` 单调推进 | `ofdecode/main.go:123-133`、`ofdecode/main.go:187-233` |
 | `run` 及各提取步骤 | `main` 协程内顺序调用 | `extractAssets`、`extractNetworkDescriptors`、`writeContainer` 依次返回 | `ofextract/main.go:99-105` |
 
-三个入口源码中未出现 `sync.Mutex` 或 `sync.RWMutex` 的加锁语句，同步原语只有 `sync.WaitGroup`（`openfield/main.go:111、99、101`）与 `signal.NotifyContext` 返回的 `stop`（`openfield/main.go:71`）
+三个入口源码中未出现 `sync.Mutex` 或 `sync.RWMutex` 的加锁语句，同步原语只有 `sync.WaitGroup`（`openfield/main.go:113、99、101`）与 `signal.NotifyContext` 返回的 `stop`（`openfield/main.go:71`）
 
 ### 6.2 锁顺序
 
@@ -352,10 +352,10 @@ graph TD
 
 | 不变量 | 实现方式 | 源码位置 |
 | --- | --- | --- |
-| 服务协程全部返回前主函数不退出 | `<-ctx.Done()` 后 `wg.Wait()` | `openfield/main.go:132-135` |
-| `log-tcp` 只在地址非空且不同于 `game-tcp` 地址时启动 | 启动前做两项比较 | `openfield/main.go:125-127` |
-| 任一服务出错会取消全部服务的上下文 | `startService` 内调用 `stop()` | `openfield/main.go:112-121` |
-| 两个 TCP 网关共享同一个 `engine` 与 `reg` | 构造时传入同一变量 | `openfield/main.go:103-109` |
+| 服务协程全部返回前主函数不退出 | `<-ctx.Done()` 后 `wg.Wait()` | `openfield/main.go:134-137` |
+| `log-tcp` 只在地址非空且不同于 `game-tcp` 地址时启动 | 启动前做两项比较 | `openfield/main.go:127-129` |
+| 任一服务出错会取消全部服务的上下文 | `startService` 内调用 `stop()` | `openfield/main.go:114-123` |
+| 两个 TCP 网关共享同一个 `engine` 与 `reg` | 构造时传入同一变量 | `openfield/main.go:105-111` |
 | 解码记录按 `Timestamp` 字符串稳定排序 | `sort.SliceStable` | `ofdecode/main.go:136-138` |
 | 帧解析失败时该流不再继续推进 | 三处 `break` 均直接退出循环 | `ofdecode/main.go:191`、`ofdecode/main.go:195`、`ofdecode/main.go:200` |
 | 容器写出前父目录已存在 | `dir` 非空且不为 `.` 时 `os.MkdirAll` | `ofextract/main.go:242-246` |
@@ -377,7 +377,7 @@ graph TD
 | `TestDecodeRejectsCorruption` | 损坏容器被拒绝（`protocoldata/protocoldata_test.go:96`） | `go test ./protocoldata -run TestDecodeRejectsCorruption -count=1` |
 | `TestBundledDataContainsRequiredSections` | 内置容器包含必需 section（`protocoldata/protocoldata_test.go:144`） | `go test ./protocoldata -run TestBundledDataContainsRequiredSections -count=1` |
 | `TestLoadProtocolDataBuildsIndexes` | `gamedata.LoadProtocolData` 建索引（`protocoldata/protocoldata_test.go:179`） | `go test ./protocoldata -run TestLoadProtocolDataBuildsIndexes -count=1` |
-| `TestConsoleHelpGiveAndQuit` | 控制台 help / give / quit，对应 `cons.Run` 的退出路径（`internal/console/console_test.go:138`、`openfield/main.go:129-130`） | `go test ./internal/console -run TestConsoleHelpGiveAndQuit -count=1` |
+| `TestConsoleHelpGiveAndQuit` | 控制台 help / give / quit，对应 `cons.Run` 的退出路径（`internal/console/console_test.go:138`、`openfield/main.go:131-132`） | `go test ./internal/console -run TestConsoleHelpGiveAndQuit -count=1` |
 | `TestConsolePhotoQuotaReset` | 控制台照片配额重置命令（`internal/console/console_test.go:230`） | `go test ./internal/console -run TestConsolePhotoQuotaReset -count=1` |
 | `TestCompare` | `0.1.4-beta5-gabc1234`、`0.1.0`、`1.0.9` vs `1.0.10` 等语义化版本比较与非法输入（`internal/updatecheck/updatecheck_test.go`） | `go test ./internal/updatecheck -run TestCompare -count=1` |
 | `TestFetchUsesOneRequestAndParsesTag` | `httptest` 本地假服务验证一次请求与 `tag_name` 解析（`internal/updatecheck/updatecheck_test.go`） | `go test ./internal/updatecheck -run TestFetchUsesOneRequestAndParsesTag -count=1` |
@@ -387,6 +387,8 @@ graph TD
 | `TestCheckFallsBackAfterAPIThrottled` | API 返回 403 后回退发布页且只写一条新版本日志（`internal/updatecheck/updatecheck_test.go`） | `go test ./internal/updatecheck -run TestCheckFallsBackAfterAPIThrottled -count=1` |
 | `TestCheckFallsBackAfterAPIConnectionFailure` | API 连接失败后回退发布页（`internal/updatecheck/updatecheck_test.go`） | `go test ./internal/updatecheck -run TestCheckFallsBackAfterAPIConnectionFailure -count=1` |
 | `TestCheckBothEndpointsFailWritesOneLog` | 两个地址都失败时只写一条日志且启动继续（`internal/updatecheck/updatecheck_test.go`） | `go test ./internal/updatecheck -run TestCheckBothEndpointsFailWritesOneLog -count=1` |
+| `TestCheckLogLanguage` | `zh-Hans` 输出中文、`en-US` 输出英文、未支持值回落英文（`internal/updatecheck/updatecheck_test.go`） | `go test ./internal/updatecheck -run TestCheckLogLanguage -count=1` |
+| `TestResolveLanguage` | `internal/i18n` 的语言解析与旧双语别名回落（`internal/i18n/i18n_test.go`） | `go test ./internal/i18n -run TestResolveLanguage -count=1` |
 
 构建与运行命令
 

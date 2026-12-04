@@ -14,10 +14,10 @@ openfield starts the server, ofdecode reads pcap files and outputs decoded recor
 | --- | --- | --- |
 | `openfield` | Parse `-config` and `-debug`, load the YAML configuration | `openfield/main.go:37-47` |
 | `openfield` | Configure the console and size-based rotating file logging | `openfield/main.go:49-66` |
-| `openfield` | Load the protocol registry and static tables from the built-in container | `openfield/main.go:68`, `openfield/main.go:138-158` |
-| `openfield` | Open storage, construct the Engine and three services, and start them | `openfield/main.go:74-135` |
-| `openfield` | Capture interrupt signals and wait for service goroutines to exit | `openfield/main.go:71-72`, `openfield/main.go:132-135` |
-| `openfield` | Start one asynchronous update check and log its result when enabled | `openfield/main.go:100-100` |
+| `openfield` | Load the protocol registry and static tables from the built-in container | `openfield/main.go:68`, `openfield/main.go:140-160` |
+| `openfield` | Open storage, construct the Engine and three services, and start them | `openfield/main.go:74-137` |
+| `openfield` | Capture interrupt signals and wait for service goroutines to exit | `openfield/main.go:71-72`, `openfield/main.go:134-137` |
+| `openfield` | Start one asynchronous update check and log its result when enabled | `openfield/main.go:102-102` |
 | `ofdecode` | List all `MsgID` to ProtoName mappings | `ofdecode/main.go:80-87` |
 | `ofdecode` | Filter TCP streams in the pcap by port and host, then reassemble and decode them into `DecodedRecord` | `ofdecode/main.go:97-138`, `ofdecode/main.go:163-235` |
 | `ofdecode` | Output JSONL or a console summary, redacting as needed | `ofdecode/main.go:140-160`, `ofdecode/main.go:238-272` |
@@ -28,13 +28,13 @@ openfield starts the server, ofdecode reads pcap files and outputs decoded recor
 
 | Item not handled | Basis |
 | --- | --- |
-| `openfield` does not parse client assets or generate protocol data from the client directory | At startup it only calls `protocoldata.Load()` to decode the built-in container (`openfield/main.go:138-158`); generation is done by `ofextract` (`ofextract/main.go:88-106`) |
-| `openfield` does not implement HTTP or TCP listening itself | It only hands `dispatchSrv.Start`, `gameTCP.Start`, and `logTCP.Start` to `startService` (`openfield/main.go:111-127`) |
-| `openfield` does not read game tables directly by static table name | It only calls `gamedata.LoadProtocolData(data)` to load them as a whole (`openfield/main.go:153`) |
+| `openfield` does not parse client assets or generate protocol data from the client directory | At startup it only calls `protocoldata.Load()` to decode the built-in container (`openfield/main.go:140-160`); generation is done by `ofextract` (`ofextract/main.go:88-106`) |
+| `openfield` does not implement HTTP or TCP listening itself | It only hands `dispatchSrv.Start`, `gameTCP.Start`, and `logTCP.Start` to `startService` (`openfield/main.go:113-129`) |
+| `openfield` does not read game tables directly by static table name | It only calls `gamedata.LoadProtocolData(data)` to load them as a whole (`openfield/main.go:155`) |
 | `ofdecode` does not read live network data, nor decode streams that are not in the OverField frame format | It only calls `pcapreader.ReadTCPSegments` to read existing files (`ofdecode/main.go:97`) and advances `pos` by the fixed frame format (`ofdecode/main.go:188-233`) |
 | `ofextract` does not write to the client directory | The client directory is used only as input (`ofextract/main.go:2-6`), and the only write targets are the temporary directory and the `-protocoldata` path (`ofextract/main.go:93-97`, `ofextract/main.go:242-249`) |
-| The three entrypoints do not handle game business logic | Business callbacks are constructed by `game.NewEngine` and injected into `netx.NewServer` (`openfield/main.go:103-109`); the `cmd/` directory contains only three `main.go` files |
-| `openfield` does not check versions on the main thread | It always calls `updatecheck.Check` in a separate goroutine after startup, and the switch only decides whether the passed URL allows network access; a check failure does not change startup (`openfield/main.go:100-100`) |
+| The three entrypoints do not handle game business logic | Business callbacks are constructed by `game.NewEngine` and injected into `netx.NewServer` (`openfield/main.go:105-111`); the `cmd/` directory contains only three `main.go` files |
+| `openfield` does not check versions on the main thread | It always calls `updatecheck.Check` in a separate goroutine after startup, and the switch only decides whether the passed URL allows network access; a check failure does not change startup (`openfield/main.go:102-102`) |
 
 ### 1.3 Boundaries with Adjacent Modules
 
@@ -42,15 +42,15 @@ openfield starts the server, ofdecode reads pcap files and outputs decoded recor
 | --- | --- | --- |
 | `internal/config` | `*config.Config` is provided by `config.Load` | `openfield/main.go:41`, `internal/config/config.go:260-276` |
 | `internal/store` | `store.Open` opens a handle based on `cfg.Storage`, closed when main returns | `openfield/main.go:74-84` |
-| `internal/game` | `game.NewEngine` constructs the engine, `engine.SetTables` injects static tables | `openfield/main.go:103-104` |
-| `internal/dispatch` | `NewTokenStore` and `NewServer` construct the HTTP Dispatch | `openfield/main.go:102`, `openfield/main.go:107` |
-| `internal/netx` | `NewServer` constructs the two TCP gateways, `SetDebug` toggles full packet logging | `openfield/main.go:46`, `openfield/main.go:108-109` |
-| `internal/console` | `console.NewWithLanguage` builds the console from `cfg.Console.Language`, and `cons.Run` runs it in the same context | `openfield/main.go:129-130` |
-| `internal/updatecheck` | The URL decided by the switch and the injected version are passed to `updatecheck.Check` | `openfield/main.go:100-100`, `internal/config/config.go:36-39` |
-| `protocoldata` | `Load` / `Decode` / `Inspect` / `Build` / `ClientDataVersion` correspond to reading, decoding, reviewing, building, and version summarization respectively | `openfield/main.go:144`, `ofdecode/main.go:55`, `ofextract/main.go:66`, `ofextract/main.go:235`, `ofextract/main.go:238` |
+| `internal/game` | `game.NewEngine` constructs the engine, `engine.SetTables` injects static tables | `openfield/main.go:105-106` |
+| `internal/dispatch` | `NewTokenStore` and `NewServer` construct the HTTP Dispatch | `openfield/main.go:104`, `openfield/main.go:109` |
+| `internal/netx` | `NewServer` constructs the two TCP gateways, `SetDebug` toggles full packet logging | `openfield/main.go:46`, `openfield/main.go:110-111` |
+| `internal/console` | `console.NewWithLanguage` builds the console from `cfg.Console.Language`, and `cons.Run` runs it in the same context | `openfield/main.go:131-132` |
+| `internal/updatecheck` | The URL decided by the switch and the injected version are passed to `updatecheck.Check` | `openfield/main.go:102-102`, `internal/config/config.go:36-39` |
+| `protocoldata` | `Load` / `Decode` / `Inspect` / `Build` / `ClientDataVersion` correspond to reading, decoding, reviewing, building, and version summarization respectively | `openfield/main.go:146`, `ofdecode/main.go:55`, `ofextract/main.go:66`, `ofextract/main.go:235`, `ofextract/main.go:238` |
 | `pkg/pcapreader` | `ReadTCPSegments` and `ReassembleStream` provide segmentation and stream reassembly | `ofdecode/main.go:97`, `ofdecode/main.go:131` |
 | `pkg/unityfs`, `pkg/il2cppproto` | Manifest parsing, asset bundle reading, and C# network descriptor extraction | `ofextract/main.go:112-161`, `ofextract/main.go:210` |
-| `internal/protocol` | `LoadRegistryBytes` / `LoadRegistry` / `DecodePacketHead` / `DecodeBody` / `MarshalJSON` | `openfield/main.go:149`, `ofdecode/main.go:59`, `ofdecode/main.go:61`, `ofdecode/main.go:193`, `ofdecode/main.go:204`, `ofdecode/main.go:220` |
+| `internal/protocol` | `LoadRegistryBytes` / `LoadRegistry` / `DecodePacketHead` / `DecodeBody` / `MarshalJSON` | `openfield/main.go:151`, `ofdecode/main.go:59`, `ofdecode/main.go:61`, `ofdecode/main.go:193`, `ofdecode/main.go:204`, `ofdecode/main.go:220` |
 
 ## 2. Core Data Structures and Persistence
 
@@ -129,7 +129,7 @@ Other runtime objects
 | `-protocoldata` of `ofextract` writes the container to the target path, and the intermediate directory is removed when `run` returns | `ofextract/main.go:88-106`, `ofextract/main.go:234-251` |
 | `openfield` writes `openfield.log` when `cfg.Log.Dir` is non-empty, with rotation parameters taken from `cfg.Log` | `openfield/main.go:52-66` |
 | The storage handle of `openfield` comes from `store.Open`, with the backend specified by `cfg.Storage.DSN` | `openfield/main.go:74-84`, `internal/config/config.go:225-231` |
-| The built-in protocol data container is a read-only input: at startup it is only decoded, not generated | `openfield/main.go:144-156`, `ofdecode/main.go:54-61` |
+| The built-in protocol data container is a read-only input: at startup it is only decoded, not generated | `openfield/main.go:146-158`, `ofdecode/main.go:54-61` |
 
 ## 3. Protocol and Entrypoint Inventory
 
@@ -170,7 +170,7 @@ There are 3 `flag` calls, located at `main.go:57`, `main.go:58`, and `main.go:59
 
 | Binary | Invocation form | Normal termination | Early termination or return |
 | --- | --- | --- | --- |
-| `openfield` | `go run ./cmd/openfield [-config <path>] [-debug]` | `wg.Wait()` after `<-ctx.Done()` (`openfield/main.go:132-135`) | `log.Fatalf` when `config.Load`, `store.Open`, or `loadStaticData` fails (`openfield/main.go:41-44`, `openfield/main.go:81-83`, `openfield/main.go:144-156`) |
+| `openfield` | `go run ./cmd/openfield [-config <path>] [-debug]` | `wg.Wait()` after `<-ctx.Done()` (`openfield/main.go:134-137`) | `log.Fatalf` when `config.Load`, `store.Open`, or `loadStaticData` fails (`openfield/main.go:41-44`, `openfield/main.go:81-83`, `openfield/main.go:146-158`) |
 | `ofdecode` | `go run ./cmd/ofdecode [-list-opcodes] [-pcap <path>] [-desc <path>] [-port <n>] [-host <ip>] [-out <path>] [-redact]` | `return` after `-list-opcodes` printing (`ofdecode/main.go:86`); output the results after decoding (`ofdecode/main.go:140-160`) | `log.Fatalf` when `loadRegistry` fails (`ofdecode/main.go:75-78`); `log.Fatal` when `-pcap` is not given (`ofdecode/main.go:93-95`) |
 | `ofextract` | `go run ./cmd/ofextract [-inspect <path>]`, or `go run ./cmd/ofextract -client <dir> -protocoldata <path>` | `return` after `-inspect` printing (`ofextract/main.go:65-71`); `run` returns successfully (`ofextract/main.go:80-83`) | `log.Fatal` when `-client` or `-protocoldata` is missing (`ofextract/main.go:73-78`); `log.Fatalf` when `run` fails (`ofextract/main.go:80-83`) |
 
@@ -178,7 +178,7 @@ There are 3 `flag` calls, located at `main.go:57`, `main.go:58`, and `main.go:59
 
 | Binary | Protocol entrypoint | Basis |
 | --- | --- | --- |
-| `openfield` | No hardcoded `MsgID`; `reg` is injected into `game.NewEngine` and both `netx.NewServer` instances, and the startup log prints `len(reg.ByMsgID)` | `openfield/main.go:86-88`, `openfield/main.go:103`, `openfield/main.go:108-109` |
+| `openfield` | No hardcoded `MsgID`; `reg` is injected into `game.NewEngine` and both `netx.NewServer` instances, and the startup log prints `len(reg.ByMsgID)` | `openfield/main.go:86-88`, `openfield/main.go:105`, `openfield/main.go:110-111` |
 | `ofdecode` | No hardcoded `MsgID`; `reg.SortedOpcodes()` lists the mappings, and `DecodePacketHead` and `DecodeBody` parse by frame | `ofdecode/main.go:81-85`, `ofdecode/main.go:193`, `ofdecode/main.go:204` |
 | `ofextract` | No protocol entrypoint; it only extracts `net_full_descriptor_set.bytes` for use by the container | `ofextract/main.go:203-229` |
 
@@ -201,16 +201,16 @@ There are 3 `flag` calls, located at `main.go:57`, `main.go:58`, and `main.go:59
 | `storage.max_open_conns` | `0` | `MaxOpenConns` (`openfield/main.go:77`) | Falls back to `Default()` (`internal/config/config.go:228`) |
 | `storage.max_idle_conns` | `0` | `MaxIdleConns` (`openfield/main.go:78`) | Falls back to `Default()` (`internal/config/config.go:229`) |
 | `storage.conn_max_lifetime_seconds` | `3600` | Multiplied by `time.Second` to obtain `ConnMaxLifetime` (`openfield/main.go:79`) | Falls back to `Default()` (`internal/config/config.go:230`) |
-| `gateway.listen_addr` | `0.0.0.0:11001` | Address for `netx.NewServer("game-tcp", ...)` (`openfield/main.go:108`) | Falls back to `Default()` (`internal/config/config.go:219`) |
-| `gateway.log_listen_addr` | `0.0.0.0:21001` | Address for `netx.NewServer("log-tcp", ...)` (`openfield/main.go:109`); started only when non-empty and different from `ListenAddr` (`openfield/main.go:125-127`) | When empty, `log-tcp` startup is skipped (`openfield/main.go:125`) |
-| `gateway.snappy_threshold_bytes` | `1024` | Passed to both `netx.NewServer` instances (`openfield/main.go:108-109`) | Falls back to `Default()` (`internal/config/config.go:221`) |
-| `gateway.read_timeout_seconds` | `300` | Multiplied by `time.Second` to obtain `readTimeout` (`openfield/main.go:106`) | Falls back to `Default()` (`internal/config/config.go:222`) |
+| `gateway.listen_addr` | `0.0.0.0:11001` | Address for `netx.NewServer("game-tcp", ...)` (`openfield/main.go:110`) | Falls back to `Default()` (`internal/config/config.go:219`) |
+| `gateway.log_listen_addr` | `0.0.0.0:21001` | Address for `netx.NewServer("log-tcp", ...)` (`openfield/main.go:111`); started only when non-empty and different from `ListenAddr` (`openfield/main.go:127-129`) | When empty, `log-tcp` startup is skipped (`openfield/main.go:127`) |
+| `gateway.snappy_threshold_bytes` | `1024` | Passed to both `netx.NewServer` instances (`openfield/main.go:110-111`) | Falls back to `Default()` (`internal/config/config.go:221`) |
+| `gateway.read_timeout_seconds` | `300` | Multiplied by `time.Second` to obtain `readTimeout` (`openfield/main.go:108`) | Falls back to `Default()` (`internal/config/config.go:222`) |
 | `server.region` | `jp_global_prod` | Startup log (`openfield/main.go:88`) | Falls back to `Default()` (`internal/config/config.go:195`) |
 | `server.program_version` / `server.patch_version` | `2026-10-24-12-00-58` / `2026-11-25-17-28-12` | `CurrentVersion()` is included in the startup log (`openfield/main.go:88`, `internal/config/config.go:281-286`) | When `PatchVersion` is empty, `CurrentVersion()` returns only `ProgramVersion` (`internal/config/config.go:282-285`) |
-| `dispatch.*` | See `internal/config/config.go:202-217` | `cfg` is passed in full to `dispatch.NewServer` (`openfield/main.go:107`) | Falls back to the corresponding fields of `Default()` (`internal/config/config.go:202-217`) |
-| `update_check.enabled` | `true` | On by default; when true, `updatecheck.CheckDefault` is called with built-in endpoints (`openfield/main.go:98`) | An explicit `false` calls `Check` with empty URLs and stays silent (`internal/config/config.go:253`) |
+| `dispatch.*` | See `internal/config/config.go:202-217` | `cfg` is passed in full to `dispatch.NewServer` (`openfield/main.go:109`) | Falls back to the corresponding fields of `Default()` (`internal/config/config.go:202-217`) |
+| `update_check.enabled` | `true` | On by default; when true, `updatecheck.CheckDefault` is called with built-in endpoints (`openfield/main.go:100`) | An explicit `false` calls `Check` with empty URLs and stays silent (`internal/config/config.go:253`) |
 
-The update check runs in a separate goroutine after the startup log: both check endpoints are built into `internal/updatecheck` and are not configurable; an unknown version (`dev` or empty) always prints one prompt regardless of the switch without making a request; with the switch off and a known version the check stays silent with zero outbound traffic; with the switch on, `CheckDefault` tries the built-in API endpoint first, and a non-2xx response, throttling, timeout, parse failure, or empty tag falls back once to the built-in release page endpoint, which takes the tag from `/releases/tag/` in the final URL without reading the body; a final host mismatch or missing tag segment is an error; only the version is taken and release notes are never read, a successful fallback writes no intermediate log, and a final failure writes one line without affecting startup; version comparison uses `golang.org/x/mod/semver`, comparing core parts numerically and prereleases by semver rules; two commit builds are ordered by the prerelease string rather than real commit time, which only matters when the core version and beta count match
+The update check runs in a separate goroutine after the startup log, and its log language follows `console.language`: `internal/i18n` normalizes the value and `internal/updatecheck` selects one side of its own Chinese and English tables to render a single-language line; both check endpoints are built into `internal/updatecheck` and are not configurable; an unknown version (`dev` or empty) always prints one prompt regardless of the switch without making a request; with the switch off and a known version the check stays silent with zero outbound traffic; with the switch on, `CheckDefault` tries the built-in API endpoint first, and a non-2xx response, throttling, timeout, parse failure, or empty tag falls back once to the built-in release page endpoint, which takes the tag from `/releases/tag/` in the final URL without reading the body; a final host mismatch or missing tag segment is an error; only the version is taken and release notes are never read, a successful fallback writes no intermediate log, and a final failure writes one line without affecting startup; version comparison uses `golang.org/x/mod/semver`, comparing core parts numerically and prereleases by semver rules; two commit builds are ordered by the prerelease string rather than real commit time, which only matters when the core version and beta count match
 
 ### 4.2 Static Data Sources
 
@@ -218,8 +218,8 @@ The source of the three entrypoints contains no logic that reads by static table
 
 | Source | Purpose | Behavior when missing |
 | --- | --- | --- |
-| Built-in container `protocoldata/tables.gz` | After `protocoldata.Load()`, obtain `NetDescriptors()`, then construct the registry and static tables separately (`openfield/main.go:144-156`) | When `Load` fails, `log.Fatalf` suggests running `cmd/ofextract` (`openfield/main.go:145-147`); descriptor or table load failures also terminate (`openfield/main.go:150-156`) |
-| Network descriptors in the container | `protocol.LoadRegistryBytes(data.NetDescriptors())` (`openfield/main.go:149`); `ofdecode` takes the same path for `OFPD` containers (`ofdecode/main.go:54-60`) | `log.Fatalf` on decode failure (`openfield/main.go:150-152`); bare descriptors use `protocol.LoadRegistry(path)` (`ofdecode/main.go:61`) |
+| Built-in container `protocoldata/tables.gz` | After `protocoldata.Load()`, obtain `NetDescriptors()`, then construct the registry and static tables separately (`openfield/main.go:146-158`) | When `Load` fails, `log.Fatalf` suggests running `cmd/ofextract` (`openfield/main.go:147-149`); descriptor or table load failures also terminate (`openfield/main.go:152-158`) |
+| Network descriptors in the container | `protocol.LoadRegistryBytes(data.NetDescriptors())` (`openfield/main.go:151`); `ofdecode` takes the same path for `OFPD` containers (`ofdecode/main.go:54-60`) | `log.Fatalf` on decode failure (`openfield/main.go:152-154`); bare descriptors use `protocol.LoadRegistry(path)` (`ofdecode/main.go:61`) |
 | Resource path prefixes of `ofextract`'s `targetSpecs` | Filter the three TextAsset categories `pb` / `config` / `tables` (`ofextract/main.go:35-54`, `ofextract/main.go:125-133`) | When `ResolveBundleFile` fails for a single bundle, print a WARN and skip it (`ofextract/main.go:138-142`) |
 | `ofextract`'s `extract_meta.txt` | Records the bundle version, manifest version, and extraction count so the container can record its source version (`ofextract/main.go:164-172`) | When `ClientDataVersion(rawDir)` is empty, print a WARN and the container records an empty source version (`ofextract/main.go:235-237`) |
 
@@ -235,22 +235,22 @@ The source of the three entrypoints contains no logic that reads by static table
 | 2 | `config.Load(*cfgPath)`; `log.Fatalf` on failure | `openfield/main.go:41-44` |
 | 3 | Call `netx.SetDebug(true)` when the OR of `cfg.Log.Debug` and `*debugFlag` is true | `openfield/main.go:45-47` |
 | 4 | When `cfg.Log.Dir` is non-empty, `os.MkdirAll`, then `log.SetOutput(io.MultiWriter(os.Stderr, &lumberjack.Logger{...}))` | `openfield/main.go:52-66` |
-| 5 | `loadStaticData()`: `protocoldata.Load()` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)` | `openfield/main.go:68`, `openfield/main.go:143-158` |
+| 5 | `loadStaticData()`: `protocoldata.Load()` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)` | `openfield/main.go:68`, `openfield/main.go:145-160` |
 | 6 | `signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)`, `defer stop()` | `openfield/main.go:71-72` |
 | 7 | `store.Open(ctx, store.Config{...})`, `defer st.Close()` | `openfield/main.go:74-84` |
 | 8 | Print version and static data counts | `openfield/main.go:86-88` |
-| 9 | Derive `checkURL` from the switch, then `go updatecheck.Check(ctx, checkURL, version, log.Printf)` | `openfield/main.go:100-100` |
-| 10 | `tokens := dispatch.NewTokenStore(st)` | `openfield/main.go:102` |
-| 11 | `engine := game.NewEngine(cfg, reg, tokens, st)`, `engine.SetTables(tables)` | `openfield/main.go:103-104` |
-| 12 | `readTimeout := time.Duration(cfg.Gateway.ReadTimeoutSeconds) * time.Second` | `openfield/main.go:106` |
-| 13 | `dispatchSrv := dispatch.NewServer(cfg, tokens)`, constructing the HTTP Dispatch | `openfield/main.go:107` |
-| 14 | `gameTCP := netx.NewServer("game-tcp", cfg.Gateway.ListenAddr, reg, engine, ...)` | `openfield/main.go:108` |
-| 15 | `logTCP := netx.NewServer("log-tcp", cfg.Gateway.LogListenAddr, reg, engine, ...)` | `openfield/main.go:109` |
-| 16 | Define `wg` and `startService`: call `wg.Add(1)` first, then start a goroutine that calls `fn(ctx)` | `openfield/main.go:111-121` |
-| 17 | `startService("dispatch", dispatchSrv.Start)` and `startService("game-tcp", gameTCP.Start)` | `openfield/main.go:124-125` |
-| 18 | Start `logTCP.Start` when `cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr` | `openfield/main.go:126-128` |
-| 19 | `console.NewWithLanguage(engine, cfg.Console.Language)`, `go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:130-131` |
-| 20 | `<-ctx.Done()` → print shutdown log → `wg.Wait()` → print completion log | `openfield/main.go:133-136` |
+| 9 | Derive `checkURL` from the switch, then `go updatecheck.Check(ctx, checkURL, version, log.Printf)` | `openfield/main.go:102-102` |
+| 10 | `tokens := dispatch.NewTokenStore(st)` | `openfield/main.go:104` |
+| 11 | `engine := game.NewEngine(cfg, reg, tokens, st)`, `engine.SetTables(tables)` | `openfield/main.go:105-106` |
+| 12 | `readTimeout := time.Duration(cfg.Gateway.ReadTimeoutSeconds) * time.Second` | `openfield/main.go:108` |
+| 13 | `dispatchSrv := dispatch.NewServer(cfg, tokens)`, constructing the HTTP Dispatch | `openfield/main.go:109` |
+| 14 | `gameTCP := netx.NewServer("game-tcp", cfg.Gateway.ListenAddr, reg, engine, ...)` | `openfield/main.go:110` |
+| 15 | `logTCP := netx.NewServer("log-tcp", cfg.Gateway.LogListenAddr, reg, engine, ...)` | `openfield/main.go:111` |
+| 16 | Define `wg` and `startService`: call `wg.Add(1)` first, then start a goroutine that calls `fn(ctx)` | `openfield/main.go:113-123` |
+| 17 | `startService("dispatch", dispatchSrv.Start)` and `startService("game-tcp", gameTCP.Start)` | `openfield/main.go:126-127` |
+| 18 | Start `logTCP.Start` when `cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr` | `openfield/main.go:128-130` |
+| 19 | `console.NewWithLanguage(engine, cfg.Console.Language)`, `go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:132-133` |
+| 20 | `<-ctx.Done()` → print shutdown log → `wg.Wait()` → print completion log | `openfield/main.go:135-138` |
 
 ```mermaid
 graph TD
@@ -274,9 +274,9 @@ graph TD
 | Trigger | Action | Source location |
 | --- | --- | --- |
 | `os.Interrupt` or `syscall.SIGTERM` | `signal.NotifyContext` cancels `ctx` | `openfield/main.go:71` |
-| Any service's `fn(ctx)` returns an error | Print `[%s] exited with error` and call `stop()` | `openfield/main.go:116-119` |
-| The console calls the passed-in `stop` | Cancels the same `ctx` | `openfield/main.go:129-130` |
-| `ctx.Done()` closes | Print `[openfield] shutting down...`, then after `wg.Wait()` print `[openfield] stopped cleanly` | `openfield/main.go:132-135` |
+| Any service's `fn(ctx)` returns an error | Print `[%s] exited with error` and call `stop()` | `openfield/main.go:118-121` |
+| The console calls the passed-in `stop` | Cancels the same `ctx` | `openfield/main.go:131-132` |
+| `ctx.Done()` closes | Print `[openfield] shutting down...`, then after `wg.Wait()` print `[openfield] stopped cleanly` | `openfield/main.go:134-137` |
 | Main returns | `defer st.Close()` runs before `defer stop()` | `openfield/main.go:72`, `openfield/main.go:84` |
 
 ### 5.3 `ofdecode` Decode Chain
@@ -335,14 +335,14 @@ Extension rules of `assetFileName`
 
 | Object | Running goroutine | Description | Source location |
 | --- | --- | --- | --- |
-| `dispatchSrv.Start`, `gameTCP.Start`, `logTCP.Start` | `startService` starts one goroutine each | Each service does `wg.Add(1)` and `defer wg.Done()` on return | `openfield/main.go:111-127` |
-| `cons.Run` | Independent goroutine | Shares `ctx` and `stop` | `openfield/main.go:130-131` |
-| `updatecheck.Check` | Independent goroutine that always runs after startup | Shares `ctx`, writes only logs, and is not counted in `wg`; the switch disables network access by passing an empty URL | `openfield/main.go:100-100` |
+| `dispatchSrv.Start`, `gameTCP.Start`, `logTCP.Start` | `startService` starts one goroutine each | Each service does `wg.Add(1)` and `defer wg.Done()` on return | `openfield/main.go:113-129` |
+| `cons.Run` | Independent goroutine | Shares `ctx` and `stop` | `openfield/main.go:132-133` |
+| `updatecheck.Check` | Independent goroutine that always runs after startup | Shares `ctx`, writes only logs, and is not counted in `wg`; the switch disables network access by passing an empty URL | `openfield/main.go:102-102` |
 | `signal.NotifyContext` | No goroutine details shown in source | Captures `os.Interrupt` and `syscall.SIGTERM`, returns `ctx` and `stop` | `openfield/main.go:71-72` |
 | `decodeOverFieldStream` | Called per stream within the `main` goroutine | Processes bytes of a single stream in order, with `pos = bodyEnd` advancing monotonically | `ofdecode/main.go:123-133`, `ofdecode/main.go:187-233` |
 | `run` and the extraction steps | Called sequentially within the `main` goroutine | `extractAssets`, `extractNetworkDescriptors`, and `writeContainer` return in order | `ofextract/main.go:99-105` |
 
-No `sync.Mutex` or `sync.RWMutex` locking statements appear in the source of the three entrypoints; the synchronization primitives are only `sync.WaitGroup` (`openfield/main.go:111, 99, 101`) and the `stop` returned by `signal.NotifyContext` (`openfield/main.go:71`)
+No `sync.Mutex` or `sync.RWMutex` locking statements appear in the source of the three entrypoints; the synchronization primitives are only `sync.WaitGroup` (`openfield/main.go:113, 99, 101`) and the `stop` returned by `signal.NotifyContext` (`openfield/main.go:71`)
 
 ### 6.2 Lock Ordering
 
@@ -352,10 +352,10 @@ No `sync.Mutex` or `sync.RWMutex` locking statements appear in the source of the
 
 | Invariant | Implementation | Source location |
 | --- | --- | --- |
-| Main does not exit before all service goroutines return | `wg.Wait()` after `<-ctx.Done()` | `openfield/main.go:132-135` |
-| `log-tcp` starts only when its address is non-empty and differs from the `game-tcp` address | Two comparisons are made before starting | `openfield/main.go:125-127` |
-| An error in any service cancels the context of all services | `stop()` is called within `startService` | `openfield/main.go:112-121` |
-| Both TCP gateways share the same `engine` and `reg` | The same variables are passed at construction | `openfield/main.go:103-109` |
+| Main does not exit before all service goroutines return | `wg.Wait()` after `<-ctx.Done()` | `openfield/main.go:134-137` |
+| `log-tcp` starts only when its address is non-empty and differs from the `game-tcp` address | Two comparisons are made before starting | `openfield/main.go:127-129` |
+| An error in any service cancels the context of all services | `stop()` is called within `startService` | `openfield/main.go:114-123` |
+| Both TCP gateways share the same `engine` and `reg` | The same variables are passed at construction | `openfield/main.go:105-111` |
 | Decoded records are stably sorted by the `Timestamp` string | `sort.SliceStable` | `ofdecode/main.go:136-138` |
 | A stream stops advancing when frame parsing fails | All three `break` statements exit the loop directly | `ofdecode/main.go:191`, `ofdecode/main.go:195`, `ofdecode/main.go:200` |
 | The parent directory exists before the container is written | `os.MkdirAll` when `dir` is non-empty and not `.` | `ofextract/main.go:242-246` |
@@ -377,7 +377,7 @@ To be confirmed: `redactMap` recurses only into `map[string]any` and map element
 | `TestDecodeRejectsCorruption` | Corrupted containers are rejected (`protocoldata/protocoldata_test.go:96`) | `go test ./protocoldata -run TestDecodeRejectsCorruption -count=1` |
 | `TestBundledDataContainsRequiredSections` | The built-in container contains the required sections (`protocoldata/protocoldata_test.go:144`) | `go test ./protocoldata -run TestBundledDataContainsRequiredSections -count=1` |
 | `TestLoadProtocolDataBuildsIndexes` | `gamedata.LoadProtocolData` builds indexes (`protocoldata/protocoldata_test.go:179`) | `go test ./protocoldata -run TestLoadProtocolDataBuildsIndexes -count=1` |
-| `TestConsoleHelpGiveAndQuit` | Console help / give / quit, corresponding to the exit path of `cons.Run` (`internal/console/console_test.go:138`, `openfield/main.go:129-130`) | `go test ./internal/console -run TestConsoleHelpGiveAndQuit -count=1` |
+| `TestConsoleHelpGiveAndQuit` | Console help / give / quit, corresponding to the exit path of `cons.Run` (`internal/console/console_test.go:138`, `openfield/main.go:131-132`) | `go test ./internal/console -run TestConsoleHelpGiveAndQuit -count=1` |
 | `TestConsolePhotoQuotaReset` | Console photo quota reset command (`internal/console/console_test.go:230`) | `go test ./internal/console -run TestConsolePhotoQuotaReset -count=1` |
 | `TestCompare` | Semantic version comparison of `0.1.4-beta5-gabc1234`, `0.1.0`, `1.0.9` vs `1.0.10`, and invalid inputs (`internal/updatecheck/updatecheck_test.go`) | `go test ./internal/updatecheck -run TestCompare -count=1` |
 | `TestFetchUsesOneRequestAndParsesTag` | A local `httptest` server verifies one request and `tag_name` parsing (`internal/updatecheck/updatecheck_test.go`) | `go test ./internal/updatecheck -run TestFetchUsesOneRequestAndParsesTag -count=1` |
@@ -387,6 +387,8 @@ To be confirmed: `redactMap` recurses only into `map[string]any` and map element
 | `TestCheckFallsBackAfterAPIThrottled` | An API 403 falls back to the release page and writes one newer-version line (`internal/updatecheck/updatecheck_test.go`) | `go test ./internal/updatecheck -run TestCheckFallsBackAfterAPIThrottled -count=1` |
 | `TestCheckFallsBackAfterAPIConnectionFailure` | An API connection failure falls back to the release page (`internal/updatecheck/updatecheck_test.go`) | `go test ./internal/updatecheck -run TestCheckFallsBackAfterAPIConnectionFailure -count=1` |
 | `TestCheckBothEndpointsFailWritesOneLog` | When both endpoints fail, one log line is written and startup continues (`internal/updatecheck/updatecheck_test.go`) | `go test ./internal/updatecheck -run TestCheckBothEndpointsFailWritesOneLog -count=1` |
+| `TestCheckLogLanguage` | `zh-Hans` renders Chinese, `en-US` renders English, and unsupported values fall back to English (`internal/updatecheck/updatecheck_test.go`) | `go test ./internal/updatecheck -run TestCheckLogLanguage -count=1` |
+| `TestResolveLanguage` | Language resolution in `internal/i18n` and fallback of legacy bilingual aliases (`internal/i18n/i18n_test.go`) | `go test ./internal/i18n -run TestResolveLanguage -count=1` |
 
 Build and run commands
 
