@@ -714,6 +714,62 @@ func TestDispatchMobileVersionAndLANHostAdaptation(t *testing.T) {
 	}
 }
 
+// TestDispatchAndroidVersionAndPCDefault 验证安卓 os=1 与 PC 缺省的 currentVersion 解析
+// 安卓补丁版本按 os 替换，程序版本继续回显客户端上报值，PC 缺省保持配置值
+//
+// TestDispatchAndroidVersionAndPCDefault verifies currentVersion resolution for Android os=1 and the PC default
+// The Android patch version is replaced by os while the program version echoes the client, and the PC default keeps the configured value
+func TestDispatchAndroidVersionAndPCDefault(t *testing.T) {
+	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
+
+	form := url.Values{}
+	form.Set("version", "2026-10-24-14-26-45")
+	form.Set("os", "1")
+	form.Set("accountType", "17777")
+
+	req := httptest.NewRequest(http.MethodPost, "/dispatch/client_hot_update", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var hot map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &hot); err != nil {
+		t.Fatalf("hot_update json: %v", err)
+	}
+	wantAndroid := "2026-10-24-14-26-45_2026-11-25-17-28-15"
+	if hot["currentVersion"] != wantAndroid {
+		t.Fatalf("hot_update currentVersion = %v, want %s", hot["currentVersion"], wantAndroid)
+	}
+
+	regReq := httptest.NewRequest(http.MethodPost, "/dispatch/region_info", strings.NewReader(form.Encode()))
+	regReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	regRec := httptest.NewRecorder()
+	h.ServeHTTP(regRec, regReq)
+	var reg map[string]any
+	if err := json.Unmarshal(regRec.Body.Bytes(), &reg); err != nil {
+		t.Fatalf("region_info json: %v", err)
+	}
+	if reg["currentVersion"] != wantAndroid {
+		t.Fatalf("region_info currentVersion = %v, want %s", reg["currentVersion"], wantAndroid)
+	}
+
+	pcForm := url.Values{}
+	pcForm.Set("version", "2026-10-24-12-00-58")
+	pcForm.Set("os", "0")
+	pcForm.Set("accountType", "16666")
+	pcReq := httptest.NewRequest(http.MethodPost, "/dispatch/client_hot_update", strings.NewReader(pcForm.Encode()))
+	pcReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	pcRec := httptest.NewRecorder()
+	h.ServeHTTP(pcRec, pcReq)
+	var pcHot map[string]any
+	if err := json.Unmarshal(pcRec.Body.Bytes(), &pcHot); err != nil {
+		t.Fatalf("pc hot_update json: %v", err)
+	}
+	wantPC := "2026-10-24-12-00-58_2026-11-25-17-28-12"
+	if pcHot["currentVersion"] != wantPC {
+		t.Fatalf("pc hot_update currentVersion = %v, want %s", pcHot["currentVersion"], wantPC)
+	}
+}
+
 // TestMobileSDKv2LoginAndVisitorFlow 验证 QuickSDK Mobile v2 游客注册、账号登录与令牌解析闭环
 //
 // TestMobileSDKv2LoginAndVisitorFlow verifies QuickSDK Mobile v2 visitor/login responses and TokenStore resolution
