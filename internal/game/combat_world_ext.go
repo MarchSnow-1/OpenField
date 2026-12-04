@@ -188,6 +188,18 @@ func (e *Engine) loadWorldExt(pid uint32) WorldExtState {
 				if st.SceneBoxRefreshTimes == nil {
 					st.SceneBoxRefreshTimes = make(map[string]int64)
 				}
+				// 旧存档的宝箱刷新时间是秒级，客户端按毫秒解析
+				// 秒级同时表示该箱在旧流程里已经发货，读取时先补拾取账本再归一单位
+				// Legacy archives stored treasure refresh times in seconds while the client parses milliseconds
+				// A second-level value also means the box was already granted by the old flow, so register the pickup ledger before normalizing the unit
+				for key, ts := range st.SceneBoxRefreshTimes {
+					if ts > 0 && ts < exploreMilliThreshold {
+						e.migrateLegacyTreasurePickKey(pid, key)
+					}
+					if normalized := normalizeTreasureRefreshUnixMilli(ts); normalized != ts {
+						st.SceneBoxRefreshTimes[key] = normalized
+					}
+				}
 				if st.TreasureAchieves == nil {
 					st.TreasureAchieves = make(map[uint32]bool)
 				}
@@ -216,6 +228,21 @@ func (e *Engine) saveWorldExt(pid uint32, st WorldExtState) {
 	if raw, err := json.Marshal(st); err == nil {
 		_ = e.store.SetArchiveKV(context.Background(), pid, worldExtNamespace, worldExtKey, string(raw))
 	}
+}
+
+// normalizeTreasureRefreshUnixMilli 把旧存档的秒级宝箱刷新时间提升为毫秒
+// 时间戳小于毫秒阈值时视为 Unix 秒，非正值按零处理，已是毫秒的值保持原样
+//
+// normalizeTreasureRefreshUnixMilli upgrades second-level treasure refresh times from older archives to milliseconds
+// Values below the millisecond threshold are treated as Unix seconds, non-positive values become zero, and existing millisecond values stay unchanged
+func normalizeTreasureRefreshUnixMilli(ts int64) int64 {
+	if ts <= 0 {
+		return 0
+	}
+	if ts < exploreMilliThreshold {
+		return ts * 1000
+	}
+	return ts
 }
 
 // sceneOpenedBoxKey 用场景编号与场景内索引构造场景宝箱状态键

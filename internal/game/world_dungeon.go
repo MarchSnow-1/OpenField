@@ -645,6 +645,25 @@ type WorldState struct {
 	IntervalDone        uint32                  `json:"interval_done"`
 }
 
+// migrateLegacyTreasurePickKey 按场景与索引补登记箱子粒度的拾取账本
+// 键来自 scene_opened_boxes 的 scene:index，旧秒级刷新时间表示该箱已按旧流程发货
+//
+// migrateLegacyTreasurePickKey registers a box-scoped pickup key from the scene and index of a scene ledger entry
+// The key comes from scene_opened_boxes as scene:index, and a second-level refresh time means the box was already granted by the old flow
+func (e *Engine) migrateLegacyTreasurePickKey(pid uint32, key string) {
+	parts := strings.Split(key, ":")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return
+	}
+	st := e.loadWorldState(pid)
+	newKey := "pick:" + parts[0] + ":" + parts[1]
+	if st.ClaimedBoxes[newKey] {
+		return
+	}
+	st.ClaimedBoxes[newKey] = true
+	e.saveWorldState(pid, st)
+}
+
 func (e *Engine) loadWorldState(pid uint32) WorldState {
 	st := WorldState{
 		CollectedItems:      make(map[uint32]bool),
@@ -688,6 +707,22 @@ func (e *Engine) loadWorldState(pid uint32) WorldState {
 				}
 				if st.ClaimedBoxes == nil {
 					st.ClaimedBoxes = make(map[string]bool)
+				}
+				// 兜底迁移：旧拾取键带箱型、地点与 pickIndex，补登记按箱子粒度的键避免同一箱二次发货
+				// Fallback migration: legacy pickup keys carry box type, location, and pickIndex, so register the box-scoped key to prevent a second grant
+				legacyPickKeys := make([]string, 0)
+				for key, claimed := range st.ClaimedBoxes {
+					if !claimed || !strings.HasPrefix(key, "pick:") {
+						continue
+					}
+					parts := strings.Split(key, ":")
+					if len(parts) <= 3 {
+						continue
+					}
+					legacyPickKeys = append(legacyPickKeys, "pick:"+parts[1]+":"+parts[3])
+				}
+				for _, key := range legacyPickKeys {
+					st.ClaimedBoxes[key] = true
 				}
 				if st.BlessTreeNodes == nil {
 					st.BlessTreeNodes = make(map[uint32][]uint32)
