@@ -71,3 +71,11 @@ log:
   max_backups: 10
   max_age_days: 14
   compress: true
+
+# 控制台语言：只支持 zh-Hans 仅输出中文与 en-US 仅输出英文
+# 留空或填入未支持的值时回落到 en-US；运行时 language 命令的优先级高于此项
+#
+# Console language: only zh-Hans for Chinese output and en-US for English output are supported
+# An empty or unsupported value falls back to en-US; the runtime language command takes precedence
+console:
+  language: "en-US"

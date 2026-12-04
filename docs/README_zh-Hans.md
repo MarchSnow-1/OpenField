@@ -40,6 +40,7 @@
 | `internal/config-and-store/store.md` | `Store` 接口、SQLite/MySQL 方言、4 张 SQL 表与 `player_kv` 命名空间/key 约定 |
 | `internal/netx-and-dispatch/netx.md` | TCP 帧格式、`PacketHead` 的 `flag` 位掩码、Snappy、序列号、会话与出站队列 |
 | `internal/netx-and-dispatch/dispatch-and-http.md` | 31 条 HTTP Dispatch 路由、OAuth 回跳白名单、控制台与 `protocol.Registry` 编解码入口 |
+| `internal/console/console_i18n.md` | 控制台文案查表、中英条目对齐、语言优先级与 `language` 命令 |
 
 ### 2.4 静态数据
 

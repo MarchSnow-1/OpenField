@@ -43,7 +43,7 @@ openfield starts the server, ofdecode reads pcap files and outputs decoded recor
 | `internal/game` | `game.NewEngine` constructs the engine, `engine.SetTables` injects static tables | `openfield/main.go:89-90` |
 | `internal/dispatch` | `NewTokenStore` and `NewServer` construct the HTTP Dispatch | `openfield/main.go:88`, `openfield/main.go:93` |
 | `internal/netx` | `NewServer` constructs the two TCP gateways, `SetDebug` toggles full packet logging | `openfield/main.go:45`, `openfield/main.go:94-95` |
-| `internal/console` | `console.New` and `cons.Run` run the interactive console in the same context | `openfield/main.go:115-116` |
+| `internal/console` | `console.NewWithLanguage` builds the console from `cfg.Console.Language`, and `cons.Run` runs it in the same context | `openfield/main.go:115-116` |
 | `protocoldata` | `Load` / `Decode` / `Inspect` / `Build` / `ClientDataVersion` correspond to reading, decoding, reviewing, building, and version summarization respectively | `openfield/main.go:130`, `ofdecode/main.go:54`, `ofextract/main.go:65`, `ofextract/main.go:229`, `ofextract/main.go:232` |
 | `pkg/pcapreader` | `ReadTCPSegments` and `ReassembleStream` provide segmentation and stream reassembly | `ofdecode/main.go:91`, `ofdecode/main.go:125` |
 | `pkg/unityfs`, `pkg/il2cppproto` | Manifest parsing, asset bundle reading, and C# network descriptor extraction | `ofextract/main.go:106-155`, `ofextract/main.go:204` |
@@ -241,7 +241,7 @@ The source of the three entrypoints contains no logic that reads by static table
 | 15 | Define `wg` and `startService`: call `wg.Add(1)` first, then start a goroutine that calls `fn(ctx)` | `openfield/main.go:97-107` |
 | 16 | `startService("dispatch", dispatchSrv.Start)` and `startService("game-tcp", gameTCP.Start)` | `openfield/main.go:109-110` |
 | 17 | Start `logTCP.Start` when `cfg.Gateway.LogListenAddr != "" && cfg.Gateway.LogListenAddr != cfg.Gateway.ListenAddr` | `openfield/main.go:111-113` |
-| 18 | `console.New(engine)`, `go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:115-116` |
+| 18 | `console.NewWithLanguage(engine, cfg.Console.Language)`, `go cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `openfield/main.go:115-116` |
 | 19 | `<-ctx.Done()` → print shutdown log → `wg.Wait()` → print completion log | `openfield/main.go:118-121` |
 
 ```mermaid

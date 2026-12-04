@@ -15,7 +15,7 @@
 | 移动端 QuickSDK v2 兼容路由 | `internal/dispatch/server.go:436-447`、`internal/dispatch/server.go:961-1083` | 6 条登录注册路由、初始化、在线上报与 `/v2/` 兜底 |
 | 账号与会话令牌 | `internal/dispatch/server.go:45-321` | `TokenStore` 管理 `UID`、`Username`、`Token`，注入 `store.AccountStore` 时走统一存储 |
 | 本地 443 HTTPS 证书 | `internal/dispatch/tls.go:25-94` | 已有证书文件则加载，否则生成自签名 ECDSA 证书并落盘 |
-| 交互式控制台 | `internal/console/console.go:44-133` | `Console.Execute` 分派 help、give、online、tp、scenes、items、account、photo、tps、debug、quit 命令 |
+| 交互式控制台 | `internal/console/console.go:46-157` | `Console.Execute` 分派 help、give、online、tp、scenes、items、account、photo、tps、debug、quit 命令 |
 | 动态协议注册表 | `internal/protocol/registry.go:48-377` | 加载 FileDescriptorSet、建立 MsgID 双向索引、编解码 `PacketHead` 与业务载荷 |
 
 ### 1.2 不负责的范围
@@ -26,15 +26,15 @@
 | 不负责 `1001 VerifyLoginTokenReq` 及后续业务逻辑 | TCP 入口在 `internal/game/engine.go:438-439`，令牌校验在 `internal/game/engine.go:1109-1119`，本模块只提供 `ResolveByToken`（`internal/dispatch/server.go:123-140`） |
 | 不负责游戏 TCP 与日志 TCP 的监听 | `cmd/openfield/main.go:94-95` 构造 `netx.NewServer`，`cmd/openfield/main.go:110-113` 启动它们 |
 | 不负责静态表解析 | `cmd/openfield/main.go:124-143` 的 `loadStaticData` 解码 `protocoldata/tables.gz`，本模块不读取表文件 |
-| 不负责账号密码的交互输入 | `Console.Run` 只从 `io.Reader` 读行（`internal/console/console.go:58-69`），`AccountSession` 的签发由 HTTP OAuth 与 `TokenStore` 完成 |
+| 不负责账号密码的交互输入 | `Console.Run` 只从 `io.Reader` 读行（`internal/console/console.go:79-96`），`AccountSession` 的签发由 HTTP OAuth 与 `TokenStore` 完成 |
 
 ### 1.3 与相邻模块的边界
 
 | 相邻模块 | 边界 | 源码依据 |
 | --- | --- | --- |
 | `internal/store` | `TokenStore` 通过 `store.AccountStore` 接口读写账号与令牌，不直接打开数据库 | `internal/dispatch/server.go:58`、`internal/dispatch/server.go:86-101`、`cmd/openfield/main.go:72-88` |
-| `internal/game` | 控制台通过 15 个方法的 `Target` 接口调用引擎，引擎同时作为 `TokenStore` 的持有者 | `internal/console/console.go:23-39`、`cmd/openfield/main.go:88-89`、`cmd/openfield/main.go:115-116` |
-| `internal/netx` | 控制台的 `debug` 命令调用 `netx.SetDebug` / `netx.DebugEnabled` 切换全局报文日志开关 | `internal/console/console.go:16-17`、`internal/console/console.go:284-303` |
+| `internal/game` | 控制台通过 15 个方法的 `Target` 接口调用引擎，引擎同时作为 `TokenStore` 的持有者 | `internal/console/console.go:25-44`、`cmd/openfield/main.go:88-89`、`cmd/openfield/main.go:115-116` |
+| `internal/netx` | 控制台的 `debug` 命令调用 `netx.SetDebug` / `netx.DebugEnabled` 切换全局报文日志开关 | `internal/console/console.go:18-19`、`internal/console/console.go:279-299` |
 | `internal/protocol` | 注册表由 `cmd/openfield/main.go:135` 构造并注入引擎与两个 TCP 服务，HTTP 路由不直接调用注册表 | `cmd/openfield/main.go:88-95` |
 | `protocoldata` | 描述符字节来自 `protocoldata.Load()` 的 `NetDescriptors()`，注册表不自己解析容器格式 | `cmd/openfield/main.go:130-137` |
 
@@ -65,9 +65,9 @@
 | `Server` | `tokens` | `*TokenStore` | 328 | 供 OAuth 登录、令牌校验与移动端登录使用 |
 | `Server` | `srv` | `*http.Server` | 329 | HTTP 监听实例，地址为 `cfg.Dispatch.ListenAddr`（`server.go:345`） |
 | `Server` | `tlsSrv` | `*http.Server` | 330 | 仅当 `cfg.Dispatch.OAuthListenAddr` 非空时构造（`server.go:352-361`） |
-| `Console` | `target` | `Target` | 45 | `New(target)` 注入（`console.go:51-53`），15 个方法定义见 `internal/console/console.go:23-39` |
+| `Console` | `target` | `Target` | 45 | `New(target)` 注入（`console.go:56-61`），15 个方法定义见 `internal/console/console.go:25-44` |
 
-`Console` 的 `Target` 方法：`OnlinePlayers`、`GrantItem`、`GrantAllItems`、`TeleportPlayer`、`TeleportWorld`、`TeleportChannel`、`ListScenes`、`ResolveScene`、`SearchItems`、`CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts`、`ServerStats`、`ResetPhotoQuota`（`internal/console/console.go:24-38`）
+`Console` 的 `Target` 方法：`OnlinePlayers`、`GrantItem`、`GrantAllItems`、`TeleportPlayer`、`TeleportWorld`、`TeleportChannel`、`ListScenes`、`ResolveScene`、`SearchItems`、`CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts`、`ServerStats`、`ResetPhotoQuota`（`internal/console/console.go:26-43`）
 
 ### 2.3 `protocol.Registry` 核心类型
 
@@ -113,7 +113,7 @@ MsgID 索引方式
 | --- | --- | --- |
 | `TokenStore`（`accounts != nil`） | `store.AccountStore` 背后的数据库，账号与令牌经 `CreateAccount` / `UpdateAccountToken` / `UpdateAccountPasswordByUID` / `DeleteAccountByUID` 写入 | `internal/dispatch/server.go:86-101`、`internal/dispatch/server.go:196-200`、`internal/dispatch/server.go:245-255` |
 | `TokenStore`（`accounts == nil`） | 仅内存映射 `byUser` / `byToken`，进程重启后为空 | `internal/dispatch/server.go:103-117`、`internal/dispatch/server.go:257-266` |
-| `Server` / `Console` / `Registry` | 纯内存结构，由构造函数或 `New` 在启动时装配 | `internal/dispatch/server.go:336-363`、`internal/console/console.go:51-53`、`internal/protocol/registry.go:127-131` |
+| `Server` / `Console` / `Registry` | 纯内存结构，由构造函数或 `New` 在启动时装配 | `internal/dispatch/server.go:336-363`、`internal/console/console.go:56-61`、`internal/protocol/registry.go:127-131` |
 | TLS 证书与私钥 | `cfg.Dispatch.TLSCertFile` / `TLSKeyFile` 均非空且两个文件都存在时加载；否则生成，两个路径均非空时写回文件 | `internal/dispatch/tls.go:26-32`、`internal/dispatch/tls.go:86-91` |
 | 照片文件 | `cfg.Dispatch.PhotoDir` 目录，启动 `MkdirAll` | `internal/dispatch/server.go:453-458` |
 
@@ -200,19 +200,20 @@ MsgID 索引方式
 
 | 命令 | 别名 | 参数形式 | 分派目标 | 依据 |
 | --- | --- | --- | --- | --- |
-| `help` | `?` | `help [cmd]` | `cmdHelp`，子命令查询 `SearchItems` / `ListScenes` | `console.go:106-107`、`console.go:135-257` |
-| `online` | `list` | 无参数 | `cmdOnline` → `OnlinePlayers` | `console.go:108-109`、`console.go:319-332` |
-| `give` | 无 | `give <uid\|all> <item_id\|all> [count]` | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` | `console.go:110-111`、`console.go:373-448` |
-| `tp` | 无 | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`、`TeleportWorld`、`TeleportChannel`、`TeleportPlayer`、`OnlinePlayers` | `console.go:112-113`、`console.go:450-531` |
-| `scenes` | `worlds` | `scenes [关键词]` | `cmdScenes` → `ListScenes` | `console.go:114-115`、`console.go:334-347` |
-| `items` | `find` | `items [关键词\|分类] [上限]` | `cmdItems` → `SearchItems` | `console.go:116-117`、`console.go:349-371` |
-| `account` | `acc` | `create` / `del` / `change` / `list` 子命令 | `cmdAccount` → `CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts` | `console.go:118-119`、`console.go:540-619` |
-| `photo` | 无 | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:120-121`、`console.go:264-282` |
-| `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:122-123` |
-| `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:124-125`、`console.go:305-317` |
-| `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:126-127`、`console.go:284-303` |
-| `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:128-129`、`console.go:83-88` |
-| 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:130-132` |
+| `help` | `?` | `help [cmd]` | `cmdHelp`，子命令查询 `SearchItems` / `ListScenes` | `console.go:127-128`、`console.go:158-258` |
+| `online` | `list` | 无参数 | `cmdOnline` → `OnlinePlayers` | `console.go:129-130`、`console.go:313-327` |
+| `give` | 无 | `give <uid\|all> <item_id\|all> [count]` | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` | `console.go:131-132`、`console.go:367-443` |
+| `tp` | 无 | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`、`TeleportWorld`、`TeleportChannel`、`TeleportPlayer`、`OnlinePlayers` | `console.go:133-134`、`console.go:444-531` |
+| `scenes` | `worlds` | `scenes [关键词]` | `cmdScenes` → `ListScenes` | `console.go:135-136`、`console.go:328-342` |
+| `items` | `find` | `items [关键词\|分类] [上限]` | `cmdItems` → `SearchItems` | `console.go:137-138`、`console.go:343-366` |
+| `account` | `acc` | `create` / `del` / `change` / `list` 子命令 | `cmdAccount` → `CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts` | `console.go:139-140`、`console.go:552-631` |
+| `photo` | 无 | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:141-142`、`console.go:259-278` |
+| `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:167-144` |
+| `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:145-146`、`console.go:300-312` |
+| `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:147-148`、`console.go:279-299` |
+| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，运行时设置优先于配置，未配置或未识别时回落到默认 `en-US` | `console.go:149-150`、`console.go:532-543`、`i18n.go:39` |
+| `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:151-152`、`console.go:104-109` |
+| 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:153-155` |
 
 ### 3.4 注册表公开入口
 
@@ -236,8 +237,8 @@ MsgID 索引方式
 | 表名/文件 | 主键 | 用途 | 缺失时行为 |
 | --- | --- | --- | --- |
 | `protocoldata/tables.gz` 的 `NetDescriptors()` | 无主键，内容为 `FileDescriptorSet` | `protocol.LoadRegistryBytes` 构造 `ByMsgID`、`ByFullName`、`PacketHeadD` | `protocoldata.Load()` 失败时 `cmd/openfield/main.go:132` 调 `log.Fatalf`；缺 `PacketHead` 描述符时 `registry.go:160-162` 返回错误，启动同样终止 |
-| `Item.bytes` | 道具 ID | 控制台 `items` / `help give` 检索合法道具，文案见 `console.go:143`、`console.go:362` | `SearchItems` 无匹配时返回「请确认已加载本地 Item.bytes」提示（`console.go:362`）；`give` 不查表，直接把 ID 交给 `GrantItem`（`console.go:390-447`） |
-| 场景配置 | 场景 ID | 控制台 `scenes` / `tp` 经 `ListScenes` 与 `ResolveScene` 解析 | `ListScenes` 无匹配返回「没有匹配 ... 的世界」，`ResolveScene` 未命中时 `tp` 返回「未知世界」（`console.go:334-347`、`console.go:462-465`） |
+| `Item.bytes` | 道具 ID | 控制台 `items` / `help give` 检索合法道具，文案见 `console.go:167`、`console.go:355` | `SearchItems` 无匹配时返回「请确认已加载本地 Item.bytes」提示（`console.go:355`）；`give` 不查表，直接把 ID 交给 `GrantItem`（`console.go:385-443`） |
+| 场景配置 | 场景 ID | 控制台 `scenes` / `tp` 经 `ListScenes` 与 `ResolveScene` 解析 | `ListScenes` 无匹配返回「没有匹配 ... 的世界」，`ResolveScene` 未命中时 `tp` 返回「未知世界」（`console.go:328-342`、`console.go:456-459`） |
 | 照片目录 `PhotoDir` | 文件名（纯数字或数字加 `.webp`） | `/photo/` 路由提供静态图片 | 配置为空时不注册该路由（`server.go:453-458`）；文件名非法或文件不存在返回 404（`server.go:673-694`） |
 
 ### 4.2 运行配置字段
@@ -330,12 +331,12 @@ sequenceDiagram
 
 | 步骤 | 动作 | 源码位置 |
 | --- | --- | --- |
-| 1 | `main` 用引擎构造 `console.New(engine)`，并起协程 `cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `cmd/openfield/main.go:115-116` |
-| 2 | `Run` 打印双语就绪提示，另起协程用 `bufio.Scanner` 把输入行送入无缓冲通道 `lines` | `internal/console/console.go:58-69` |
-| 3 | 主循环 `select` 等待 `ctx.Done()` 或 `lines`；EOF / 通道关闭时返回 | `internal/console/console.go:71-79` |
-| 4 | 每行交给 `Execute`，`strings.Fields` 分词，首词转小写后 `switch` 分派 | `internal/console/console.go:94-133` |
-| 5 | 各 `cmd*` 方法校验参数并调用 `Target` 方法，格式化输出；空输出不打印 | `internal/console/console.go:79-89`、`internal/console/console.go:135-619` |
-| 6 | `quit` / `exit` / `stop` 返回 `quit = true`，`Run` 调 `onQuit` 触发主程序 `stop()` | `internal/console/console.go:83-88`、`internal/console/console.go:128-129`、`cmd/openfield/main.go:69-70` |
+| 1 | `main` 用引擎与 `cfg.Console.Language` 构造 `console.NewWithLanguage`，并起协程 `cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `cmd/openfield/main.go:115-116` |
+| 2 | `Run` 按当前语言打印就绪提示，另起协程用 `bufio.Scanner` 把输入行送入无缓冲通道 `lines` | `internal/console/console.go:79-96` |
+| 3 | 主循环 `select` 等待 `ctx.Done()` 或 `lines`；EOF / 通道关闭时返回 | `internal/console/console.go:92-100` |
+| 4 | 每行交给 `Execute`，`strings.Fields` 分词，首词转小写后 `switch` 分派 | `internal/console/console.go:118-156` |
+| 5 | 各 `cmd*` 方法校验参数并调用 `Target` 方法，格式化输出；空输出不打印 | `internal/console/console.go:100-110`、`internal/console/console.go:158-631` |
+| 6 | `quit` / `exit` / `stop` 返回 `quit = true`，`Run` 调 `onQuit` 触发主程序 `stop()` | `internal/console/console.go:104-109`、`internal/console/console.go:151-152`、`cmd/openfield/main.go:69-70` |
 
 ## 6. 并发、锁顺序与不变量
 
@@ -348,8 +349,8 @@ sequenceDiagram
 | `TokenStore` 存储路径 | 账号与令牌读写委托 `store.AccountStore`，不经 `mu` | `internal/dispatch/server.go:86-101`、`internal/dispatch/server.go:128-131`、`internal/dispatch/server.go:218-221` |
 | `nextUID` | `atomic.Uint32`，`Add(1)` 分配 | `internal/dispatch/server.go:62`、`internal/dispatch/server.go:74`、`internal/dispatch/server.go:108`、`internal/dispatch/server.go:262` |
 | `Registry` | 启动期构造完成后只读；`ByMsgID` / `ByFullName` 未加锁，`SortedOpcodes` 在副本上排序 | `internal/protocol/registry.go:127-131`、`internal/protocol/registry.go:366-377` |
-| `Console.Run` | 输入协程生产 `lines`，主循环串行消费；`Execute` 可由测试直接并发调用，方法本身无共享写状态 | `internal/console/console.go:63-92`、`internal/console/console.go:97-133` |
-| `debug` 命令 | 通过 `netx` 的 `atomic.Bool` 开关读写，无控制台侧锁 | `internal/console/console.go:284-303` |
+| `Console.Run` | 输入协程生产 `lines`，主循环串行消费；`Execute` 可由测试直接并发调用，方法本身无共享写状态 | `internal/console/console.go:84-117`、`internal/console/console.go:118-156` |
+| `debug` 命令 | 通过 `netx` 的 `atomic.Bool` 开关读写，无控制台侧锁 | `internal/console/console.go:279-299` |
 | 服务关闭 | `Start` 在 `ctx.Done()` 后以 5 秒超时上下文关闭两个 `http.Server` | `internal/dispatch/server.go:394-402` |
 
 ### 6.2 锁顺序与临界区
@@ -374,7 +375,7 @@ sequenceDiagram
 | 登录失败只展示服务端消息，取消跳转只由取消按钮点击触发 | `showLoginError` 把三类常见 msg 译为双语提示，其余原样显示并写入 `title`（`server.go:1147-1157`、`server.go:1180-1184`）；按钮仅在 `cancelUrl` 非空时渲染（`server.go:1190-1199`） |
 | 照片路径不越出配置目录 | `validPhotoName` 拒绝 `/`、`\`、`..`、空基名与非数字字符（`server.go:700-714`），随后 `filepath.Join(photoDir, name)`（`server.go:681`） |
 | 登录入口与公告接口不返回 JSON null | nil 切片被替换为空切片再编码（`server.go:604-607`、`server.go:614-617`） |
-| 控制台空行不产生输出，`quit` 只触发一次回调 | `Execute` 空字段返回空串（`console.go:98-101`），`quit` 在 `Run` 中 `return` 结束循环（`console.go:83-88`） |
+| 控制台空行不产生输出，`quit` 只触发一次回调 | `Execute` 空字段返回空串（`console.go:119-122`），`quit` 在 `Run` 中 `return` 结束循环（`console.go:104-109`） |
 
 ## 7. 关联测试与验收命令
 
@@ -408,16 +409,18 @@ sequenceDiagram
 
 ### 7.2 Console 测试
 
-测试文件 `internal/console/console_test.go` 与 `internal/console/console_bilingual_test.go`，使用内存桩 `stubTarget` 与 `example` 占位值（`console_test.go:17-28`、`console_bilingual_test.go:28-42`）
+测试文件 `internal/console/console_test.go` 与 `internal/console/console_language_test.go`，使用内存桩 `stubTarget` 与 `example` 占位值（`console_test.go:17-28`、`console_language_test.go:29-42`）
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
 | `TestConsoleHelpGiveAndQuit` | help、give 参数校验与发放、quit 退出标志 | `go test ./internal/console/ -run TestConsoleHelpGiveAndQuit -count=1` |
 | `TestConsolePhotoQuotaReset` | `photo reset` 的目标 UID 与 `all` 分支调用 `ResetPhotoQuota` | `go test ./internal/console/ -run TestConsolePhotoQuotaReset -count=1` |
-| `TestConsoleBilingualHelpAndLists` | help、give 列表、在线/世界/道具列表的中英双语输出 | `go test ./internal/console/ -run TestConsoleBilingualHelpAndLists -count=1` |
-| `TestConsoleBilingualErrorsAndUsage` | 错误与用法提示的双语输出 | `go test ./internal/console/ -run TestConsoleBilingualErrorsAndUsage -count=1` |
-| `TestConsoleBilingualKeepsMachineFields` | `uid=`、`new total=` 等机器可解析字段在双语化后不变 | `go test ./internal/console/ -run TestConsoleBilingualKeepsMachineFields -count=1` |
-| `TestConsoleBilingualStartupBanner` | 启动横幅的双语文本 | `go test ./internal/console/ -run TestConsoleBilingualStartupBanner -count=1` |
+| `TestConsoleSingleLanguageHelpAndLists` | help、give 列表、在线/世界/道具列表在 zh-Hans 与 en-US 下各只输出一种语言 | `go test ./internal/console/ -run TestConsoleSingleLanguageHelpAndLists -count=1` |
+| `TestConsoleSingleLanguageErrorsAndUsage` | 错误与用法提示的单语输出 | `go test ./internal/console/ -run TestConsoleSingleLanguageErrorsAndUsage -count=1` |
+| `TestConsoleSingleLanguageKeepsMachineFields` | `uid=`、`new total=` 等机器可解析字段在两种语言下均保留 | `go test ./internal/console/ -run TestConsoleSingleLanguageKeepsMachineFields -count=1` |
+| `TestConsoleSingleLanguageStartupBanner` | 启动横幅在两种语言下的单语文本 | `go test ./internal/console/ -run TestConsoleSingleLanguageStartupBanner -count=1` |
+| `TestI18nMessageKeysAligned` | 中英查表的键集、非空条目与占位符一致 | `go test ./internal/console/ -run TestI18nMessageKeysAligned -count=1` |
+| `TestRuntimeLanguageOverridesConfiguredValue` | 运行时 `language` 命令覆盖配置初始值 | `go test ./internal/console/ -run TestRuntimeLanguageOverridesConfiguredValue -count=1` |
 
 ### 7.3 注册表相关测试
 
