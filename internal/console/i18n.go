@@ -1,0 +1,440 @@
+// 本文件为控制台命令提供单语查表与语言选择能力
+// 每条文案在中文表与英文表中共用同一个键，两侧键集由单测断言完全一致
+// 输出语言只有 zh-Hans 与 en-US 两种，未识别的取值回落到 en-US
+// 运行时 language 命令的设置优先于启动时传入的配置值
+//
+// This file provides single-language message lookup and language selection for console commands
+// Every message shares one key in the Chinese and English maps, and tests assert that both key sets match exactly
+// Output languages are limited to zh-Hans and en-US, and unrecognized values fall back to en-US
+// A value set by the runtime language command takes precedence over the value passed in at startup
+package console
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+)
+
+// Language 表示控制台当前使用的输出语言模式
+//
+// Language represents the current console output language mode
+type Language string
+
+const (
+	// LangZhHans 只输出中文文案
+	//
+	// LangZhHans renders Chinese messages only
+	LangZhHans Language = "zh-Hans"
+	// LangEnUS 只输出英文文案
+	//
+	// LangEnUS renders English messages only
+	LangEnUS Language = "en-US"
+)
+
+// ResolveLanguage 把配置值或命令参数归一化为受支持的语言模式
+// 空串与未知取值返回 en-US，常见缩写按对应语言处理
+//
+// ResolveLanguage normalizes a configuration value or command argument into a supported language mode
+// An empty or unknown value returns en-US, and common aliases map to their corresponding languages
+func ResolveLanguage(raw string) Language {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "en", "en-us", "en_us", "english":
+		return LangEnUS
+	case "zh", "zh-hans", "zh_hans", "zh-cn", "chinese":
+		return LangZhHans
+	default:
+		return LangEnUS
+	}
+}
+
+// IsSupportedLanguage 判断归一化后的取值是否为可直接设置的语言模式
+// 别名在解析阶段已被处理，因此这里只接受两种正式取值
+//
+// IsSupportedLanguage reports whether a normalized value is a directly selectable language mode
+// Aliases are handled during resolution, so only the two official values are accepted here
+func IsSupportedLanguage(raw string) bool {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	return value == strings.ToLower(string(LangZhHans)) ||
+		value == strings.ToLower(string(LangEnUS))
+}
+
+// render 按指定语言模式渲染一条文案
+// 函数只格式化当前语言对应的一侧，另一侧不参与输出
+// 键缺失时返回键名，便于单测暴露漏配条目
+//
+// render formats one message for the requested language mode
+// Only the entry for the requested language is formatted, and the other entry never contributes to the output
+// A missing key returns the key itself so tests can expose the gap
+func render(lang Language, key string, args ...any) string {
+	zh, hasZh := zhHansMessages[key]
+	en, hasEn := enUSMessages[key]
+	switch lang {
+	case LangEnUS:
+		if hasEn {
+			return fmt.Sprintf(en, args...)
+		}
+	default:
+		if hasZh {
+			return fmt.Sprintf(zh, args...)
+		}
+	}
+	return key
+}
+
+// console 内的语言状态通过读写锁保护，避免并发 Execute 时切语言产生数据竞争
+//
+// The language state inside Console is guarded by a read/write lock to avoid data races when Execute runs concurrently
+type languageState struct {
+	mu   sync.RWMutex
+	lang Language
+}
+
+func (s *languageState) current() Language {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lang
+}
+
+func (s *languageState) set(lang Language) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lang = lang
+}
+
+// zhHansMessages 是控制台全部中文文案的唯一来源
+//
+// zhHansMessages is the single source of all Chinese console messages
+var zhHansMessages = map[string]string{
+	"console_ready":   `[console] 交互式控制台已就绪，输入 'help' 查看可用命令`,
+	"shutdown":        `正在关闭 OpenField 服务端`,
+	"unknown_command": `未知命令 %q，输入 'help' 查看用法`,
+
+	"language_usage":    `用法: language [zh-Hans|en-US]`,
+	"language_current":  `当前语言: %s`,
+	"language_switched": `语言已切换为 %s`,
+	"language_invalid":  `不支持的语言 %q，可用值为 zh-Hans 或 en-US`,
+
+	"help_title":           `OpenField 控制台命令:`,
+	"help_help":            `  help [cmd]                               查看全部命令或详细参数与合法值列表（如 help give / help tp）`,
+	"help_online":          `  online                                   查看当前在线玩家 UID、世界与频道`,
+	"help_give":            `  give <uid|all> <item_id|all> [count]     向玩家发放道具或全部道具并落库推送 1400 PackNotice`,
+	"help_items":           `  items [关键词|分类] [上限]               检索合法道具 ID（不填列出常用货币/抽卡券）`,
+	"help_root_tp_world":   `  tp world <uid|all> <scene_id|世界名>     传送玩家到指定世界（保持当前频道）`,
+	"help_root_tp_channel": `  tp channel <uid|all> <channel_id>        仅切换玩家频道（保持当前世界，别名 tp ch）`,
+	"help_root_tp_short":   `  tp <uid|all> <scene_id|世界名> [ch_id]   简写：传送到指定世界并可选指定频道`,
+	"help_scenes":          `  scenes [关键词]                          列出全部合法可传送世界（别名 worlds / tp list）`,
+	"help_account":         `  account create/del/change/list ...       管理合法登录账号与密码（输入 help account 查看详情）`,
+	"help_photo":           `  photo reset <uid|all>                    重置照片墙每日上传限额（all 为全服，简写 photoreset）`,
+	"help_tps":             `  tps                                      查看实时同步 TPS、tick 耗时、包速率与内存占用（别名 status）`,
+	"help_debug":           `  debug [on|off]                           实时开关全量报文调试日志（显示全部收发报文）`,
+	"help_language":        `  language [zh-Hans|en-US]                查看或切换控制台语言，运行时设置优先于配置文件`,
+	"help_quit":            `  quit                                     优雅关闭服务端`,
+	"help_unknown":         `没有 %q 的帮助条目，输入 'help' 查看全部命令`,
+
+	"help_give_usage":      `用法: give <uid|all> <item_id|all> [count]`,
+	"help_give_valid_args": `  合法参数:`,
+	"help_give_uid":        `    <uid|all>  : 玩家数字 UID（可用 online 查看）或 all（全体在线玩家）`,
+	"help_give_item":       `    <item_id>  : 道具数字 ID（可用 items [关键词|分类] 检索全部 11,206 个道具）`,
+	"help_give_item_all":   `                 填 all 表示配置表中的全部道具，每件各发 count 个`,
+	"help_give_count":      `    [count]    : 正整数数量，默认 1`,
+	"help_give_note":       `  说明: 发放后自动写入数据库并实时推送 1400 PackNotice；若道具对应角色会自动解锁角色`,
+	"help_give_common":     `  常用货币与道具 ID（来自本地 Item.bytes）:`,
+	"help_give_categories": `  可用分类关键词: currency, weapon, armor, fashion, material, furniture, food, poster, pet, head, dyestuff, expbook`,
+	"help_give_examples":   `  分类检索示例: items currency / items fashion / items weapon / items 抽卡`,
+
+	"help_tp_usage":      `用法:`,
+	"help_tp_world":      `  tp world <uid|all> <scene_id|世界名>    传送玩家到指定世界（保持当前频道）`,
+	"help_tp_channel":    `  tp channel <uid|all> <channel_id>       仅切换玩家频道（保持当前世界不变，别名 tp ch）`,
+	"help_tp_short":      `  tp <uid|all> <scene_id|世界名> [ch_id]  简写：同时指定世界与可选频道`,
+	"help_tp_list":       `  tp list [关键词]                        列出可用世界列表（同 scenes 命令）`,
+	"help_tp_valid_args": `  合法参数:`,
+	"help_tp_uid":        `    <uid|all>           : 玩家数字 UID 或 all（全体在线玩家）`,
+	"help_tp_scene":      `    <scene_id|世界名>   : 世界数字 ID（如 9999、100、1、2）或名称关键词（如 罗塔、樱庭）`,
+	"help_tp_channel_id": `    <channel_id>        : 正整数频道号（如 1、2、3）`,
+	"help_tp_samples":    `  部分可传送世界（输入 scenes 查看全部）:`,
+	"help_tp_more":       `    ... 输入 'scenes [关键词]' 浏览全部 %d 个世界`,
+
+	"help_scenes_usage": `用法: scenes [关键词]   （别名: worlds, tp list）`,
+	"help_scenes_desc":  `  列出所有合法可传送世界的 ID、中文名与内部场景名，可按关键词筛选（如 scenes 樱庭 / scenes 9999）`,
+
+	"help_items_usage":      `用法: items [关键词|分类] [数量上限]   （别名: find）`,
+	"help_items_desc":       `  检索本地静态表中的合法道具 ID，默认返回最多 25 条；不填参数时列出常用货币与体力类道具`,
+	"help_items_categories": `  可用分类关键词: currency, weapon, armor, fashion, material, furniture, food, poster, pet, head, dyestuff, expbook`,
+	"help_items_examples":   `  示例: items currency / items 抽卡 / items fashion 30`,
+
+	"help_online_usage": `用法: online   （别名: list）`,
+	"help_online_desc":  `  列出当前所有已登录在线玩家的 UID、昵称、世界 ID、频道号与连接地址`,
+
+	"help_account_usage":  `用法:`,
+	"help_account_create": `  account create <email> <password>        创建登录邮箱账号并分配 UID（密码 4–128 位；游戏内昵称独立且可改）`,
+	"help_account_del":    `  account del <uid>                        按 UID 删除指定账号并踢下其在线会话（别名 delete / rm）`,
+	"help_account_change": `  account change <uid> <new_password>      按 UID 修改账号密码、作废旧令牌并踢下在线会话（别名 passwd / pwd）`,
+	"help_account_list":   `  account list                             列出全部已注册账号的 UID、登录邮箱与在线状态（别名 ls）`,
+
+	"help_tps_usage": `用法: tps   （别名: status）`,
+	"help_tps_desc":  `  查看场景同步循环实时 TPS、单 tick 耗时（ms）、1203/1206 包速率、在线人数、活跃频道、协程数与堆内存`,
+
+	"help_debug_usage": `用法: debug [on|off]`,
+	"help_debug_desc":  `  实时开关全量报文调试日志（输出包括 1007/1008 心跳、1203/1206 移动同步、1208 场景广播与 2201-2204 日志服在内的所有完整报文）；不带参数时切换当前状态`,
+
+	"help_photo_usage": `用法: photo reset <uid|all>   （简写: photoreset <uid|all>）`,
+	"help_photo_all":   `  all       : 重置全服所有玩家的照片墙每日上传限额`,
+	"help_photo_uid":   `  <uid>     : 正整数玩家 UID（可用 online 查看），仅重置该玩家的每日上传限额`,
+
+	"help_quit_usage": `用法: quit   （别名: exit, stop）`,
+	"help_quit_desc":  `  优雅关闭 OpenField 服务端并释放端口与数据库连接`,
+
+	"help_language_usage":     `用法: language [zh-Hans|en-US]`,
+	"help_language_values":    `  zh-Hans    : 仅输出中文文案`,
+	"help_language_en":        `  en-US      : 仅输出英文文案`,
+	"help_language_priority":  `  查看当前语言时不填写参数；运行时设置的优先级高于 console.language 配置项，未配置或未识别时回落到 en-US`,
+
+	"photo_usage":       `用法: photo reset <uid|all>  （或 'photoreset <uid|all>'）`,
+	"photo_invalid_uid": `无效的 uid %q：必须是正整数或 'all'`,
+	"photo_failed":      `重置照片墙上传限额失败: %v`,
+	"photo_reset_ok":    `已重置 %s 的照片墙每日上传限额`,
+	"scope_all_players": `全体玩家`,
+
+	"debug_usage": `用法: debug [on|off]`,
+	"debug_on":    `报文调试日志已开启`,
+	"debug_off":   `报文调试日志已关闭`,
+
+	"tps_line":         `场景同步 TPS : %.1f / %d  (avg=%.3fms max=%.3fms)`,
+	"tps_packet_line":  `包速率 : total=%.1f pkt/s  1203_in=%.1f/s  1206_out=%.1f/s`,
+	"tps_runtime_line": `运行状态 : online=%d  channels=%d  goroutines=%d  heap=%.2fMB  uptime=%s`,
+
+	"online_empty":   `当前没有在线玩家`,
+	"online_header":  `在线玩家 (%d):`,
+	"online_columns": `  uid 玩家ID  name 昵称  world 世界  ch 频道  addr 地址`,
+
+	"scenes_empty":   `没有匹配 %q 的世界`,
+	"scenes_header":  `世界 (%d):`,
+	"scenes_columns": `  ID 世界ID  名称 显示名称       内部场景 场景名`,
+
+	"items_empty":   `没有匹配 %q 的道具（请确认已加载本地 Item.bytes）`,
+	"items_header":  `道具 (%d shown):`,
+	"items_columns": `  ID 道具ID  名称 名称                标签 标签`,
+
+	"give_usage":         `用法: give <uid|all> <item_id|all> [count]  （输入 'help give' 或 'items' 查看合法道具 ID）`,
+	"give_invalid_count": `无效数量: %q (must be a positive integer)`,
+	"give_invalid_item":  `无效的 item_id: %q (use 'all' for every item, or 'items <keyword>' to find item IDs)`,
+	"give_no_players":    `没有可发放道具的在线玩家`,
+	"give_failed_line":   `  uid=%d 发放失败: %v`,
+	"give_ok_all_line":   `  uid=%d 已发放 %d 种道具 x%d`,
+	"give_ok_item_line":  `  uid=%d 已发放道具 %d x%d (total=%d)`,
+	"give_invalid_uid":   `无效的 uid: %q（请使用数字 UID 或 'all'）`,
+	"give_all_failed":    `发放失败: %v`,
+	"give_all_ok":        `已发放 %d 种道具 x%d 给 uid=%d`,
+	"give_failed":        `发放失败: %v`,
+	"push_offline":       `离线，已入库`,
+	"push_online":        `在线，已推送 1400 PackNotice`,
+	"give_ok_item":       `已发放道具 %d x%d 给 uid=%d (new total=%d, %s)`,
+
+	"tp_usage":                 `用法: tp world <uid|all> <scene_id|name> | tp channel <uid|all> <channel_id> | tp list [keyword]`,
+	"tp_world_usage":           `用法: tp world <uid|all> <scene_id|世界名>`,
+	"tp_unknown_world":         `未知世界 %q，输入 'scenes' 查看合法世界`,
+	"tp_channel_usage":         `用法: tp channel <uid|all> <channel_id>`,
+	"tp_invalid_channel":       `无效的 channel_id: %q (must be a positive integer)`,
+	"tp_short_usage":           `用法: tp <uid|all> <scene_id|世界名> [channel_id]  （或 'tp world' / 'tp channel'）`,
+	"tp_invalid_channel_short": `无效的 channel_id: %q`,
+	"dest_world":               `世界 %d (%s)`,
+	"dest_channel":             `频道 %d`,
+	"dest_world_channel":       `世界 %d (%s) 频道 %d`,
+	"tp_no_players":            `没有可传送的在线玩家`,
+	"tp_failed_line":           `  uid=%d 传送失败: %v`,
+	"tp_ok_line":               `  uid=%d 已传送至 %s`,
+	"tp_invalid_uid":           `无效的 uid: %q（请使用数字 UID 或 'all'）`,
+	"tp_failed":                `传送失败: %v`,
+	"tp_ok":                    `已传送 uid=%d 至 %s`,
+
+	"account_create_usage":   `用法: account create <email> <password>`,
+	"account_create_failed":  `创建账号失败: %v`,
+	"account_created":        `已创建账号 email=%q (uid=%d)`,
+	"account_del_usage":      `用法: account del <uid>`,
+	"account_invalid_uid":    `无效的 uid %q：必须是正整数`,
+	"account_del_failed":     `删除账号失败: %v`,
+	"account_deleted_kicked": `已删除账号并踢下在线会话 uid=%d (%q)`,
+	"account_deleted":        `已删除账号 uid=%d (%q)`,
+	"account_change_usage":   `用法: account change <uid> <new_password>`,
+	"account_change_failed":  `修改密码失败: %v`,
+	"account_changed_kicked": `已修改密码并踢下在线会话 uid=%d (%q)`,
+	"account_changed":        `已修改密码 uid=%d (%q)`,
+	"account_list_failed":    `列出账号失败: %v`,
+	"account_no_entries":     `暂无已注册账号，输入 'account create <email> <password>' 创建`,
+	"account_header":         `已注册账号 (%d):`,
+	"account_columns":        `  uid UID   email 登录邮箱      password 密码  status 状态`,
+	"account_state_offline":  `离线`,
+	"account_state_online":   `在线`,
+	"account_pwd_set":        `已设置`,
+	"account_pwd_none":       `未设置`,
+	"account_unknown_sub":    `未知账号子命令 %q，输入 'help account' 查看用法`,
+}
+
+// enUSMessages 是控制台全部英文文案的唯一来源，键集与 zhHansMessages 完全一致
+//
+// enUSMessages is the single source of all English console messages, with a key set identical to zhHansMessages
+var enUSMessages = map[string]string{
+	"console_ready":   `[console] Interactive console ready. Type 'help' to list available commands.`,
+	"shutdown":        `Shutting down OpenField server...`,
+	"unknown_command": `Unknown command %q. Type 'help' for usage.`,
+
+	"language_usage":    `Usage: language [zh-Hans|en-US]`,
+	"language_current":  `Current language: %s`,
+	"language_switched": `Language switched to %s`,
+	"language_invalid":  `Unsupported language %q, use zh-Hans or en-US`,
+
+	"help_title":           `OpenField Console Commands:`,
+	"help_help":            `  help [cmd]                               Show all commands or detailed help for one command`,
+	"help_online":          `  online                                   List online players with UID, world, and channel`,
+	"help_give":            `  give <uid|all> <item_id|all> [count]     Grant items or all items to a player, save to db, and push a 1400 PackNotice`,
+	"help_items":           `  items [keyword|category] [limit]         Search valid item IDs (no argument lists common currency and gacha tickets)`,
+	"help_root_tp_world":   `  tp world <uid|all> <scene_id|name>       Teleport players to a world (keeps current channel)`,
+	"help_root_tp_channel": `  tp channel <uid|all> <channel_id>        Switch player channel only (keeps current world; alias: tp ch)`,
+	"help_root_tp_short":   `  tp <uid|all> <scene_id|name> [ch_id]     Shorthand: teleport to a world with an optional channel`,
+	"help_scenes":          `  scenes [keyword]                         List all valid teleportable worlds (alias: worlds / tp list)`,
+	"help_account":         `  account create/del/change/list ...       Manage login accounts and passwords (type 'help account' for details)`,
+	"help_photo":           `  photo reset <uid|all>                    Reset the photo wall daily upload quota (all = every player; alias: photoreset)`,
+	"help_tps":             `  tps                                      Show live sync TPS, tick time, packet rates, and memory usage (alias: status)`,
+	"help_debug":           `  debug [on|off]                           Toggle full packet logging (shows all inbound/outbound packets)`,
+	"help_language":        `  language [zh-Hans|en-US]                Show or switch console language, runtime value overrides config file`,
+	"help_quit":            `  quit                                     Gracefully shut down the server`,
+	"help_unknown":         `No help entry for %q. Type 'help' to see all commands.`,
+
+	"help_give_usage":      `Usage: give <uid|all> <item_id|all> [count]`,
+	"help_give_valid_args": `  Valid arguments:`,
+	"help_give_uid":        `    <uid|all>  : Numeric player UID (see 'online') or all (all online players)`,
+	"help_give_item":       `    <item_id>  : Numeric item ID (use 'items [keyword|category]' to search all 11,206 items)`,
+	"help_give_item_all":   `                 'all' grants every configured item at count each`,
+	"help_give_count":      `    [count]    : Positive integer quantity, defaults to 1`,
+	"help_give_note":       `  Note: Grants are saved to the database and push a 1400 PackNotice in real time; a matching character is unlocked automatically`,
+	"help_give_common":     `  Common currency and item IDs (from local Item.bytes):`,
+	"help_give_categories": `  Category keywords: currency, weapon, armor, fashion, material, furniture, food, poster, pet, head, dyestuff, expbook`,
+	"help_give_examples":   `  Category examples: items currency / items fashion / items weapon / items 抽卡`,
+
+	"help_tp_usage":      `Usage:`,
+	"help_tp_world":      `  tp world <uid|all> <scene_id|world name>    Teleport players to a world (keeps current channel)`,
+	"help_tp_channel":    `  tp channel <uid|all> <channel_id>           Switch player channel only (keeps current world; alias: tp ch)`,
+	"help_tp_short":      `  tp <uid|all> <scene_id|world name> [ch_id]  Shorthand: set world and optional channel together`,
+	"help_tp_list":       `  tp list [keyword]                          List available worlds (same as scenes)`,
+	"help_tp_valid_args": `  Valid arguments:`,
+	"help_tp_uid":        `    <uid|all>          : Numeric player UID or all (all online players)`,
+	"help_tp_scene":      `    <scene_id|name>    : Numeric world ID (e.g. 9999, 100, 1, 2) or a name keyword (e.g. 罗塔, 樱庭)`,
+	"help_tp_channel_id": `    <channel_id>       : Positive integer channel ID (e.g. 1, 2, 3)`,
+	"help_tp_samples":    `  Sample teleportable worlds (type 'scenes' to see all):`,
+	"help_tp_more":       `    ... type 'scenes [keyword]' to browse all %d worlds`,
+
+	"help_scenes_usage": `Usage: scenes [keyword]   (alias: worlds, tp list)`,
+	"help_scenes_desc":  `  List all valid teleportable worlds with ID, display name, and internal scene name; filter by keyword (e.g. scenes 樱庭 / scenes 9999)`,
+
+	"help_items_usage":      `Usage: items [keyword|category] [limit]   (alias: find)`,
+	"help_items_desc":       `  Search valid item IDs in the local static table; returns up to 25 results, or common currency and stamina items when no keyword is given`,
+	"help_items_categories": `  Category keywords: currency, weapon, armor, fashion, material, furniture, food, poster, pet, head, dyestuff, expbook`,
+	"help_items_examples":   `  Examples: items currency / items 抽卡 / items fashion 30`,
+
+	"help_online_usage": `Usage: online   (alias: list)`,
+	"help_online_desc":  `  List all logged-in online players with UID, nickname, world ID, channel ID, and connection address`,
+
+	"help_account_usage":  `Usage:`,
+	"help_account_create": `  account create <email> <password>        Create a login account and assign a UID (password 4-128 chars; the in-game nickname is separate and editable)`,
+	"help_account_del":    `  account del <uid>                        Delete an account by UID and kick its online session (alias: delete / rm)`,
+	"help_account_change": `  account change <uid> <new_password>      Change an account password by UID, revoke old tokens, and kick the online session (alias: passwd / pwd)`,
+	"help_account_list":   `  account list                             List all registered accounts with UID, login email, and online status (alias: ls)`,
+
+	"help_tps_usage": `Usage: tps   (alias: status)`,
+	"help_tps_desc":  `  Show real-time scene sync TPS, per-tick time (ms), 1203/1206 packet rates, online players, active channels, goroutines, and heap usage`,
+
+	"help_debug_usage": `Usage: debug [on|off]`,
+	"help_debug_desc":  `  Toggle full packet logging (all complete packets including 1007/1008 heartbeats, 1203/1206 movement sync, 1208 scene broadcasts, and 2201-2204 log-server traffic); no argument toggles the current state`,
+
+	"help_photo_usage": `Usage: photo reset <uid|all>   (alias: photoreset <uid|all>)`,
+	"help_photo_all":   `  all       : Reset the photo wall daily upload quota for every player`,
+	"help_photo_uid":   `  <uid>     : Numeric player UID (see 'online'); reset the daily upload quota for that player only`,
+
+	"help_quit_usage": `Usage: quit   (alias: exit, stop)`,
+	"help_quit_desc":  `  Gracefully shut down the OpenField server and release ports and database connections`,
+
+	"help_language_usage":     `Usage: language [zh-Hans|en-US]`,
+	"help_language_values":    `  zh-Hans    : Render Chinese messages only`,
+	"help_language_en":        `  en-US      : Render English messages only`,
+	"help_language_priority":  `  Leave the argument out to show the current language; the runtime value overrides console.language, and an unset or unknown value falls back to en-US`,
+
+	"photo_usage":       `Usage: photo reset <uid|all>  (or 'photoreset <uid|all>')`,
+	"photo_invalid_uid": `Invalid uid %q: must be a positive integer or 'all'`,
+	"photo_failed":      `Reset photo quota failed: %v`,
+	"photo_reset_ok":    `Reset photo wall daily upload quota for %s`,
+	"scope_all_players": `all players`,
+
+	"debug_usage": `Usage: debug [on|off]`,
+	"debug_on":    `Debug packet logging: ON (all inbound/outbound packets will be logged)`,
+	"debug_off":   `Debug packet logging: OFF`,
+
+	"tps_line":         `Scene Sync TPS : %.1f / %d  (avg=%.3fms max=%.3fms)`,
+	"tps_packet_line":  `Packet Rate : total=%.1f pkt/s  1203_in=%.1f/s  1206_out=%.1f/s`,
+	"tps_runtime_line": `Runtime : online=%d  channels=%d  goroutines=%d  heap=%.2fMB  uptime=%s`,
+
+	"online_empty":   `No players currently online`,
+	"online_header":  `Online players (%d):`,
+	"online_columns": `  uid player ID  name nickname  world world  ch channel  addr address`,
+
+	"scenes_empty":   `No scenes matched %q`,
+	"scenes_header":  `Scenes (%d):`,
+	"scenes_columns": `  ID world ID  display name           internal scene name`,
+
+	"items_empty":   `No items matched %q (make sure local Item.bytes is loaded)`,
+	"items_header":  `Items (%d shown):`,
+	"items_columns": `  ID item ID  name                 tag`,
+
+	"give_usage":         `Usage: give <uid|all> <item_id|all> [count]  (type 'help give' or 'items' for valid item IDs)`,
+	"give_invalid_count": `Invalid count: %q (must be a positive integer)`,
+	"give_invalid_item":  `Invalid item_id: %q (use 'all' for every item, or 'items <keyword>' to find item IDs)`,
+	"give_no_players":    `No online players to grant items to`,
+	"give_failed_line":   `  uid=%d failed: %v`,
+	"give_ok_all_line":   `  uid=%d granted %d item kinds x%d`,
+	"give_ok_item_line":  `  uid=%d granted item %d x%d (total=%d)`,
+	"give_invalid_uid":   `Invalid uid: %q (use a numeric UID or 'all')`,
+	"give_all_failed":    `give failed: %v`,
+	"give_all_ok":        `Granted %d item kinds x%d to uid=%d`,
+	"give_failed":        `give failed: %v`,
+	"push_offline":       `offline (saved to db)`,
+	"push_online":        `online (pushed 1400 PackNotice)`,
+	"give_ok_item":       `Granted item %d x%d to uid=%d (new total=%d, %s)`,
+
+	"tp_usage":                 `Usage: tp world <uid|all> <scene_id|name> | tp channel <uid|all> <channel_id> | tp list [keyword]`,
+	"tp_world_usage":           `Usage: tp world <uid|all> <scene_id|world name>`,
+	"tp_unknown_world":         `Unknown world %q. Type 'scenes' to list valid worlds.`,
+	"tp_channel_usage":         `Usage: tp channel <uid|all> <channel_id>`,
+	"tp_invalid_channel":       `Invalid channel_id: %q (must be a positive integer)`,
+	"tp_short_usage":           `Usage: tp <uid|all> <scene_id|world name> [channel_id]  (or 'tp world' / 'tp channel')`,
+	"tp_invalid_channel_short": `Invalid channel_id: %q`,
+	"dest_world":               `world %d (%s)`,
+	"dest_channel":             `channel %d`,
+	"dest_world_channel":       `world %d (%s) channel %d`,
+	"tp_no_players":            `No online players to teleport`,
+	"tp_failed_line":           `  uid=%d failed: %v`,
+	"tp_ok_line":               `  uid=%d teleported to %s`,
+	"tp_invalid_uid":           `Invalid uid: %q (use a numeric UID or 'all')`,
+	"tp_failed":                `tp failed: %v`,
+	"tp_ok":                    `Teleported uid=%d to %s`,
+
+	"account_create_usage":   `Usage: account create <email> <password>`,
+	"account_create_failed":  `Create account failed: %v`,
+	"account_created":        `Created account email=%q (uid=%d)`,
+	"account_del_usage":      `Usage: account del <uid>`,
+	"account_invalid_uid":    `Invalid uid %q: must be a positive integer`,
+	"account_del_failed":     `Delete account failed: %v`,
+	"account_deleted_kicked": `Deleted account uid=%d (%q) and kicked active session`,
+	"account_deleted":        `Deleted account uid=%d (%q)`,
+	"account_change_usage":   `Usage: account change <uid> <new_password>`,
+	"account_change_failed":  `Change password failed: %v`,
+	"account_changed_kicked": `Changed password for uid=%d (%q) and kicked active session`,
+	"account_changed":        `Changed password for uid=%d (%q)`,
+	"account_list_failed":    `List accounts failed: %v`,
+	"account_no_entries":     `No registered accounts. Use 'account create <email> <password>' to create one`,
+	"account_header":         `Registered accounts (%d):`,
+	"account_columns":        `  uid UID   email login email      password password  status status`,
+	"account_state_offline":  `offline`,
+	"account_state_online":   `online`,
+	"account_pwd_set":        `set`,
+	"account_pwd_none":       `none`,
+	"account_unknown_sub":    `Unknown account subcommand %q. Type 'help account' for usage.`,
+}

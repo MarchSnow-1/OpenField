@@ -24,6 +24,7 @@ type Config struct {
 	Gameplay GameplayConfig `yaml:"gameplay"`
 	Commerce CommerceConfig `yaml:"commerce"`
 	Log      LogConfig      `yaml:"log"`
+	Console  ConsoleConfig  `yaml:"console"`
 }
 
 // CommerceConfig 描述运营侧码类奖励的物品清单
@@ -240,6 +241,7 @@ func Default() *Config {
 			MaxAgeDays: 14,
 			Compress:   true,
 		},
+		Console: ConsoleConfig{Language: "en-US"},
 	}
 }
 
@@ -274,4 +276,15 @@ func (c *ServerConfig) CurrentVersion() string {
 		return c.ProgramVersion
 	}
 	return c.ProgramVersion + "_" + c.PatchVersion
+}
+
+// ConsoleConfig 描述交互式控制台的语言配置
+// Language 取 zh-Hans 或 en-US，空值与未支持的值在控制台侧回落到 en-US
+// 运行时 language 命令的设置优先于此配置项
+//
+// ConsoleConfig describes the language configuration of the interactive console
+// Language accepts zh-Hans or en-US, and an empty or unsupported value falls back to en-US in the console
+// A value set by the runtime language command takes precedence over this configuration item
+type ConsoleConfig struct {
+	Language string `yaml:"language"`
 }

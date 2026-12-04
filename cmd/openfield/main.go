@@ -119,7 +119,7 @@ func main() {
 		startService("log-tcp", logTCP.Start)
 	}
 
-	cons := console.New(engine)
+	cons := console.NewWithLanguage(engine, cfg.Console.Language)
 	go cons.Run(ctx, os.Stdin, os.Stdout, stop)
 
 	<-ctx.Done()

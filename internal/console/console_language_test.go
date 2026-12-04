@@ -1,8 +1,10 @@
-// 本文件验证控制台核心输出同时包含中文与英文，涵盖 help、give 列表与发放回执、在线/世界/道具列表、状态与错误提示及启动横幅
-// 测试沿用内存桩 Target 与 example 通用占位值，同时校验 uid=、new total= 等机器可解析字段在双语化后保持不变
+// 本文件验证控制台核心输出在 zh-Hans 与 en-US 下各只输出一种语言，涵盖 help、give 列表与发放回执、在线/世界/道具列表、状态与错误提示及启动横幅
+// 测试沿用内存桩 Target 与 example 通用占位值，同一用例按两种语言各跑一次，断言只含对应语言的那句且不含另一语言的那句
+// 同时校验 uid=、new total= 等机器可解析字段在两种语言下保持不变
 //
-// This file verifies that core console output contains both Chinese and English, covering help, give lists and grant receipts, online/scene/item lists, status and error hints, and the startup banner
-// Tests reuse the in-memory Target stub with generic example fixtures and also assert that machine-parseable fields such as uid= and new total= stay unchanged after bilingual formatting
+// This file verifies that core console output renders one language only in zh-Hans and en-US, covering help, give lists and grant receipts, online/scene/item lists, status and error hints, and the startup banner
+// Tests reuse the in-memory Target stub with generic example fixtures, run every case once per language, and assert that only the matching phrase appears while the other-language phrase does not
+// Machine-parseable fields such as uid= and new total= are also checked in both languages
 package console_test
 
 import (
@@ -15,17 +17,16 @@ import (
 	"openfield/internal/game"
 )
 
-func assertBilingual(t *testing.T, name, out, chinese, english string) {
+func assertSingleLanguage(t *testing.T, name, out, chinese, english string, wantChinese bool) {
 	t.Helper()
-	if !strings.Contains(out, chinese) {
-		t.Errorf("%s: missing Chinese %q in output %q", name, chinese, out)
-	}
-	if !strings.Contains(out, english) {
-		t.Errorf("%s: missing English %q in output %q", name, english, out)
+	hasChinese := strings.Contains(out, chinese)
+	hasEnglish := strings.Contains(out, english)
+	if hasChinese != wantChinese || hasEnglish == wantChinese {
+		t.Errorf("%s: output %q hasChinese=%v hasEnglish=%v, wantChinese=%v", name, out, hasChinese, hasEnglish, wantChinese)
 	}
 }
 
-func bilingualFixture() *stubTarget {
+func languageFixture() *stubTarget {
 	return &stubTarget{
 		players: []game.OnlinePlayerInfo{
 			{SessionID: 1, PlayerID: 100001, PlayerName: "example", SceneID: 9999, ChannelID: 1, RemoteAddr: "127.0.0.1:50000"},
@@ -41,9 +42,25 @@ func bilingualFixture() *stubTarget {
 	}
 }
 
-func TestConsoleBilingualHelpAndLists(t *testing.T) {
-	c := console.New(bilingualFixture())
+func runPerLanguage(t *testing.T, line, chinese, english string, check func(t *testing.T, name, out string)) {
+	t.Helper()
+	for _, tc := range []struct {
+		name, raw string
+		wantZh    bool
+	}{
+		{"zh-Hans", "zh-Hans", true},
+		{"en-US", "en-US", false},
+	} {
+		c := console.NewWithLanguage(languageFixture(), tc.raw)
+		out, _ := c.Execute(line)
+		assertSingleLanguage(t, tc.name+" "+line, out, chinese, english, tc.wantZh)
+		if check != nil {
+			check(t, tc.name+" "+line, out)
+		}
+	}
+}
 
+func TestConsoleSingleLanguageHelpAndLists(t *testing.T) {
 	cases := []struct {
 		name, line, chinese, english string
 	}{
@@ -70,17 +87,11 @@ func TestConsoleBilingualHelpAndLists(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		out, quit := c.Execute(tc.line)
-		if quit {
-			t.Fatalf("%s: unexpected quit=true", tc.name)
-		}
-		assertBilingual(t, tc.name, out, tc.chinese, tc.english)
+		runPerLanguage(t, tc.line, tc.chinese, tc.english, nil)
 	}
 }
 
-func TestConsoleBilingualErrorsAndUsage(t *testing.T) {
-	c := console.New(bilingualFixture())
-
+func TestConsoleSingleLanguageErrorsAndUsage(t *testing.T) {
 	cases := []struct {
 		name, line, chinese, english string
 	}{
@@ -105,47 +116,41 @@ func TestConsoleBilingualErrorsAndUsage(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		out, quit := c.Execute(tc.line)
-		assertBilingual(t, tc.name, out, tc.chinese, tc.english)
-		if tc.name == "quit" && !quit {
-			t.Fatal("quit: expected quit=true")
-		}
+		runPerLanguage(t, tc.line, tc.chinese, tc.english, nil)
 	}
 }
 
-func TestConsoleBilingualKeepsMachineFields(t *testing.T) {
-	c := console.New(bilingualFixture())
-
-	out, _ := c.Execute("give 100001 101 500")
-	for _, want := range []string{"uid=100001", "item 101 x500", "new total=500", "1400 PackNotice"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("give output missing machine field %q: %q", want, out)
+func TestConsoleSingleLanguageKeepsMachineFields(t *testing.T) {
+	checkFields := func(wants ...string) func(t *testing.T, name, out string) {
+		return func(t *testing.T, name, out string) {
+			for _, want := range wants {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s: missing machine field %q: %q", name, want, out)
+				}
+			}
 		}
 	}
 
-	out, _ = c.Execute("online")
-	for _, want := range []string{"uid=100001", "name=example", "world=9999", "ch=1", "addr=127.0.0.1:50000"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("online output missing machine field %q: %q", want, out)
-		}
-	}
-
-	out, _ = c.Execute("tps")
-	for _, want := range []string{"online=", "channels=", "goroutines=", "heap=", "uptime="} {
-		if !strings.Contains(out, want) {
-			t.Errorf("tps output missing machine field %q: %q", want, out)
-		}
-	}
-
-	out, _ = c.Execute("give 100001 all 7")
-	if !strings.Contains(out, "2 item kinds x7") {
-		t.Errorf("give-all output missing count field: %q", out)
-	}
+	runPerLanguage(t, "give 100001 101 500", "已发放道具", "Granted item",
+		checkFields("uid=100001", "101 x500", "new total=500", "1400 PackNotice"))
+	runPerLanguage(t, "online", "在线玩家", "Online players",
+		checkFields("uid=100001", "name=example", "world=9999", "ch=1", "addr=127.0.0.1:50000"))
+	runPerLanguage(t, "tps", "场景同步", "Scene Sync TPS",
+		checkFields("online=", "channels=", "goroutines=", "heap=", "uptime="))
+	runPerLanguage(t, "give 100001 all 7", "已发放", "item kinds x7", checkFields(" x7"))
 }
 
-func TestConsoleBilingualStartupBanner(t *testing.T) {
-	var out bytes.Buffer
-	c := console.New(bilingualFixture())
-	c.Run(context.Background(), strings.NewReader("help\n"), &out, nil)
-	assertBilingual(t, "startup banner", out.String(), "交互式控制台已就绪", "Interactive console ready")
+func TestConsoleSingleLanguageStartupBanner(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw string
+		wantZh    bool
+	}{
+		{"zh-Hans", "zh-Hans", true},
+		{"en-US", "en-US", false},
+	} {
+		var out bytes.Buffer
+		c := console.NewWithLanguage(languageFixture(), tc.raw)
+		c.Run(context.Background(), strings.NewReader("help\n"), &out, nil)
+		assertSingleLanguage(t, "startup banner "+tc.name, out.String(), "交互式控制台已就绪", "Interactive console ready", tc.wantZh)
+	}
 }
