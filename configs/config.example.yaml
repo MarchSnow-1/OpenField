@@ -79,3 +79,9 @@ log:
 # An empty or unsupported value falls back to en-US; the runtime language command takes precedence
 console:
   language: "en-US"
+
+# 启动时检查新版本，默认开启，设为 false 可关闭
+#
+# Check for newer releases on startup, enabled by default, set to false to turn it off
+update_check:
+  enabled: true
