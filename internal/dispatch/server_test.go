@@ -770,3 +770,112 @@ func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
 		t.Fatalf("unexpected asyUonline response: %+v", onlineRsp)
 	}
 }
+
+// TestOAuthLoginFailureStaysOnPage 校验登录失败分支只在页面展示消息且不自动跳转
+//
+// TestOAuthLoginFailureStaysOnPage verifies that login failures stay on the page and never redirect automatically
+func TestOAuthLoginFailureStaysOnPage(t *testing.T) {
+	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?cancelUrl="+url.QueryEscape("/loginCancel.html"), nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("oauth page status=%d", rec.Code)
+	}
+	page := rec.Body.String()
+
+	// 失败分支只调用 showLoginError，分支内不含跳转语句
+	//
+	// The failure branch only calls showLoginError and contains no redirect statement
+	idx := strings.Index(page, "} else {")
+	if idx < 0 {
+		t.Fatalf("login failure branch not found: %q", page)
+	}
+	failBlock := page[idx:]
+	if end := strings.Index(failBlock, "}\n}"); end >= 0 {
+		failBlock = failBlock[:end]
+	}
+	if strings.Contains(failBlock, "window.location.href") || strings.Contains(failBlock, "customCancel") {
+		t.Fatalf("failure branch must not redirect: %q", failBlock)
+	}
+	if !strings.Contains(failBlock, "showLoginError(errEl, data.msg)") {
+		t.Fatalf("failure branch must display data.msg: %q", failBlock)
+	}
+
+	for _, want := range []string{
+		"account not found; create one via server console",
+		"incorrect password",
+		"invalid request body",
+		"账号不存在",
+		"密码错误",
+		"请求体非法",
+		"Account not found",
+		"Incorrect password",
+		"Invalid request body",
+		"errEl.title = msg",
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("oauth page missing %q", want)
+		}
+	}
+}
+
+// TestOAuthCancelRequiresExplicitClick 校验取消跳转只由取消按钮的点击函数触发
+//
+// TestOAuthCancelRequiresExplicitClick verifies that cancel redirects are triggered only by the cancel button handler
+func TestOAuthCancelRequiresExplicitClick(t *testing.T) {
+	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?cancelUrl="+url.QueryEscape("/loginCancel.html"), nil))
+	page := rec.Body.String()
+
+	if !strings.Contains(page, `<button id="cancelBtn" class="cancel" type="button" onclick="doCancel()">Cancel / 取消</button>`) {
+		t.Fatalf("oauth page must render the cancel button: %q", page)
+	}
+	if !strings.Contains(page, "function doCancel() {\n  if (customCancel) { window.location.href = customCancel; }\n}") {
+		t.Fatalf("cancel redirect must live in the explicit click handler: %q", page)
+	}
+	if !strings.Contains(page, `const customCancel = "/loginCancel.html";`) {
+		t.Fatalf("cancel target not injected: %q", page)
+	}
+	if got := strings.Count(page, "window.location.href"); got != 2 {
+		t.Fatalf("expected only success and explicit cancel redirects, got %d", got)
+	}
+}
+
+// TestOAuthCancelButtonOmittedWithoutCancelURL 校验未提供 cancelUrl 时页面不渲染取消按钮
+//
+// TestOAuthCancelButtonOmittedWithoutCancelURL verifies that no cancel button is rendered when cancelUrl is absent
+func TestOAuthCancelButtonOmittedWithoutCancelURL(t *testing.T) {
+	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?successUrl="+url.QueryEscape("/loginSuccess.html"), nil))
+	page := rec.Body.String()
+	if strings.Contains(page, `id="cancelBtn"`) || strings.Contains(page, "Cancel / 取消") {
+		t.Fatalf("oauth page must omit the cancel button without cancelUrl: %q", page)
+	}
+	if !strings.Contains(page, `const customCancel = "";`) {
+		t.Fatalf("empty cancel target not injected: %q", page)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?successUrl="+url.QueryEscape("/loginSuccess.html")+"&cancelUrl="+url.QueryEscape("/loginCancel.html"), nil))
+	if !strings.Contains(rec.Body.String(), `id="cancelBtn"`) {
+		t.Fatalf("oauth page must render the cancel button with cancelUrl: %q", rec.Body.String())
+	}
+}
+
+// TestOAuthCancelURLJSONEscaped 校验 cancelUrl 中的引号经 JSON 转义后注入页面脚本
+//
+// TestOAuthCancelURLJSONEscaped verifies that quotes in cancelUrl are JSON-escaped before injection into the page script
+func TestOAuthCancelURLJSONEscaped(t *testing.T) {
+	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?cancelUrl="+url.QueryEscape(`/loginCancel.html?note="example"`), nil))
+	page := rec.Body.String()
+	if !strings.Contains(page, `const customCancel = "/loginCancel.html?note=\"example\"";`) {
+		t.Fatalf("cancel target must stay JSON-escaped: %q", page)
+	}
+	if !strings.Contains(page, `id="cancelBtn"`) {
+		t.Fatalf("escaped cancel target must still render the cancel button: %q", page)
+	}
+}
