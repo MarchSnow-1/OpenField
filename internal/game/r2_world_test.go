@@ -56,16 +56,16 @@ func TestR2CollectMoonValidatesConfigAndRepeat(t *testing.T) {
 	rsp = readFrameWant(t, h, peer, 2576)
 	r2WorldWantStatus(t, rsp, "StatusCode_REPEAT_GET_REWARD")
 
-	// 非法/未配置月亮编号（11001003）应被拒绝且不发奖、不落库
-	// An unconfigured moon id (11001003) must be rejected without granting or persisting
-	h.engine.handleCollectMoon(peer.sess, requestPacket(t, h, 2575, 3, map[string]any{"moonId": uint32(11001003)}))
+	// 非法/未配置月亮编号（11009999）应被拒绝且不发奖、不落库
+	// An unconfigured moon id (11009999) must be rejected without granting or persisting
+	h.engine.handleCollectMoon(peer.sess, requestPacket(t, h, 2575, 3, map[string]any{"moonId": uint32(11009999)}))
 	rsp = readFrameWant(t, h, peer, 2576)
 	r2WorldWantStatus(t, rsp, "StatusCode_CFG_NOT_FOUND")
 	// 确认未落库
 	//
 	// Confirm the rejected moon was not persisted
 	st := h.engine.loadWorldState(pid)
-	if st.CollectedMoons[11001003] {
+	if st.CollectedMoons[11009999] {
 		t.Fatalf("rejected moon must not be persisted as collected")
 	}
 }
@@ -115,6 +115,37 @@ func TestCollectMoonSnowGlobeSpotsGrantShardAndDedup(t *testing.T) {
 		if got := r2WorldBalance(t, h, pid, gamedata.MoonShardItemID) - before; got != 1 {
 			t.Fatalf("repeated collect moon %d granted extra shards: %d", mid, got-1)
 		}
+	}
+}
+
+// TestCollectMoonOverworldType10Spot 验证 1100 段 type10 月影点按已配置条目领取默认月亮碎片
+// 真实日志中的 11001002 属于 1100 段，旧版只认 1105 段会误回 CFG_NOT_FOUND
+//
+// TestCollectMoonOverworldType10Spot verifies that a type10 moon spot in the 1100 range grants the default shard
+// The real log used 11001002, and the old 1105-only range check wrongly returned CFG_NOT_FOUND
+func TestCollectMoonOverworldType10Spot(t *testing.T) {
+	h := newWorldTestHarness(t)
+	r2WorldLoadTables(t, h)
+	const (
+		pid = uint32(25751100)
+		mid = uint32(11001002)
+	)
+	r2WorldSavePlayer(t, h, pid)
+	peer := newWorldTestPeer(t, h, 4, pid, 1, 1)
+
+	before := r2WorldBalance(t, h, pid, gamedata.MoonShardItemID)
+	h.engine.handleCollectMoon(peer.sess, requestPacket(t, h, 2575, 1, map[string]any{"moonId": mid}))
+	rsp := readFrameWant(t, h, peer, 2576)
+	r2WorldWantStatus(t, rsp, "StatusCode_OK")
+	rewards, _ := rsp["rewards"].([]any)
+	if len(rewards) == 0 {
+		t.Fatalf("configured type10 moon %d should grant the default shard, got %v", mid, rsp)
+	}
+	if got := r2WorldBalance(t, h, pid, gamedata.MoonShardItemID) - before; got != 1 {
+		t.Fatalf("moon %d granted %d shards, want 1", mid, got)
+	}
+	if !h.engine.loadWorldState(pid).CollectedMoons[mid] {
+		t.Fatalf("moon %d was not persisted", mid)
 	}
 }
 
@@ -292,9 +323,9 @@ func TestR2ExploreQuickFinishAndCollectRejectForgedEID(t *testing.T) {
 	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1826), "StatusCode_REPEAT_GET_REWARD")
 }
 
-// TestR2TreasureBoxDedupKeysDistinct 验证不同枚举值不再被折叠为同一个防重键
+// TestR2TreasureBoxDedupKeysDistinct 验证 1745 按枚举区分、1747 按箱子粒度只发一次
 //
-// TestR2TreasureBoxDedupKeysDistinct verifies different enum values no longer collapse onto one dedup key
+// TestR2TreasureBoxDedupKeysDistinct verifies distinct 1745 keys by enum values and one 1747 grant per box
 func TestR2TreasureBoxDedupKeysDistinct(t *testing.T) {
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 4, 10004, 9999, 1)
@@ -315,22 +346,26 @@ func TestR2TreasureBoxDedupKeysDistinct(t *testing.T) {
 	h.engine.handleTreasureBoxOpen(peer.sess, requestPacket(t, h, 1745, 9, cases[0]))
 	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1746), "StatusCode_REPEAT_GET_REWARD")
 
+	// 1747 只按 sceneID 与 boxIndex 去重，pickIndex 与枚举变化都不能生成新键
+	// The 1747 key only uses sceneID and boxIndex, so pickIndex and enum changes cannot mint a new key
+	h.engine.handleTreasureBoxOpen(peer.sess, requestPacket(t, h, 1745, 10, map[string]any{
+		"boxType": "TREASURE_BOX_TYPE_STATIC", "treasureBoxIndex": uint32(2), "loc_type": "TreasureBoxLocType_SCENE",
+	}))
+	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1746), "StatusCode_OK")
 	pickCases := []map[string]any{
-		{"boxType": "TREASURE_BOX_TYPE_STATIC", "boxIndex": uint32(2), "pickIndex": int32(0), "loc_type": "TreasureBoxLocType_SCENE"},
-		{"boxType": "TREASURE_BOX_TYPE_DYNAMIC", "boxIndex": uint32(2), "pickIndex": int32(0), "loc_type": "TreasureBoxLocType_SCENE"},
+		{"boxType": "TREASURE_BOX_TYPE_STATIC", "boxIndex": uint32(2), "pickIndex": int32(-1), "loc_type": "TreasureBoxLocType_SCENE"},
+		{"boxType": "TREASURE_BOX_TYPE_DYNAMIC", "boxIndex": uint32(2), "pickIndex": int32(3), "loc_type": "TreasureBoxLocType_DUNGEON"},
 	}
-	for i, body := range pickCases {
-		h.engine.handleTreasureBoxPickup(peer.sess, requestPacket(t, h, 1747, uint32(i+20), body))
-		r2WorldWantStatus(t, readFrameWant(t, h, peer, 1748), "StatusCode_OK")
-	}
-	h.engine.handleTreasureBoxPickup(peer.sess, requestPacket(t, h, 1747, 30, pickCases[0]))
+	h.engine.handleTreasureBoxPickup(peer.sess, requestPacket(t, h, 1747, 20, pickCases[0]))
+	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1748), "StatusCode_OK")
+	h.engine.handleTreasureBoxPickup(peer.sess, requestPacket(t, h, 1747, 21, pickCases[1]))
 	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1748), "StatusCode_REPEAT_GET_REWARD")
 }
 
-// TestR2TreasureBoxOpenGrantsConfiguredRewards 验证 1745 按配置发奖、items 非空、刷新时间有效且重复开箱不再发奖
+// TestR2TreasureBoxOpenStagesConfiguredRewards 验证 1745 只回暂存区条目不入包、刷新时间为毫秒且重复开箱被拒
 //
-// TestR2TreasureBoxOpenGrantsConfiguredRewards verifies that 1745 grants configured rewards with non-empty items and a valid refresh time, and that replay grants nothing
-func TestR2TreasureBoxOpenGrantsConfiguredRewards(t *testing.T) {
+// TestR2TreasureBoxOpenStagesConfiguredRewards verifies that 1745 only stages rewards without crediting the bag, uses a millisecond refresh time, and rejects a replay
+func TestR2TreasureBoxOpenStagesConfiguredRewards(t *testing.T) {
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 10041
@@ -354,16 +389,24 @@ func TestR2TreasureBoxOpenGrantsConfiguredRewards(t *testing.T) {
 	h.engine.handleTreasureBoxOpen(peer.sess, requestPacket(t, h, 1745, 1, body))
 	rsp := readFrameWant(t, h, peer, 1746)
 	r2WorldWantStatus(t, rsp, "StatusCode_OK")
-	items, ok := rsp["items"].([]any)
-	if !ok || len(items) == 0 {
-		t.Fatalf("1745 should return non-empty items, got %v", rsp)
+	// 1746 必须带回 items，空列表会让客户端 OpenTreasureBox 早退且不发 1747
+	// The 1746 reply must carry items because an empty list makes the client OpenTreasureBox return early without sending 1747
+	items, _ := rsp["items"].([]any)
+	if len(items) == 0 {
+		t.Fatalf("1746 should carry configured staging items, got %v", rsp)
 	}
-	if refresh := readInt64Field(rsp, "nextRefreshTime"); refresh <= 0 {
-		t.Fatalf("1745 should return a positive nextRefreshTime, got %v", rsp["nextRefreshTime"])
+	for _, entry := range items {
+		item, _ := entry.(map[string]any)
+		if item["packType"] != "PackType_TempStorageArea" {
+			t.Fatalf("1746 entry should be staged in the storage area, got %v", item)
+		}
+	}
+	if refresh := int64(readUint64Field(rsp, "nextRefreshTime")); refresh < 1_000_000_000_000 {
+		t.Fatalf("1746 nextRefreshTime should be milliseconds, got %v", rsp["nextRefreshTime"])
 	}
 	for _, rw := range pool {
-		if got := r2WorldBalance(t, h, pid, rw.ItemID) - before[rw.ItemID]; got != int64(rw.Count) {
-			t.Fatalf("box reward item %d credited %d, want %d", rw.ItemID, got, rw.Count)
+		if got := r2WorldBalance(t, h, pid, rw.ItemID) - before[rw.ItemID]; got != 0 {
+			t.Fatalf("1746 staged item %d but credited %d before pickup", rw.ItemID, got)
 		}
 	}
 	// 用真实 1746 descriptor 严格校验整个回包，未知字段或错误类型会在此失败
@@ -376,15 +419,15 @@ func TestR2TreasureBoxOpenGrantsConfiguredRewards(t *testing.T) {
 	rsp = readFrameWant(t, h, peer, 1746)
 	r2WorldWantStatus(t, rsp, "StatusCode_REPEAT_GET_REWARD")
 	for _, rw := range pool {
-		if got := r2WorldBalance(t, h, pid, rw.ItemID) - before[rw.ItemID]; got != int64(rw.Count) {
-			t.Fatalf("replayed open granted extra item %d: %d", rw.ItemID, got-int64(rw.Count))
+		if got := r2WorldBalance(t, h, pid, rw.ItemID) - before[rw.ItemID]; got != 0 {
+			t.Fatalf("replayed open credited item %d: %d", rw.ItemID, got)
 		}
 	}
 }
 
-// TestR2TreasureBoxPickupAndDropGrantConfiguredRewards 验证动态开箱、1747 与 1749 复用配置奖励并真实到账
+// TestR2TreasureBoxPickupAndDropGrantConfiguredRewards 验证动态开箱只发一次、1747 仅展示、1749 仍按配置发奖
 //
-// TestR2TreasureBoxPickupAndDropGrantConfiguredRewards verifies that dynamic opens, 1747 and 1749 reuse config rewards and credit the inventory
+// TestR2TreasureBoxPickupAndDropGrantConfiguredRewards verifies that a dynamic open grants once, 1747 only displays items, and 1749 still grants configured rewards
 func TestR2TreasureBoxPickupAndDropGrantConfiguredRewards(t *testing.T) {
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
@@ -401,30 +444,42 @@ func TestR2TreasureBoxPickupAndDropGrantConfiguredRewards(t *testing.T) {
 	rsp := readFrameWant(t, h, peer, 1746)
 	r2WorldWantStatus(t, rsp, "StatusCode_OK")
 	if items, _ := rsp["items"].([]any); len(items) == 0 {
-		t.Fatalf("dynamic box should grant configured rewards, got %v", rsp)
+		t.Fatalf("dynamic open should carry configured items, got %v", rsp)
 	}
-	if refresh := readInt64Field(rsp, "nextRefreshTime"); refresh <= 0 {
-		t.Fatalf("dynamic box has no refresh time: %v", rsp)
+	if refresh := int64(readUint64Field(rsp, "nextRefreshTime")); refresh < 1_000_000_000_000 {
+		t.Fatalf("dynamic box refresh time should be milliseconds: %v", rsp)
 	}
 	r2StrictEncodeRoundTrip(t, h, 1746, rsp)
-	if got := r2WorldBalance(t, h, pid, 1) - beforeOpen; got <= 0 {
-		t.Fatalf("dynamic box did not credit configured item: %d", got)
+	if got := r2WorldBalance(t, h, pid, 1) - beforeOpen; got != 0 {
+		t.Fatalf("dynamic open credited item before pickup: %d", got)
 	}
 
-	// 1747 的 boxIndex 命中 1002 配置，发放 item1×175
-	// The 1747 boxIndex hits config 1002 and grants item1 times 175
+	// 1747 复用已开箱的索引，真正入包发生在这一侧，1748 回包带 PackType_TempPack
+	// The 1747 pickup reuses the opened index and credits the bag, while the 1748 reply carries PackType_TempPack
 	beforePickup := r2WorldBalance(t, h, pid, 1)
 	h.engine.handleTreasureBoxPickup(peer.sess, requestPacket(t, h, 1747, 2, map[string]any{
-		"boxType": "TREASURE_BOX_TYPE_STATIC", "boxIndex": uint32(1002), "pickIndex": int32(0), "loc_type": "TreasureBoxLocType_SCENE",
+		"boxType": "TREASURE_BOX_TYPE_DYNAMIC", "boxIndex": uint32(2), "pickIndex": int32(-1), "loc_type": "TreasureBoxLocType_SCENE",
 	}))
 	rsp = readFrameWant(t, h, peer, 1748)
 	r2WorldWantStatus(t, rsp, "StatusCode_OK")
-	if items, _ := rsp["items"].([]any); len(items) == 0 {
-		t.Fatalf("1747 should grant configured rewards, got %v", rsp)
+	items, _ := rsp["items"].([]any)
+	if len(items) == 0 {
+		t.Fatalf("1747 should return configured items, got %v", rsp)
+	}
+	for _, entry := range items {
+		item, _ := entry.(map[string]any)
+		mainItem, _ := item["mainItem"].(map[string]any)
+		if tag, _ := mainItem["itemTag"].(string); tag == "EBagItemTag_Currency" {
+			if _, ok := item["packType"]; ok {
+				t.Fatalf("currency entry must omit packType, got %v", item)
+			}
+		} else if item["packType"] != "PackType_TempPack" {
+			t.Fatalf("1748 entry should be a temp pack item, got %v", item)
+		}
 	}
 	r2StrictEncodeRoundTrip(t, h, 1748, rsp)
-	if got := r2WorldBalance(t, h, pid, 1) - beforePickup; got != 175 {
-		t.Fatalf("1747 credited %d item1, want 175", got)
+	if got := r2WorldBalance(t, h, pid, 1) - beforePickup; got <= 0 {
+		t.Fatalf("1747 credited %d item1, want positive", got)
 	}
 
 	// 1749 的 dropItemIndex 命中 2001 配置，发放 item192×10

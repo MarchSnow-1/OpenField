@@ -329,6 +329,58 @@ func (e *Engine) grantConfigRewards(pid uint32, rewards []gamedata.RewardItem) [
 	return out
 }
 
+// buildConfigRewardItems 只把配置奖励构造成回包条目，不调用 GrantItem 发货
+// 1747 的拾取请求只用于客户端展示奖励弹窗，物品已在 1745 开箱时发放
+//
+// buildConfigRewardItems builds response entries from config rewards without calling GrantItem
+// The 1747 pickup request only drives the client reward popup, while the items were granted by the 1745 open
+func (e *Engine) buildConfigRewardItems(rewards []gamedata.RewardItem) []map[string]any {
+	out := make([]map[string]any, 0, len(rewards))
+	for _, rw := range rewards {
+		if rw.ItemID == 0 || rw.Count == 0 {
+			continue
+		}
+		out = append(out, e.buildSinglePackItem(rw.ItemID, int64(rw.Count)))
+	}
+	return out
+}
+
+// buildTreasureRewardItems 按官服回包形态构造宝箱物品条目
+// 1746 的暂存区条目都带 PackType_TempStorageArea，1748 的临时背包条目除货币外带 PackType_TempPack
+// 货币类物品在 1748 不带 packType，避免客户端把它当成待拾取实体
+// 临时背包条目按非货币物品顺序填 mainItem.tempPackIndex，按非货币条目从 1 递增编号
+//
+// buildTreasureRewardItems builds treasure box entries in the official reply shape
+// The 1746 staging entries all carry PackType_TempStorageArea while the 1748 pack entries carry PackType_TempPack except for currency
+// Currency entries in 1748 omit packType so the client does not treat them as pending entities
+// Temp pack entries fill mainItem.tempPackIndex by non-currency order, with the first material at 1 and equipment at 2 in the official capture
+func (e *Engine) buildTreasureRewardItems(rewards []gamedata.RewardItem, packType string) []map[string]any {
+	out := make([]map[string]any, 0, len(rewards))
+	tempIndex := uint32(0)
+	for _, rw := range rewards {
+		if rw.ItemID == 0 || rw.Count == 0 {
+			continue
+		}
+		entry := e.buildSinglePackItem(rw.ItemID, int64(rw.Count))
+		tag := ""
+		if e.tables != nil {
+			tag = e.tables.ItemTagForID(rw.ItemID)
+		}
+		isCurrency := tag == "EBagItemTag_Currency"
+		if packType != "" && !(packType == "PackType_TempPack" && isCurrency) {
+			entry["packType"] = packType
+		}
+		if packType == "PackType_TempPack" && !isCurrency {
+			tempIndex++
+			if mainItem, ok := entry["mainItem"].(map[string]any); ok {
+				mainItem["tempPackIndex"] = tempIndex
+			}
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
 // dungeonConfigRewards 按副本 ID 从 Dungeon.Dungeon.RewardID 展开结算奖励
 // 该字段指向 Reward.RewardPool 两级池，星级与任务领奖也复用它
 //
@@ -454,13 +506,17 @@ func (e *Engine) moonConfigReward(mid uint32) []gamedata.RewardItem {
 	return out
 }
 
-// isSnowGlobeMoonSpot 判断编号是否为雪花球场景中已配置的月影点
-// 客户端把雪花球月影点归入 CollectionItem.CollectionItem 的 type 10 分组，编号段为 1105xxxx
+// isSnowGlobeMoonSpot 判断编号是否为已配置的月影点
+// 客户端把月影点归入 CollectionItem.CollectionItem 的 type 10 分组，编号段为 1100xxxx 与 1105xxxx
 //
-// isSnowGlobeMoonSpot reports whether an ID is a configured moon spot in the snow-globe scene
-// The client groups snow-globe moon spots under CollectionItem.CollectionItem type 10 with IDs in the 1105xxxx range
+// isSnowGlobeMoonSpot reports whether an ID is a configured moon spot
+// The client groups moon spots under CollectionItem.CollectionItem type 10 with IDs in the 1100xxxx and 1105xxxx ranges
 func (e *Engine) isSnowGlobeMoonSpot(mid uint32) bool {
-	if e.tables == nil || mid/10000 != 1105 {
+	if e.tables == nil {
+		return false
+	}
+	prefix := mid / 10000
+	if prefix != 1100 && prefix != 1105 {
 		return false
 	}
 	typ, ok := e.collectionTypeOfItem(mid)
@@ -785,15 +841,17 @@ func enumFieldName(m map[string]any, key string) string {
 
 // boxDedupKey 用报文字段真实名称与类型构造宝箱防重键
 // boxType 与 loc_type 都是枚举，protojson 编码为字符串名；索引字段为 uint32，编码为 JSON 数字
-// 用枚举名与索引共同入键可让不同箱型/地点落到不同键上
+// 用场景编号、枚举名与索引共同入键可让不同场景、箱型与地点落到不同键上
+// 键格式包含场景编号后，旧存档中的无场景编号记录不再命中，老玩家可对同一箱再领一次
 //
 // boxDedupKey builds a treasure box dedup key from the real protobuf field names and types
 // boxType and loc_type are enums encoded as protojson string names, while index fields are uint32 numbers
-// Combining enum names with indices keeps different box types and locations on distinct keys
-func boxDedupKey(prefix string, req map[string]any, indexKey string, extraKey string, extra int64) string {
+// The scene ID, enum names, and indices keep boxes in different scenes, types, and locations on distinct keys
+// With the scene ID in the format, older records without it stop matching and players may claim one box once more
+func boxDedupKey(prefix string, sceneID uint32, req map[string]any, indexKey string, extraKey string, extra int64) string {
 	boxType := enumFieldName(req, "boxType")
 	locType := enumFieldName(req, "loc_type")
-	return prefix + ":" + boxType + ":" + strconv.FormatUint(uint64(readUint32Field(req, indexKey)), 10) + ":" + locType + ":" + strconv.FormatInt(extra, 10)
+	return prefix + ":" + strconv.FormatUint(uint64(sceneID), 10) + ":" + boxType + ":" + strconv.FormatUint(uint64(readUint32Field(req, indexKey)), 10) + ":" + locType + ":" + strconv.FormatInt(extra, 10)
 }
 
 func (e *Engine) saveWorldState(pid uint32, st WorldState) {
@@ -1065,54 +1123,90 @@ func (e *Engine) treasureBoxConfigRewards(req map[string]any, indexKey, source s
 func (e *Engine) handleTreasureBoxOpen(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
-	key := boxDedupKey("open", req, "treasureBoxIndex", "", 0)
+	sceneID, _ := sess.Location()
+	index := readUint32Field(req, "treasureBoxIndex")
+	key := boxDedupKey("open", sceneID, req, "treasureBoxIndex", "", 0)
 	if !e.claimOnce(pid, key) {
 		_ = sess.SendJSON(1746, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_REPEAT_GET_REWARD",
 		})
 		return
 	}
-	// 开箱奖励按请求索引从 TreasureBox 静态表定位奖励池，物品与数量全部来自配置
-	// 场景内索引或动态箱走配置中的有效兜底池，查不到配置时保持 StatusCode_OK 与空 items
+	// 开箱成功后立即写场景宝箱账本，1016 快照从同一份账本回显 Open 状态
+	// 种子缺失时仍按场景与索引登记，等配置补齐后即可回显，并打一条日志说明原因
 	//
-	// Open rewards come from the TreasureBox table resolved by the request index, with items and counts entirely from config
-	// Scene-local indices and dynamic boxes use a configured fallback pool, and missing config keeps StatusCode_OK with empty items
-	granted := e.grantConfigRewards(pid, e.treasureBoxConfigRewards(req, "treasureBoxIndex", "TreasureBoxOpen"))
+	// A successful open writes the scene box ledger at once so the 1016 snapshot reads the same Open state
+	// A missing seed still records the scene and index so the state appears once config is supplied, with a log explaining why
+	if _, ok := sceneTreasureBoxIDFor(sceneID, index); !ok {
+		log.Printf("[game] warn: scene %d index %d has no treasure box seed, open state is recorded but cannot be displayed", sceneID, index)
+	}
+	// 客户端用 DateTimeUtils.ServerTimeMilliStamp2DataTime 解析该字段，必须回毫秒而非秒
+	// The client parses this field with DateTimeUtils.ServerTimeMilliStamp2DataTime, so it must carry milliseconds and not seconds
+	nextRefreshTime := time.Now().Add(24 * time.Hour).UnixMilli()
+	e.invMu.Lock()
+	e.markSceneBoxOpened(pid, sceneID, index, nextRefreshTime)
+	e.invMu.Unlock()
+	// 官服 1746 只把奖励放进暂存区，不带 packType 的 1748 之前不入包
+	// 这里按真实回包形态返回条目，真实发货推迟到 1747 拾取时执行
+	//
+	// The official 1746 reply only stages rewards and does not credit the bag until the 1748 pickup
+	// Entries are built in the official shape and the actual grant happens in the 1747 pickup handler
+	items := e.buildTreasureRewardItems(e.treasureBoxConfigRewards(req, "treasureBoxIndex", "TreasureBoxOpen"), "PackType_TempStorageArea")
 	_ = sess.SendJSON(1746, pkt.Head.PacketID, map[string]any{
 		"status":          "StatusCode_OK",
-		"items":           granted,
-		"nextRefreshTime": time.Now().Add(24 * time.Hour).Unix(),
+		"items":           items,
+		"nextRefreshTime": nextRefreshTime,
 	})
 }
 
 func (e *Engine) handleTreasureBoxPickup(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
-	key := boxDedupKey("pick", req, "boxIndex", "pick", int64(readInt64Field(req, "pickIndex")))
+	sceneID, _ := sess.Location()
+	index := readUint32Field(req, "boxIndex")
+	// 校验必须早于 claimOnce，未开箱的拾取不能先占掉账本键
+	// The open-state check must run before claimOnce so an unopened pickup cannot occupy the ledger key
+	if !e.loadWorldExt(pid).SceneOpenedBoxes[sceneOpenedBoxKey(sceneID, index)] {
+		_ = sess.SendJSON(1748, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_REPEAT_GET_REWARD",
+		})
+		return
+	}
+	// 防重键按箱子粒度，pickIndex 不入键，避免改包客户端换索引重复领
+	// The dedup key is box scoped and excludes pickIndex so a modified client cannot replay with new indices
+	key := "pick:" + strconv.FormatUint(uint64(sceneID), 10) + ":" + strconv.FormatUint(uint64(index), 10)
 	if !e.claimOnce(pid, key) {
 		_ = sess.SendJSON(1748, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_REPEAT_GET_REWARD",
 		})
 		return
 	}
-	// 拾取宝箱与开箱共用同一份配置奖励逻辑，回包条目仍是 ItemDetail 列表
-	// 1748 描述符没有刷新时间字段，因此只回 status 与 items
+	// 官服在 1748 一侧真正入包，回包条目与 1400 使用 PackType_TempPack，货币条目不带 packType
+	// 开箱账本已经写明该箱可领，拾取账本只负责让同一箱不重复发奖
 	//
-	// Box pickup reuses the same config reward logic as opening, and response entries remain ItemDetail lists
-	// The 1748 descriptor has no refresh-time field, so only status and items are returned
-	granted := e.grantConfigRewards(pid, e.treasureBoxConfigRewards(req, "boxIndex", "TreasureBoxPickup"))
+	// The official flow credits the bag on 1748, and both the reply and 1400 use PackType_TempPack while currency entries omit packType
+	// The scene ledger already marks the box as opened, and the pickup ledger only prevents a second grant
+	rewards := e.treasureBoxConfigRewards(req, "boxIndex", "TreasureBoxPickup")
+	for _, rw := range rewards {
+		if rw.ItemID == 0 || rw.Count == 0 {
+			continue
+		}
+		_, _, _ = e.GrantItem(pid, rw.ItemID, int64(rw.Count))
+	}
+	items := e.buildTreasureRewardItems(rewards, "PackType_TempPack")
 	_ = sess.SendJSON(1748, pkt.Head.PacketID, map[string]any{
 		"status": "StatusCode_OK",
-		"items":  granted,
+		"items":  items,
 	})
 }
 
 func (e *Engine) handlePickup(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
+	sceneID, _ := sess.Location()
 	idx := readUint32Field(req, "dropItemIndex")
 	pickIdx := readUint32Field(req, "pickIndex")
-	key := "drop:" + strconv.FormatUint(uint64(idx), 10) + ":" + strconv.FormatUint(uint64(pickIdx), 10)
+	key := "drop:" + strconv.FormatUint(uint64(sceneID), 10) + ":" + strconv.FormatUint(uint64(idx), 10) + ":" + strconv.FormatUint(uint64(pickIdx), 10)
 	if !e.claimOnce(pid, key) {
 		_ = sess.SendJSON(1750, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_REPEAT_GET_REWARD",
