@@ -241,21 +241,33 @@ func (s *Session) SendJSON(msgID, packetID uint32, v any) error {
 		return err
 	}
 	debug := debugLogging.Load()
-	if debug || (msgID != 1008 && msgID != 1204 && msgID != 1206 && msgID != 1208 && msgID != 2204) {
+	decision := decideOutlog(msgID, jb)
+	if debug || decision.emit {
 		msgName := fmt.Sprintf("Msg_%d", msgID)
 		if md, ok := s.reg.ByMsgID[msgID]; ok {
 			msgName = string(md.Name())
 		}
-		preview := string(jb)
-		if !debug && len(preview) > 240 {
-			preview = preview[:240] + "...(truncated)"
+		preview := ""
+		if debug || decision.body {
+			preview = string(jb)
+			if !debug && len(preview) > 240 {
+				preview = preview[:240] + "...(truncated)"
+			}
 		}
 		pid, _ := s.PlayerInfo()
 		prefix := "[game]"
 		if debug {
 			prefix = "[debug]"
 		}
-		log.Printf("%s -> sess=%d pid=%d msg=%d (%s) pkt=%d bytes=%d body=%s", prefix, s.id, pid, msgID, msgName, packetID, len(body), preview)
+		statusField := ""
+		if decision.status != "" {
+			statusField = " status=" + decision.status
+		}
+		if preview == "" {
+			log.Printf("%s -> sess=%d pid=%d msg=%d (%s) pkt=%d bytes=%d%s", prefix, s.id, pid, msgID, msgName, packetID, len(body), statusField)
+		} else {
+			log.Printf("%s -> sess=%d pid=%d msg=%d (%s) pkt=%d bytes=%d%s body=%s", prefix, s.id, pid, msgID, msgName, packetID, len(body), statusField, preview)
+		}
 	}
 	return s.sendRawInternal(msgID, packetID, body, false)
 }
