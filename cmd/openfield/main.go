@@ -55,9 +55,12 @@ func main() {
 
 	// 日志同时输出到控制台与按大小滚动的文件，文件写入失败时仅告警并继续使用控制台
 	// 无论是否配置日志目录，所有标准库日志统一经异步队列写出，统计行直接写控制台以避开满队列
+	// 秒级精度看不出请求到响应的实际耗时，改用微秒级时间戳便于计算收发间隔
 	//
 	// Logs go to both the console and a size-rotated file; a file failure only warns and keeps console logging
 	// All standard library logs go through the asynchronous queue regardless of the log directory, while statistics lines go straight to the console to avoid a full queue
+	// Second-level timestamps cannot show the actual delay from request to response, so microsecond timestamps are used to measure the interval
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 	sink := io.Writer(os.Stderr)
 	if cfg.Log.Dir != "" {
 		if err := os.MkdirAll(cfg.Log.Dir, 0o755); err != nil {
