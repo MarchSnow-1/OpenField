@@ -10,13 +10,13 @@ The header comment of `engine.go` defines this module as the v0.1.0 game busines
 
 | Responsibility | Specific entry point | Location |
 | --- | --- | --- |
-| MsgID routing and authentication gate | `OnPacket`: rejected-session interception, unauthenticated interception, log truncation, seq deduplication, `switch msgID` | `engine.go:366-1049` |
-| Three-step login handshake and session takeover | 1001/1003/1005 handlers | `engine.go:1109`, `engine.go:1254`, `engine.go:1328` |
-| Lobby initialization burst | 1006, 1400, 1706, 1940/1580/2584/1454, 1931, 1016, and catch-up frames | `engine.go:1349-1458`, `unlock.go:139-223` |
-| Heartbeat, voluntary logout, and log authentication | 1007/1008, 1009/1010, 2201/2202 | `engine.go:1705`, `engine.go:1718`, `engine.go:2406` |
-| Scene sync cadence | `runSceneSyncLoop` merges 1203 records into 1206; 1208/1352 perform periodic time alignment | `engine.go:171-255`, `engine.go:2590`, `engine.go:2657` |
-| Fallback for unrouted requests | Replies with a minimal `StatusCode_OK` only for messages whose names end in `Req` and whose adjacent `Rsp` exists | `engine.go:1036-1047`, `protocol/registry.go:340-352` |
-| Login self-check and automatic repair | `repairPlayerDataOnLogin` corrects abnormal channels, weapon preset references, and world_ext residue before 1006 assembly | `engine.go:1335`, `player_selfheal.go:41` |
+| MsgID routing and authentication gate | `OnPacket`: rejected-session interception, unauthenticated interception, key-business log allow-list, seq deduplication, `switch msgID` | `engine.go:366-1052` |
+| Three-step login handshake and session takeover | 1001/1003/1005 handlers | `engine.go:1112`, `engine.go:1257`, `engine.go:1331` |
+| Lobby initialization burst | 1006, 1400, 1706, 1940/1580/2584/1454, 1931, 1016, and catch-up frames | `engine.go:1352-1461`, `unlock.go:139-223` |
+| Heartbeat, voluntary logout, and log authentication | 1007/1008, 1009/1010, 2201/2202 | `engine.go:1708`, `engine.go:1721`, `engine.go:2409` |
+| Scene sync cadence | `runSceneSyncLoop` merges 1203 records into 1206; 1208/1352 perform periodic time alignment | `engine.go:171-255`, `engine.go:2593`, `engine.go:2660` |
+| Fallback for unrouted requests | Replies with a minimal `StatusCode_OK` only for messages whose names end in `Req` and whose adjacent `Rsp` exists | `engine.go:1039-1050`, `protocol/registry.go:340-352` |
+| Login self-check and automatic repair | `repairPlayerDataOnLogin` corrects abnormal channels, weapon preset references, and world_ext residue before 1006 assembly | `engine.go:1338`, `player_selfheal.go:41` |
 
 What this module explicitly does not handle:
 
@@ -24,20 +24,20 @@ What this module explicitly does not handle:
 | --- | --- | --- |
 | Definition of scene channel membership and same-screen state structures | `SceneManager` / `SceneKey` / `BuildScenePlayer` in `scene.go` | `engine.go:77`, `scene.go:673` |
 | Inventory read/write and item consumption implementation | `inventory.go` (`loadInventory` / `ConsumeItem` / `itemDetailPushSafe`) | `inventory.go:211`, `inventory.go:815` |
-| Team, room, and multiplayer gameplay state | `MPManager` in `mp_room.go` | `engine.go:83`, `engine.go:960-992` |
-| State of world interactables such as chairs, campfires, vehicles, and areas | `WorldInteractManager` in `world_interact.go` | `engine.go:80`, `engine.go:1633` |
-| Business logic for photo walls, gomoku, shops, progression, and events | `photo_share.go`, `gomoku.go`, `shop.go`, `progression.go`, `activity.go` / `ext_routes.go` | `engine.go:81-82`, `engine.go:637-639`, `engine.go:1402` |
+| Team, room, and multiplayer gameplay state | `MPManager` in `mp_room.go` | `engine.go:83`, `engine.go:963-995` |
+| State of world interactables such as chairs, campfires, vehicles, and areas | `WorldInteractManager` in `world_interact.go` | `engine.go:80`, `engine.go:1636` |
+| Business logic for photo walls, gomoku, shops, progression, and events | `photo_share.go`, `gomoku.go`, `shop.go`, `progression.go`, `activity.go` / `ext_routes.go` | `engine.go:81-82`, `engine.go:640-642`, `engine.go:1405` |
 
-Boundary note: `engine.go` receives 1203 packets, clamps the `ping` field, and constructs 1206 with its cadence, but the channel member table and snapshot cache for 1206 come from `scene.go` (`engine.go:2074-2124`, `engine.go:1994-2072`).
+Boundary note: `engine.go` receives 1203 packets, clamps the `ping` field, and constructs 1206 with its cadence, but the channel member table and snapshot cache for 1206 come from `scene.go` (`engine.go:2077-2127`, `engine.go:1997-2075`).
 
 Collaboration interfaces with other modules:
 
 | Dependency | Injection / ownership | Usage in this module |
 | --- | --- | --- |
 | `netx.Session` | Parameters of `OnConnect` / `OnDisconnect` / `OnPacket` | `engine.go:269`, `engine.go:335`, `engine.go:366` |
-| `protocol.Registry` | `NewEngine` input; decoding and fallback encoding | `engine.go:102`, `engine.go:1063`, `engine.go:1093` |
-| `store.Store` | `NewEngine` input; profile and KV persistence | `engine.go:102`, `engine.go:1214`, `engine.go:2425` |
-| `dispatch.TokenStore` | `NewEngine` input; reverse lookup of 1001 tokens | `engine.go:1119` |
+| `protocol.Registry` | `NewEngine` input; decoding and fallback encoding | `engine.go:102`, `engine.go:1066`, `engine.go:1096` |
+| `store.Store` | `NewEngine` input; profile and KV persistence | `engine.go:102`, `engine.go:1217`, `engine.go:2428` |
+| `dispatch.TokenStore` | `NewEngine` input; reverse lookup of 1001 tokens | `engine.go:1122` |
 | `gamedata.Tables` | Injected via `SetTables`, initially `gamedata.Empty()` | `engine.go:119`, `engine.go:260` |
 | `SceneManager` / `PlayerLockTable` / `SeqDeduper` | Created inside `NewEngine` | `engine.go:120-122` |
 | `WorldInteractManager` / `GomokuManager` / `PhotoShareManager` / `MPManager` | Created inside `NewEngine`; submodule handlers called from the switch | `engine.go:123-126` |
@@ -58,18 +58,18 @@ Key `Engine` fields (only state directly read and written by this module):
 | `rejectMu` / `rejectedSess` | `RWMutex` / `map[uint64]uint32` | Registry of sessions rejected due to takeover or voluntary logout, keyed by session ID | `engine.go:87-88` |
 | `invMu` | `Mutex` | Shared critical section for inventory, garden, world state, dyeing, and Wishing Tree snapshots | `engine.go:89` |
 | `chatMu` / `chatChannelByS` / three `Hist` values | `RWMutex` / maps and slices | Chat channel index and scene/room/private-chat histories | `engine.go:90-94` |
-| `logTokenMu` / `logTokensByPID` | `RWMutex` / `map[uint32]string` | Log-server tokens issued on each login, kept in process memory only | `engine.go:95-96`, `engine.go:2376-2388` |
+| `logTokenMu` / `logTokensByPID` | `RWMutex` / `map[uint32]string` | Log-server tokens issued on each login, kept in process memory only | `engine.go:95-96`, `engine.go:2379-2391` |
 
 Where state is stored:
 
 | State | Storage location | Key / namespace | Location |
 | --- | --- | --- | --- |
 | Online sessions, rejection registry, chat history, log tokens, dedup windows | Process memory only | No persistent key | `engine.go:85-96`, `engine.go:79` |
-| Player profile (name/level/experience/avatar/scene/channel, etc.) | `store.GetPlayer` / `SavePlayer` | Read and written by `PlayerID`, not through `player_kv` | `engine.go:1214`, `engine.go:1247`, `engine.go:1909` |
-| Whether it is the first login of the day | `player_kv` | `namespace=player_login`, `k=last_login_date`, value `2006-01-02` | `engine.go:1517-1537` |
-| Free-form archive fields | `player_kv` | `namespace=archive`, `k` taken from the request `key` | `engine.go:2425`, `engine.go:2440` |
-| Tutorial records | `player_kv` | `namespace=tutorial`, `k` taken from `tutorial_id` | `engine.go:2548` |
-| Number of monthly-card reward days claimed | `player_kv` | `namespace=month_card`, `k=reward_days` | `engine.go:1505`, `commerce_generic.go:99` |
+| Player profile (name/level/experience/avatar/scene/channel, etc.) | `store.GetPlayer` / `SavePlayer` | Read and written by `PlayerID`, not through `player_kv` | `engine.go:1217`, `engine.go:1250`, `engine.go:1912` |
+| Whether it is the first login of the day | `player_kv` | `namespace=player_login`, `k=last_login_date`, value `2006-01-02` | `engine.go:1520-1540` |
+| Free-form archive fields | `player_kv` | `namespace=archive`, `k` taken from the request `key` | `engine.go:2428`, `engine.go:2443` |
+| Tutorial records | `player_kv` | `namespace=tutorial`, `k` taken from `tutorial_id` | `engine.go:2551` |
+| Number of monthly-card reward days claimed | `player_kv` | `namespace=month_card`, `k=reward_days` | `engine.go:1508`, `commerce_generic.go:99` |
 | Inventory item JSON | `player_kv` | `namespace=inventory`, `k=items_json` | `inventory.go:24-25`, `inventory.go:216` |
 | World state JSON (including Wishing Tree nodes) | `player_kv` | `namespace=world`, `k=state_json` | `world_dungeon.go:26-27`, `world_dungeon.go:577` |
 
@@ -79,346 +79,346 @@ MemorialMode (memorial server) differences:
 
 | Condition | Behavior | Location |
 | --- | --- | --- |
-| `e.cfg == nil || e.cfg.Server.MemorialMode` is true | Treated as a memorial server; empty configuration is also handled as a memorial server | `engine.go:1212` |
-| An existing profile with `p.Level < maxLv` | Raise the level to `maxLv` and call `SavePlayer` immediately | `engine.go:1215-1218` |
-| A newly created profile | `initialLevel = maxLv`, otherwise 1 | `engine.go:1226-1229` |
-| Source of the cap | `tables.MaxPlayerLevel`, falling back to 50 when missing or zero | `engine.go:1195-1200` |
-| Post-login synchronization | Send 1520 right after 1006 with the final `level` and `exp` so already-loaded player models stay aligned | `engine.go:1397`, `engine.go:2569-2583` |
+| `e.cfg == nil || e.cfg.Server.MemorialMode` is true | Treated as a memorial server; empty configuration is also handled as a memorial server | `engine.go:1215` |
+| An existing profile with `p.Level < maxLv` | Raise the level to `maxLv` and call `SavePlayer` immediately | `engine.go:1218-1221` |
+| A newly created profile | `initialLevel = maxLv`, otherwise 1 | `engine.go:1229-1232` |
+| Source of the cap | `tables.MaxPlayerLevel`, falling back to 50 when missing or zero | `engine.go:1198-1203` |
+| Post-login synchronization | Send 1520 right after 1006 with the final `level` and `exp` so already-loaded player models stay aligned | `engine.go:1400`, `engine.go:2572-2586` |
 
 ## 3. Protocol and Entry Point Inventory
 
 The `switch msgID` in `OnPacket` has 299 `case` labels, of which `case 1901, 1903, 1905` combines three MsgIDs, for **301 opcodes** in total. `protocol.LoadRegistryBytes` loads the registry from the `FileDescriptorSet` in `protocoldata/tables.gz`, and `SortedOpcodes()` returns the sorted opcodes (`protocol/registry.go:70-164`, `protocol/registry.go:366-377`); the descriptor also supplies field types, and fields marked "to be confirmed" in the "Core fields and units" column have only a name in the source, with no unit comment or read logic.
 
-Inbound messages uniformly use `Req`, and no `Notify` message enters the `OnPacket` `switch`: the unrouted branch only falls back for messages whose names end in `Req` and whose adjacent number ends in `Rsp` (`engine.go:1036-1047`). Every `Req` name can be checked against this table.
+Inbound messages uniformly use `Req`, and no `Notify` message enters the `OnPacket` `switch`: the unrouted branch only falls back for messages whose names end in `Req` and whose adjacent number ends in `Rsp` (`engine.go:1039-1050`). Every `Req` name can be checked against this table.
 
 ### 3.1 Complete OnPacket Opcode List
 
 | MsgID | Message name | Direction | Handler function | Core fields and units |
 | --- | --- | --- | --- | --- |
-| 1001 | VerifyLoginTokenReq | Client → Server | e.handleVerifyLoginToken(sess, pkt) (engine.go:438) | account_type:uint32, sdkUid:string, login_token:string, channelCode:string, os:enum, sdkUid2:string, login_token2:string, account_type2:uint32, os2:enum, device_uuid:string, language:enum |
-| 1003 | PlayerLoginReq | Client → Server | e.handlePlayerLogin(sess, pkt) (engine.go:440) | lang:string, client_version:string, resource_version:string, device_uuid:string, device_model:string, version_number:string, analysis_distinct_id:string, force_scene_id:uint32, is_reconnect:bool, network:string, ip:string, ipv6:string, os_name:string, os_ver:string, client_seq_id:uint32, server_seq_id:uint32, fg_info:bytes, language:enum |
-| 1005 | PlayerMainDataReq | Client → Server | e.handlePlayerMainData(sess, pkt) (engine.go:442) | — |
-| 1007 | PlayerPingReq | Client → Server | e.handlePlayerPing(sess, pkt) (engine.go:444) | client_time_ms (millisecond timestamp, carried as a string in JSON) |
-| 1009 | PlayerOfflineReq | Client → Server | e.handlePlayerOffline(sess, pkt) (engine.go:446) | — |
-| 1013 | GmCodeReq | Client → Server | HandleGmCode(e, sess, pkt) (engine.go:448) | param:string |
-| 1035 | CharacterSkillLevelUpReq | Client → Server | e.handleCharacterSkillLevelUp(sess, pkt) (engine.go:450) | char_id:uint32, skill_id:uint32 |
-| 1037 | CharacterStarUpReq | Client → Server | e.handleCharacterStarUp(sess, pkt) (engine.go:452) | charId:uint32 |
-| 1039 | CharacterLevelUpReq | Client → Server | e.handleCharacterLevelUp(sess, pkt) (engine.go:454) | charId:uint32, nums:int64[] |
-| 1041 | CharacterLevelBreakReq | Client → Server | e.handleCharacterLevelBreak(sess, pkt) (engine.go:456) | charId:uint32 |
-| 1051 | PlayerEnergyInfoReq | Client → Server | e.handlePlayerEnergyInfo(sess, pkt) (engine.go:458) | — |
-| 1053 | PlayerEnergyBuyReq | Client → Server | e.handlePlayerEnergyBuy(sess, pkt) (engine.go:460) | — |
-| 1121 | GetMailsReq | Client → Server | e.handleGetMails(sess, pkt) (engine.go:462) | — |
-| 1125 | OperateMailsReq | Client → Server | e.handleOperateMails(sess, pkt) (engine.go:464) | operate_type:enum, mail_id:uint32 |
-| 1201 | ChangeSceneChannelReq | Client → Server | e.handleChangeSceneChannel(sess, pkt) (engine.go:466) | scene_id:uint32, channel_label:uint32, pos:message, rot:message, not_in_scene:bool, password:string, target_player_label:uint32, fg_info:bytes |
-| 1203 | PlayerSceneRecordReq | Client → Server | e.handlePlayerSceneRecord(sess, pkt) (engine.go:468) | data:message |
-| 1211 | SetArchiveInfoReq | Client → Server | e.handleSetArchiveInfo(sess, pkt) (engine.go:470) | key:string, value:string |
-| 1213 | GetArchiveInfoReq | Client → Server | e.handleGetArchiveInfo(sess, pkt) (engine.go:472) | key:string |
-| 1301 | ChallengeFriendRankReq | Client → Server | e.handleChallengeFriendRank(sess, pkt) (engine.go:474) | — |
-| 1321 | ChallengeStateUpdateReq | Client → Server | e.handleChallengeStateUpdate(sess, pkt) (engine.go:476) | challenge_id:uint32, battle_state:enum, use_time (unit to be confirmed) |
-| 1323 | RiddleStateUpdateReq | Client → Server | e.handleRiddleStateUpdate(sess, pkt) (engine.go:478) | riddle_id:uint32, battle_state:enum, is_win:bool |
-| 1325 | FlagBattleStateUpdateReq | Client → Server | e.handleFlagBattleStateUpdate(sess, pkt) (engine.go:480) | battle_id:uint32, battle_state:enum, mission_type:enum |
-| 1327 | BattleEncounterStateUpdateReq | Client → Server | e.handleBattleEncounterStateUpdate(sess, pkt) (engine.go:482) | encounter_id:uint32, battleState:enum |
-| 1329 | BattleEncounterInfoReq | Client → Server | e.handleBattleEncounterInfo(sess, pkt) (engine.go:484) | encounter_ids:uint32[] |
-| 1331 | DungeonRepeatEnterReq | Client → Server | e.handleDungeonRepeatEnter(sess, pkt) (engine.go:486) | char1:uint32, char2:uint32, char3:uint32 |
-| 1333 | DungeonViewReq | Client → Server | e.handleDungeonView(sess, pkt) (engine.go:488) | dungeon_id:uint32 |
-| 1335 | DungeonEnterReq | Client → Server | e.handleDungeonEnter(sess, pkt) (engine.go:490) | char1:uint32, char2:uint32, char3:uint32, dungeon_id:uint32, cost_item_id:uint32, Pos:message, Rot:message |
-| 1337 | DungeonExitReq | Client → Server | e.handleDungeonExit(sess, pkt) (engine.go:492) | isForceExit:bool |
-| 1339 | DungeonFinishReq | Client → Server | e.handleDungeonFinish(sess, pkt) (engine.go:494) | — |
-| 1341 | CollectCoinReq | Client → Server | e.handleCollectCoin(sess, pkt) (engine.go:496) | coinIndex:uint32 |
-| 1343 | DungeonTaskFinishRewardReq | Client → Server | e.handleDungeonTaskFinishReward(sess, pkt) (engine.go:498) | dungeon_id:uint32 |
-| 1345 | DungeonStarRewardReq | Client → Server | e.handleDungeonStarReward(sess, pkt) (engine.go:500) | dungeon_id:uint32 |
-| 1347 | DungeonOperateReq | Client → Server | e.handleDungeonOperate(sess, pkt) (engine.go:502) | operateType:enum, bonusType:enum |
-| 1353 | DungeonSweepReq | Client → Server | e.handleDungeonSweep(sess, pkt) (engine.go:504) | dungeon_id:uint32 |
-| 1365 | GetOneTypeLifePictorialBookCountReq | Client → Server | e.HandlePictorialBookCount(sess, pkt) (engine.go:506) | life_type:enum |
-| 1369 | GetLifeInfoReq | Client → Server | e.HandleGetLifeInfo(sess, pkt) (engine.go:508) | life_type:enum |
-| 1379 | CookingFoodReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1380, gamedata.LifeTypeCooking, "food_id") (engine.go:510) | food_id:uint32, hasCampFire:bool |
-| 1381 | MakePropReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1382, gamedata.LifeTypeMaking, "make_id") (engine.go:512) | make_id:uint32 |
-| 1383 | HandicraftReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1384, gamedata.LifeTypeHandicraft, "handicraft_id") (engine.go:514) | handicraft_id:uint32 |
-| 1385 | SewingReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1386, gamedata.LifeTypeSewing, "Sewing_id") (engine.go:516) | Sewing_id:uint32 |
-| 1387 | GetLifeAchievementRewardReq | Client → Server | e.HandleLifeAchievementReward(sess, pkt) (engine.go:518) | achieve_id:uint32, life_type:enum |
-| 1389 | LifeLeveUpReq | Client → Server | e.HandleLifeLevelUp(sess, pkt) (engine.go:520) | life_type:enum |
-| 1391 | GetLifeAchieveReq | Client → Server | e.HandleGetLifeAchieve(sess, pkt) (engine.go:522) | life_type:enum |
-| 1393 | LifeSkillLevelUpReq | Client → Server | e.HandleLifeSkillLevelUp(sess, pkt) (engine.go:524) | life_type:enum, skill_id:uint32, is_force_study:bool |
-| 1395 | GetLifeSkillReq | Client → Server | e.HandleGetLifeSkill(sess, pkt) (engine.go:526) | life_type:enum |
-| 1397 | FishingReq | Client → Server | e.HandleFishing(sess, pkt) (engine.go:528) | is_cancel:bool, fishing_box_id:uint32, fishing_rod_id:uint32, fishing_pond_id:uint32 |
-| 1401 | GetWeaponReq | Client → Server | e.handleGetWeapon(sess, pkt) (engine.go:530) | weaponSystemType:enum, startIndex:uint32, endIndex:uint32 |
-| 1403 | GetArmorReq | Client → Server | e.handleGetArmor(sess, pkt) (engine.go:532) | weaponSystemType:enum, startIndex:uint32, endIndex:uint32 |
-| 1405 | GetPosterReq | Client → Server | e.handleGetPoster(sess, pkt) (engine.go:534) | startIndex:uint32, endIndex:uint32 |
-| 1407 | TempPackItemDropReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1408) (engine.go:536) | index:uint32 |
-| 1409 | TempPackItemStoreReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1410) (engine.go:538) | — |
-| 1411 | TempPackSortReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1412) (engine.go:540) | — |
-| 1413 | TempPackWearEquipReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1414) (engine.go:542) | index:uint32, charId:uint32 |
-| 1415 | GetAllCharacterEquipReq | Client → Server | e.handleGetAllCharacterEquip(sess, pkt) (engine.go:544) | — |
-| 1417 | CharacterEquipUpdateReq | Client → Server | e.handleCharacterEquipUpdate(sess, pkt) (engine.go:546) | charId:uint32, equipmentPreset:message |
-| 1419 | CharacterEquipPresetSwitchReq | Client → Server | e.handleCharacterEquipPresetSwitch(sess, pkt) (engine.go:548) | charId:uint32, presetIndex:uint32 |
-| 1421 | PosterStarUpReq | Client → Server | e.handlePosterStarUp(sess, pkt) (engine.go:550) | posterInstanceId:uint32, costPosterInstanceId:uint32[] |
-| 1423 | PosterIllustrationListReq | Client → Server | e.handlePosterIllustrationList(sess, pkt) (engine.go:552) | — |
-| 1425 | PosterIllustrationRewardReq | Client → Server | e.handlePosterIllustrationReward(sess, pkt) (engine.go:554) | posterIllustrationId:uint32 |
-| 1427 | LockEquipReq | Client → Server | e.handleLockEquip(sess, pkt) (engine.go:556) | instanceId:uint32, equipType:enum |
-| 1443 | GachaListReq | Client → Server | e.handleGachaList(sess, pkt) (engine.go:558) | — |
-| 1445 | GachaReq | Client → Server | e.handleGacha(sess, pkt) (engine.go:560) | gachaId:uint32, isSingle:bool |
-| 1447 | GachaFullPickReq | Client → Server | e.handleGachaFullPick(sess, pkt) (engine.go:562) | gachaId:uint32, itemId:uint32 |
-| 1449 | GachaRecordReq | Client → Server | e.handleGachaRecord(sess, pkt) (engine.go:564) | gachaId:uint32, page:uint32 |
-| 1451 | GamePlayRewardReq | Client → Server | e.handleGamePlayReward(sess, pkt) (engine.go:566) | rewardId:uint32, num:uint32 |
-| 1479 | GetCharacterAchievementListReq | Client → Server | e.handleGetCharacterAchievementList(sess, pkt) (engine.go:568) | characterId:uint32 |
-| 1485 | GetCharacterAchievementBadgeAwardReq | Client → Server | e.handleCharacterAchievementBadgeAward(sess, pkt) (engine.go:570) | characterId:uint32, achievementId:uint32 |
-| 1481 | GetCharacterAchievementAwardReq | Client → Server | e.handleGetCharacterAchievementAward(sess, pkt) (engine.go:572) | characterId:uint32, rewardIndex:uint32 |
-| 1483 | GetCharacterAchievementUnlockPaymentReq | Client → Server | e.handleGetCharacterAchievementUnlockPayment(sess, pkt) (engine.go:574) | characterId:uint32 |
-| 1511 | ChangeNickNameReq | Client → Server | e.handleChangeNickName(sess, pkt) (engine.go:576) | nickName:string, birthday:string |
-| 1513 | ChangeSignReq | Client → Server | e.handleChangeSign(sess, pkt) (engine.go:578) | sign:string |
-| 1515 | ChangeHeadReq | Client → Server | e.handleChangeHead(sess, pkt) (engine.go:580) | head:uint32 |
-| 1517 | ChangePhoneBackgroundReq | Client → Server | e.handleChangePhoneBackground(sess, pkt) (engine.go:582) | phoneBackground:uint32 |
-| 1521 | ChangePlayerSexReq | Client → Server | e.handleChangePlayerSex(sess, pkt) (engine.go:584) | sex:enum |
-| 1523 | WorldLevelAchieveListReq | Client → Server | e.handleWorldLevelAchieveList(sess, pkt) (engine.go:586) | — |
-| 1525 | UnlockWorldLevelReq | Client → Server | e.handleUnlockWorldLevel(sess, pkt) (engine.go:588) | world_level:uint32 |
-| 1527 | ChangeWorldLevelReq | Client → Server | e.handleChangeWorldLevel(sess, pkt) (engine.go:590) | world_level:uint32 |
-| 1529 | UnlockHeadListReq | Client → Server | e.handleUnlockHeadList(sess, pkt) (engine.go:592) | — |
-| 1531 | PlayerLevelRewardReq | Client → Server | e.handlePlayerLevelReward(sess, pkt) (engine.go:594) | level:uint32 |
-| 1539 | ChangePhoneCaseReq | Client → Server | e.handleChangePhoneCase(sess, pkt) (engine.go:596) | phoneCase:uint32 |
-| 1589 | TutorialReq | Client → Server | e.handleTutorial(sess, pkt) (engine.go:598) | tutorial_id:uint32, tutorial_name:string |
-| 1611 | PlayerAbilityListReq | Client → Server | e.handlePlayerAbilityList(sess, pkt) (engine.go:600) | — |
-| 1613 | PlayerAbilityLevelUpReq | Client → Server | e.handlePlayerAbilityLevelUp(sess, pkt) (engine.go:602) | abilityId:uint32 |
-| 1621 | PlayerVitalityReq | Client → Server | e.handlePlayerVitality(sess, pkt) (engine.go:604) | — |
-| 1623 | PlayerVitalityBuyReq | Client → Server | e.handlePlayerVitalityBuy(sess, pkt) (engine.go:606) | — |
-| 1631 | AbilityBadgeListReq | Client → Server | e.handleAbilityBadgeList(sess, pkt) (engine.go:608) | sceneId:uint32 |
-| 1633 | AbilityBadgePageBoxActiveReq | Client → Server | e.handleAbilityBadgePageBoxActive(sess, pkt) (engine.go:610) | page:uint32, boxId:uint32 |
-| 1635 | AbilityBadgePageRewardReq | Client → Server | e.handleAbilityBadgePageReward(sess, pkt) (engine.go:612) | page:uint32 |
-| 1637 | AbilityBadgeAchieveRewardReq | Client → Server | e.handleAbilityBadgeAchieveReward(sess, pkt) (engine.go:614) | achieveIds:uint32[] |
-| 1641 | UpdateTeamReq | Client → Server | e.handleUpdateTeam(sess, pkt) (engine.go:616) | char1:uint32, char2:uint32, char3:uint32 |
-| 1645 | OutfitDyeUnlockIndexReq | Client → Server | e.handleOutfitDyeUnlockIndex(sess, pkt) (engine.go:618) | outfitId:uint32, index:uint32 |
-| 1647 | OutfitDyeReq | Client → Server | e.handleOutfitDye(sess, pkt) (engine.go:620) | outfitId:uint32, uvy:float, pos:uint32, schemeIndex:uint32, addRateColorIndex:uint32, specifyColor:message |
-| 1651 | OutfitColorantSelectReq | Client → Server | e.handleOutfitColorantSelect(sess, pkt) (engine.go:622) | outfitId:uint32, colorantItemId:uint32 |
-| 1653 | OutfitRandomColorReq | Client → Server | e.handleOutfitRandomColor(sess, pkt) (engine.go:624) | outfitId:uint32, uvy:float |
-| 1655 | OutFitDyeSaveReq | Client → Server | e.handleOutFitDyeSave(sess, pkt) (engine.go:626) | outfitId:uint32, schemeIndex:uint32, pos:uint32, isSaveDyeResult:bool |
-| 1657 | OutfitPresetUpdateReq | Client → Server | e.handleOutfitPresetUpdate(sess, pkt) (engine.go:628) | charId:uint32, preset:message |
-| 1659 | OutfitPresetSwitchReq | Client → Server | e.handleOutfitPresetSwitch(sess, pkt) (engine.go:630) | charId:uint32, usePresetIndex:uint32 |
-| 1661 | OutfitHideSwitchReq | Client → Server | e.handleOutfitHideSwitch(sess, pkt) (engine.go:632) | charId:uint32, hideInfo:message |
-| 1671 | UpdateCharacterAppearanceReq | Client → Server | e.handleUpdateCharacterAppearance(sess, pkt) (engine.go:634) | charId:uint32, appearance:message |
-| 1675 | ShopInfoReq | Client → Server | e.handleShopInfo(sess, pkt) (engine.go:636) | shopId:uint32 |
-| 1677 | ShopBuyReq | Client → Server | e.handleShopBuy(sess, pkt) (engine.go:638) | shopId:uint32, gridId:uint32, buyTimes:uint32, itemId:uint32 |
-| 1681 | PlaceFurnitureReq | Client → Server | e.handlePlaceFurniture(sess, pkt) (engine.go:640) | furnitureItemId:uint32, pos:message, rot:message, furnitureId:int64, layerNum:uint32 |
-| 1683 | TakeOutFurnitureReq | Client → Server | e.handleTakeOutFurniture(sess, pkt) (engine.go:642) | furnitureId:int64, isPutInPackage:bool |
-| 1685 | GetGardenInfoReq | Client → Server | e.handleGetGardenInfo(sess, pkt) (engine.go:644) | — |
-| 1687 | SwitchGardenStatusReq | Client → Server | e.handleSwitchGardenStatus(sess, pkt) (engine.go:646) | isOpen:bool, password:string |
-| 1693 | DoLikesReq | Client → Server | e.handleDoLikes(sess, pkt) (engine.go:648) | — |
-| 1701 | WeaponInscriptionInlaidReq | Client → Server | e.handleWeaponInscriptionInlaid(sess, pkt) (engine.go:650) | weaponInstanceId:uint32, inscriptionId:uint32 |
-| 1703 | WeaponInscriptionRemoveReq | Client → Server | e.handleWeaponInscriptionRemove(sess, pkt) (engine.go:652) | weaponInstanceId:uint32 |
-| 1723 | AcceptQuestReq | Client → Server | e.handleAcceptQuest(sess, pkt) (engine.go:654) | questId:uint32, questType:enum |
-| 1725 | ClaimQuestRewardReq | Client → Server | e.handleQuestClaimDispatch(sess, pkt) (engine.go:656) | questId:uint32, questType:enum |
-| 1727 | FriendSearchReq | Client → Server | e.handleFriendSearch(sess, pkt) (engine.go:658) | searchArgs:string |
-| 1729 | FriendAddReq | Client → Server | e.handleFriendAdd(sess, pkt) (engine.go:660) | player_id:uint32 |
-| 1731 | FriendDelReq | Client → Server | e.handleFriendDel(sess, pkt) (engine.go:662) | player_id:uint32 |
-| 1733 | FriendBlackReq | Client → Server | e.handleFriendBlack(sess, pkt) (engine.go:664) | player_id:uint32, isRemove:bool |
-| 1735 | FriendHandleReq | Client → Server | e.handleFriendHandle(sess, pkt) (engine.go:666) | player_id:uint32, isAgree:bool |
-| 1739 | FriendReq | Client → Server | e.handleFriendList(sess, pkt) (engine.go:668) | type:enum |
-| 1741 | CollectingReq | Client → Server | e.handleCollecting(sess, pkt) (engine.go:670) | itemId:uint32 |
-| 1743 | CollectionRewardReq | Client → Server | e.handleCollectionReward(sess, pkt) (engine.go:672) | itemId:uint32 |
-| 1745 | TreasureBoxOpenReq | Client → Server | e.handleTreasureBoxOpen(sess, pkt) (engine.go:674) | boxType:enum, treasureBoxIndex:uint32, loc_type:enum |
-| 1747 | TreasureBoxPickupReq | Client → Server | e.handleTreasureBoxPickup(sess, pkt) (engine.go:676) | boxType:enum, boxIndex:uint32, pickIndex:int32, loc_type:enum |
-| 1749 | PickupReq | Client → Server | e.handlePickup(sess, pkt) (engine.go:678) | dropItemIndex:uint32, pickIndex:int32 |
-| 1751 | GatherReq | Client → Server | e.handleGather(sess, pkt) (engine.go:680) | gatherItem:message |
-| 1755 | GetAchieveGroupAwardReq | Client → Server | e.handleGetAchieveGroupAward(sess, pkt) (engine.go:682) | groupId:uint32 |
-| 1757 | GetAchieveGroupListReq | Client → Server | e.handleGetAchieveGroupList(sess, pkt) (engine.go:684) | — |
-| 1759 | GetOneAchieveAwardReq | Client → Server | e.handleGetOneAchieveAward(sess, pkt) (engine.go:686) | achieveId:uint32 |
-| 1761 | GetAchieveOneGroupReq | Client → Server | e.handleGetAchieveOneGroup(sess, pkt) (engine.go:688) | groupId:uint32 |
-| 1781 | SetFriendExtInfoReq | Client → Server | e.handleSetFriendExtInfo(sess, pkt) (engine.go:690) | playerId:uint32, data:message[] |
-| 1801 | SceneSitChairReq | Client → Server | e.worldInteract.HandleSitChair(e, sess, pkt) (engine.go:692) | chairId:int64, seatId:int32, isSit:bool |
-| 1803 | NpcTalkReq | Client → Server | e.handleNpcTalk(sess, pkt) (engine.go:694) | id:uint32, talkType:enum |
-| 1819 | ExploreInitReq | Client → Server | e.handleExploreInit(sess, pkt) (engine.go:696) | — |
-| 1821 | ExploreReq | Client → Server | e.handleExploreStart(sess, pkt) (engine.go:698) | exploreId:uint32, isActivity:bool |
-| 1823 | ExploreQuickFinishReq | Client → Server | e.handleExploreQuickFinish(sess, pkt) (engine.go:700) | exploreId:uint32, isActivity:bool |
-| 1825 | ExploreRewardReq | Client → Server | e.handleExploreReward(sess, pkt) (engine.go:702) | exploreId:uint32, isActivity:bool |
-| 1827 | ExploreCancelReq | Client → Server | e.handleExploreCancel(sess, pkt) (engine.go:704) | exploreId:uint32, isActivity:bool |
-| 1829 | ExploreCollectRewardReq | Client → Server | e.handleExploreCollectReward(sess, pkt) (engine.go:706) | exploreId:uint32, isActivity:bool |
-| 1833 | IntervalStartReq | Client → Server | e.handleIntervalStart(sess, pkt) (engine.go:708) | — |
-| 1835 | IntervalJoinReq | Client → Server | e.handleIntervalJoin(sess, pkt) (engine.go:710) | friendId:uint32, intervalParam:string |
-| 1837 | IntervalQuickReq | Client → Server | e.handleIntervalQuick(sess, pkt) (engine.go:712) | — |
-| 1839 | IntervalRewardReq | Client → Server | e.handleIntervalReward(sess, pkt) (engine.go:714) | friendId:uint32, intervalParam:string |
-| 1841 | FriendIntervalInitReq | Client → Server | e.handleFriendIntervalInit(sess, pkt) (engine.go:716) | — |
-| 1843 | SelfIntervalInitReq | Client → Server | e.handleSelfIntervalInit(sess, pkt) (engine.go:718) | — |
-| 1851 | MonsterDeadReq | Client → Server | e.handleMonsterDead(sess, pkt) (engine.go:720) | monsterId:uint32, monsterIndex:uint32 |
-| 1861 | ManualListReq | Client → Server | e.handleManualList(sess, pkt) (engine.go:722) | — |
-| 1863 | ManualFlagUnlockReq | Client → Server | e.handleManualFlagUnlock(sess, pkt) (engine.go:724) | flagId:uint32 |
-| 1865 | ManualFlagRewardReq | Client → Server | e.handleManualFlagReward(sess, pkt) (engine.go:726) | flagId:uint32 |
-| 1871 | SceneProcessListReq | Client → Server | e.handleSceneProcessList(sess, pkt) (engine.go:728) | — |
-| 1891 | SupplyBoxInfoReq | Client → Server | e.handleSupplyBoxInfo(sess, pkt) (engine.go:730) | — |
-| 1893 | SupplyBoxRewardReq | Client → Server | e.handleSupplyBoxReward(sess, pkt) (engine.go:732) | — |
-| 1901 | AreaCloseReq | Client → Server | e.handleAreaOperate(sess, pkt) (engine.go:734) | areaId:uint32 |
-| 1903 | AreaUnlockReq | Client → Server | e.handleAreaOperate(sess, pkt) (engine.go:734) | areaId:uint32 |
-| 1905 | AreaLevelUpReq | Client → Server | e.handleAreaOperate(sess, pkt) (engine.go:734) | areaId:uint32 |
-| 1907 | AreaAchieveListReq | Client → Server | e.handleAreaAchieveList(sess, pkt) (engine.go:736) | areaId:uint32 |
-| 1911 | PopEmojiReq | Client → Server | e.handlePopEmoji(sess, pkt) (engine.go:738) | emojiId:uint32 |
-| 1913 | PlaceCampFireReq | Client → Server | e.worldInteract.HandlePlaceCampFire(e, sess, pkt) (engine.go:740) | pos:message, rot:message, actionId:uint32 |
-| 1919 | SceneInterActionPlayStatusReq | Client → Server | e.handleSceneInterActionPlayStatus(sess, pkt) (engine.go:742) | actionStatus:message, pushType:enum |
-| 1923 | RemoveCampFireReq | Client → Server | e.worldInteract.HandleRemoveCampFire(e, sess, pkt) (engine.go:744) | campFireId:uint32 |
-| 1930 | ChangeChatChannelReq | Client → Server | e.handleChangeChatChannel(sess, pkt) (engine.go:746) | channel_id:uint32 |
-| 1933 | SendChatMsgReq | Client → Server | e.handleSendChatMsg(sess, pkt) (engine.go:748) | type:enum, playerId:uint32, text:string, expression:uint32 |
-| 1355 | ItemSweepReq | Client → Server | e.handleItemSweep(sess, pkt) (engine.go:750) | item_id:uint32, count:uint32, is_sweep:bool |
-| 1951 | CollectVoiceRegionReq | Client → Server | e.handleCollectVoiceRegion(sess, pkt) (engine.go:752) | voiceId:uint32 |
-| 1953 | CharacterDeadReq | Client → Server | e.handleCharacterDead(sess, pkt) (engine.go:754) | character_id:uint32 |
-| 1955 | CharacterGatherWeaponUpdateReq | Client → Server | e.handleCharacterGatherWeaponUpdate(sess, pkt) (engine.go:756) | character_id:uint32, weapon_id:uint32 |
-| 1957 | EquipDisassembleReq | Client → Server | e.handleEquipDisassemble(sess, pkt) (engine.go:758) | weaponIds:uint32[], armorIds:uint32[] |
-| 1959 | ItemUseReq | Client → Server | e.handleItemUse(sess, pkt) (engine.go:760) | itemId:uint32, num:uint32, chooseItemId:uint32 |
-| 1961 | WeaponStrengthReq | Client → Server | e.handleWeaponStrength(sess, pkt) (engine.go:762) | weaponInstanceId:uint32 |
-| 1963 | ArmorStrengthReq | Client → Server | e.handleArmorStrength(sess, pkt) (engine.go:764) | armorInstanceId:uint32 |
-| 1965 | OtherPlayerInfoReq | Client → Server | e.handleOtherPlayerInfo(sess, pkt) (engine.go:766) | playerId:uint32 |
-| 1967 | SendActionReq | Client → Server | e.handleSendAction(sess, pkt) (engine.go:768) | actionId:uint32 |
-| 1977 | MultipleActionAcceptReq | Client → Server | e.handleMultipleActionAccept(sess, pkt) (engine.go:770) | status:enum, actionId:uint32, fromPlayerId:uint32 |
-| 1985 | ActivitySignInReq | Client → Server | e.handleActivitySignIn(sess, pkt) (engine.go:772) | activityId:uint32, day:uint32 |
-| 1995 | ActivityRegularRewardReq | Client → Server | e.handleActivityRegularReward(sess, pkt) (engine.go:774) | activityId:uint32, param:uint32, poolType:uint32 |
-| 1991 | ActivityQuestRewardReq | Client → Server | e.handleActivityQuestReward(sess, pkt) (engine.go:776) | activityId:uint32, param:uint32, isProgress:bool |
-| 1997 | GetCollectItemIdsReq | Client → Server | e.handleGetCollectItemIds(sess, pkt) (engine.go:778) | — |
-| 1999 | ClapReq | Client → Server | e.handleClap(sess, pkt) (engine.go:780) | isCancel:bool, position:message, forward:message, movementId:uint32 |
-| 2003 | ThrowDiceReq | Client → Server | e.handleThrowDice(sess, pkt) (engine.go:782) | diceId:uint32, position:message, pips:uint32 |
-| 2013 | PrivateChatMsgRecordReq | Client → Server | e.handlePrivateChatMsgRecord(sess, pkt) (engine.go:784) | targetPlayerId:uint32 |
-| 2111 | AbyssInfoReq | Client → Server | e.handleAbyssInfo(sess, pkt) (engine.go:786) | — |
-| 2113 | AbyssQuestRewardReq | Client → Server | e.handleAbyssQuestReward(sess, pkt) (engine.go:788) | seasonId:uint32, conditionId:uint32 |
-| 2115 | AbyssTeamUpdateReq | Client → Server | e.handleAbyssTeamUpdate(sess, pkt) (engine.go:790) | abyssTeam:message, dungeonId:uint32, teamIndex:uint32, bonus_type:enum |
-| 2117 | AbyssTeamSwitchReq | Client → Server | e.handleAbyssTeamSwitch(sess, pkt) (engine.go:792) | bonus_type:enum |
-| 2119 | AbyssFriendRankReq | Client → Server | e.handleAbyssFriendRank(sess, pkt) (engine.go:794) | seasonId:uint32 |
-| 2121 | ActivityGiftRewardReq | Client → Server | e.handleActivityGiftReward(sess, pkt) (engine.go:796) | activityId:uint32, achieveId:uint32 |
-| 2133 | GetActivityBattlePassLevelRewardReq | Client → Server | e.handleBattlePassLevelReward(sess, pkt) (engine.go:798) | activityBattlePassId:uint32, level:uint32, isGetFreeReward:bool |
-| 2135 | GetActivityBattlePassQuestRewardReq | Client → Server | e.handleBattlePassQuestReward(sess, pkt) (engine.go:800) | activityBattlePassId:uint32, achieveId:uint32 |
-| 2170 | ReportReq | Client → Server | e.handleReport(sess, pkt) (engine.go:802) | report_status:enum, chat_channel:enum, reported_player_id:uint32, reported_role_name:string, reported_role_level:int32, reason:string, chat_content:string, code:int64 |
-| 2201 | ClientLogAuthReq | Client → Server | e.handleClientLogAuth(sess, pkt) (engine.go:804) | player_id:uint32, log_server_token:string, device_id:string, os:string, os_version:string, app_version:string, network_type:string, game_launch_time (not read by the current handler, unit to be confirmed), device_model:string |
-| 2205 | GardenLikeRecordReq | Client → Server | e.handleGardenLikeRecord(sess, pkt) (engine.go:806) | — |
-| 2207 | OptionalUpPoolItemReq | Client → Server | e.handleOptionalUpPoolItem(sess, pkt) (engine.go:808) | gacha_id:uint32, poo_id:uint32, item_id:uint32 |
-| 2213 | CharacterReviveReq | Client → Server | e.handleCharacterRevive(sess, pkt) (engine.go:810) | character_id:uint32 |
-| 2301 | GenericGameAReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2302) (engine.go:812) | generic_msg_id:uint32, params:message[], param_map:message |
-| 2303 | GenericGameBReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2304) (engine.go:814) | generic_msg_id:uint32, params:message[], param_map:message |
-| 2305 | GenericSceneAReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2306) (engine.go:816) | generic_msg_id:uint32, params:message[], param_map:message |
-| 2307 | GenericSceneBReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2308) (engine.go:818) | generic_msg_id:uint32, params:message[], param_map:message |
-| 2313 | ChangeIsHideBirthdayReq | Client → Server | e.handleChangeIsHideBirthday(sess, pkt) (engine.go:820) | — |
-| 2315 | TransmitSceneReq | Client → Server | e.handleTransmitScene(sess, pkt) (engine.go:822) | friend_id:uint32 |
-| 2317 | ChangeHideTypeReq | Client → Server | e.handleChangeHideType(sess, pkt) (engine.go:824) | hide_type:enum |
-| 2507 | HandingFurnitureReq | Client → Server | e.handleHandingFurniture(sess, pkt) (engine.go:826) | itemId:uint32 |
-| 2509 | TakeOutHandingFurnitureReq | Client → Server | e.handleTakeOutHandingFurniture(sess, pkt) (engine.go:828) | furnitureId:int64 |
-| 2511 | SceneTransmitReq | Client → Server | e.handleSceneTransmit(sess, pkt) (engine.go:830) | player_id:uint32 |
-| 2571 | GetExpressAddressReq | Client → Server | e.handleGetExpressAddress(sess, pkt) (engine.go:832) | — |
-| 2573 | UploadExpressAddressReq | Client → Server | e.handleUploadExpressAddress(sess, pkt) (engine.go:834) | name:string, phone:string, address:string, items:message[] |
-| 2575 | CollectMoonReq | Client → Server | e.handleCollectMoon(sess, pkt) (engine.go:836) | moonId:uint32 |
-| 2577 | GetCollectMoonInfoReq | Client → Server | e.handleGetCollectMoonInfo(sess, pkt) (engine.go:838) | sceneId:uint32 |
-| 2585 | BlessTreeReq | Client → Server | e.handleBlessTree(sess, pkt) (engine.go:840) | defId:uint32 |
-| 2587 | BlessTreeUnlockReq | Client → Server | e.handleBlessTreeUnlock(sess, pkt) (engine.go:842) | defId:uint32, treeId:uint32 |
-| 2602 | DailyTaskExchangeReq | Client → Server | e.handleDailyTaskExchange(sess, pkt) (engine.go:844) | exchange_all:bool |
-| 2611 | GardenFurnitureRemoveAllReq | Client → Server | e.handleGardenFurnitureRemoveAll(sess, pkt) (engine.go:846) | — |
-| 2615 | GardenFurnitureSaveReq | Client → Server | e.handleGardenFurnitureSave(sess, pkt) (engine.go:848) | scheme_id:uint32 |
-| 2617 | GardenFurnitureApplySchemeReq | Client → Server | e.handleGardenFurnitureApplyScheme(sess, pkt) (engine.go:850) | scheme_id:uint32 |
-| 2619 | GardenSchemeFurnitureListReq | Client → Server | e.handleGardenSchemeFurnitureList(sess, pkt) (engine.go:852) | scheme_id:uint32 |
-| 2621 | GardenFurnitureSchemeSetNameReq | Client → Server | e.handleGardenFurnitureSchemeSetName(sess, pkt) (engine.go:854) | scheme_id:uint32, name:string |
-| 2623 | GardenFurnitureSchemeReq | Client → Server | e.handleGardenFurnitureScheme(sess, pkt) (engine.go:856) | — |
-| 2625 | GardenPlaceCharacterReq | Client → Server | e.handleGardenPlaceCharacter(sess, pkt) (engine.go:858) | character_id:uint32, furniture_id:int64, seat_id:int32, is_remove:bool |
-| 2635 | ActivityTurntableDrawReq | Client → Server | e.handleActivityTurntableDraw(sess, pkt) (engine.go:860) | activity_id:uint32, draw_times:uint32 |
-| 2637 | ActivityTurntableRecordReq | Client → Server | e.handleActivityTurntableRecord(sess, pkt) (engine.go:862) | activity_id:uint32, page:uint32 |
-| 2631 | UpdatePlayerAppearanceReq | Client → Server | e.handleUpdatePlayerAppearance(sess, pkt) (engine.go:864) | appearance:message |
-| 2651 | UseItemFriendIntimacyReq | Client → Server | e.handleUseItemFriendIntimacy(sess, pkt) (engine.go:866) | item_id:uint32, friend_id:uint32 |
-| 2661 | AbyssAllServerRankReq | Client → Server | e.handleAbyssAllServerRank(sess, pkt) (engine.go:868) | seasonId:uint32, bonus_type:enum |
-| 2671 | ChangeMusicalItemReq | Client → Server | e.handleChangeMusicalItem(sess, pkt) (engine.go:870) | source:enum, musical_item_instance_id:int64 |
-| 2673 | PlayMusicNoteReq | Client → Server | e.handlePlayMusicNote(sess, pkt) (engine.go:872) | music_note_id:uint32, join_player_id:uint32 |
-| 2681 | WishListOperateReq | Client → Server | e.handleWishListOperate(sess, pkt) (engine.go:874) | operateType:enum, shopId:uint32, gridId:uint32 |
-| 2683 | WishListByShopIdReq | Client → Server | e.handleWishListByShopID(sess, pkt) (engine.go:876) | shopId:uint32, gridId:uint32 |
-| 2685 | WishListByFriendIdReq | Client → Server | e.handleWishListByFriendID(sess, pkt) (engine.go:878) | playerId:uint32 |
-| 2689 | WishListBuyReq | Client → Server | e.handleWishListBuy(sess, pkt) (engine.go:880) | playerId:uint32, info:message |
-| 2695 | SPOperateReq | Client → Server | e.handleSPOperate(sess, pkt) (engine.go:882) | operateType:enum, password:string, old_password:string |
-| 2701 | BossRushInfoReq | Client → Server | e.handleBossRushInfo(sess, pkt) (engine.go:884) | season_id:uint32 |
-| 2703 | BossRushStartChallengeReq | Client → Server | e.handleBossRushStartChallenge(sess, pkt) (engine.go:886) | season_id:uint32, stage_index:int32 |
-| 2705 | BossRushEnterStageReq | Client → Server | e.handleBossRushEnterStage(sess, pkt) (engine.go:888) | season_id:uint32, characters:uint32[] |
-| 2707 | BossRushStartBattleReq | Client → Server | e.handleBossRushStartBattle(sess, pkt) (engine.go:890) | season_id:uint32 |
-| 2709 | BossRushLeaveStageReq | Client → Server | e.handleBossRushLeaveStage(sess, pkt) (engine.go:892) | season_id:uint32, total_damage_hp:uint64, win:bool, battle_info:message |
-| 2711 | BossRushFriendRankReq | Client → Server | e.handleBossRushFriendRank(sess, pkt) (engine.go:894) | season_id:uint32 |
-| 2713 | BossRushFriendDetailReq | Client → Server | e.handleBossRushFriendDetail(sess, pkt) (engine.go:896) | player_id:uint32 |
-| 2715 | BossRushTerminateChallengeReq | Client → Server | e.handleBossRushTerminateChallenge(sess, pkt) (engine.go:898) | season_id:uint32 |
-| 2717 | BossRushQuestRewardReq | Client → Server | e.handleBossRushQuestReward(sess, pkt) (engine.go:900) | season_id:uint32, achieve_id:uint32 |
-| 2731 | RestaurantGameInfoReq | Client → Server | e.handleRestaurantGameInfo(sess, pkt) (engine.go:902) | activity_id:uint32 |
-| 2733 | RestaurantGameOperateReq | Client → Server | e.handleRestaurantGameOperate(sess, pkt) (engine.go:904) | activity_id:uint32, type:enum, buy_pool_id:uint32, grid:uint32[] |
-| 2735 | RestaurantGameEatReq | Client → Server | e.handleRestaurantGameEat(sess, pkt) (engine.go:906) | customer_index:uint32, grid:uint32, activity_id:uint32 |
-| 2739 | RestaurantGameQuestRewardReq | Client → Server | e.handleRestaurantGameQuestReward(sess, pkt) (engine.go:908) | quest_id:uint32, activity_id:uint32 |
-| 2747 | SetRoomDecorReq | Client → Server | e.handleSetRoomDecor(sess, pkt) (engine.go:910) | decor_list:message[] |
-| 2765 | SceneSitVehicleReq | Client → Server | e.worldInteract.HandleSitVehicle(e, sess, pkt) (engine.go:912) | chairId:uint32, seatId:int32, isSit:bool |
-| 2252 | ActivityInviteRewardClaimReq | Client → Server | e.handleActivityInviteRewardClaim(sess, pkt) (engine.go:914) | activity_id:uint32, condition_id:uint32 |
-| 2254 | InviteCodeUseReq | Client → Server | e.handleInviteCodeUse(sess, pkt) (engine.go:916) | code:string |
-| 2263 | AccountNameBindingCancelReq | Client → Server | e.handleAccountNameBindingCancel(sess, pkt) (engine.go:918) | — |
-| 4501 | ActivitySandbagRewardReq | Client → Server | e.handleActivitySandbagReward(sess, pkt) (engine.go:920) | activity_id:uint32, reward_type:enum, seq_list:uint32[] |
-| 4503 | ActivitySandbagHitReq | Client → Server | e.handleActivitySandbagHit(sess, pkt) (engine.go:922) | activity_id:uint32, npc_id:uint32, hit_count:uint32 |
-| 4511 | ActivityRecallRewardClaimReq | Client → Server | e.handleActivityRecallRewardClaim(sess, pkt) (engine.go:924) | activity_id:uint32, condition_id:uint32 |
-| 4515 | ActivityUploadWishTxtReq | Client → Server | e.handleActivityUploadWishTxt(sess, pkt) (engine.go:926) | txt:string, activity_id:uint32 |
-| 4519 | ActivityKoiUseItemReq | Client → Server | e.handleActivityKoiUseItem(sess, pkt) (engine.go:928) | num:uint32, activity_id:uint32 |
-| 4521 | TreasureDigReq | Client → Server | e.handleTreasureDig(sess, pkt) (engine.go:930) | treasure_id:uint32 |
-| 4523 | TreasureIllustrationInfoReq | Client → Server | e.handleTreasureIllustrationInfo(sess, pkt) (engine.go:932) | — |
-| 4525 | TreasureIllustrationRewardReq | Client → Server | e.handleTreasureIllustrationReward(sess, pkt) (engine.go:934) | archaeology_type:enum, id:uint32 |
-| 4527 | GetTreasureAchieveRewardReq | Client → Server | e.handleGetTreasureAchieveReward(sess, pkt) (engine.go:936) | achieve_id:uint32, archaeology_type:enum |
-| 4531 | PetCaptureReq | Client → Server | e.handlePetCapture(sess, pkt) (engine.go:938) | monster_id:uint32, hp:uint32, max_hp:uint32, catcher_id:uint32, catch_area_id:uint32 |
-| 4533 | PetRenameReq | Client → Server | e.handlePetRename(sess, pkt) (engine.go:940) | pet_instance_id:uint32, name:string |
-| 4535 | PetDecomposeReq | Client → Server | e.handlePetDecompose(sess, pkt) (engine.go:942) | pet_instance_ids:uint32[] |
-| 4539 | GetPetReq | Client → Server | e.handleGetPet(sess, pkt) (engine.go:944) | startIndex:uint32, endIndex:uint32 |
-| 4541 | ChangePetReq | Client → Server | e.handleChangePet(sess, pkt) (engine.go:946) | pet_instance_id:uint32 |
-| 4543 | ChooseGachaReq | Client → Server | e.handleChooseGacha(sess, pkt) (engine.go:948) | choose_gacha_pool:uint32, gacha_id:uint32 |
-| 2101 | CreatePayOrderReq | Client → Server | HandleCreatePayOrder(e, sess, pkt) (engine.go:950) | shopId:uint32, gridId:uint32, productName:string, productDescription:string, blibliPCSignParam:string, toPlayerId:uint32, poolId:uint32 |
-| 2131 | ActivityBattlePassBuyExpReq | Client → Server | HandleBattlePassBuyExp(e, sess, pkt) (engine.go:952) | activityBattlePassId:uint32 |
-| 2151 | UseRedemptionCodeReq | Client → Server | HandleUseRedemptionCode(e, sess, pkt) (engine.go:954) | code:string |
-| 2209 | ActionStudyReq | Client → Server | e.worldInteract.HandleActionStudy(e, sess, pkt) (engine.go:956) | playerId:uint32, actionId:uint32 |
-| 2309 | MonthCardRewardReq | Client → Server | HandleMonthCardReward(e, sess, pkt) (engine.go:958) | — |
-| 2406 | MPTeamCreateReq | Client → Server | e.mp.HandleTeamCreate(e, sess, pkt) (engine.go:960) | team_name:string, mode_id:uint32, sub_mode_id:uint32, character_id:uint32 |
-| 2412 | MPSwapCharacterReq | Client → Server | e.mp.HandleSwapCharacter(e, sess, pkt) (engine.go:962) | character_id:uint32 |
-| 2414 | MPBeaconActionReq | Client → Server | e.mp.HandleBeaconAction(e, sess, pkt) (engine.go:964) | action:enum, position:message, rotation:message |
-| 2419 | MPTeamGameModeChangeReq | Client → Server | e.mp.HandleGameModeChange(e, sess, pkt) (engine.go:966) | mode_id:uint32, sub_mode_id:uint32 |
-| 2422 | MPTeamInfoReq | Client → Server | e.mp.HandleTeamInfo(e, sess, pkt) (engine.go:968) | team_id:uint32 |
-| 2431 | MPGameStartReq | Client → Server | e.mp.HandleGameStart(e, sess, pkt) (engine.go:970) | — |
-| 2441 | MPTeamRenameReq | Client → Server | e.mp.HandleTeamRename(e, sess, pkt) (engine.go:972) | new_name:string |
-| 2443 | MPTeamInviteReq | Client → Server | e.mp.HandleTeamInvite(e, sess, pkt) (engine.go:974) | target_id:uint32 |
-| 2445 | MPTeamJoinReq | Client → Server | e.mp.HandleTeamJoin(e, sess, pkt) (engine.go:976) | team_id:uint32, character_id:uint32 |
-| 2447 | MPTeamQuitReq | Client → Server | e.mp.HandleTeamQuit(e, sess, pkt) (engine.go:978) | — |
-| 2449 | MPTeamKickMemberReq | Client → Server | e.mp.HandleTeamKick(e, sess, pkt) (engine.go:980) | target_id:uint32 |
-| 2451 | MPTeamDismissReq | Client → Server | e.mp.HandleTeamDismiss(e, sess, pkt) (engine.go:982) | — |
-| 2469 | MPBeaconPlayerReadyReq | Client → Server | e.mp.HandleBeaconReady(e, sess, pkt) (engine.go:984) | team_id:uint32, is_ready:bool |
-| 2501 | MPPlayRoomEventReq | Client → Server | e.mp.HandleRoomEvent(e, sess, pkt) (engine.go:986) | events:message[] |
-| 2505 | MPPlayRoomReadyReq | Client → Server | e.mp.HandleRoomReady(e, sess, pkt) (engine.go:988) | ready:bool |
-| 2515 | MPPlayRoomRewardInfoReq | Client → Server | e.mp.HandleRoomRewardInfo(e, sess, pkt) (engine.go:990) | — |
-| 2517 | MPPlayRoomExitReq | Client → Server | e.mp.HandleRoomExit(e, sess, pkt) (engine.go:992) | — |
-| 2521 | UploadFGBytesReq | Client → Server | e.handleUploadFGBytes(sess, pkt) (engine.go:994) | info:bytes |
-| 2531 | BuyGameCoinReq | Client → Server | e.handleBuyGameCoin(sess, pkt) (engine.go:996) | buy_count:uint32 |
-| 2535 | UnfreezePlayerActionReq | Client → Server | e.handleUnfreezePlayerAction(sess, pkt) (engine.go:998) | verification_code:uint32 |
-| 2551 | UploadPhotoShareReq | Client → Server | e.photos.HandleUpload(e, sess, pkt) (engine.go:1000) | file:bytes, title:string, tag1:string, tag2:string, camera_param:message, is_activity:bool, tag3:string |
-| 2553 | ChangePhotoShareTitleReq | Client → Server | e.photos.HandleChangeTitle(e, sess, pkt) (engine.go:1002) | code:int64, title:string, tag1:string, tag2:string |
-| 2555 | PhotoShareSearchReq | Client → Server | e.photos.HandleSearch(e, sess, pkt) (engine.go:1004) | search_type:enum, text_type:enum, text:string, startIndex:uint32, endIndex:uint32 |
-| 2557 | PhotoShareDetailReq | Client → Server | e.photos.HandleDetail(e, sess, pkt) (engine.go:1006) | code:int64, search_type:enum |
-| 2559 | OperatePhotoShareReq | Client → Server | e.photos.HandleOperate(e, sess, pkt) (engine.go:1008) | code:int64, operate_type:enum, activity_id:uint32 |
-| 2561 | PhotoShareCopyFashionDyeReq | Client → Server | e.photos.HandleCopyFashionDye(e, sess, pkt) (engine.go:1010) | code:int64, outfit:message, activity_id:uint32 |
-| 2563 | PhotoSharePaymentAddUploadGridReq | Client → Server | e.photos.HandleAddUploadGrid(e, sess, pkt) (engine.go:1012) | — |
-| 2581 | EmotionMoonInteractReq | Client → Server | e.worldInteract.HandleEmotionMoonInteract(e, sess, pkt) (engine.go:1014) | emotionMoonId:uint32 |
-| 2743 | PlaceMoonSpotReq | Client → Server | e.worldInteract.HandlePlaceMoonSpot(e, sess, pkt) (engine.go:1016) | operate:enum, data:message |
-| 3001 | InheritCodeUseReq | Client → Server | HandleInheritCodeUse(e, sess, pkt) (engine.go:1018) | code:string |
-| 4513 | RecallCodeUseReq | Client → Server | HandleRecallCodeUse(e, sess, pkt) (engine.go:1020) | code:string |
-| 4600 | GomokuSinglePlayerRewardReq | Client → Server | e.gomoku.HandleSingleReward(e, sess, pkt) (engine.go:1022) | board:int32[], is_use_game_coin:bool, self:int32, lastRow:int32, lastCol:int32 |
-| 4602 | GomokuOnlinePlayerReadyReq | Client → Server | e.gomoku.HandleOnlineReady(e, sess, pkt) (engine.go:1024) | id:int64, coin_num:uint32 |
-| 4604 | GomokuOnlinePlayerWatchReq | Client → Server | e.gomoku.HandleOnlineWatch(e, sess, pkt) (engine.go:1026) | id:int64 |
-| 4609 | GetGomokuOnlineChessboardReq | Client → Server | e.gomoku.HandleGetChessboard(e, sess, pkt) (engine.go:1028) | id:int64 |
-| 4611 | GomokuOnlinePlayerPlaceStoneReq | Client → Server | e.gomoku.HandlePlaceStone(e, sess, pkt) (engine.go:1030) | id:int64, row:int32, col:int32 |
-| 4614 | GomokuOnlinePlayerLeaveReq | Client → Server | e.gomoku.HandleLeave(e, sess, pkt) (engine.go:1032) | id:int64 |
-| 4617 | GomokuOnlinePlayerStartPlayReq | Client → Server | e.gomoku.HandleStartPlay(e, sess, pkt) (engine.go:1034) | id:int64 |
+| 1001 | VerifyLoginTokenReq | Client → Server | e.handleVerifyLoginToken(sess, pkt) (engine.go:441) | account_type:uint32, sdkUid:string, login_token:string, channelCode:string, os:enum, sdkUid2:string, login_token2:string, account_type2:uint32, os2:enum, device_uuid:string, language:enum |
+| 1003 | PlayerLoginReq | Client → Server | e.handlePlayerLogin(sess, pkt) (engine.go:443) | lang:string, client_version:string, resource_version:string, device_uuid:string, device_model:string, version_number:string, analysis_distinct_id:string, force_scene_id:uint32, is_reconnect:bool, network:string, ip:string, ipv6:string, os_name:string, os_ver:string, client_seq_id:uint32, server_seq_id:uint32, fg_info:bytes, language:enum |
+| 1005 | PlayerMainDataReq | Client → Server | e.handlePlayerMainData(sess, pkt) (engine.go:445) | — |
+| 1007 | PlayerPingReq | Client → Server | e.handlePlayerPing(sess, pkt) (engine.go:447) | client_time_ms (millisecond timestamp, carried as a string in JSON) |
+| 1009 | PlayerOfflineReq | Client → Server | e.handlePlayerOffline(sess, pkt) (engine.go:449) | — |
+| 1013 | GmCodeReq | Client → Server | HandleGmCode(e, sess, pkt) (engine.go:451) | param:string |
+| 1035 | CharacterSkillLevelUpReq | Client → Server | e.handleCharacterSkillLevelUp(sess, pkt) (engine.go:453) | char_id:uint32, skill_id:uint32 |
+| 1037 | CharacterStarUpReq | Client → Server | e.handleCharacterStarUp(sess, pkt) (engine.go:455) | charId:uint32 |
+| 1039 | CharacterLevelUpReq | Client → Server | e.handleCharacterLevelUp(sess, pkt) (engine.go:457) | charId:uint32, nums:int64[] |
+| 1041 | CharacterLevelBreakReq | Client → Server | e.handleCharacterLevelBreak(sess, pkt) (engine.go:459) | charId:uint32 |
+| 1051 | PlayerEnergyInfoReq | Client → Server | e.handlePlayerEnergyInfo(sess, pkt) (engine.go:461) | — |
+| 1053 | PlayerEnergyBuyReq | Client → Server | e.handlePlayerEnergyBuy(sess, pkt) (engine.go:463) | — |
+| 1121 | GetMailsReq | Client → Server | e.handleGetMails(sess, pkt) (engine.go:465) | — |
+| 1125 | OperateMailsReq | Client → Server | e.handleOperateMails(sess, pkt) (engine.go:467) | operate_type:enum, mail_id:uint32 |
+| 1201 | ChangeSceneChannelReq | Client → Server | e.handleChangeSceneChannel(sess, pkt) (engine.go:469) | scene_id:uint32, channel_label:uint32, pos:message, rot:message, not_in_scene:bool, password:string, target_player_label:uint32, fg_info:bytes |
+| 1203 | PlayerSceneRecordReq | Client → Server | e.handlePlayerSceneRecord(sess, pkt) (engine.go:471) | data:message |
+| 1211 | SetArchiveInfoReq | Client → Server | e.handleSetArchiveInfo(sess, pkt) (engine.go:473) | key:string, value:string |
+| 1213 | GetArchiveInfoReq | Client → Server | e.handleGetArchiveInfo(sess, pkt) (engine.go:475) | key:string |
+| 1301 | ChallengeFriendRankReq | Client → Server | e.handleChallengeFriendRank(sess, pkt) (engine.go:477) | — |
+| 1321 | ChallengeStateUpdateReq | Client → Server | e.handleChallengeStateUpdate(sess, pkt) (engine.go:479) | challenge_id:uint32, battle_state:enum, use_time (unit to be confirmed) |
+| 1323 | RiddleStateUpdateReq | Client → Server | e.handleRiddleStateUpdate(sess, pkt) (engine.go:481) | riddle_id:uint32, battle_state:enum, is_win:bool |
+| 1325 | FlagBattleStateUpdateReq | Client → Server | e.handleFlagBattleStateUpdate(sess, pkt) (engine.go:483) | battle_id:uint32, battle_state:enum, mission_type:enum |
+| 1327 | BattleEncounterStateUpdateReq | Client → Server | e.handleBattleEncounterStateUpdate(sess, pkt) (engine.go:485) | encounter_id:uint32, battleState:enum |
+| 1329 | BattleEncounterInfoReq | Client → Server | e.handleBattleEncounterInfo(sess, pkt) (engine.go:487) | encounter_ids:uint32[] |
+| 1331 | DungeonRepeatEnterReq | Client → Server | e.handleDungeonRepeatEnter(sess, pkt) (engine.go:489) | char1:uint32, char2:uint32, char3:uint32 |
+| 1333 | DungeonViewReq | Client → Server | e.handleDungeonView(sess, pkt) (engine.go:491) | dungeon_id:uint32 |
+| 1335 | DungeonEnterReq | Client → Server | e.handleDungeonEnter(sess, pkt) (engine.go:493) | char1:uint32, char2:uint32, char3:uint32, dungeon_id:uint32, cost_item_id:uint32, Pos:message, Rot:message |
+| 1337 | DungeonExitReq | Client → Server | e.handleDungeonExit(sess, pkt) (engine.go:495) | isForceExit:bool |
+| 1339 | DungeonFinishReq | Client → Server | e.handleDungeonFinish(sess, pkt) (engine.go:497) | — |
+| 1341 | CollectCoinReq | Client → Server | e.handleCollectCoin(sess, pkt) (engine.go:499) | coinIndex:uint32 |
+| 1343 | DungeonTaskFinishRewardReq | Client → Server | e.handleDungeonTaskFinishReward(sess, pkt) (engine.go:501) | dungeon_id:uint32 |
+| 1345 | DungeonStarRewardReq | Client → Server | e.handleDungeonStarReward(sess, pkt) (engine.go:503) | dungeon_id:uint32 |
+| 1347 | DungeonOperateReq | Client → Server | e.handleDungeonOperate(sess, pkt) (engine.go:505) | operateType:enum, bonusType:enum |
+| 1353 | DungeonSweepReq | Client → Server | e.handleDungeonSweep(sess, pkt) (engine.go:507) | dungeon_id:uint32 |
+| 1365 | GetOneTypeLifePictorialBookCountReq | Client → Server | e.HandlePictorialBookCount(sess, pkt) (engine.go:509) | life_type:enum |
+| 1369 | GetLifeInfoReq | Client → Server | e.HandleGetLifeInfo(sess, pkt) (engine.go:511) | life_type:enum |
+| 1379 | CookingFoodReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1380, gamedata.LifeTypeCooking, "food_id") (engine.go:513) | food_id:uint32, hasCampFire:bool |
+| 1381 | MakePropReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1382, gamedata.LifeTypeMaking, "make_id") (engine.go:515) | make_id:uint32 |
+| 1383 | HandicraftReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1384, gamedata.LifeTypeHandicraft, "handicraft_id") (engine.go:517) | handicraft_id:uint32 |
+| 1385 | SewingReq | Client → Server | e.handleLifeCraftTracked(sess, pkt, 1386, gamedata.LifeTypeSewing, "Sewing_id") (engine.go:519) | Sewing_id:uint32 |
+| 1387 | GetLifeAchievementRewardReq | Client → Server | e.HandleLifeAchievementReward(sess, pkt) (engine.go:521) | achieve_id:uint32, life_type:enum |
+| 1389 | LifeLeveUpReq | Client → Server | e.HandleLifeLevelUp(sess, pkt) (engine.go:523) | life_type:enum |
+| 1391 | GetLifeAchieveReq | Client → Server | e.HandleGetLifeAchieve(sess, pkt) (engine.go:525) | life_type:enum |
+| 1393 | LifeSkillLevelUpReq | Client → Server | e.HandleLifeSkillLevelUp(sess, pkt) (engine.go:527) | life_type:enum, skill_id:uint32, is_force_study:bool |
+| 1395 | GetLifeSkillReq | Client → Server | e.HandleGetLifeSkill(sess, pkt) (engine.go:529) | life_type:enum |
+| 1397 | FishingReq | Client → Server | e.HandleFishing(sess, pkt) (engine.go:531) | is_cancel:bool, fishing_box_id:uint32, fishing_rod_id:uint32, fishing_pond_id:uint32 |
+| 1401 | GetWeaponReq | Client → Server | e.handleGetWeapon(sess, pkt) (engine.go:533) | weaponSystemType:enum, startIndex:uint32, endIndex:uint32 |
+| 1403 | GetArmorReq | Client → Server | e.handleGetArmor(sess, pkt) (engine.go:535) | weaponSystemType:enum, startIndex:uint32, endIndex:uint32 |
+| 1405 | GetPosterReq | Client → Server | e.handleGetPoster(sess, pkt) (engine.go:537) | startIndex:uint32, endIndex:uint32 |
+| 1407 | TempPackItemDropReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1408) (engine.go:539) | index:uint32 |
+| 1409 | TempPackItemStoreReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1410) (engine.go:541) | — |
+| 1411 | TempPackSortReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1412) (engine.go:543) | — |
+| 1413 | TempPackWearEquipReq | Client → Server | e.handleTempPackSimple(sess, pkt, 1414) (engine.go:545) | index:uint32, charId:uint32 |
+| 1415 | GetAllCharacterEquipReq | Client → Server | e.handleGetAllCharacterEquip(sess, pkt) (engine.go:547) | — |
+| 1417 | CharacterEquipUpdateReq | Client → Server | e.handleCharacterEquipUpdate(sess, pkt) (engine.go:549) | charId:uint32, equipmentPreset:message |
+| 1419 | CharacterEquipPresetSwitchReq | Client → Server | e.handleCharacterEquipPresetSwitch(sess, pkt) (engine.go:551) | charId:uint32, presetIndex:uint32 |
+| 1421 | PosterStarUpReq | Client → Server | e.handlePosterStarUp(sess, pkt) (engine.go:553) | posterInstanceId:uint32, costPosterInstanceId:uint32[] |
+| 1423 | PosterIllustrationListReq | Client → Server | e.handlePosterIllustrationList(sess, pkt) (engine.go:555) | — |
+| 1425 | PosterIllustrationRewardReq | Client → Server | e.handlePosterIllustrationReward(sess, pkt) (engine.go:557) | posterIllustrationId:uint32 |
+| 1427 | LockEquipReq | Client → Server | e.handleLockEquip(sess, pkt) (engine.go:559) | instanceId:uint32, equipType:enum |
+| 1443 | GachaListReq | Client → Server | e.handleGachaList(sess, pkt) (engine.go:561) | — |
+| 1445 | GachaReq | Client → Server | e.handleGacha(sess, pkt) (engine.go:563) | gachaId:uint32, isSingle:bool |
+| 1447 | GachaFullPickReq | Client → Server | e.handleGachaFullPick(sess, pkt) (engine.go:565) | gachaId:uint32, itemId:uint32 |
+| 1449 | GachaRecordReq | Client → Server | e.handleGachaRecord(sess, pkt) (engine.go:567) | gachaId:uint32, page:uint32 |
+| 1451 | GamePlayRewardReq | Client → Server | e.handleGamePlayReward(sess, pkt) (engine.go:569) | rewardId:uint32, num:uint32 |
+| 1479 | GetCharacterAchievementListReq | Client → Server | e.handleGetCharacterAchievementList(sess, pkt) (engine.go:571) | characterId:uint32 |
+| 1485 | GetCharacterAchievementBadgeAwardReq | Client → Server | e.handleCharacterAchievementBadgeAward(sess, pkt) (engine.go:573) | characterId:uint32, achievementId:uint32 |
+| 1481 | GetCharacterAchievementAwardReq | Client → Server | e.handleGetCharacterAchievementAward(sess, pkt) (engine.go:575) | characterId:uint32, rewardIndex:uint32 |
+| 1483 | GetCharacterAchievementUnlockPaymentReq | Client → Server | e.handleGetCharacterAchievementUnlockPayment(sess, pkt) (engine.go:577) | characterId:uint32 |
+| 1511 | ChangeNickNameReq | Client → Server | e.handleChangeNickName(sess, pkt) (engine.go:579) | nickName:string, birthday:string |
+| 1513 | ChangeSignReq | Client → Server | e.handleChangeSign(sess, pkt) (engine.go:581) | sign:string |
+| 1515 | ChangeHeadReq | Client → Server | e.handleChangeHead(sess, pkt) (engine.go:583) | head:uint32 |
+| 1517 | ChangePhoneBackgroundReq | Client → Server | e.handleChangePhoneBackground(sess, pkt) (engine.go:585) | phoneBackground:uint32 |
+| 1521 | ChangePlayerSexReq | Client → Server | e.handleChangePlayerSex(sess, pkt) (engine.go:587) | sex:enum |
+| 1523 | WorldLevelAchieveListReq | Client → Server | e.handleWorldLevelAchieveList(sess, pkt) (engine.go:589) | — |
+| 1525 | UnlockWorldLevelReq | Client → Server | e.handleUnlockWorldLevel(sess, pkt) (engine.go:591) | world_level:uint32 |
+| 1527 | ChangeWorldLevelReq | Client → Server | e.handleChangeWorldLevel(sess, pkt) (engine.go:593) | world_level:uint32 |
+| 1529 | UnlockHeadListReq | Client → Server | e.handleUnlockHeadList(sess, pkt) (engine.go:595) | — |
+| 1531 | PlayerLevelRewardReq | Client → Server | e.handlePlayerLevelReward(sess, pkt) (engine.go:597) | level:uint32 |
+| 1539 | ChangePhoneCaseReq | Client → Server | e.handleChangePhoneCase(sess, pkt) (engine.go:599) | phoneCase:uint32 |
+| 1589 | TutorialReq | Client → Server | e.handleTutorial(sess, pkt) (engine.go:601) | tutorial_id:uint32, tutorial_name:string |
+| 1611 | PlayerAbilityListReq | Client → Server | e.handlePlayerAbilityList(sess, pkt) (engine.go:603) | — |
+| 1613 | PlayerAbilityLevelUpReq | Client → Server | e.handlePlayerAbilityLevelUp(sess, pkt) (engine.go:605) | abilityId:uint32 |
+| 1621 | PlayerVitalityReq | Client → Server | e.handlePlayerVitality(sess, pkt) (engine.go:607) | — |
+| 1623 | PlayerVitalityBuyReq | Client → Server | e.handlePlayerVitalityBuy(sess, pkt) (engine.go:609) | — |
+| 1631 | AbilityBadgeListReq | Client → Server | e.handleAbilityBadgeList(sess, pkt) (engine.go:611) | sceneId:uint32 |
+| 1633 | AbilityBadgePageBoxActiveReq | Client → Server | e.handleAbilityBadgePageBoxActive(sess, pkt) (engine.go:613) | page:uint32, boxId:uint32 |
+| 1635 | AbilityBadgePageRewardReq | Client → Server | e.handleAbilityBadgePageReward(sess, pkt) (engine.go:615) | page:uint32 |
+| 1637 | AbilityBadgeAchieveRewardReq | Client → Server | e.handleAbilityBadgeAchieveReward(sess, pkt) (engine.go:617) | achieveIds:uint32[] |
+| 1641 | UpdateTeamReq | Client → Server | e.handleUpdateTeam(sess, pkt) (engine.go:619) | char1:uint32, char2:uint32, char3:uint32 |
+| 1645 | OutfitDyeUnlockIndexReq | Client → Server | e.handleOutfitDyeUnlockIndex(sess, pkt) (engine.go:621) | outfitId:uint32, index:uint32 |
+| 1647 | OutfitDyeReq | Client → Server | e.handleOutfitDye(sess, pkt) (engine.go:623) | outfitId:uint32, uvy:float, pos:uint32, schemeIndex:uint32, addRateColorIndex:uint32, specifyColor:message |
+| 1651 | OutfitColorantSelectReq | Client → Server | e.handleOutfitColorantSelect(sess, pkt) (engine.go:625) | outfitId:uint32, colorantItemId:uint32 |
+| 1653 | OutfitRandomColorReq | Client → Server | e.handleOutfitRandomColor(sess, pkt) (engine.go:627) | outfitId:uint32, uvy:float |
+| 1655 | OutFitDyeSaveReq | Client → Server | e.handleOutFitDyeSave(sess, pkt) (engine.go:629) | outfitId:uint32, schemeIndex:uint32, pos:uint32, isSaveDyeResult:bool |
+| 1657 | OutfitPresetUpdateReq | Client → Server | e.handleOutfitPresetUpdate(sess, pkt) (engine.go:631) | charId:uint32, preset:message |
+| 1659 | OutfitPresetSwitchReq | Client → Server | e.handleOutfitPresetSwitch(sess, pkt) (engine.go:633) | charId:uint32, usePresetIndex:uint32 |
+| 1661 | OutfitHideSwitchReq | Client → Server | e.handleOutfitHideSwitch(sess, pkt) (engine.go:635) | charId:uint32, hideInfo:message |
+| 1671 | UpdateCharacterAppearanceReq | Client → Server | e.handleUpdateCharacterAppearance(sess, pkt) (engine.go:637) | charId:uint32, appearance:message |
+| 1675 | ShopInfoReq | Client → Server | e.handleShopInfo(sess, pkt) (engine.go:639) | shopId:uint32 |
+| 1677 | ShopBuyReq | Client → Server | e.handleShopBuy(sess, pkt) (engine.go:641) | shopId:uint32, gridId:uint32, buyTimes:uint32, itemId:uint32 |
+| 1681 | PlaceFurnitureReq | Client → Server | e.handlePlaceFurniture(sess, pkt) (engine.go:643) | furnitureItemId:uint32, pos:message, rot:message, furnitureId:int64, layerNum:uint32 |
+| 1683 | TakeOutFurnitureReq | Client → Server | e.handleTakeOutFurniture(sess, pkt) (engine.go:645) | furnitureId:int64, isPutInPackage:bool |
+| 1685 | GetGardenInfoReq | Client → Server | e.handleGetGardenInfo(sess, pkt) (engine.go:647) | — |
+| 1687 | SwitchGardenStatusReq | Client → Server | e.handleSwitchGardenStatus(sess, pkt) (engine.go:649) | isOpen:bool, password:string |
+| 1693 | DoLikesReq | Client → Server | e.handleDoLikes(sess, pkt) (engine.go:651) | — |
+| 1701 | WeaponInscriptionInlaidReq | Client → Server | e.handleWeaponInscriptionInlaid(sess, pkt) (engine.go:653) | weaponInstanceId:uint32, inscriptionId:uint32 |
+| 1703 | WeaponInscriptionRemoveReq | Client → Server | e.handleWeaponInscriptionRemove(sess, pkt) (engine.go:655) | weaponInstanceId:uint32 |
+| 1723 | AcceptQuestReq | Client → Server | e.handleAcceptQuest(sess, pkt) (engine.go:657) | questId:uint32, questType:enum |
+| 1725 | ClaimQuestRewardReq | Client → Server | e.handleQuestClaimDispatch(sess, pkt) (engine.go:659) | questId:uint32, questType:enum |
+| 1727 | FriendSearchReq | Client → Server | e.handleFriendSearch(sess, pkt) (engine.go:661) | searchArgs:string |
+| 1729 | FriendAddReq | Client → Server | e.handleFriendAdd(sess, pkt) (engine.go:663) | player_id:uint32 |
+| 1731 | FriendDelReq | Client → Server | e.handleFriendDel(sess, pkt) (engine.go:665) | player_id:uint32 |
+| 1733 | FriendBlackReq | Client → Server | e.handleFriendBlack(sess, pkt) (engine.go:667) | player_id:uint32, isRemove:bool |
+| 1735 | FriendHandleReq | Client → Server | e.handleFriendHandle(sess, pkt) (engine.go:669) | player_id:uint32, isAgree:bool |
+| 1739 | FriendReq | Client → Server | e.handleFriendList(sess, pkt) (engine.go:671) | type:enum |
+| 1741 | CollectingReq | Client → Server | e.handleCollecting(sess, pkt) (engine.go:673) | itemId:uint32 |
+| 1743 | CollectionRewardReq | Client → Server | e.handleCollectionReward(sess, pkt) (engine.go:675) | itemId:uint32 |
+| 1745 | TreasureBoxOpenReq | Client → Server | e.handleTreasureBoxOpen(sess, pkt) (engine.go:677) | boxType:enum, treasureBoxIndex:uint32, loc_type:enum |
+| 1747 | TreasureBoxPickupReq | Client → Server | e.handleTreasureBoxPickup(sess, pkt) (engine.go:679) | boxType:enum, boxIndex:uint32, pickIndex:int32, loc_type:enum |
+| 1749 | PickupReq | Client → Server | e.handlePickup(sess, pkt) (engine.go:681) | dropItemIndex:uint32, pickIndex:int32 |
+| 1751 | GatherReq | Client → Server | e.handleGather(sess, pkt) (engine.go:683) | gatherItem:message |
+| 1755 | GetAchieveGroupAwardReq | Client → Server | e.handleGetAchieveGroupAward(sess, pkt) (engine.go:685) | groupId:uint32 |
+| 1757 | GetAchieveGroupListReq | Client → Server | e.handleGetAchieveGroupList(sess, pkt) (engine.go:687) | — |
+| 1759 | GetOneAchieveAwardReq | Client → Server | e.handleGetOneAchieveAward(sess, pkt) (engine.go:689) | achieveId:uint32 |
+| 1761 | GetAchieveOneGroupReq | Client → Server | e.handleGetAchieveOneGroup(sess, pkt) (engine.go:691) | groupId:uint32 |
+| 1781 | SetFriendExtInfoReq | Client → Server | e.handleSetFriendExtInfo(sess, pkt) (engine.go:693) | playerId:uint32, data:message[] |
+| 1801 | SceneSitChairReq | Client → Server | e.worldInteract.HandleSitChair(e, sess, pkt) (engine.go:695) | chairId:int64, seatId:int32, isSit:bool |
+| 1803 | NpcTalkReq | Client → Server | e.handleNpcTalk(sess, pkt) (engine.go:697) | id:uint32, talkType:enum |
+| 1819 | ExploreInitReq | Client → Server | e.handleExploreInit(sess, pkt) (engine.go:699) | — |
+| 1821 | ExploreReq | Client → Server | e.handleExploreStart(sess, pkt) (engine.go:701) | exploreId:uint32, isActivity:bool |
+| 1823 | ExploreQuickFinishReq | Client → Server | e.handleExploreQuickFinish(sess, pkt) (engine.go:703) | exploreId:uint32, isActivity:bool |
+| 1825 | ExploreRewardReq | Client → Server | e.handleExploreReward(sess, pkt) (engine.go:705) | exploreId:uint32, isActivity:bool |
+| 1827 | ExploreCancelReq | Client → Server | e.handleExploreCancel(sess, pkt) (engine.go:707) | exploreId:uint32, isActivity:bool |
+| 1829 | ExploreCollectRewardReq | Client → Server | e.handleExploreCollectReward(sess, pkt) (engine.go:709) | exploreId:uint32, isActivity:bool |
+| 1833 | IntervalStartReq | Client → Server | e.handleIntervalStart(sess, pkt) (engine.go:711) | — |
+| 1835 | IntervalJoinReq | Client → Server | e.handleIntervalJoin(sess, pkt) (engine.go:713) | friendId:uint32, intervalParam:string |
+| 1837 | IntervalQuickReq | Client → Server | e.handleIntervalQuick(sess, pkt) (engine.go:715) | — |
+| 1839 | IntervalRewardReq | Client → Server | e.handleIntervalReward(sess, pkt) (engine.go:717) | friendId:uint32, intervalParam:string |
+| 1841 | FriendIntervalInitReq | Client → Server | e.handleFriendIntervalInit(sess, pkt) (engine.go:719) | — |
+| 1843 | SelfIntervalInitReq | Client → Server | e.handleSelfIntervalInit(sess, pkt) (engine.go:721) | — |
+| 1851 | MonsterDeadReq | Client → Server | e.handleMonsterDead(sess, pkt) (engine.go:723) | monsterId:uint32, monsterIndex:uint32 |
+| 1861 | ManualListReq | Client → Server | e.handleManualList(sess, pkt) (engine.go:725) | — |
+| 1863 | ManualFlagUnlockReq | Client → Server | e.handleManualFlagUnlock(sess, pkt) (engine.go:727) | flagId:uint32 |
+| 1865 | ManualFlagRewardReq | Client → Server | e.handleManualFlagReward(sess, pkt) (engine.go:729) | flagId:uint32 |
+| 1871 | SceneProcessListReq | Client → Server | e.handleSceneProcessList(sess, pkt) (engine.go:731) | — |
+| 1891 | SupplyBoxInfoReq | Client → Server | e.handleSupplyBoxInfo(sess, pkt) (engine.go:733) | — |
+| 1893 | SupplyBoxRewardReq | Client → Server | e.handleSupplyBoxReward(sess, pkt) (engine.go:735) | — |
+| 1901 | AreaCloseReq | Client → Server | e.handleAreaOperate(sess, pkt) (engine.go:737) | areaId:uint32 |
+| 1903 | AreaUnlockReq | Client → Server | e.handleAreaOperate(sess, pkt) (engine.go:737) | areaId:uint32 |
+| 1905 | AreaLevelUpReq | Client → Server | e.handleAreaOperate(sess, pkt) (engine.go:737) | areaId:uint32 |
+| 1907 | AreaAchieveListReq | Client → Server | e.handleAreaAchieveList(sess, pkt) (engine.go:739) | areaId:uint32 |
+| 1911 | PopEmojiReq | Client → Server | e.handlePopEmoji(sess, pkt) (engine.go:741) | emojiId:uint32 |
+| 1913 | PlaceCampFireReq | Client → Server | e.worldInteract.HandlePlaceCampFire(e, sess, pkt) (engine.go:743) | pos:message, rot:message, actionId:uint32 |
+| 1919 | SceneInterActionPlayStatusReq | Client → Server | e.handleSceneInterActionPlayStatus(sess, pkt) (engine.go:745) | actionStatus:message, pushType:enum |
+| 1923 | RemoveCampFireReq | Client → Server | e.worldInteract.HandleRemoveCampFire(e, sess, pkt) (engine.go:747) | campFireId:uint32 |
+| 1930 | ChangeChatChannelReq | Client → Server | e.handleChangeChatChannel(sess, pkt) (engine.go:749) | channel_id:uint32 |
+| 1933 | SendChatMsgReq | Client → Server | e.handleSendChatMsg(sess, pkt) (engine.go:751) | type:enum, playerId:uint32, text:string, expression:uint32 |
+| 1355 | ItemSweepReq | Client → Server | e.handleItemSweep(sess, pkt) (engine.go:753) | item_id:uint32, count:uint32, is_sweep:bool |
+| 1951 | CollectVoiceRegionReq | Client → Server | e.handleCollectVoiceRegion(sess, pkt) (engine.go:755) | voiceId:uint32 |
+| 1953 | CharacterDeadReq | Client → Server | e.handleCharacterDead(sess, pkt) (engine.go:757) | character_id:uint32 |
+| 1955 | CharacterGatherWeaponUpdateReq | Client → Server | e.handleCharacterGatherWeaponUpdate(sess, pkt) (engine.go:759) | character_id:uint32, weapon_id:uint32 |
+| 1957 | EquipDisassembleReq | Client → Server | e.handleEquipDisassemble(sess, pkt) (engine.go:761) | weaponIds:uint32[], armorIds:uint32[] |
+| 1959 | ItemUseReq | Client → Server | e.handleItemUse(sess, pkt) (engine.go:763) | itemId:uint32, num:uint32, chooseItemId:uint32 |
+| 1961 | WeaponStrengthReq | Client → Server | e.handleWeaponStrength(sess, pkt) (engine.go:765) | weaponInstanceId:uint32 |
+| 1963 | ArmorStrengthReq | Client → Server | e.handleArmorStrength(sess, pkt) (engine.go:767) | armorInstanceId:uint32 |
+| 1965 | OtherPlayerInfoReq | Client → Server | e.handleOtherPlayerInfo(sess, pkt) (engine.go:769) | playerId:uint32 |
+| 1967 | SendActionReq | Client → Server | e.handleSendAction(sess, pkt) (engine.go:771) | actionId:uint32 |
+| 1977 | MultipleActionAcceptReq | Client → Server | e.handleMultipleActionAccept(sess, pkt) (engine.go:773) | status:enum, actionId:uint32, fromPlayerId:uint32 |
+| 1985 | ActivitySignInReq | Client → Server | e.handleActivitySignIn(sess, pkt) (engine.go:775) | activityId:uint32, day:uint32 |
+| 1995 | ActivityRegularRewardReq | Client → Server | e.handleActivityRegularReward(sess, pkt) (engine.go:777) | activityId:uint32, param:uint32, poolType:uint32 |
+| 1991 | ActivityQuestRewardReq | Client → Server | e.handleActivityQuestReward(sess, pkt) (engine.go:779) | activityId:uint32, param:uint32, isProgress:bool |
+| 1997 | GetCollectItemIdsReq | Client → Server | e.handleGetCollectItemIds(sess, pkt) (engine.go:781) | — |
+| 1999 | ClapReq | Client → Server | e.handleClap(sess, pkt) (engine.go:783) | isCancel:bool, position:message, forward:message, movementId:uint32 |
+| 2003 | ThrowDiceReq | Client → Server | e.handleThrowDice(sess, pkt) (engine.go:785) | diceId:uint32, position:message, pips:uint32 |
+| 2013 | PrivateChatMsgRecordReq | Client → Server | e.handlePrivateChatMsgRecord(sess, pkt) (engine.go:787) | targetPlayerId:uint32 |
+| 2111 | AbyssInfoReq | Client → Server | e.handleAbyssInfo(sess, pkt) (engine.go:789) | — |
+| 2113 | AbyssQuestRewardReq | Client → Server | e.handleAbyssQuestReward(sess, pkt) (engine.go:791) | seasonId:uint32, conditionId:uint32 |
+| 2115 | AbyssTeamUpdateReq | Client → Server | e.handleAbyssTeamUpdate(sess, pkt) (engine.go:793) | abyssTeam:message, dungeonId:uint32, teamIndex:uint32, bonus_type:enum |
+| 2117 | AbyssTeamSwitchReq | Client → Server | e.handleAbyssTeamSwitch(sess, pkt) (engine.go:795) | bonus_type:enum |
+| 2119 | AbyssFriendRankReq | Client → Server | e.handleAbyssFriendRank(sess, pkt) (engine.go:797) | seasonId:uint32 |
+| 2121 | ActivityGiftRewardReq | Client → Server | e.handleActivityGiftReward(sess, pkt) (engine.go:799) | activityId:uint32, achieveId:uint32 |
+| 2133 | GetActivityBattlePassLevelRewardReq | Client → Server | e.handleBattlePassLevelReward(sess, pkt) (engine.go:801) | activityBattlePassId:uint32, level:uint32, isGetFreeReward:bool |
+| 2135 | GetActivityBattlePassQuestRewardReq | Client → Server | e.handleBattlePassQuestReward(sess, pkt) (engine.go:803) | activityBattlePassId:uint32, achieveId:uint32 |
+| 2170 | ReportReq | Client → Server | e.handleReport(sess, pkt) (engine.go:805) | report_status:enum, chat_channel:enum, reported_player_id:uint32, reported_role_name:string, reported_role_level:int32, reason:string, chat_content:string, code:int64 |
+| 2201 | ClientLogAuthReq | Client → Server | e.handleClientLogAuth(sess, pkt) (engine.go:807) | player_id:uint32, log_server_token:string, device_id:string, os:string, os_version:string, app_version:string, network_type:string, game_launch_time (not read by the current handler, unit to be confirmed), device_model:string |
+| 2205 | GardenLikeRecordReq | Client → Server | e.handleGardenLikeRecord(sess, pkt) (engine.go:809) | — |
+| 2207 | OptionalUpPoolItemReq | Client → Server | e.handleOptionalUpPoolItem(sess, pkt) (engine.go:811) | gacha_id:uint32, poo_id:uint32, item_id:uint32 |
+| 2213 | CharacterReviveReq | Client → Server | e.handleCharacterRevive(sess, pkt) (engine.go:813) | character_id:uint32 |
+| 2301 | GenericGameAReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2302) (engine.go:815) | generic_msg_id:uint32, params:message[], param_map:message |
+| 2303 | GenericGameBReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2304) (engine.go:817) | generic_msg_id:uint32, params:message[], param_map:message |
+| 2305 | GenericSceneAReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2306) (engine.go:819) | generic_msg_id:uint32, params:message[], param_map:message |
+| 2307 | GenericSceneBReq | Client → Server | HandleGeneric(e, e.mp, sess, pkt, 2308) (engine.go:821) | generic_msg_id:uint32, params:message[], param_map:message |
+| 2313 | ChangeIsHideBirthdayReq | Client → Server | e.handleChangeIsHideBirthday(sess, pkt) (engine.go:823) | — |
+| 2315 | TransmitSceneReq | Client → Server | e.handleTransmitScene(sess, pkt) (engine.go:825) | friend_id:uint32 |
+| 2317 | ChangeHideTypeReq | Client → Server | e.handleChangeHideType(sess, pkt) (engine.go:827) | hide_type:enum |
+| 2507 | HandingFurnitureReq | Client → Server | e.handleHandingFurniture(sess, pkt) (engine.go:829) | itemId:uint32 |
+| 2509 | TakeOutHandingFurnitureReq | Client → Server | e.handleTakeOutHandingFurniture(sess, pkt) (engine.go:831) | furnitureId:int64 |
+| 2511 | SceneTransmitReq | Client → Server | e.handleSceneTransmit(sess, pkt) (engine.go:833) | player_id:uint32 |
+| 2571 | GetExpressAddressReq | Client → Server | e.handleGetExpressAddress(sess, pkt) (engine.go:835) | — |
+| 2573 | UploadExpressAddressReq | Client → Server | e.handleUploadExpressAddress(sess, pkt) (engine.go:837) | name:string, phone:string, address:string, items:message[] |
+| 2575 | CollectMoonReq | Client → Server | e.handleCollectMoon(sess, pkt) (engine.go:839) | moonId:uint32 |
+| 2577 | GetCollectMoonInfoReq | Client → Server | e.handleGetCollectMoonInfo(sess, pkt) (engine.go:841) | sceneId:uint32 |
+| 2585 | BlessTreeReq | Client → Server | e.handleBlessTree(sess, pkt) (engine.go:843) | defId:uint32 |
+| 2587 | BlessTreeUnlockReq | Client → Server | e.handleBlessTreeUnlock(sess, pkt) (engine.go:845) | defId:uint32, treeId:uint32 |
+| 2602 | DailyTaskExchangeReq | Client → Server | e.handleDailyTaskExchange(sess, pkt) (engine.go:847) | exchange_all:bool |
+| 2611 | GardenFurnitureRemoveAllReq | Client → Server | e.handleGardenFurnitureRemoveAll(sess, pkt) (engine.go:849) | — |
+| 2615 | GardenFurnitureSaveReq | Client → Server | e.handleGardenFurnitureSave(sess, pkt) (engine.go:851) | scheme_id:uint32 |
+| 2617 | GardenFurnitureApplySchemeReq | Client → Server | e.handleGardenFurnitureApplyScheme(sess, pkt) (engine.go:853) | scheme_id:uint32 |
+| 2619 | GardenSchemeFurnitureListReq | Client → Server | e.handleGardenSchemeFurnitureList(sess, pkt) (engine.go:855) | scheme_id:uint32 |
+| 2621 | GardenFurnitureSchemeSetNameReq | Client → Server | e.handleGardenFurnitureSchemeSetName(sess, pkt) (engine.go:857) | scheme_id:uint32, name:string |
+| 2623 | GardenFurnitureSchemeReq | Client → Server | e.handleGardenFurnitureScheme(sess, pkt) (engine.go:859) | — |
+| 2625 | GardenPlaceCharacterReq | Client → Server | e.handleGardenPlaceCharacter(sess, pkt) (engine.go:861) | character_id:uint32, furniture_id:int64, seat_id:int32, is_remove:bool |
+| 2635 | ActivityTurntableDrawReq | Client → Server | e.handleActivityTurntableDraw(sess, pkt) (engine.go:863) | activity_id:uint32, draw_times:uint32 |
+| 2637 | ActivityTurntableRecordReq | Client → Server | e.handleActivityTurntableRecord(sess, pkt) (engine.go:865) | activity_id:uint32, page:uint32 |
+| 2631 | UpdatePlayerAppearanceReq | Client → Server | e.handleUpdatePlayerAppearance(sess, pkt) (engine.go:867) | appearance:message |
+| 2651 | UseItemFriendIntimacyReq | Client → Server | e.handleUseItemFriendIntimacy(sess, pkt) (engine.go:869) | item_id:uint32, friend_id:uint32 |
+| 2661 | AbyssAllServerRankReq | Client → Server | e.handleAbyssAllServerRank(sess, pkt) (engine.go:871) | seasonId:uint32, bonus_type:enum |
+| 2671 | ChangeMusicalItemReq | Client → Server | e.handleChangeMusicalItem(sess, pkt) (engine.go:873) | source:enum, musical_item_instance_id:int64 |
+| 2673 | PlayMusicNoteReq | Client → Server | e.handlePlayMusicNote(sess, pkt) (engine.go:875) | music_note_id:uint32, join_player_id:uint32 |
+| 2681 | WishListOperateReq | Client → Server | e.handleWishListOperate(sess, pkt) (engine.go:877) | operateType:enum, shopId:uint32, gridId:uint32 |
+| 2683 | WishListByShopIdReq | Client → Server | e.handleWishListByShopID(sess, pkt) (engine.go:879) | shopId:uint32, gridId:uint32 |
+| 2685 | WishListByFriendIdReq | Client → Server | e.handleWishListByFriendID(sess, pkt) (engine.go:881) | playerId:uint32 |
+| 2689 | WishListBuyReq | Client → Server | e.handleWishListBuy(sess, pkt) (engine.go:883) | playerId:uint32, info:message |
+| 2695 | SPOperateReq | Client → Server | e.handleSPOperate(sess, pkt) (engine.go:885) | operateType:enum, password:string, old_password:string |
+| 2701 | BossRushInfoReq | Client → Server | e.handleBossRushInfo(sess, pkt) (engine.go:887) | season_id:uint32 |
+| 2703 | BossRushStartChallengeReq | Client → Server | e.handleBossRushStartChallenge(sess, pkt) (engine.go:889) | season_id:uint32, stage_index:int32 |
+| 2705 | BossRushEnterStageReq | Client → Server | e.handleBossRushEnterStage(sess, pkt) (engine.go:891) | season_id:uint32, characters:uint32[] |
+| 2707 | BossRushStartBattleReq | Client → Server | e.handleBossRushStartBattle(sess, pkt) (engine.go:893) | season_id:uint32 |
+| 2709 | BossRushLeaveStageReq | Client → Server | e.handleBossRushLeaveStage(sess, pkt) (engine.go:895) | season_id:uint32, total_damage_hp:uint64, win:bool, battle_info:message |
+| 2711 | BossRushFriendRankReq | Client → Server | e.handleBossRushFriendRank(sess, pkt) (engine.go:897) | season_id:uint32 |
+| 2713 | BossRushFriendDetailReq | Client → Server | e.handleBossRushFriendDetail(sess, pkt) (engine.go:899) | player_id:uint32 |
+| 2715 | BossRushTerminateChallengeReq | Client → Server | e.handleBossRushTerminateChallenge(sess, pkt) (engine.go:901) | season_id:uint32 |
+| 2717 | BossRushQuestRewardReq | Client → Server | e.handleBossRushQuestReward(sess, pkt) (engine.go:903) | season_id:uint32, achieve_id:uint32 |
+| 2731 | RestaurantGameInfoReq | Client → Server | e.handleRestaurantGameInfo(sess, pkt) (engine.go:905) | activity_id:uint32 |
+| 2733 | RestaurantGameOperateReq | Client → Server | e.handleRestaurantGameOperate(sess, pkt) (engine.go:907) | activity_id:uint32, type:enum, buy_pool_id:uint32, grid:uint32[] |
+| 2735 | RestaurantGameEatReq | Client → Server | e.handleRestaurantGameEat(sess, pkt) (engine.go:909) | customer_index:uint32, grid:uint32, activity_id:uint32 |
+| 2739 | RestaurantGameQuestRewardReq | Client → Server | e.handleRestaurantGameQuestReward(sess, pkt) (engine.go:911) | quest_id:uint32, activity_id:uint32 |
+| 2747 | SetRoomDecorReq | Client → Server | e.handleSetRoomDecor(sess, pkt) (engine.go:913) | decor_list:message[] |
+| 2765 | SceneSitVehicleReq | Client → Server | e.worldInteract.HandleSitVehicle(e, sess, pkt) (engine.go:915) | chairId:uint32, seatId:int32, isSit:bool |
+| 2252 | ActivityInviteRewardClaimReq | Client → Server | e.handleActivityInviteRewardClaim(sess, pkt) (engine.go:917) | activity_id:uint32, condition_id:uint32 |
+| 2254 | InviteCodeUseReq | Client → Server | e.handleInviteCodeUse(sess, pkt) (engine.go:919) | code:string |
+| 2263 | AccountNameBindingCancelReq | Client → Server | e.handleAccountNameBindingCancel(sess, pkt) (engine.go:921) | — |
+| 4501 | ActivitySandbagRewardReq | Client → Server | e.handleActivitySandbagReward(sess, pkt) (engine.go:923) | activity_id:uint32, reward_type:enum, seq_list:uint32[] |
+| 4503 | ActivitySandbagHitReq | Client → Server | e.handleActivitySandbagHit(sess, pkt) (engine.go:925) | activity_id:uint32, npc_id:uint32, hit_count:uint32 |
+| 4511 | ActivityRecallRewardClaimReq | Client → Server | e.handleActivityRecallRewardClaim(sess, pkt) (engine.go:927) | activity_id:uint32, condition_id:uint32 |
+| 4515 | ActivityUploadWishTxtReq | Client → Server | e.handleActivityUploadWishTxt(sess, pkt) (engine.go:929) | txt:string, activity_id:uint32 |
+| 4519 | ActivityKoiUseItemReq | Client → Server | e.handleActivityKoiUseItem(sess, pkt) (engine.go:931) | num:uint32, activity_id:uint32 |
+| 4521 | TreasureDigReq | Client → Server | e.handleTreasureDig(sess, pkt) (engine.go:933) | treasure_id:uint32 |
+| 4523 | TreasureIllustrationInfoReq | Client → Server | e.handleTreasureIllustrationInfo(sess, pkt) (engine.go:935) | — |
+| 4525 | TreasureIllustrationRewardReq | Client → Server | e.handleTreasureIllustrationReward(sess, pkt) (engine.go:937) | archaeology_type:enum, id:uint32 |
+| 4527 | GetTreasureAchieveRewardReq | Client → Server | e.handleGetTreasureAchieveReward(sess, pkt) (engine.go:939) | achieve_id:uint32, archaeology_type:enum |
+| 4531 | PetCaptureReq | Client → Server | e.handlePetCapture(sess, pkt) (engine.go:941) | monster_id:uint32, hp:uint32, max_hp:uint32, catcher_id:uint32, catch_area_id:uint32 |
+| 4533 | PetRenameReq | Client → Server | e.handlePetRename(sess, pkt) (engine.go:943) | pet_instance_id:uint32, name:string |
+| 4535 | PetDecomposeReq | Client → Server | e.handlePetDecompose(sess, pkt) (engine.go:945) | pet_instance_ids:uint32[] |
+| 4539 | GetPetReq | Client → Server | e.handleGetPet(sess, pkt) (engine.go:947) | startIndex:uint32, endIndex:uint32 |
+| 4541 | ChangePetReq | Client → Server | e.handleChangePet(sess, pkt) (engine.go:949) | pet_instance_id:uint32 |
+| 4543 | ChooseGachaReq | Client → Server | e.handleChooseGacha(sess, pkt) (engine.go:951) | choose_gacha_pool:uint32, gacha_id:uint32 |
+| 2101 | CreatePayOrderReq | Client → Server | HandleCreatePayOrder(e, sess, pkt) (engine.go:953) | shopId:uint32, gridId:uint32, productName:string, productDescription:string, blibliPCSignParam:string, toPlayerId:uint32, poolId:uint32 |
+| 2131 | ActivityBattlePassBuyExpReq | Client → Server | HandleBattlePassBuyExp(e, sess, pkt) (engine.go:955) | activityBattlePassId:uint32 |
+| 2151 | UseRedemptionCodeReq | Client → Server | HandleUseRedemptionCode(e, sess, pkt) (engine.go:957) | code:string |
+| 2209 | ActionStudyReq | Client → Server | e.worldInteract.HandleActionStudy(e, sess, pkt) (engine.go:959) | playerId:uint32, actionId:uint32 |
+| 2309 | MonthCardRewardReq | Client → Server | HandleMonthCardReward(e, sess, pkt) (engine.go:961) | — |
+| 2406 | MPTeamCreateReq | Client → Server | e.mp.HandleTeamCreate(e, sess, pkt) (engine.go:963) | team_name:string, mode_id:uint32, sub_mode_id:uint32, character_id:uint32 |
+| 2412 | MPSwapCharacterReq | Client → Server | e.mp.HandleSwapCharacter(e, sess, pkt) (engine.go:965) | character_id:uint32 |
+| 2414 | MPBeaconActionReq | Client → Server | e.mp.HandleBeaconAction(e, sess, pkt) (engine.go:967) | action:enum, position:message, rotation:message |
+| 2419 | MPTeamGameModeChangeReq | Client → Server | e.mp.HandleGameModeChange(e, sess, pkt) (engine.go:969) | mode_id:uint32, sub_mode_id:uint32 |
+| 2422 | MPTeamInfoReq | Client → Server | e.mp.HandleTeamInfo(e, sess, pkt) (engine.go:971) | team_id:uint32 |
+| 2431 | MPGameStartReq | Client → Server | e.mp.HandleGameStart(e, sess, pkt) (engine.go:973) | — |
+| 2441 | MPTeamRenameReq | Client → Server | e.mp.HandleTeamRename(e, sess, pkt) (engine.go:975) | new_name:string |
+| 2443 | MPTeamInviteReq | Client → Server | e.mp.HandleTeamInvite(e, sess, pkt) (engine.go:977) | target_id:uint32 |
+| 2445 | MPTeamJoinReq | Client → Server | e.mp.HandleTeamJoin(e, sess, pkt) (engine.go:979) | team_id:uint32, character_id:uint32 |
+| 2447 | MPTeamQuitReq | Client → Server | e.mp.HandleTeamQuit(e, sess, pkt) (engine.go:981) | — |
+| 2449 | MPTeamKickMemberReq | Client → Server | e.mp.HandleTeamKick(e, sess, pkt) (engine.go:983) | target_id:uint32 |
+| 2451 | MPTeamDismissReq | Client → Server | e.mp.HandleTeamDismiss(e, sess, pkt) (engine.go:985) | — |
+| 2469 | MPBeaconPlayerReadyReq | Client → Server | e.mp.HandleBeaconReady(e, sess, pkt) (engine.go:987) | team_id:uint32, is_ready:bool |
+| 2501 | MPPlayRoomEventReq | Client → Server | e.mp.HandleRoomEvent(e, sess, pkt) (engine.go:989) | events:message[] |
+| 2505 | MPPlayRoomReadyReq | Client → Server | e.mp.HandleRoomReady(e, sess, pkt) (engine.go:991) | ready:bool |
+| 2515 | MPPlayRoomRewardInfoReq | Client → Server | e.mp.HandleRoomRewardInfo(e, sess, pkt) (engine.go:993) | — |
+| 2517 | MPPlayRoomExitReq | Client → Server | e.mp.HandleRoomExit(e, sess, pkt) (engine.go:995) | — |
+| 2521 | UploadFGBytesReq | Client → Server | e.handleUploadFGBytes(sess, pkt) (engine.go:997) | info:bytes |
+| 2531 | BuyGameCoinReq | Client → Server | e.handleBuyGameCoin(sess, pkt) (engine.go:999) | buy_count:uint32 |
+| 2535 | UnfreezePlayerActionReq | Client → Server | e.handleUnfreezePlayerAction(sess, pkt) (engine.go:1001) | verification_code:uint32 |
+| 2551 | UploadPhotoShareReq | Client → Server | e.photos.HandleUpload(e, sess, pkt) (engine.go:1003) | file:bytes, title:string, tag1:string, tag2:string, camera_param:message, is_activity:bool, tag3:string |
+| 2553 | ChangePhotoShareTitleReq | Client → Server | e.photos.HandleChangeTitle(e, sess, pkt) (engine.go:1005) | code:int64, title:string, tag1:string, tag2:string |
+| 2555 | PhotoShareSearchReq | Client → Server | e.photos.HandleSearch(e, sess, pkt) (engine.go:1007) | search_type:enum, text_type:enum, text:string, startIndex:uint32, endIndex:uint32 |
+| 2557 | PhotoShareDetailReq | Client → Server | e.photos.HandleDetail(e, sess, pkt) (engine.go:1009) | code:int64, search_type:enum |
+| 2559 | OperatePhotoShareReq | Client → Server | e.photos.HandleOperate(e, sess, pkt) (engine.go:1011) | code:int64, operate_type:enum, activity_id:uint32 |
+| 2561 | PhotoShareCopyFashionDyeReq | Client → Server | e.photos.HandleCopyFashionDye(e, sess, pkt) (engine.go:1013) | code:int64, outfit:message, activity_id:uint32 |
+| 2563 | PhotoSharePaymentAddUploadGridReq | Client → Server | e.photos.HandleAddUploadGrid(e, sess, pkt) (engine.go:1015) | — |
+| 2581 | EmotionMoonInteractReq | Client → Server | e.worldInteract.HandleEmotionMoonInteract(e, sess, pkt) (engine.go:1017) | emotionMoonId:uint32 |
+| 2743 | PlaceMoonSpotReq | Client → Server | e.worldInteract.HandlePlaceMoonSpot(e, sess, pkt) (engine.go:1019) | operate:enum, data:message |
+| 3001 | InheritCodeUseReq | Client → Server | HandleInheritCodeUse(e, sess, pkt) (engine.go:1021) | code:string |
+| 4513 | RecallCodeUseReq | Client → Server | HandleRecallCodeUse(e, sess, pkt) (engine.go:1023) | code:string |
+| 4600 | GomokuSinglePlayerRewardReq | Client → Server | e.gomoku.HandleSingleReward(e, sess, pkt) (engine.go:1025) | board:int32[], is_use_game_coin:bool, self:int32, lastRow:int32, lastCol:int32 |
+| 4602 | GomokuOnlinePlayerReadyReq | Client → Server | e.gomoku.HandleOnlineReady(e, sess, pkt) (engine.go:1027) | id:int64, coin_num:uint32 |
+| 4604 | GomokuOnlinePlayerWatchReq | Client → Server | e.gomoku.HandleOnlineWatch(e, sess, pkt) (engine.go:1029) | id:int64 |
+| 4609 | GetGomokuOnlineChessboardReq | Client → Server | e.gomoku.HandleGetChessboard(e, sess, pkt) (engine.go:1031) | id:int64 |
+| 4611 | GomokuOnlinePlayerPlaceStoneReq | Client → Server | e.gomoku.HandlePlaceStone(e, sess, pkt) (engine.go:1033) | id:int64, row:int32, col:int32 |
+| 4614 | GomokuOnlinePlayerLeaveReq | Client → Server | e.gomoku.HandleLeave(e, sess, pkt) (engine.go:1035) | id:int64 |
+| 4617 | GomokuOnlinePlayerStartPlayReq | Client → Server | e.gomoku.HandleStartPlay(e, sess, pkt) (engine.go:1037) | id:int64 |
 
 ### 3.2 Complete Login Burst Sequence
 
 | Step | Uplink | Downlink | Handling location | Key fields and units |
 | --- | --- | --- | --- | --- |
-| 1 | 1001 `VerifyLoginTokenReq` | 1002 `VerifyLoginTokenRsp` | `engine.go:1109-1193` | Request: `login_token`, `sdkUid`, `device_uuid`, `account_type` (defaults to 16666 in the request); response: `account_type`, `device_uuid`, `is_server_open=true`, `sdkUid`, `user_id`, `time_left=4294967295` (uint32 sentinel, unit to be confirmed) |
-| 2 | 1003 `PlayerLoginReq` | 1004 `PlayerLoginRsp` | `engine.go:1254-1326` | Request: `is_reconnect`, `client_seq_id`, `server_seq_id`, `force_scene_id`; response: `server_time_ms` is a Unix millisecond timestamp carried as a string (`now.UnixMilli()`, `engine.go:1319`), `register_time` is a Unix second timestamp (`engine.go:1243`), `server_time_zone=28800` (value from the source, unit to be confirmed), `region_name` (uses `example` when absent from configuration), `client_log_server_token` |
-| 3 | 1005 `PlayerMainDataReq` | 1006 `PlayerMainDataRsp` | `engine.go:1328-1392` | `create_time` is a Unix second timestamp; `accountType=16666`; `unlockFunctions` comes from `allUnlockFunctions()`; `sex` is converted to an enum name via `sexEnumName`; `scene_id` / `channel_id` come from the profile |
-| 4 | — | 1720 `AchieveNotice` | `engine.go:1396`, `progression.go:1556` | Backfills achievement progress from stored data; skipped when `e.tables == nil` |
-| 5 | — | 1520 `PlayerLevelExpNotice` | `engine.go:1397`, `engine.go:2574-2583` | `level` / `exp` are absolute values from the profile; used for synchronization after a memorial server raises the level |
-| 6 | — | 1352 `PlayerTimeOffsetNotice` | `engine.go:1398`, `engine.go:2684-2693` | `server_real_time` is a Unix millisecond timestamp; `player_time_offset` is a second-level offset set to 0 at login, and the proto3 zero value is omitted from the packet |
-| 7 | — | 1984 / 1990 / 1994 / 2124 / 2138 / 2634, a six-packet event initialization burst | `engine.go:1402`, `ext_routes.go:239-250` | `openTime` / `closeTime` are millisecond values of the event window; not sent when `e.tables == nil` (`activity.go:89-91`) |
-| 8 | — | 1400 `PackNotice` (up to 250 items per frame) | `engine.go:1407-1448`, `unlock.go:205-220` | Sends statically renderable inventory items first, then appends persisted weapon instances; an empty result still produces one empty frame; `tempPackMaxSize` is 50 for an empty packet |
-| 9 | — | 1706 `ShopInitNotice` | `engine.go:1449`, `shop.go:107-127` | `playerShop` is omitted when tables are missing, and `StatusCode_OK` is still returned |
-| 10 | — | 2601 `DailyTaskUpdateNotice` | `engine.go:1450` | Daily task initialization snapshot |
+| 1 | 1001 `VerifyLoginTokenReq` | 1002 `VerifyLoginTokenRsp` | `engine.go:1112-1196` | Request: `login_token`, `sdkUid`, `device_uuid`, `account_type` (defaults to 16666 in the request); response: `account_type`, `device_uuid`, `is_server_open=true`, `sdkUid`, `user_id`, `time_left=4294967295` (uint32 sentinel, unit to be confirmed) |
+| 2 | 1003 `PlayerLoginReq` | 1004 `PlayerLoginRsp` | `engine.go:1257-1329` | Request: `is_reconnect`, `client_seq_id`, `server_seq_id`, `force_scene_id`; response: `server_time_ms` is a Unix millisecond timestamp carried as a string (`now.UnixMilli()`, `engine.go:1322`), `register_time` is a Unix second timestamp (`engine.go:1246`), `server_time_zone=28800` (value from the source, unit to be confirmed), `region_name` (uses `example` when absent from configuration), `client_log_server_token` |
+| 3 | 1005 `PlayerMainDataReq` | 1006 `PlayerMainDataRsp` | `engine.go:1331-1395` | `create_time` is a Unix second timestamp; `accountType=16666`; `unlockFunctions` comes from `allUnlockFunctions()`; `sex` is converted to an enum name via `sexEnumName`; `scene_id` / `channel_id` come from the profile |
+| 4 | — | 1720 `AchieveNotice` | `engine.go:1399`, `progression.go:1556` | Backfills achievement progress from stored data; skipped when `e.tables == nil` |
+| 5 | — | 1520 `PlayerLevelExpNotice` | `engine.go:1400`, `engine.go:2577-2586` | `level` / `exp` are absolute values from the profile; used for synchronization after a memorial server raises the level |
+| 6 | — | 1352 `PlayerTimeOffsetNotice` | `engine.go:1401`, `engine.go:2687-2696` | `server_real_time` is a Unix millisecond timestamp; `player_time_offset` is a second-level offset set to 0 at login, and the proto3 zero value is omitted from the packet |
+| 7 | — | 1984 / 1990 / 1994 / 2124 / 2138 / 2634, a six-packet event initialization burst | `engine.go:1405`, `ext_routes.go:239-250` | `openTime` / `closeTime` are millisecond values of the event window; not sent when `e.tables == nil` (`activity.go:89-91`) |
+| 8 | — | 1400 `PackNotice` (up to 250 items per frame) | `engine.go:1410-1451`, `unlock.go:205-220` | Sends statically renderable inventory items first, then appends persisted weapon instances; an empty result still produces one empty frame; `tempPackMaxSize` is 50 for an empty packet |
+| 9 | — | 1706 `ShopInitNotice` | `engine.go:1452`, `shop.go:107-127` | `playerShop` is omitted when tables are missing, and `StatusCode_OK` is still returned |
+| 10 | — | 2601 `DailyTaskUpdateNotice` | `engine.go:1453` | Daily task initialization snapshot |
 | 11 | — | 1940 / 2010 / 1580 / 2584 / 1454 / 1400 (cosmetics batch) | `unlock.go:139-223` | 1940 is sent whether or not the expression list is empty; 2010/1580 are sent only when the corresponding IDs are non-empty; `tress` in 2584 is keyed by tree ID strings; `blessTreeTimeLayout="2006-01-02 15:04:05"` is parsed in the local time zone; cosmetics 1400 carries 250 items per frame |
-| 12 | — | 1931 `ChangeChatChannelRsp` | `engine.go:1452-1455` | `channel_id` comes from the profile |
-| 13 | — | 1016 `SceneDataNotice` | `engine.go:1457`, `engine.go:1629-1654` | Builds a full scene snapshot after joining the channel; `data.tod_time` is the number of seconds in the day (`world_interact.go:998-1001`) |
-| 14 | — | 1922 (one frame per same-channel player with a persisted pose) | `engine.go:1656-1672` | Unicast only to the newly joined player, with `actionStatus` / `pushType` / `playerId` |
-| 15 | — | 1206 `PlayerSceneSyncDataNotice` (snapshots of existing players in the same channel) | `engine.go:1674-1681` | Encoded directly with `dynamicpb` by `buildSceneSyncNoticeBytes`, without JSON |
-| 16 | — | 1938 `ChatMsgRecordInitNotice` | `engine.go:1683-1695` | Catches up recent chat records for the scene channel, up to 50 messages (`engine.go:2157-2163`) |
-| 17 | — | 1208 `ServerSceneSyncDataNotice` (ENTER, other players only) | `engine.go:1697-1702` | `action_type=SceneActionType_ENTER`, carrying a `player` snapshot |
-| 18 | 1007 `PlayerPingReq` | 1008 `PlayerPingRsp` | `engine.go:1705-1716` | Both `client_time_ms` and `server_time_ms` are millisecond timestamps; the request field descriptor is `int64`, but after `protojson` decodes it into JSON it is carried as a string, and the handler reads it as a string as well |
+| 12 | — | 1931 `ChangeChatChannelRsp` | `engine.go:1455-1458` | `channel_id` comes from the profile |
+| 13 | — | 1016 `SceneDataNotice` | `engine.go:1460`, `engine.go:1632-1657` | Builds a full scene snapshot after joining the channel; `data.tod_time` is the number of seconds in the day (`world_interact.go:998-1001`) |
+| 14 | — | 1922 (one frame per same-channel player with a persisted pose) | `engine.go:1659-1675` | Unicast only to the newly joined player, with `actionStatus` / `pushType` / `playerId` |
+| 15 | — | 1206 `PlayerSceneSyncDataNotice` (snapshots of existing players in the same channel) | `engine.go:1677-1684` | Encoded directly with `dynamicpb` by `buildSceneSyncNoticeBytes`, without JSON |
+| 16 | — | 1938 `ChatMsgRecordInitNotice` | `engine.go:1686-1698` | Catches up recent chat records for the scene channel, up to 50 messages (`engine.go:2160-2166`) |
+| 17 | — | 1208 `ServerSceneSyncDataNotice` (ENTER, other players only) | `engine.go:1700-1705` | `action_type=SceneActionType_ENTER`, carrying a `player` snapshot |
+| 18 | 1007 `PlayerPingReq` | 1008 `PlayerPingRsp` | `engine.go:1708-1719` | Both `client_time_ms` and `server_time_ms` are millisecond timestamps; the request field descriptor is `int64`, but after `protojson` decodes it into JSON it is carried as a string, and the handler reads it as a string as well |
 
 Frame-count note: the number of downlink frames after 1005 is not fixed — event snapshots, wishing trees, chat history, and the number of players in the channel all change it; `engine_test.go` uses "collect all required MsgIDs" rather than a fixed frame count (`engine_test.go:151-178`), and the scene snapshot case widens its read window to 40 frames (`engine_test.go:611-614`).
 
@@ -426,14 +426,14 @@ Frame-count note: the number of downlink frames after 1005 is not fixed — even
 
 | Trigger condition | Downlink and status code | Location |
 | --- | --- | --- |
-| An unauthenticated session (`pid==0`) sends a message other than 1001/2201 | Adjacent `Rsp` + `StatusCode_ACCOUNT_UNAUTH`; silent if it cannot be constructed safely | `engine.go:387-393`, `engine.go:1063-1091` |
-| 1001 token is invalid | 1002 + `StatusCode_INVALID_TOKEN`, then `sess.Close()` | `engine.go:1119-1131` |
-| The 1001 session is already bound to another account | 1002 + `StatusCode_FAIL` | `engine.go:1137-1142` |
-| The 1201 follow target is offline | 1202 + `StatusCode_CANT_JOIN_PLAYER_CURRENT_SCENE_CHANNEL`, echoing `target_player_id` | `engine.go:1797-1806` |
-| The 1201 target is online but is not a teammate or friend | 1202 + `StatusCode_BAD_REQ` | `engine.go:1810-1819` |
-| 2201 token mismatch or unauthenticated session | 2202 + `StatusCode_INVALID_TOKEN` | `engine.go:2406-2417` |
+| An unauthenticated session (`pid==0`) sends a message other than 1001/2201 | Adjacent `Rsp` + `StatusCode_ACCOUNT_UNAUTH`; silent if it cannot be constructed safely | `engine.go:387-393`, `engine.go:1066-1094` |
+| 1001 token is invalid | 1002 + `StatusCode_INVALID_TOKEN`, then `sess.Close()` | `engine.go:1122-1134` |
+| The 1001 session is already bound to another account | 1002 + `StatusCode_FAIL` | `engine.go:1140-1145` |
+| The 1201 follow target is offline | 1202 + `StatusCode_CANT_JOIN_PLAYER_CURRENT_SCENE_CHANNEL`, echoing `target_player_id` | `engine.go:1800-1809` |
+| The 1201 target is online but is not a teammate or friend | 1202 + `StatusCode_BAD_REQ` | `engine.go:1813-1822` |
+| 2201 token mismatch or unauthenticated session | 2202 + `StatusCode_INVALID_TOKEN` | `engine.go:2409-2420` |
 | 2587 primary table or node configuration is missing | 2588 + `StatusCode_BAD_REQ`, with no hard-coded reward fallback | `world_dungeon.go:2705-2716` |
-| An unrouted real `Req` whose adjacent `Rsp` contains a `status` enum | Adjacent `Rsp` + `StatusCode_OK`; no fallback for `Notice` messages or unassigned MsgIDs | `engine.go:1036-1047`, `protocol/registry.go:340-352` |
+| An unrouted real `Req` whose adjacent `Rsp` contains a `status` enum | Adjacent `Rsp` + `StatusCode_OK`; no fallback for `Notice` messages or unassigned MsgIDs | `engine.go:1039-1050`, `protocol/registry.go:340-352` |
 
 ## 4. Configuration Table Dependencies
 
@@ -441,7 +441,7 @@ Frame-count note: the number of downlink frames after 1005 is not fixed — even
 
 | Table (Excel.sheet) | Primary key / index key | Use in this module | Fallback when missing | Location |
 | --- | --- | --- | --- | --- |
-| `PlayerUnlock.PlayerUnlock` | Row `ID` | 1006 `unlockFunctions` full feature unlock | Falls back to 19 hard-coded IDs: 13 `100000xxx` plus `101000000..101000005`; 1006 still returns `StatusCode_OK` | `engine.go:1370`, `unlock.go:35-56`, `gamedata.go:1598` |
+| `PlayerUnlock.PlayerUnlock` | Row `ID` | 1006 `unlockFunctions` full feature unlock | Falls back to 19 hard-coded IDs: 13 `100000xxx` plus `101000000..101000005`; 1006 still returns `StatusCode_OK` | `engine.go:1373`, `unlock.go:35-56`, `gamedata.go:1598` |
 | `Expression.Expression` | Row `ID` | 1940 `expressionId` | An empty list still sends one 1940 frame | `unlock.go:140-150`, `gamedata.go:1599` |
 | `Action.ActionInfo` | Row `ID` | 2010 `actionIdLst` / `studyAction` | 2010 is not sent when the ID list is empty | `unlock.go:161-167`, `gamedata.go:1600` |
 | `Flag.Flag` | Row `ID` | 1580 `flagIds` | 1580 is not sent when the ID list is empty | `unlock.go:168-173`, `gamedata.go:1601` |
@@ -450,10 +450,10 @@ Frame-count note: the number of downlink frames after 1005 is not fixed — even
 | `BlessingTree.BlessingTree` | Row `ID`; fields `OpeningTime` / `ClosingTime` / `BlessingTreeInfoID` | 2584 tree snapshot and time-window checks | 2584/1454 are not sent when `e.tables` or `BlessTrees` is empty; a tree is skipped when its time string fails to parse | `unlock.go:61-69`, `unlock.go:96-134`, `unlock.go:174-184`, `gamedata.go:1630-1649` |
 | `BlessingTree.BlessingTreeInfo` | Row `ID` = `InfoID`; node key `BoxID`, from `BlessingTreeInfoGroupInfo` | 2587 cost/reward nodes; nodes with `RelateBoxID=0` are inferred as root nodes | 2588 + `StatusCode_BAD_REQ`, with no hard-coded rewards | `gamedata.go:1650-1685`, `unlock.go:74-91`, `world_dungeon.go:2708-2715` |
 | `MoonStone.StoneAreaData` | Row `ID`, with `BadgeAreas` keyed by `SceneID` | Appends the badge-area unlock item `UnlockItemID` to the login 1400 packet | Nothing appended; no error status returned | `gamedata.go:2006-2029`, `unlock.go:187-202` |
-| `Level.PlayerLevel` | Maximum row `ID` | Cap for `maxPlayerLevel()` | Falls back to 50 | `engine.go:1195-1200`, `gamedata.go:1786-1792` |
-| `Level.WorldLevel` | Maximum row field `Level` (IDs are 1..6, Level is 0..5) | Cap for `maxWorldLevel()` | Falls back to 5 | `engine.go:1202-1207`, `gamedata.go:1793-1801` |
-| `SceneConfigs` (`ScenesConfigAsset.json`) | Scene ID; takes `Borns[0]` | Player spawn point for 1016 | Falls back first to the 11 built-in scenes in `ResolveDefaultSpawn`, then to hub city 9999 `(2415,-1,960)` for unknown scenes | `engine.go:1560-1567`, `scenes.go:179-195`, `scene.go:616-640` |
-| `Item.Item` (tags checked via `ItemTagForID`) | Item `ID` | Filters out equipment items in 1400 that cannot be rendered from static configuration alone | When `e.tables == nil`, `itemDetailPushSafe` returns false and the item is filtered out; the status code is unchanged | `engine.go:1417-1422`, `inventory.go:810-825` |
+| `Level.PlayerLevel` | Maximum row `ID` | Cap for `maxPlayerLevel()` | Falls back to 50 | `engine.go:1198-1203`, `gamedata.go:1786-1792` |
+| `Level.WorldLevel` | Maximum row field `Level` (IDs are 1..6, Level is 0..5) | Cap for `maxWorldLevel()` | Falls back to 5 | `engine.go:1205-1210`, `gamedata.go:1793-1801` |
+| `SceneConfigs` (`ScenesConfigAsset.json`) | Scene ID; takes `Borns[0]` | Player spawn point for 1016 | Falls back first to the 11 built-in scenes in `ResolveDefaultSpawn`, then to hub city 9999 `(2415,-1,960)` for unknown scenes | `engine.go:1563-1570`, `scenes.go:179-195`, `scene.go:616-640` |
+| `Item.Item` (tags checked via `ItemTagForID`) | Item `ID` | Filters out equipment items in 1400 that cannot be rendered from static configuration alone | When `e.tables == nil`, `itemDetailPushSafe` returns false and the item is filtered out; the status code is unchanged | `engine.go:1420-1425`, `inventory.go:810-825` |
 
 Indirect dependencies (read by cross-file helpers called from `engine.go` and not expanded here): `Shop*` tables affect the `playerShop` in 1706 via `buildShopInitNoticePayload` (`shop.go:107-127`); the main event table and the `ActivitySign` / `ActivityQuest` / `ActivityRegular` / `ActivityGift` / battle-pass / turntable sub-tables determine the contents of the six notifications 1984/1990/1994/2124/2138/2634 (`ext_routes.go:76-97`, `ext_routes.go:239-250`); the achievement condition table determines the backfill scope of 1720 (`progression.go:1556-1559`).
 
@@ -495,7 +495,7 @@ flowchart TD
   R --> S["1016 + 1922 + 1206 + 1938 + ENTER 1208"]
 ```
 
-Key ordering constraint: `UpdateLiveState` must be called after `scenes.Join`; otherwise the session does not yet belong to the target channel bucket and the live-state cache entry is discarded (`engine.go:1622-1628`, `engine.go:1635-1638`).
+Key ordering constraint: `UpdateLiveState` must be called after `scenes.Join`; otherwise the session does not yet belong to the target channel bucket and the live-state cache entry is discarded (`engine.go:1625-1631`, `engine.go:1638-1641`).
 
 ### 5.2 Session Takeover (Repeated Login with the Same Account)
 
@@ -537,15 +537,15 @@ flowchart TD
   K -- No --> M["Log only, without broadcasting LEAVE"]
 ```
 
-The 1009 voluntary logout follows a different order: reply with 1010 first, then call `markSessionRejected` and `Close()`, and only then disband actions, release interactables, call `scenes.Leave`, broadcast LEAVE and call `mp.HandlePlayerDisconnect`, finally clearing the dedup window with an ownership check (`engine.go:1718-1740`). Closing the connection first keeps cleanup from delaying the close, so the client reads 1010 or the end of the connection instead of waiting.
+The 1009 voluntary logout follows a different order: reply with 1010 first, then call `markSessionRejected` and `Close()`, and only then disband actions, release interactables, call `scenes.Leave`, broadcast LEAVE and call `mp.HandlePlayerDisconnect`, finally clearing the dedup window with an ownership check (`engine.go:1721-1743`). Closing the connection first keeps cleanup from delaying the close, so the client reads 1010 or the end of the connection instead of waiting.
 
 ### 5.4 Channel Switching and Teleportation
 
-Key chain for 1201 `ChangeSceneChannelReq`: parse `scene_id` / `channel_label` / `channel_id` / `target_player_label` → if the target is offline, reply with the 1202-specific error code; if permission is insufficient, reply with `BAD_REQ` → read the target channel → `cancelMultiActionPartners` → `ReleasePlayer(old channel)` → `scenes.Leave` and send 1208 LEAVE to other players in the old channel → reply with 1202 → save the profile location → `enterSceneAndBroadcastAt` writes the request's `pos` / `rot` after `Join` succeeds, then sends 1016 (`engine.go:1778-1912`).
+Key chain for 1201 `ChangeSceneChannelReq`: parse `scene_id` / `channel_label` / `channel_id` / `target_player_label` → if the target is offline, reply with the 1202-specific error code; if permission is insufficient, reply with `BAD_REQ` → read the target channel → `cancelMultiActionPartners` → `ReleasePlayer(old channel)` → `scenes.Leave` and send 1208 LEAVE to other players in the old channel → reply with 1202 → save the profile location → `enterSceneAndBroadcastAt` writes the request's `pos` / `rot` after `Join` succeeds, then sends 1016 (`engine.go:1781-1915`).
 
 ### 5.5 Login Self-Check and Automatic Repair
 
-Before assembling main data, 1005 calls `repairPlayerDataOnLogin`, which handles abnormal channels, detached weapon presets, and world_ext residue, with all three branches persisting only on an actual change (`engine.go:1335`, `player_selfheal.go:41`, `player_selfheal.go:180-192`):
+Before assembling main data, 1005 calls `repairPlayerDataOnLogin`, which handles abnormal channels, detached weapon presets, and world_ext residue, with all three branches persisting only on an actual change (`engine.go:1338`, `player_selfheal.go:41`, `player_selfheal.go:180-192`):
 
 | Check | Trigger | Repair action | Persistence and log |
 | --- | --- | --- | --- |
@@ -563,12 +563,12 @@ Locks involved:
 | --- | --- | --- |
 | `sessionsMu` | `onlineByPID` | `engine.go:146-148`, `inventory.go:54-57`, `inventory.go:174-178`, `inventory.go:182-184` |
 | `rejectMu` | `rejectedSess` | `engine.go:282-289`, `engine.go:299-302`, `engine.go:309-311` |
-| `invMu` | Inventory, garden, world state, dyeing, and Wishing Tree snapshots | `engine.go:1426-1428`, `unlock.go:100-102`, `unlock.go:130-132` |
-| `chatMu` | Chat channel index and the three histories | `engine.go:347-349`, `engine.go:1686-1688`, `engine.go:2132-2148`, `engine.go:2209-2253` |
-| `logTokenMu` | `logTokensByPID` | `engine.go:2382-2387`, `engine.go:2400-2402` |
+| `invMu` | Inventory, garden, world state, dyeing, and Wishing Tree snapshots | `engine.go:1429-1431`, `unlock.go:100-102`, `unlock.go:130-132` |
+| `chatMu` | Chat channel index and the three histories | `engine.go:347-349`, `engine.go:1689-1691`, `engine.go:2135-2151`, `engine.go:2212-2256` |
+| `logTokenMu` | `logTokensByPID` | `engine.go:2385-2390`, `engine.go:2403-2405` |
 | `metrics.mu` | TPS, packet rate, and latency snapshots | `engine.go:149-164`, `engine.go:223-230` |
 | `seqDedup.mu` | Per-player dedup windows and seq state | `lock_seq.go:134-235` |
-| `playerLocks` (64 shards) | Per-player critical sections across files | `engine.go:1524-1525`, `lock_seq.go:88-103` |
+| `playerLocks` (64 shards) | Per-player critical sections across files | `engine.go:1527-1528`, `lock_seq.go:88-103` |
 | Submodule-owned locks | Internal state of `scenes` / `mp` / `gomoku` / `photos` | Outside the responsibilities of these two files |
 
 Lock ordering and lock-holding rules:
@@ -576,13 +576,13 @@ Lock ordering and lock-holding rules:
 | Rule | Source evidence |
 | --- | --- |
 | When locking two players as a pair, acquire them in ascending order of `pid&63` shard index and release in reverse order; if both map to the same shard, lock once | `lock_seq.go:50-81` |
-| `recordFirstLoginFor1006` reads and writes `player_login/last_login_date` under the player shard lock, returning false when storage is unavailable or a read/write fails | `engine.go:1517-1537` |
+| `recordFirstLoginFor1006` reads and writes `player_login/last_login_date` under the player shard lock, returning false when storage is unavailable or a read/write fails | `engine.go:1520-1540` |
 | `blessTreeNoticeState` reads the whole structure under `invMu`, seeds missing root nodes, and uses `changed` to decide whether to write back `world/state_json` | `unlock.go:96-134` |
-| When building 1006 at login, `invMu` is held briefly only to read the equipment pack; 1400 is assembled outside the lock | `engine.go:1426-1428` |
+| When building 1006 at login, `invMu` is held briefly only to read the equipment pack; 1400 is assembled outside the lock | `engine.go:1429-1431` |
 | For 2587, the existence check, charge, node write, and reward ledger all run in the same `invMu` critical section; the charge uses `consumeItemLocked` to avoid `ConsumeItem` acquiring `invMu` a second time | `world_dungeon.go:2718-2727` |
 | The charge runs outside the `gomoku` lock, avoiding a lock-order inversion from calling `ConsumeItem` (which locks `invMu` internally) while holding the `gomoku` lock | `gomoku.go:496-500` |
 | For functions such as `ensureDefaultWeapon`, the caller ensures `invMu` is not held; the function locks it internally | `equipment.go:309-322` |
-| The chat room branch writes history and releases `chatMu` first, then holds `sessionsMu.RLock` to collect recipients, and only takes `chatMu.RLock` inside the loop | `engine.go:2220-2244` |
+| The chat room branch writes history and releases `chatMu` first, then holds `sessionsMu.RLock` to collect recipients, and only takes `chatMu.RLock` inside the loop | `engine.go:2223-2247` |
 | `clearDedupForSession` calls `getOnlineSession` first (its internal `sessionsMu.RLock` ends before returning), then decides whether to take `seqDedup.mu`; the two locks are not held at the same time | `engine.go:319-328`, `inventory.go:181-184` |
 
 Idempotency and deduplication rules:
@@ -590,14 +590,14 @@ Idempotency and deduplication rules:
 | Rule | Concrete behavior | Location |
 | --- | --- | --- |
 | Dedup window size | `SeqDedupWindowSize = 100`, matching the client's `MAX_CLIENT_RESEND_NUM` limit; a ring evicts the oldest value | `lock_seq.go:12-15`, `lock_seq.go:151-160` |
-| Messages skipped by deduplication | 1001 / 1003 / 1005 / 1007, so a client re-login that resets its sequence numbers is not falsely blocked by an old window | `engine.go:423-435` |
-| Deduplication conditions | `pid != 0`, `SeqID > 0`, `seqDedup != nil`; a `CheckAndMark` hit drops the packet without running business logic | `engine.go:428-434`, `lock_seq.go:134-162` |
-| Reconnection determination | `reconnect_success=true` requires a `HasSession` record in this process and `clientSeq > 0 || serverSeq > 0`; otherwise `Clear` the window and let the client fall back to a full 1005 | `engine.go:1275-1293`, `lock_seq.go:223-235` |
-| Fresh login | `Clear` the window when `is_reconnect=false` as well | `engine.go:1290-1292` |
-| Window clearing after takeover | `Clear` only when `onlineByPID[pid]` is the current session or no online session exists, preventing old packets in the flush window from clearing the new session's window | `engine.go:314-328`, `engine.go:1178-1181` |
+| Messages skipped by deduplication | 1001 / 1003 / 1005 / 1007, so a client re-login that resets its sequence numbers is not falsely blocked by an old window | `engine.go:423-438` |
+| Deduplication conditions | `pid != 0`, `SeqID > 0`, `seqDedup != nil`; a `CheckAndMark` hit drops the packet without running business logic | `engine.go:431-437`, `lock_seq.go:134-162` |
+| Reconnection determination | `reconnect_success=true` requires a `HasSession` record in this process and `clientSeq > 0 || serverSeq > 0`; otherwise `Clear` the window and let the client fall back to a full 1005 | `engine.go:1278-1296`, `lock_seq.go:223-235` |
+| Fresh login | `Clear` the window when `is_reconnect=false` as well | `engine.go:1293-1295` |
+| Window clearing after takeover | `Clear` only when `onlineByPID[pid]` is the current session or no online session exists, preventing old packets in the flush window from clearing the new session's window | `engine.go:314-328`, `engine.go:1181-1184` |
 | Rejection takes priority | The rejection check runs before deduplication and routing, so replayed packets from the old session produce no side effects | `engine.go:372-380` |
-| Concurrent replay of 1009 | Mark as rejected, then `Close`, then clean up, avoiding a second LEAVE broadcast | `engine.go:1721-1727` |
-| Repeated 1001 | When the session is already bound to the same account, reply with 1002 OK and return without another takeover; when bound to another account, reply with `FAIL` | `engine.go:1132-1153` |
+| Concurrent replay of 1009 | Mark as rejected, then `Close`, then clean up, avoiding a second LEAVE broadcast | `engine.go:1724-1730` |
+| Repeated 1001 | When the session is already bound to the same account, reply with 1002 OK and return without another takeover; when bound to another account, reply with `FAIL` | `engine.go:1135-1156` |
 
 ## 7. Related Tests and Acceptance Commands
 
@@ -657,3 +657,29 @@ go test ./internal/game/ -count=1 -v
 `NewEngine` starts the `runSceneSyncLoop` ticker, and `Close` closes the stop channel and waits for the goroutine to exit (`engine.go:153`, `engine.go:194`)
 `Close` also cancels pending fishing results and waits for their goroutines, so no store writes, 1206 batching, or periodic time sync run after it returns
 Tests call `Close` from cleanup through `NewTestEngine` so engine instances and background goroutines do not accumulate across cases (`testengine_lifecycle_test.go:25`)
+
+## 9. Default Packet Logging Scope
+
+The allow-list check in `OnPacket` runs before payload decoding and JSON formatting, so unlisted packets skip the whole logging branch and add no decoding or formatting work (`engine.go:424-431`, `keylog.go:1-8`)
+
+Default mode logs only the key business requests in `keyLogMsgIDs`, 42 MsgIDs in seven groups:
+
+| Group | MsgIDs | Reason |
+| --- | --- | --- |
+| Login and logout | 1001, 1003, 1009 | Mark session boundaries so one can trace who came online or went offline |
+| Scene and world switches | 1201, 1525, 1527, 2315, 2511 | Switching scenes, channels, and world levels sets the context for later actions |
+| Chat | 1930, 1933 | Switching chat channels and sending messages are direct evidence of social behavior |
+| Chest opening and gathering | 1743, 1745, 1747, 1749, 1751, 4521 | Key actions that take resources from the world and explain where loot came from |
+| Shop and gacha | 1445, 1447, 1677, 2101, 2531, 2635, 2689, 4543 | Involve spending and high-value gains, which help economic investigations |
+| Tasks and rewards | 1387, 1425, 1481, 1485, 1531, 1723, 1725, 1755, 1759, 1953, 2151, 2309, 3001, 4513 | Record task progress changes, death events, and reward claims |
+| Friend write operations | 1729, 1731, 1733, 1735, 2651 | Change friend relations or state visible to other players |
+
+Evaluated and excluded: 1851 `MonsterDeadReq` is a high-frequency kill event in combat, and default logging would bring back global log lock contention; 1967 `SendActionReq` is a presentation emote and is not a key business event (`keylog.go:30-32`)
+
+High-frequency read and periodic channels are skipped in default mode: 1005 `PlayerMainDataReq`, 1007 `PlayerPingReq`, 1203 `PlayerSceneRecordReq`, and 2203 client log uploads (`keylog.go:32`)
+
+With `-debug` or `log.debug` enabled, every inbound and outbound packet including the silent ones above goes to full logging, keeping `body=` on inbound lines and the `[debug]` prefix, matching the behavior before this change (`engine.go:429-452`, `netx/session.go:243-259`)
+
+The official captures contain 1749 inbound packets, and the three most frequent allow-listed IDs are 1445 at 0.57%, 1677 at 0.46%, and 1747 at 0.17%, with no ID above 5%, so default logging does not reintroduce the contention caused by 1203
+
+Related tests: `TestKeyLogMsgIDsAllowList` checks hits and misses in a table, `TestOnPacketDefaultLogScope` asserts no logs for 1005/1007/1203/2203 and a log for 1745, `TestOnPacketDebugLogsAll` asserts debug logs everything, and `TestOnPacketDecodeOrder` uses a malformed body to prove the check runs before decoding (`keylog_test.go`)

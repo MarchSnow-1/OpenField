@@ -184,6 +184,14 @@ Change the item ID and count directly as needed
 
 ## Development & Troubleshooting Tools
 
+### Packet Logging Scope
+
+By default the server logs only key business packets, covering login and logout, scene and world switches, chat, chest opening and gathering, shop purchases and gacha, task and reward claims, and friend write operations
+
+Heartbeats, movement sync, client log uploads, and high-frequency read requests stay silent in default mode
+
+Start with `-debug` when the full packet trace is needed
+
 ### Decoding Wireshark Captures
 
 Reassembles TCP streams, unframes packets, decompresses and deserialises automatically, then emits structured JSONL:
