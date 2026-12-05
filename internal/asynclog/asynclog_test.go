@@ -46,7 +46,7 @@ func (s *slowSink) Write(p []byte) (int, error) {
 
 func TestTruncateToEntryLimit(t *testing.T) {
 	sink := &lockedBuffer{}
-	w := New(sink, &bytes.Buffer{})
+	w := New(sink, &bytes.Buffer{}, nil)
 	large := []byte(strings.Repeat("A", 4096) + "\n")
 	n, err := w.Write(large)
 	if err != nil {
@@ -75,7 +75,7 @@ func TestTruncateToEntryLimit(t *testing.T) {
 // TestTruncateKeepsUTF8Boundary verifies that a long line with Chinese text stays valid UTF-8 after truncation
 func TestTruncateKeepsUTF8Boundary(t *testing.T) {
 	sink := &lockedBuffer{}
-	w := New(sink, &bytes.Buffer{})
+	w := New(sink, &bytes.Buffer{}, nil)
 	large := []byte(strings.Repeat("邮件标题_引导图片_", 200) + "\n")
 	if !utf8.Valid(large) {
 		t.Fatal("test input is not valid UTF-8")
@@ -104,7 +104,7 @@ func TestTruncateKeepsUTF8Boundary(t *testing.T) {
 
 func TestSmallEntryPreserved(t *testing.T) {
 	sink := &lockedBuffer{}
-	w := New(sink, &bytes.Buffer{})
+	w := New(sink, &bytes.Buffer{}, nil)
 	line := "2026/01/01 00:00:00 [openfield] starting\n"
 	if _, err := w.Write([]byte(line)); err != nil {
 		t.Fatalf("write: %v", err)
@@ -119,7 +119,7 @@ func TestSmallEntryPreserved(t *testing.T) {
 
 func TestConcurrentWritesNoLoss(t *testing.T) {
 	sink := &lockedBuffer{}
-	w := New(sink, &bytes.Buffer{})
+	w := New(sink, &bytes.Buffer{}, nil)
 	const (
 		writers = 16
 		per     = 200
@@ -182,7 +182,7 @@ func (s *slowStartSink) Write(p []byte) (int, error) {
 
 func TestFullQueueBlocksWithoutLoss(t *testing.T) {
 	sink := &slowStartSink{release: make(chan struct{})}
-	w := New(sink, &bytes.Buffer{})
+	w := New(sink, &bytes.Buffer{}, nil)
 	const total = ChannelSize + 512
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -234,7 +234,7 @@ func TestFullQueueBlocksWithoutLoss(t *testing.T) {
 func TestSlowWriteCounter(t *testing.T) {
 	sink := &slowSink{delay: 60 * time.Millisecond}
 	direct := &lockedBuffer{}
-	w := New(sink, direct)
+	w := New(sink, direct, nil)
 	for i := 0; i < 3; i++ {
 		if _, err := w.Write([]byte(fmt.Sprintf("slow line %d\n", i))); err != nil {
 			t.Fatalf("write: %v", err)
@@ -253,5 +253,47 @@ func TestSlowWriteCounter(t *testing.T) {
 	w.PrintStats()
 	if !strings.Contains(direct.String(), "slow_writes=") {
 		t.Fatalf("stats line missing slow_writes: %q", direct.String())
+	}
+}
+
+// TestPrintStatsOnlyOnDelta 验证正常计数下不打印统计行，慢写计数增长后才打印
+// TestPrintStatsOnlyOnDelta verifies that no stats line is printed with normal counters and one appears after slow writes grow
+func TestPrintStatsOnlyOnDelta(t *testing.T) {
+	direct := &lockedBuffer{}
+	w := New(&lockedBuffer{}, direct, nil)
+	for i := 0; i < 3; i++ {
+		line := fmt.Sprintf("normal line %d\n", i)
+		if _, err := w.Write([]byte(line)); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	w.PrintStats()
+	if got := direct.String(); got != "" {
+		t.Fatalf("normal stats produced output: %q", got)
+	}
+	w.slowWrites.Add(1)
+	w.PrintStats()
+	if got := direct.String(); !strings.Contains(got, "slow_writes=") {
+		t.Fatalf("stats line missing after slow write growth: %q", got)
+	}
+	direct.buf.Reset()
+	w.PrintStats()
+	if got := direct.String(); got != "" {
+		t.Fatalf("stats line repeated without new delta: %q", got)
+	}
+}
+
+// TestPrintStatsWhenDebug 验证 debug 标志开启时每周期都打印统计行
+// TestPrintStatsWhenDebug verifies that debug mode prints a stats line on every cycle
+func TestPrintStatsWhenDebug(t *testing.T) {
+	direct := &lockedBuffer{}
+	debug := true
+	w := New(&lockedBuffer{}, direct, func() bool { return debug })
+	w.PrintStats()
+	if !strings.Contains(direct.String(), "[asynclog] stats") {
+		t.Fatalf("debug stats line missing: %q", direct.String())
 	}
 }

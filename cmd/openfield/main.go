@@ -77,7 +77,7 @@ func main() {
 			log.Printf("[openfield] logging to %s", filepath.Join(cfg.Log.Dir, "openfield.log"))
 		}
 	}
-	asyncLogger = asynclog.New(sink, os.Stderr)
+	asyncLogger = asynclog.New(sink, os.Stderr, netx.DebugEnabled)
 	log.SetOutput(asyncLogger)
 
 	tablesPath := *tablesFlag

@@ -42,6 +42,10 @@ const (
 	// flushTimeout 是退出时等待异步队列排空的上限
 	// flushTimeout is the upper bound for waiting on the asynchronous queue to drain during shutdown
 	flushTimeout = 10 * time.Second
+
+	// pendingWarnRatio 是触发统计输出的队列占用阈值，占容量四分之一
+	// pendingWarnRatio is the queue occupancy threshold that triggers a stats line, one quarter of capacity
+	pendingWarnRatio = 4
 )
 
 // Writer 是标准库 log.SetOutput 的入口，所有日志统一经此进入异步队列
@@ -49,6 +53,7 @@ const (
 type Writer struct {
 	async      *phuslu.AsyncWriter
 	directSink io.Writer
+	debugProbe func() bool
 	puts       atomic.Uint64
 	completed  atomic.Uint64
 	truncated  atomic.Uint64
@@ -56,6 +61,14 @@ type Writer struct {
 	slowTotal  atomic.Uint64
 	reporting  atomic.Bool
 	started    time.Time
+	lastSample statsSample
+}
+
+// statsSample 保存相邻两次采样用于计算增量，只在 PrintStats 中读写
+// statsSample keeps two consecutive samples for delta checks and is only read and written in PrintStats
+type statsSample struct {
+	truncated  uint64
+	slowWrites uint64
 }
 
 // timedWriter 记录单次底层写的耗时，只包裹异步写入协程调用的 sink
@@ -67,13 +80,13 @@ type timedWriter struct {
 	dur  *atomic.Uint64
 }
 
-// New 构造异步日志写入器，sink 为原有输出目标，directSink 用于统计行绕开队列直写
-// New constructs the asynchronous log writer, with sink as the original output target and directSink for stats lines that bypass the queue
-func New(sink io.Writer, directSink io.Writer) *Writer {
+// New 构造异步日志写入器，sink 为原有输出目标，directSink 用于统计行绕开队列直写，debugProbe 报告是否开启全量调试
+// New constructs the asynchronous log writer, with sink as the original output target, directSink for stats lines that bypass the queue, and debugProbe reporting verbose debug mode
+func New(sink io.Writer, directSink io.Writer, debugProbe func() bool) *Writer {
 	if directSink == nil {
 		directSink = os.Stderr
 	}
-	w := &Writer{directSink: directSink, started: time.Now()}
+	w := &Writer{directSink: directSink, debugProbe: debugProbe, started: time.Now()}
 	timed := &timedWriter{w: sink, puts: &w.completed, slow: &w.slowWrites, dur: &w.slowTotal}
 	w.async = &phuslu.AsyncWriter{
 		Writer:        phuslu.IOWriter{Writer: timed},
@@ -110,16 +123,23 @@ func (w *Writer) RunStats(ctx context.Context) {
 	}
 }
 
-// PrintStats 把统计直接写向 directSink，避免绕回队列或在队列满时阻塞写入协程
-// PrintStats writes statistics directly to directSink, avoiding a round trip into the queue or blocking the writer goroutine on a full queue
+// PrintStats 只在相邻采样出现截断或慢写增长、队列占用超过四分之一或 debug 开启时写 directSink，避免绕回队列或在队列满时阻塞写入协程
+// PrintStats writes to directSink only when truncation or slow writes grew between samples, queue occupancy exceeds one quarter, or debug is on, avoiding a round trip into the queue or blocking the writer goroutine on a full queue
 func (w *Writer) PrintStats() {
 	if !w.reporting.CompareAndSwap(false, true) {
 		return
 	}
 	defer w.reporting.Store(false)
 	puts, truncated, slowWrites, slowTotal := w.Stats()
+	last := w.lastSample
+	w.lastSample = statsSample{truncated: truncated, slowWrites: slowWrites}
+	pending := w.Pending()
+	debug := w.debugProbe != nil && w.debugProbe()
+	if !debug && truncated == last.truncated && slowWrites == last.slowWrites && pending < ChannelSize/pendingWarnRatio {
+		return
+	}
 	_, _ = fmt.Fprintf(w.directSink, "[asynclog] stats pending=%d/%d puts=%d truncated=%d slow_writes=%d slow_total_ms=%d uptime=%s\n",
-		w.Pending(), ChannelSize, puts, truncated, slowWrites, slowTotal.Milliseconds(), time.Since(w.started).Truncate(time.Second))
+		pending, ChannelSize, puts, truncated, slowWrites, slowTotal.Milliseconds(), time.Since(w.started).Truncate(time.Second))
 }
 
 // Stats 返回累计入队、截断与慢写次数，供测试与统计输出读取
