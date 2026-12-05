@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/golang/snappy v1.0.0
+	github.com/phuslu/log v1.0.138
 	github.com/pierrec/lz4/v4 v4.1.34
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.50.0
