@@ -74,12 +74,25 @@ func (c *Console) t(key string, args ...any) string {
 }
 
 // Run 从 r 持续读取用户输入并向 w 输出命令结果，收到 quit/exit 或 ctx 取消时优雅退出
+// 输入直接来自终端文件时启用行编辑、补全与历史，其余输入沿用行扫描路径
 //
-// Run reads lines from r and writes command output to w until quit/exit, EOF, or ctx cancellation
+// Run reads user input from r and writes command output to w until quit/exit, EOF, or ctx cancellation
+// Input directly from a terminal file enables the line editor, completion, and history, while other inputs keep the line scanner path
 func (c *Console) Run(ctx context.Context, r io.Reader, w io.Writer, onQuit func()) {
-	scanner := bufio.NewScanner(r)
 	fmt.Fprintln(w, c.t("console_ready"))
-	fmt.Fprint(w, "openfield> ")
+	if file, fd, ok := interactiveFile(r); ok {
+		c.runRaw(ctx, r, file, fd, w, onQuit)
+		return
+	}
+	c.runLines(ctx, r, w, onQuit)
+}
+
+// runLines 按行读取非终端输入，行为与引入行编辑器之前一致
+//
+// runLines reads non-terminal input line by line and keeps the behavior from before the line editor was introduced
+func (c *Console) runLines(ctx context.Context, r io.Reader, w io.Writer, onQuit func()) {
+	scanner := bufio.NewScanner(r)
+	fmt.Fprint(w, consolePrompt)
 
 	lines := make(chan string)
 	go func() {
@@ -107,7 +120,7 @@ func (c *Console) Run(ctx context.Context, r io.Reader, w io.Writer, onQuit func
 				}
 				return
 			}
-			fmt.Fprint(w, "openfield> ")
+			fmt.Fprint(w, consolePrompt)
 		}
 	}
 }
