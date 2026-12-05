@@ -200,8 +200,7 @@ func loadStaticData(tablesPath string) (*protocol.Registry, *gamedata.Tables, *p
 //
 // fatalStartup writes a startup error to standard error and exits because the asynchronous logger cannot flush before the process ends
 func fatalStartup(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "[openfield] "+format+"
-", args...)
+	fmt.Fprintf(os.Stderr, "[openfield] "+format+"\n", args...)
 	os.Exit(1)
 }
 

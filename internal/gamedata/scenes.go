@@ -45,7 +45,7 @@ type ItemAmount struct {
 // loadSceneConfigs 从外部协议数据的场景行集填充 Tables 上的场景与小游戏索引
 // 数据中没有场景行集时保持已有索引不变，调用方据此安全降级
 //
-// loadSceneConfigs fills the scene and mini game indexes on Tables from the bundled scene rows
+// loadSceneConfigs fills the scene and mini game indexes on Tables from the container scene rows
 // A container without scene rows leaves the indexes unchanged so callers degrade safely
 func (t *Tables) loadSceneConfigs() {
 	if t == nil || t.protocolData == nil {
@@ -67,10 +67,10 @@ func (t *Tables) applySceneAsset(scenes map[uint32]*SceneConfigEntry, minis map[
 	}
 }
 
-// protocolDataSceneAsset 从内置场景行集还原场景与小游戏索引
+// protocolDataSceneAsset 从容器场景行集还原场景与小游戏索引
 // 出生点坐标与朝向直接使用行集中的定点整数，不再重复做百倍换算
 //
-// protocolDataSceneAsset rebuilds the scene and mini game indexes from the bundled scene rows
+// protocolDataSceneAsset rebuilds the scene and mini game indexes from the container scene rows
 // Spawn coordinates and rotations use the fixed-point integers from the rows without another hundredfold scaling
 func (t *Tables) protocolDataSceneAsset() (map[uint32]*SceneConfigEntry, map[uint32]*MiniGameConfigEntry) {
 	scenes := make(map[uint32]*SceneConfigEntry)

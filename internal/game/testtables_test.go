@@ -59,7 +59,7 @@ func bundledProtocolData(t *testing.T) *protocoldata.Data {
 // 表从外部协议数据容器解码而来，因此测试不依赖本地客户端目录
 //
 // sharedClientTables shares one table set across the whole test run
-// The tables are decoded from an external protocol data container container, so tests need no local client directory
+// The tables are decoded from an external protocol data container, so tests need no local client directory
 func sharedClientTables(t *testing.T) *gamedata.Tables {
 	t.Helper()
 	// 先解码容器，容器缺失时的跳过发生在共享初始化的 once 之外，避免其它用例拿到半初始化的结果
@@ -93,7 +93,7 @@ func freshClientTables(t *testing.T) *gamedata.Tables {
 // 注册表从外部协议数据容器编译而来，测试因此不再依赖本地客户端目录
 //
 // sharedClientRegistry shares one network protocol registry across the whole test run
-// The registry is compiled from an external protocol data container container, so tests need no local client directory
+// The registry is compiled from an external protocol data container, so tests need no local client directory
 func sharedClientRegistry(t *testing.T) *protocol.Registry {
 	t.Helper()
 	// 与表加载同理，先取容器再进入 once，容器缺失时不会把 nil 注册表留给后续用例

@@ -1,6 +1,6 @@
 // 本文件验证祈愿树主表时间窗、根节点种子与 2587 配置校验的服务端行为
 // 时间窗只决定服务端下发与兑换校验；客户端历史树不可见属于其本地配置过滤，不由服务端伪造
-// 测试使用内置真实配置表与 example 通用占位玩家
+// 测试使用外部配置表与 example 通用占位玩家
 //
 // This file verifies the server-side blessing tree time window, root node seeding, and 2587 config validation
 // The time window only governs server notices and unlock checks; hidden historical trees come from client-side config filtering and are not forged here
@@ -14,7 +14,7 @@ import (
 	"openfield/internal/gamedata"
 )
 
-// r4WishTreeTables 加载内置祈愿树配置
+// r4WishTreeTables 加载外部祈愿树配置
 //
 // r4WishTreeTables loads the bundled blessing tree configuration
 func r4WishTreeTables(t *testing.T) *gamedata.Tables {

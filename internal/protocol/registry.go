@@ -1,8 +1,8 @@
 // 本文件实现基于 FileDescriptorSet 的动态 Protobuf 协议注册表、MsgID 索引以及帧头和载荷解码
-// 注册表从内置的 FileDescriptorSet 文件加载描述符，无需 protoc 即可按 MsgID 解码网络报文
+// 注册表从外部提供的 FileDescriptorSet加载描述符，无需 protoc 即可按 MsgID 解码网络报文
 //
 // This file implements a dynamic Protobuf protocol registry, MsgID index, and frame header/body decoder backed by FileDescriptorSet
-// The registry loads descriptors from the bundled FileDescriptorSet file and decodes network messages by MsgID without requiring protoc
+// The registry loads descriptors from an external FileDescriptorSet and decodes network messages by MsgID without requiring protoc
 package protocol
 
 import (

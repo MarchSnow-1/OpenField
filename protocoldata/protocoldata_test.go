@@ -1,8 +1,8 @@
-// 本文件验证协议数据容器的读写、损坏拒绝、必需段与内置表格内容
-// 重新生成的 tables.gz 可直接替换仓库中的文件，读取端按同一套规则解析
+// 本文件验证协议数据容器的读写、损坏拒绝、必需段与容器表格内容
+// 重新生成的外部 OFPD 容器由读取端按同一套规则解析
 //
-// This file verifies the protocol data container's round trips, corruption rejection, required sections, and bundled table content
-// A regenerated tables.gz can replace the bundled one, and the reader parses it by the same rules
+// This file verifies the protocol data container's round trips, corruption rejection, required sections, and container table content
+// Any regenerated OFPD container is parsed by the reader under the same rules
 
 package protocoldata_test
 
@@ -218,38 +218,38 @@ func TestDecodeRejectsCorruption(t *testing.T) {
 	}
 }
 
-// TestBundledDataContainsRequiredSections 验证仓库中的 tables.gz 带有全部必需段与两张文本子表
+// TestBundledDataContainsRequiredSections 验证外部 OFPD 容器带有全部必需段与两张文本子表
 //
-// TestBundledDataContainsRequiredSections verifies the bundled tables.gz carries every required section and both text sub-tables
+// TestBundledDataContainsRequiredSections verifies an external OFPD container carries every required section and both text sub-tables
 func TestBundledDataContainsRequiredSections(t *testing.T) {
 	data, err := protocoldata.LoadFromEnv()
 	if err != nil {
 		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", err)
 	}
 	if len(data.NetDescriptors()) == 0 {
-		t.Fatalf("bundled data has no net_descriptors section")
+		t.Fatalf("container has no net_descriptors section")
 	}
 	if len(data.CfgDescriptors()) == 0 {
-		t.Fatalf("bundled data has no cfg_descriptors section")
+		t.Fatalf("container has no cfg_descriptors section")
 	}
 	if data.SourceVersion() == "" {
 		t.Fatalf("bundled data records an empty source version")
 	}
 	rows, ok := data.TableRows("Item.Item")
 	if !ok || len(rows) == 0 {
-		t.Fatalf("bundled data has no Item.Item rows, ok=%v", ok)
+		t.Fatalf("container has no Item.Item rows, ok=%v", ok)
 	}
 	texts := data.Texts()
 	for _, sheet := range []string{"StringItemText", "StringScene"} {
 		if len(texts[sheet]) == 0 {
-			t.Fatalf("bundled text section has no %s rows", sheet)
+			t.Fatalf("container text section has no %s rows", sheet)
 		}
 	}
 	if len(data.SceneRows()) == 0 {
-		t.Fatalf("bundled data has no scene rows")
+		t.Fatalf("container has no scene rows")
 	}
 	if len(data.MiniGameRows()) == 0 {
-		t.Fatalf("bundled data has no mini game rows")
+		t.Fatalf("container has no mini game rows")
 	}
 }
 
@@ -266,13 +266,13 @@ func TestLoadProtocolDataBuildsIndexes(t *testing.T) {
 		t.Fatalf("LoadProtocolData failed: %v", err)
 	}
 	if _, ok := tables.Items[10]; !ok {
-		t.Fatalf("expected item 10 from the bundled data")
+		t.Fatalf("expected item 10 from the external container")
 	}
 	if len(tables.Scenes) == 0 || len(tables.Quests) == 0 || len(tables.Achieves) == 0 {
-		t.Fatalf("expected non-empty scenes, quests, and achieves from the bundled data")
+		t.Fatalf("expected non-empty scenes, quests, and achieves from the external container")
 	}
 	if _, ok := tables.SceneSpawnPoint(9999); !ok {
-		t.Fatalf("expected main city spawn point from the bundled scene rows")
+		t.Fatalf("expected main city spawn point from the container scene rows")
 	}
 }
 

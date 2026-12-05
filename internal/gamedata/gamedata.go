@@ -739,7 +739,7 @@ func (t *Tables) sheetSchema(excelName, sheetName string) (all protoreflect.Mess
 }
 
 // loadProtocolDataSheet 按表名与子表名从外部协议数据返回解码后的行映射
-// 行集来自内置 JSON 段，描述符来自内置 cfg 段，数据中没有该子表时返回 os.ErrNotExist
+// 行集来自容器 JSON 段，描述符来自容器 cfg 段，数据中没有该子表时返回 os.ErrNotExist
 //
 // loadProtocolDataSheet returns decoded rows by table and sheet name from the containerd protocol data
 // Rows come from the containerd JSON section and descriptors from the containerd cfg section, while a sheet absent from the data returns os.ErrNotExist
@@ -2277,7 +2277,7 @@ func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string) {
 	}
 }
 
-// protocolDataTextMap 从内置文本段读取某张子表的首条文本
+// protocolDataTextMap 从容器文本段读取某张子表的首条文本
 // 行 ID 为零或首条文本为空时跳过该行
 //
 // protocolDataTextMap reads the first text of one sub-table from the containerd text section

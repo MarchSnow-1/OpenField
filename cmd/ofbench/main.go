@@ -2,7 +2,7 @@
 // 使用项目自身协议注册表与 TCP 帧格式模拟真实客户端 按行为权重分布驱动上下行流量并输出双向结构化统计
 //
 // This file is the reproducible OpenField benchmark CLI
-// It uses the project protocol registry and TCP framing to emulate real clients, drives traffic from a preset behavior profile, and emits bidirectional structured statistics
+// It uses the project protocol registry and TCP framing to emulate real clients, drives traffic from a weighted behavior profile, and emits bidirectional structured statistics
 package main
 
 import (
@@ -799,7 +799,7 @@ func pingBody(cl *client, rng *rand.Rand) map[string]any {
 
 // sceneRecordBody 构造标准形态的 1203 移动同步包
 //
-// sceneRecordBody constructs a 1203 movement sync packet in the capture shape
+// sceneRecordBody constructs a 1203 movement sync packet in the expected protocol shape
 func sceneRecordBody(cl *client, rng *rand.Rand) map[string]any {
 	cl.frame++
 	cl.pos.X += int32(rng.IntN(7) - 3)

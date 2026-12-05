@@ -40,10 +40,10 @@ type DecodedRecord struct {
 	Error     string          `json:"error,omitempty"`
 }
 
-// loadRegistry 加载网络协议注册表，同时支持外部协议数据容器与裸 FileDescriptorSet
+// loadRegistry 加载网络协议注册表，同时支持 OFPD 协议数据容器与裸 FileDescriptorSet
 // 两者通过文件头魔数区分，容器以 OFPD 开头，其余按裸描述符集交给文件加载路径
 //
-// loadRegistry loads the network protocol registry from either an external protocol data container container or a raw FileDescriptorSet
+// loadRegistry loads the network protocol registry from either an OFPD protocol data container or a raw FileDescriptorSet
 // The leading magic distinguishes them, since a container starts with OFPD and anything else goes through the file loader
 func loadRegistry(path string) (*protocol.Registry, error) {
 	raw, err := os.ReadFile(path)

@@ -13,6 +13,34 @@ import (
 	"openfield/internal/config"
 )
 
+// TestTablesPathDefault 验证 tables_path 默认值为空
+//
+// TestTablesPathDefault verifies tables_path defaults to an empty string
+func TestTablesPathDefault(t *testing.T) {
+	cfg := config.Default()
+	if cfg.Server.TablesPath != "" {
+		t.Errorf("Default().Server.TablesPath = %q, want empty", cfg.Server.TablesPath)
+	}
+}
+
+// TestTablesPathFromYAML 验证显式配置的 tables_path 能被读到
+//
+// TestTablesPathFromYAML verifies an explicitly configured tables_path is loaded
+func TestTablesPathFromYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "example.yaml")
+	raw := "server:\n  tables_path: \"./data/example/tables.gz\"\n"
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatalf("write example config: %v", err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatalf("Load(%s): %v", path, err)
+	}
+	if got, want := cfg.Server.TablesPath, "./data/example/tables.gz"; got != want {
+		t.Errorf("Server.TablesPath = %q, want %q", got, want)
+	}
+}
+
 func TestConsoleLanguageDefault(t *testing.T) {
 	cfg := config.Default()
 	if cfg.Console.Language != "en-US" {

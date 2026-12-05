@@ -182,10 +182,10 @@ func TestLoadSheetConcurrentFirstAccessDecodesOnce(t *testing.T) {
 }
 
 // bundledTables 从外部协议数据构造一份完整索引，供需要真实配置的用例使用
-// 容器解析失败时直接让用例失败，内置数据损坏应当在测试阶段立刻暴露
+// 容器解析失败时直接让用例失败，容器数据损坏应当在测试阶段立刻暴露
 //
 // bundledTables builds a full index set from an external protocol data container for cases that need real configuration
-// A container parse failure fails the case so corrupt bundled data surfaces during tests
+// A container parse failure fails the case so corrupt container data surfaces during tests
 func bundledTables(t *testing.T) *Tables {
 	t.Helper()
 	data, err := protocoldata.LoadFromEnv()
@@ -202,7 +202,7 @@ func bundledTables(t *testing.T) *Tables {
 func TestBundledProtocolDataTables(t *testing.T) {
 	tables := bundledTables(t)
 	if got := tables.LoadWarnings(); got != 0 {
-		t.Fatalf("expected no warnings for bundled data, got %d", got)
+		t.Fatalf("expected no warnings for external container data, got %d", got)
 	}
 	if len(tables.Items) < 1000 {
 		t.Fatalf("expected >= 1000 items, got %d", len(tables.Items))
@@ -342,7 +342,7 @@ func TestBundledSceneSpawnAndNewTables(t *testing.T) {
 func TestBundledStaticPlayTables(t *testing.T) {
 	tables := bundledTables(t)
 	if got := tables.LoadWarnings(); got != 0 {
-		t.Fatalf("expected no warnings for bundled data, got %d", got)
+		t.Fatalf("expected no warnings for external container data, got %d", got)
 	}
 	if len(tables.Dungeons) < 100 {
 		t.Fatalf("expected >= 100 dungeons, got %d", len(tables.Dungeons))
@@ -393,7 +393,7 @@ func TestBundledStaticPlayTables(t *testing.T) {
 func TestBundledActivityTables(t *testing.T) {
 	tables := bundledTables(t)
 	if got := tables.LoadWarnings(); got != 0 {
-		t.Fatalf("expected no warnings for bundled activity tables, got %d", got)
+		t.Fatalf("expected no warnings for external activity tables, got %d", got)
 	}
 	if len(tables.Activities) == 0 || len(tables.ActivitySigns) == 0 || len(tables.ActivityQuests) == 0 ||
 		len(tables.ActivityQuestRewards) == 0 || len(tables.ActivityRegulars) == 0 || len(tables.ActivityRegularPools) == 0 ||

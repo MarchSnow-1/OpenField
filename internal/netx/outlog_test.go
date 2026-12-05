@@ -25,8 +25,8 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return buf
 }
 
-// outlogTestSession 构造基于管道与内置协议注册表的会话，读端由测试负责关闭
-// outlogTestSession builds a session over a pipe and the bundled registry, with the read end closed by the test
+// outlogTestSession 构造基于管道与外部协议注册表的会话，读端由测试负责关闭
+// outlogTestSession builds a session over a pipe and the protocol registry, with the read end closed by the test
 func outlogTestSession(t *testing.T) *Session {
 	t.Helper()
 	data, err := protocoldata.LoadFromEnv()

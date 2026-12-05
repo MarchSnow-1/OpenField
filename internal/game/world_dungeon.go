@@ -345,15 +345,15 @@ func (e *Engine) buildConfigRewardItems(rewards []gamedata.RewardItem) []map[str
 	return out
 }
 
-// buildTreasureRewardItems 按官服回包形态构造宝箱物品条目
+// buildTreasureRewardItems 按协议约定形态构造宝箱物品条目
 // 1746 的暂存区条目都带 PackType_TempStorageArea，1748 的临时背包条目除货币外带 PackType_TempPack
 // 货币类物品在 1748 不带 packType，避免客户端把它当成待拾取实体
 // 临时背包条目按非货币物品顺序填 mainItem.tempPackIndex，按非货币条目从 1 递增编号
 //
-// buildTreasureRewardItems builds treasure box entries in the official reply shape
+// buildTreasureRewardItems builds treasure box entries in the expected protocol reply shape
 // The 1746 staging entries all carry PackType_TempStorageArea while the 1748 pack entries carry PackType_TempPack except for currency
 // Currency entries in 1748 omit packType so the client does not treat them as pending entities
-// Temp pack entries fill mainItem.tempPackIndex by non-currency order, with the first material at 1 and equipment at 2 in the official capture
+// Temp pack entries fill mainItem.tempPackIndex by non-currency order starting from 1
 func (e *Engine) buildTreasureRewardItems(rewards []gamedata.RewardItem, packType string) []map[string]any {
 	out := make([]map[string]any, 0, len(rewards))
 	tempIndex := uint32(0)
