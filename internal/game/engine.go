@@ -421,11 +421,14 @@ func (e *Engine) OnPacket(sess *netx.Session, pkt netx.Packet) {
 		return
 	}
 
-	// 默认仅记录关键业务请求；开启 debug 模式后记录包括心跳、移动同步与客户端日志在内的全部完整报文
+	// 默认仅记录 keyLogMsgIDs 中的关键业务请求，白名单判定在解码之前，未入选报文不进入日志分支
+	// 开启 debug 模式后记录包括心跳、移动同步与客户端日志在内的全部完整报文
 	//
-	// By default log gameplay requests only; when debug mode is enabled, log every inbound packet including pings, movement sync, and client logs in full
+	// By default log only the key business requests in keyLogMsgIDs, checking the allow-list before decoding so unlisted packets skip the logging branch
+	// When debug mode is enabled, log every inbound packet including pings, movement sync, and client logs in full
 	debug := netx.DebugEnabled()
-	if debug || (msgID != 1007 && msgID != 1203 && msgID != 2203) {
+	_, keyLog := keyLogMsgIDs[msgID]
+	if debug || keyLog {
 		msgName := fmt.Sprintf("Msg_%d", msgID)
 		if md, ok := e.reg.ByMsgID[msgID]; ok {
 			msgName = string(md.Name())
