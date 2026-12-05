@@ -260,6 +260,10 @@ var zhHansMessages = map[string]string{
 	"account_pwd_set":        `已设置`,
 	"account_pwd_none":       `未设置`,
 	"account_unknown_sub":    `未知账号子命令 %q，输入 'help account' 查看用法`,
+
+	"complete_candidates":   `候选: %s`,
+	"complete_did_you_mean": `是否想输入: %s`,
+	"complete_item_keyword": `抽卡`,
 }
 
 // enUSMessages 是控制台全部英文文案的唯一来源，键集与 zhHansMessages 完全一致
@@ -429,4 +433,8 @@ var enUSMessages = map[string]string{
 	"account_pwd_set":        `set`,
 	"account_pwd_none":       `none`,
 	"account_unknown_sub":    `Unknown account subcommand %q. Type 'help account' for usage.`,
+
+	"complete_candidates":   `Candidates: %s`,
+	"complete_did_you_mean": `Did you mean: %s`,
+	"complete_item_keyword": `gacha`,
 }
