@@ -1,10 +1,12 @@
 // 本文件是 OpenField v0.1.0 主服务端的命令行入口，负责加载配置与协议描述集并并发启动 HTTP Dispatch、游戏 TCP 网关与日志 TCP 网关
 // 捕获 SIGINT/SIGTERM 信号后通过共享上下文触发全组件优雅退出
 // 启动日志之后按 update_check 配置在独立协程中做一次版本更新检查，检查失败只记日志
+// 标准库日志输出统一接到有界异步队列，队列满时阻塞，退出前等待排空
 //
 // This file is the CLI entrypoint for the OpenField v0.1.0 server, loading configuration and descriptors and starting HTTP Dispatch, the game TCP gateway, and the client log TCP gateway
 // It listens for SIGINT/SIGTERM to trigger coordinated graceful shutdown across all services via a shared context
 // After the startup log it starts one update check in a separate goroutine when update_check is enabled, and any failure only produces a log line
+// Standard library log output goes to a bounded asynchronous queue that blocks when full and is drained before exit
 package main
 
 import (
@@ -22,6 +24,7 @@ import (
 
 	"gopkg.in/natefinch/lumberjack.v2"
 
+	"openfield/internal/asynclog"
 	"openfield/internal/config"
 	"openfield/internal/console"
 	"openfield/internal/dispatch"
@@ -51,23 +54,31 @@ func main() {
 	}
 
 	// 日志同时输出到控制台与按大小滚动的文件，文件写入失败时仅告警并继续使用控制台
+	// 无论是否配置日志目录，所有标准库日志统一经异步队列写出，统计行直接写控制台以避开满队列
+	// 秒级精度看不出请求到响应的实际耗时，改用微秒级时间戳便于计算收发间隔
 	//
 	// Logs go to both the console and a size-rotated file; a file failure only warns and keeps console logging
+	// All standard library logs go through the asynchronous queue regardless of the log directory, while statistics lines go straight to the console to avoid a full queue
+	// Second-level timestamps cannot show the actual delay from request to response, so microsecond timestamps are used to measure the interval
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	sink := io.Writer(os.Stderr)
 	if cfg.Log.Dir != "" {
 		if err := os.MkdirAll(cfg.Log.Dir, 0o755); err != nil {
 			log.Printf("[openfield] warning: create log dir %s: %v", cfg.Log.Dir, err)
 		} else {
-			log.SetOutput(io.MultiWriter(os.Stderr, &lumberjack.Logger{
+			sink = io.MultiWriter(os.Stderr, &lumberjack.Logger{
 				Filename:   filepath.Join(cfg.Log.Dir, "openfield.log"),
 				MaxSize:    cfg.Log.MaxSizeMB,
 				MaxBackups: cfg.Log.MaxBackups,
 				MaxAge:     cfg.Log.MaxAgeDays,
 				Compress:   cfg.Log.Compress,
 				LocalTime:  true,
-			}))
+			})
 			log.Printf("[openfield] logging to %s", filepath.Join(cfg.Log.Dir, "openfield.log"))
 		}
 	}
+	asyncLogger = asynclog.New(sink, os.Stderr, netx.DebugEnabled)
+	log.SetOutput(asyncLogger)
 
 	tablesPath := *tablesFlag
 	if tablesPath == "" {
@@ -78,6 +89,11 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	statsCtx, stopStats := context.WithCancel(ctx)
+	defer stopStats()
+	if asyncLogger != nil {
+		go asyncLogger.RunStats(statsCtx)
+	}
 
 	st, err := store.Open(ctx, store.Config{
 		Driver:          cfg.Storage.Driver,
@@ -142,7 +158,13 @@ func main() {
 	log.Printf("[openfield] shutting down...")
 	wg.Wait()
 	log.Printf("[openfield] stopped cleanly")
+	if asyncLogger != nil {
+		stopStats()
+		_ = asyncLogger.Close()
+	}
 }
+
+var asyncLogger *asynclog.Writer
 
 // loadStaticData 按 tablesPath 加载协议数据容器并构造注册表与静态表
 // tablesPath 为空时直接退出，非空时只读取该路径，失败时直接退出且不回退
