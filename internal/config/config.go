@@ -295,11 +295,11 @@ func (c *ServerConfig) CurrentVersion() string {
 
 // ConsoleConfig 描述交互式控制台的语言配置
 // Language 取 zh-Hans 或 en-US，空值与未支持的值在控制台侧回落到 en-US
-// 运行时 language 命令的设置优先于此配置项
+// 运行时 language 命令先把新取值写回此配置项，再在当前会话中生效
 //
 // ConsoleConfig describes the language configuration of the interactive console
 // Language accepts zh-Hans or en-US, and an empty or unsupported value falls back to en-US in the console
-// A value set by the runtime language command takes precedence over this configuration item
+// The runtime language command writes a new value back to this item before using it in the current session
 type ConsoleConfig struct {
 	Language string `yaml:"language"`
 }

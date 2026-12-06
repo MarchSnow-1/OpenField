@@ -155,6 +155,9 @@ func main() {
 	}
 
 	cons := console.NewWithLanguage(engine, cfg.Console.Language)
+	cons.SetLanguageSaver(func(language string) error {
+		return config.SaveConsoleLanguage(*cfgPath, language)
+	})
 	go cons.Run(ctx, os.Stdin, os.Stdout, stop)
 
 	<-ctx.Done()

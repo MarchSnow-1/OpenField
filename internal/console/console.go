@@ -15,6 +15,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 
 	"openfield/internal/game"
 	"openfield/internal/netx"
@@ -48,8 +49,10 @@ type Target interface {
 //
 // Console encapsulates the command dispatcher and built-in help descriptions
 type Console struct {
-	target Target
-	lang   languageState
+	target    Target
+	lang      languageState
+	saverMu   sync.RWMutex
+	saverFunc func(string) error
 }
 
 // New 创建绑定目标游戏引擎的控制台实例
@@ -68,6 +71,26 @@ func New(target Target) *Console {
 // An empty or unsupported value falls back to en-US, and the runtime language command overrides this initial value
 func NewWithLanguage(target Target, rawLanguage string) *Console {
 	return &Console{target: target, lang: languageState{lang: ResolveLanguage(rawLanguage)}}
+}
+
+// SetLanguageSaver 注册语言切换后的持久化回调
+// 回调参数为归一化后的 zh-Hans 或 en-US，控制台不直接依赖文件系统
+//
+// SetLanguageSaver registers the persistence callback used after a language switch
+// The callback receives the normalized zh-Hans or en-US value, keeping the console independent of the file system
+func (c *Console) SetLanguageSaver(fn func(string) error) {
+	c.saverMu.Lock()
+	defer c.saverMu.Unlock()
+	c.saverFunc = fn
+}
+
+// languageSaver 返回当前注册的持久化回调，未注册时返回 nil
+//
+// languageSaver returns the registered persistence callback, or nil when none is registered
+func (c *Console) languageSaver() func(string) error {
+	c.saverMu.RLock()
+	defer c.saverMu.RUnlock()
+	return c.saverFunc
 }
 
 // t 按当前语言渲染一条查表文案
@@ -247,7 +270,7 @@ func (c *Console) cmdHelp(args []string) string {
 		case "language", "lang":
 			return strings.Join([]string{
 				c.t("help_language_usage"), c.t("help_language_values"), c.t("help_language_en"),
-				c.t("help_language_priority"),
+				c.t("help_language_save"), c.t("help_language_priority"),
 			}, "\n")
 
 		default:
@@ -764,9 +787,11 @@ func (c *Console) applyTeleportTargets(targetArg string, fn func(pid uint32) err
 
 // cmdLanguage 查看或切换控制台语言，参数缺省时只返回当前语言
 // 未支持的参数不改变当前语言，并返回包含合法取值的提示
+// 支持的参数先更新当前会话语言，再通过可选回调写回配置文件，失败时保留新语言并返回含原因的警告
 //
 // cmdLanguage shows or switches the console language, and returns the current language without an argument
 // An unsupported argument leaves the current language unchanged and returns a hint listing valid values
+// A supported argument updates the session language first and then writes it back through the optional callback, keeping the new language and returning a warning with the cause on failure
 func (c *Console) cmdLanguage(args []string) string {
 	if len(args) == 0 {
 		return c.t("language_usage") + "\n" + c.t("language_current", c.lang.current())
@@ -777,7 +802,14 @@ func (c *Console) cmdLanguage(args []string) string {
 	}
 	lang := ResolveLanguage(raw)
 	c.lang.set(lang)
-	return c.t("language_switched", lang)
+	saver := c.languageSaver()
+	if saver == nil {
+		return c.t("language_switched", lang)
+	}
+	if err := saver(string(lang)); err != nil {
+		return c.t("language_save_failed", lang, err)
+	}
+	return c.t("language_switched_saved", lang)
 }
 
 func displayOrDash(s string) string {

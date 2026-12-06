@@ -101,10 +101,12 @@ var zhHansMessages = map[string]string{
 	"shutdown":        `正在关闭 OpenField 服务端`,
 	"unknown_command": `未知命令 %q，输入 'help' 查看用法`,
 
-	"language_usage":    `用法: language [zh-Hans|en-US]`,
-	"language_current":  `当前语言: %s`,
-	"language_switched": `语言已切换为 %s`,
-	"language_invalid":  `不支持的语言 %q，可用值为 zh-Hans 或 en-US`,
+	"language_usage":          `用法: language [zh-Hans|en-US]`,
+	"language_current":        `当前语言: %s`,
+	"language_switched":       `语言已切换为 %s`,
+	"language_switched_saved": `语言已切换为 %s，并已写回配置文件`,
+	"language_save_failed":    `语言已切换为 %s，但写回配置文件失败: %v；当前会话继续使用新语言`,
+	"language_invalid":        `不支持的语言 %q，可用值为 zh-Hans 或 en-US`,
 
 	"help_title":           `OpenField 控制台命令:`,
 	"help_help":            `  help [cmd]                               查看全部命令或详细参数与合法值列表（如 help give / help tp）`,
@@ -180,6 +182,7 @@ var zhHansMessages = map[string]string{
 	"help_language_usage":    `用法: language [zh-Hans|en-US]`,
 	"help_language_values":   `  zh-Hans    : 仅输出中文文案`,
 	"help_language_en":       `  en-US      : 仅输出英文文案`,
+	"help_language_save":     `  切换语言时同时写回当前配置文件的 console.language，下次启动沿用最近一次成功写入的取值`,
 	"help_language_priority": `  查看当前语言时不填写参数；运行时设置的优先级高于 console.language 配置项，未配置或未识别时回落到 en-US`,
 
 	"photo_usage":       `用法: photo reset <uid|all>  （或 'photoreset <uid|all>'）`,
@@ -293,10 +296,12 @@ var enUSMessages = map[string]string{
 	"shutdown":        `Shutting down OpenField server...`,
 	"unknown_command": `Unknown command %q. Type 'help' for usage.`,
 
-	"language_usage":    `Usage: language [zh-Hans|en-US]`,
-	"language_current":  `Current language: %s`,
-	"language_switched": `Language switched to %s`,
-	"language_invalid":  `Unsupported language %q, use zh-Hans or en-US`,
+	"language_usage":          `Usage: language [zh-Hans|en-US]`,
+	"language_current":        `Current language: %s`,
+	"language_switched":       `Language switched to %s`,
+	"language_switched_saved": `Language switched to %s and saved to the config file`,
+	"language_save_failed":    `Language switched to %s, but saving to the config file failed: %v; this session keeps the new language`,
+	"language_invalid":        `Unsupported language %q, use zh-Hans or en-US`,
 
 	"help_title":           `OpenField Console Commands:`,
 	"help_help":            `  help [cmd]                               Show all commands or detailed help for one command`,
@@ -372,6 +377,7 @@ var enUSMessages = map[string]string{
 	"help_language_usage":    `Usage: language [zh-Hans|en-US]`,
 	"help_language_values":   `  zh-Hans    : Render Chinese messages only`,
 	"help_language_en":       `  en-US      : Render English messages only`,
+	"help_language_save":     `  A switch also writes console.language back to the active config file, and the next start uses the last value that was saved successfully`,
 	"help_language_priority": `  Leave the argument out to show the current language; the runtime value overrides console.language, and an unset or unknown value falls back to en-US`,
 
 	"photo_usage":       `Usage: photo reset <uid|all>  (or 'photoreset <uid|all>')`,

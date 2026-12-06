@@ -1,8 +1,8 @@
 # 配置加载
 
-> 覆盖源码：`internal/config/config.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-06
+> 覆盖源码：`internal/config/config.go`、`internal/config/config_save.go`
+> 核对基线：`7c69e20`
+> 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
 
@@ -12,11 +12,12 @@
 
 | 职责 | 实现位置 | 说明 |
 | --- | --- | --- |
-| 强类型配置结构 | `internal/config/config.go:21-27` | `Config` 含 9 个段字段 |
-| 各段与嵌套结构定义 | `internal/config/config.go:36-187`、`internal/config/config.go:297-299` | `UpdateCheckConfig`、`CommerceConfig`、`RewardGrant`、`GameplayConfig`、`LogConfig`、`ServerConfig`、`NoticeContentItem`、`NoticeEntry`、`LoginURLEntry`、`DispatchConfig`、`GatewayConfig`、`StorageConfig`、`ConsoleConfig` |
-| 本地默认配置 | `internal/config/config.go:193-255` | `Default()` 返回 `*Config`，逐字段赋值 |
-| YAML 加载 | `internal/config/config.go:262-278` | `Load(path)` 返回 `(*Config, error)` |
-| 版本字符串拼接 | `internal/config/config.go:283-288` | `(*ServerConfig).CurrentVersion()` |
+| 强类型配置结构 | `internal/config/config.go:21-28` | `Config` 含 9 个段字段 |
+| 各段与嵌套结构定义 | `internal/config/config.go:38-193`、`internal/config/config.go:303-305` | `UpdateCheckConfig`、`CommerceConfig`、`RewardGrant`、`GameplayConfig`、`LogConfig`、`ServerConfig`、`NoticeContentItem`、`NoticeEntry`、`LoginURLEntry`、`DispatchConfig`、`GatewayConfig`、`StorageConfig`、`ConsoleConfig` |
+| 本地默认配置 | `internal/config/config.go:198-261` | `Default()` 返回 `*Config`，逐字段赋值 |
+| YAML 加载 | `internal/config/config.go:268-284` | `Load(path)` 返回 `(*Config, error)` |
+| 语言写回 | `internal/config/config_save.go:30-56` | `SaveConsoleLanguage(path, language)` 只更新 `console.language` |
+| 版本字符串拼接 | `internal/config/config.go:289-294` | `(*ServerConfig).CurrentVersion()` |
 
 ### 1.2 不负责的范围
 
@@ -27,7 +28,7 @@
 | 不启动 HTTP / OAuth / TCP 监听 | 监听在 `cmd/openfield/main.go:100-100` 与 `cmd/openfield/main.go:109-113` 启动 |
 | 不写日志文件、不切换全量报文调试 | 日志输出配置在 `cmd/openfield/main.go:44-65`，调试开关由 `cfg.Log.Debug` 与命令行 `-debug` 传入 `netx.SetDebug`（`cmd/openfield/main.go:44-46`） |
 | 不做语义校验与范围钳制 | `Load` 中只有路径判断、`os.ReadFile` 与 `yaml.Unmarshal` 三条路径（`internal/config/config.go:262-278`）；`SceneSyncTPS` 的范围处理在 `internal/game/engine.go:103-109` |
-| 不写配置文件、不热重载 | 源码中只调用 `os.ReadFile`（`internal/config/config.go:267`），`Load` 在 `cmd/openfield/main.go:40` 调用一次 |
+| 不热重载 | `Load` 在 `cmd/openfield/main.go:48` 调用一次，启动后只有 `language` 命令经 `SaveConsoleLanguage` 写回 `console.language`（`internal/config/config_save.go:30`） |
 | 不发起版本更新检查请求 | `UpdateCheckConfig` 只保存开关，请求由 `internal/updatecheck` 用内置地址在启动后发起（`cmd/openfield/main.go:96-99`）；版本未知的提示不依赖此配置 |
 
 ### 1.3 与相邻模块的边界
@@ -59,7 +60,7 @@
 | `gameplay` | `Gameplay` | `GameplayConfig` | `GameplayConfig{...}`（`config.go:233-235`） | 定义 `config.go:26` |
 | `commerce` | `Commerce` | `CommerceConfig` | `CommerceConfig{...}`（`config.go:239-243`） | 定义 `config.go:27` |
 | `log` | `Log` | `LogConfig` | `LogConfig{...}`（`config.go:244-250`） | 定义 `config.go:28` |
-| `console` | `Console` | `ConsoleConfig` | `ConsoleConfig{Language: "en-US"}`（`config.go:249`） | 定义 `config.go:29`，结构定义 `config.go:297-299` |
+| `console` | `Console` | `ConsoleConfig` | `ConsoleConfig{Language: "en-US"}`（`config.go:256`） | 定义 `config.go:29`，结构定义 `config.go:303-305` |
 | `update_check` | `UpdateCheck` | `UpdateCheckConfig` | `UpdateCheckConfig{Enabled: true}`（`config.go:252-254`） | 定义 `config.go:30`，结构定义 `config.go:36-40` |
 
 ### 2.2 `ServerConfig`（`config.go:89-100`，7 个字段）
@@ -145,7 +146,7 @@
 | `log.max_size_mb` | `MaxSizeMB` | `int` | `20` | 定义 `config.go:76`，默认 `config.go:246` |
 | `log.max_backups` | `MaxBackups` | `int` | `10` | 定义 `config.go:77`，默认 `config.go:247` |
 | `log.max_age_days` | `MaxAgeDays` | `int` | `14` | 定义 `config.go:78`，默认 `config.go:248` |
-| `log.compress` | `Compress` | `bool` | `true` | 定义 `config.go:79`，默认 `config.go:249` |
+| `log.compress` | `Compress` | `bool` | `true` | 定义 `config.go:79`，默认 `config.go:255` |
 | `log.debug` | `Debug` | `bool` | `false` | 定义 `config.go:80`，`Default()` 字面量 `config.go:244-250` 未列该字段 |
 
 ### 2.10 `NoticeEntry`（`config.go:110-133`，22 个字段）
@@ -195,16 +196,21 @@
 
 | 事实 | 依据 |
 | --- | --- |
-| `Config` 由 `Default()` 在内存中分配，加载结果以指针返回 | `config.go:193-194`、`config.go:277` |
-| `Load` 只读取 YAML 文件，源码中未见写文件路径 | `config.go:267` |
-| 加载结果在 `main` 中注入各模块，未写入文件或数据库 | `cmd/openfield/main.go:72-100` |
-| 进程重启时重新执行 `Load`，先构造新的 `Default()` 再按 YAML 覆盖 | `config.go:263`、`config.go:274` |
+| `Config` 由 `Default()` 在内存中分配，加载结果以指针返回 | `config.go:198-199`、`config.go:283` |
+| `Load` 只读取 YAML 文件，不承担写文件职责 | `config.go:273`、`config.go:280` |
+| `SaveConsoleLanguage` 在路径、解析与节点类型检查通过后只改写 `console.language` | `config_save.go:30-56` |
+| 写回基于 `yaml.Node`，保留原注释、字段顺序与其他配置项 | `config_save.go:115-198` |
+| 目标文件不存在或为空时创建最小 `console` 配置，缺少段或键时自动补齐 | `config_save.go:65-112`、`config_save.go:115-156` |
+| 落盘使用同目录临时文件、`Sync` 与 `Rename`，目标存在时沿用原权限位 | `config_save.go:203-237` |
+| 读取、解析、编码或落盘失败都返回错误，调用方保留当前会话语言 | `config_save.go:30-56`、`config_save.go:184-237` |
+| `main` 把实际使用的 `*cfgPath` 注册为控制台语言 saver | `cmd/openfield/main.go:157-160` |
+| 进程重启时重新执行 `Load`，先构造新的 `Default()` 再按 YAML 覆盖 | `config.go:268-284` |
 
 ### 2.14 `ConsoleConfig`（`config.go:297-299`，1 个字段）
 
 | YAML 键 | Go 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `console.language` | `Language` | `string` | `"en-US"` | 定义 `config.go:298`，默认 `config.go:249` |
+| `console.language` | `Language` | `string` | `"en-US"` | 定义 `config.go:304`，默认 `config.go:256` |
 
 ### 2.15 `UpdateCheckConfig`（`config.go:36-40`，1 个字段）
 
@@ -216,11 +222,17 @@
 
 `console.language` 只支持 `zh-Hans` 与 `en-US` 两种取值，控制台任意一条消息只输出其中一种语言
 
-`main` 通过 `console.NewWithLanguage(engine, cfg.Console.Language)` 把该值传给控制台（`cmd/openfield/main.go:115`）
+`main` 通过 `console.NewWithLanguage(engine, cfg.Console.Language)` 把该值传给控制台（`cmd/openfield/main.go:157`）
 
 语言选择优先级为运行时 `language` 命令 > `console.language` 配置 > 默认值 `en-US`
 
 空值或未支持的值在控制台内回落到 `en-US`，命令详见 `docs/internal/console/console_i18n_zh-Hans.md`
+
+`language` 命令先更新当前会话语言，再调用 saver 写回本次启动的 `-config` 文件
+
+写回成功时新语言同时用于当前会话和下次启动，写回失败时当前会话继续使用新语言并输出含错误原因的警告
+
+写回路径由 `cmd/openfield/main.go:158-160` 注册，文件处理由 `internal/config/config_save.go` 完成，控制台包不直接访问文件系统
 
 ## 3. 协议与入口清单
 
@@ -230,30 +242,31 @@
 
 | 入口 | 调用点 | 行为 | 源码 |
 | --- | --- | --- | --- |
-| `-config` 命令行 flag | `cmd/openfield/main.go:36` | 默认路径 `./configs/config.yaml` | `cmd/openfield/main.go:36`、`cmd/openfield/main.go:38` |
-| `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:40` | 加载配置；出错时 `log.Fatalf` 终止启动 | `cmd/openfield/main.go:40-43`、`config.go:262-278` |
-| `config.Default() *Config` | `config.go:193` | 构造本地默认配置；`Load` 内与测试中直接调用 | `config.go:193-255`、`config.go:263` |
-| `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:86` | 拼接客户端热更校验版本字符串 | `config.go:283-288`、`internal/dispatch/server.go:531` |
+| `-config` 命令行 flag | `cmd/openfield/main.go:43` | 默认路径 `./configs/config.yaml` | `cmd/openfield/main.go:43` |
+| `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:48` | 加载配置；出错时 `log.Fatalf` 终止启动 | `cmd/openfield/main.go:48-51`、`config.go:268-284` |
+| `config.Default() *Config` | `config.go:198` | 构造本地默认配置；`Load` 内与测试中直接调用 | `config.go:198-261`、`config.go:269` |
+| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:158-160` | 供控制台 saver 调用，只写回 `console.language` | `config_save.go:30-56` |
+| `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | 拼接客户端热更校验版本字符串 | `config.go:289-294`、`internal/dispatch/server.go:531` |
 
-### 3.2 `Load` 分支（`config.go:262-278`）
+### 3.2 `Load` 分支（`config.go:268-284`）
 
 | 条件 | 返回值 | 源码 |
 | --- | --- | --- |
-| `path == ""` | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:264-266` |
-| 文件不存在（`errors.Is(err, os.ErrNotExist)`） | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:267-271` |
-| 其他读文件错误 | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:272` |
-| YAML 解析出错 | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:274-276` |
-| 解析成功 | YAML 覆盖后的 `cfg, nil` | `config.go:277` |
+| `path == ""` | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:270-272` |
+| 文件不存在（`errors.Is(err, os.ErrNotExist)`） | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:273-279` |
+| 其他读文件错误 | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:278` |
+| YAML 解析出错 | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:280-282` |
+| 解析成功 | YAML 覆盖后的 `cfg, nil` | `config.go:283` |
 
 ### 3.3 校验规则
 
 | 规则 | 源码事实 | 依据 |
 | --- | --- | --- |
-| 缺省键保留默认值 | 先 `cfg := Default()`，再 `yaml.Unmarshal(raw, cfg)`，YAML 未出现的键保留默认值 | `config.go:263`、`config.go:274` |
-| 显式零值覆盖默认值 | YAML 写 `memorial_supply_mail: false` 得到 `false` | `config.go:274`、`internal/dispatch/server_test.go:544-555` |
-| 未知键 | `Load` 调用 `yaml.Unmarshal`，未使用带 `KnownFields` 的解码器，源码中未见拒绝未知键的分支 | `config.go:274` |
-| 范围与必填 | `Load` 中未见范围检查或必填检查；`SceneSyncTPS` 的钳制在 `internal/game/engine.go:103-109` | `config.go:262-278` |
-| 语法错误 | `yaml.Unmarshal` 返回的错误被包装为 `parse yaml %s: %w` | `config.go:274-276` |
+| 缺省键保留默认值 | 先 `cfg := Default()`，再 `yaml.Unmarshal(raw, cfg)`，YAML 未出现的键保留默认值 | `config.go:269`、`config.go:280` |
+| 显式零值覆盖默认值 | YAML 写 `memorial_supply_mail: false` 得到 `false` | `config.go:280`、`internal/dispatch/server_test.go:544-555` |
+| 未知键 | `Load` 调用 `yaml.Unmarshal`，未使用带 `KnownFields` 的解码器，源码中未见拒绝未知键的分支 | `config.go:280` |
+| 范围与必填 | `Load` 中未见范围检查或必填检查；`SceneSyncTPS` 的钳制在 `internal/game/engine.go:103-109` | `config.go:268-284` |
+| 语法错误 | `yaml.Unmarshal` 返回的错误被包装为 `parse yaml %s: %w` | `config.go:280-282` |
 
 ### 3.4 配置文件
 
@@ -261,7 +274,7 @@
 | --- | --- | --- |
 | `configs/config.example.yaml` | `server`（含 `tables_path`）、`dispatch`、`gateway`、`storage`（仅 `driver` 与 `dsn`）、`gameplay`、`log`、`console`、`update_check` | `server.tables_path: ""`，`gateway.read_timeout_seconds: 60`（`configs/config.example.yaml:57`），`console.language: "en-US"`，`update_check.enabled: true` |
 | `configs/config.yaml` | `server`、`dispatch`、`gateway`；文件头注明为本地部署配置且被版本控制排除（`configs/config.yaml:1-2`） | `gateway.read_timeout_seconds: 60`（`configs/config.yaml:44`） |
-| 两份文件共同未列的键 | `commerce` 段、`storage` 连接池字段、`dispatch.photo_share_cdn_url`、`dispatch.resources_dir`、`dispatch.mobile_default_account`、`log.debug` | 见 `config.go:226-250` 中对应的默认值 |
+| 两份文件共同未列的键 | `commerce` 段、`storage` 连接池字段、`dispatch.photo_share_cdn_url`、`dispatch.resources_dir`、`dispatch.mobile_default_account`、`log.debug` | 见 `config.go:231-255` 中对应的默认值 |
 
 ## 4. 配置表依赖
 
@@ -282,7 +295,7 @@
 | `Server.MemorialMode` | 纪念服判定 | `e.cfg == nil || e.cfg.Server.MemorialMode` 为真时走纪念服分支 | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | 码类奖励不来自客户端配置表（`config.go:41-47` 注释） | `commerceCodeRewards` 按码类型取配置，跳过 `ItemID == 0` 或 `Count <= 0` 的条目，无有效条目时拒绝兑换 | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | 首次进入的全物品补给邮件 | 为 `false` 时不发该邮件 | `internal/game/mail_energy.go:284` |
-| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguage`，运行时 `language` 命令可覆盖 | `cmd/openfield/main.go:115`、`internal/console/i18n.go:43` |
+| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguage`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:157`、`internal/console/console.go:570` |
 | `Gateway.SceneSyncTPS` | 场景同步循环速率 | `<= 0` 取 `20`，`> 60` 钳到 `60` | `internal/game/engine.go:103-109` |
 | `Dispatch.ResourcesDir` / `PhotoDir` | 静态文件目录，非游戏静态表 | 非空时分别挂载资源目录与照片目录 | `internal/dispatch/server.go:449-455` |
 | `Dispatch.ResourceBaseURLs` | 客户端资源地址 | 依请求地址改写 loopback 主机 | `internal/dispatch/server.go:472-485` |
@@ -291,47 +304,47 @@
 
 ### 5.1 启动加载链
 
-触发点为 `cmd/openfield/main.go:42` 的 `-config` flag，终点为 `cmd/openfield/main.go:96-130` 的配置注入；`log.Fatalf` 在加载失败时终止启动（`cmd/openfield/main.go:47-50`）
+触发点为 `cmd/openfield/main.go:43` 的 `-config` flag，终点为 `cmd/openfield/main.go:101-160` 的配置注入；`log.Fatalf` 在加载失败时终止启动（`cmd/openfield/main.go:48-51`）
 
 ```mermaid
 graph TD
-    cfg_flag[-config flag 默认路径 main.go:36] -->|config.Load| cfg_load[config.Load config.go:262]
-    cfg_load -->|Default| cfg_default[Default config.go:193]
-    cfg_load -->|os.ReadFile| cfg_read[ReadFile config.go:267]
-    cfg_read -->|成功| cfg_unmarshal[yaml.Unmarshal config.go:274]
+    cfg_flag[-config flag 默认路径 main.go:43] -->|config.Load| cfg_load[config.Load config.go:268]
+    cfg_load -->|Default| cfg_default[Default config.go:198]
+    cfg_load -->|os.ReadFile| cfg_read[ReadFile config.go:273]
+    cfg_read -->|成功| cfg_unmarshal[yaml.Unmarshal config.go:280]
     cfg_read -->|os.ErrNotExist| cfg_return[返回 *Config]
     cfg_unmarshal --> cfg_return
     cfg_default --> cfg_return
-    cfg_return -->|注入| cfg_consumers[store dispatch game netx main.go:72-95]
+    cfg_return -->|注入| cfg_consumers[store dispatch game netx main.go:101-160]
 ```
 
 | 步骤 | 动作 | 源码 |
 | --- | --- | --- |
-| 1 | 解析命令行 flag，取 `-config` 与 `-tables` 路径 | `cmd/openfield/main.go:42-45` |
-| 2 | 调用 `config.Load(*cfgPath)` | `cmd/openfield/main.go:47` |
-| 3 | `Load` 先构造 `Default()` | `config.go:263` |
-| 4 | 路径非空时读取文件，文件不存在时直接返回默认配置 | `config.go:264-271` |
-| 5 | YAML 字节反序列化到已含默认值的 `cfg` | `config.go:274` |
-| 6 | 返回 `*Config`，由 `main` 注入存储、引擎、Dispatch、两个 TCP 网关与控制台语言，并读取 `Server.TablesPath` | `config.go:283`、`cmd/openfield/main.go:82-130`、`cmd/openfield/main.go:149` |
+| 1 | 解析命令行 flag，取 `-config` 与 `-tables` 路径 | `cmd/openfield/main.go:43-46` |
+| 2 | 调用 `config.Load(*cfgPath)` | `cmd/openfield/main.go:48` |
+| 3 | `Load` 先构造 `Default()` | `config.go:269` |
+| 4 | 路径非空时读取文件，文件不存在时直接返回默认配置 | `config.go:270-280` |
+| 5 | YAML 字节反序列化到已含默认值的 `cfg` | `config.go:280` |
+| 6 | 返回 `*Config`，由 `main` 注入存储、引擎、Dispatch、两个 TCP 网关与控制台语言，并读取 `Server.TablesPath` | `config.go:283`、`cmd/openfield/main.go:101-160` |
 
 ### 5.2 `Load` 结果状态
 
 | 状态 | 条件 | 结果 | 源码 |
 | --- | --- | --- | --- |
-| 默认路径空 | `path == ""` | 返回默认配置，`err == nil` | `config.go:264-266` |
-| 文件缺失 | `os.ErrNotExist` | 返回默认配置，`err == nil` | `config.go:269-271` |
-| 读取失败 | 非 `os.ErrNotExist` 的读错误 | 返回 `nil` 与包装后的错误 | `config.go:272` |
-| 解析失败 | `yaml.Unmarshal` 返回错误 | 返回 `nil` 与包装后的错误 | `config.go:274-276` |
-| 成功 | 文件读取与解析均无错误 | 返回被 YAML 覆盖的 `cfg` | `config.go:277` |
+| 默认路径空 | `path == ""` | 返回默认配置，`err == nil` | `config.go:270-272` |
+| 文件缺失 | `os.ErrNotExist` | 返回默认配置，`err == nil` | `config.go:273-279` |
+| 读取失败 | 非 `os.ErrNotExist` 的读错误 | 返回 `nil` 与包装后的错误 | `config.go:278` |
+| 解析失败 | `yaml.Unmarshal` 返回错误 | 返回 `nil` 与包装后的错误 | `config.go:280-282` |
+| 成功 | 文件读取与解析均无错误 | 返回被 YAML 覆盖的 `cfg` | `config.go:283` |
 
 ### 5.3 `CurrentVersion` 分支
 
 | 条件 | 返回值 | 源码 |
 | --- | --- | --- |
-| `PatchVersion == ""` | `ProgramVersion` | `config.go:284-286` |
-| `PatchVersion != ""` | `ProgramVersion + "_" + PatchVersion` | `config.go:287` |
+| `PatchVersion == ""` | `ProgramVersion` | `config.go:290-292` |
+| `PatchVersion != ""` | `ProgramVersion + "_" + PatchVersion` | `config.go:293` |
 
-调用点为启动日志（`cmd/openfield/main.go:86`）与 Dispatch 的强更及注册接口（`internal/dispatch/server.go:531`）
+调用点为启动日志（`cmd/openfield/main.go:114`）与 Dispatch 的强更及注册接口（`internal/dispatch/server.go:531`）
 
 ## 6. 并发、锁顺序与不变量
 
@@ -339,9 +352,9 @@ graph TD
 
 | 对象 | 事实 | 依据 |
 | --- | --- | --- |
-| 包级状态 | `internal/config` 的导入只有 `errors`、`fmt`、`os`、`gopkg.in/yaml.v3`，源码中未出现 `sync`、`atomic`、channel 或 goroutine | `config.go:10-16`、`config.go` 全文 |
-| `Load` | 每次调用先构造新的 `Default()`，两次调用之间不共用 `Config` 实例 | `config.go:193-194`、`config.go:263` |
-| 配置注入 | `*Config` 在启动阶段注入 `Engine` 与 `dispatch.Server` 并作为字段持有 | `cmd/openfield/main.go:89`、`cmd/openfield/main.go:100`、`internal/game/engine.go:72`、`internal/dispatch/server.go:327` |
+| 包级状态 | `config.go` 的导入为 `errors`、`fmt`、`os`、`gopkg.in/yaml.v3`，`config_save.go` 另导入 `bytes`、`path/filepath`、`strings`；两文件均未出现 `sync`、`atomic`、channel 或 goroutine | `config.go:10-14`、`config_save.go:16-24` |
+| `Load` | 每次调用先构造新的 `Default()`，两次调用之间不共用 `Config` 实例 | `config.go:198-199`、`config.go:269` |
+| 配置注入 | `*Config` 在启动阶段注入 `Engine` 与 `dispatch.Server` 并作为字段持有 | `cmd/openfield/main.go:131`、`cmd/openfield/main.go:135`、`internal/game/engine.go:72`、`internal/dispatch/server.go:327` |
 | 测试快照 | 测试直接改写 `*Config` 字段构造快照 | `internal/game/commerce_generic_test.go:426-429`、`internal/game/mail_energy_test.go:45` |
 
 无锁对象与加锁顺序，源码中未见对 `*Config` 的锁保护或原子替换
@@ -350,18 +363,19 @@ graph TD
 
 | 不变量 | 实现方式 | 源码 |
 | --- | --- | --- |
-| 加载失败不返回半填充配置 | `ReadFile` 失败与 `yaml.Unmarshal` 失败都返回 `nil, err` | `config.go:272`、`config.go:274-276` |
-| YAML 未列出的键保留默认值 | 反序列化目标是已由 `Default()` 填充的 `cfg` | `config.go:263`、`config.go:274` |
-| 空路径与文件缺失走同一默认配置 | 两个分支都返回 `Default()` 且不报错 | `config.go:264-266`、`config.go:269-271` |
-| `CurrentVersion()` 对空 `PatchVersion` 不产生尾部下划线 | 空值分支直接返回 `ProgramVersion` | `config.go:284-287` |
-| 三类码奖励的默认值一致 | 三个默认元素均为 `ItemID: 101`、`Count: 100` | `config.go:240-242` |
-| `console.language` 缺省回落到 `en-US` | `Default()` 显式赋值 `en-US`，空值与未支持的值由 `ResolveLanguage` 回落到同一语言 | `config.go:249`、`internal/console/i18n.go:43` |
-| `update_check` 缺省开启 | `UpdateCheckConfig` 的默认值为 `Enabled: true`，仅当显式写 `false` 时用空地址调用 `Check` 并保持静默；版本未知时仍输出提示 | `config.go:252-254`、`cmd/openfield/main.go:96-99` |
+| 加载失败不返回半填充配置 | `ReadFile` 失败与 `yaml.Unmarshal` 失败都返回 `nil, err` | `config.go:278`、`config.go:280-282` |
+| YAML 未列出的键保留默认值 | 反序列化目标是已由 `Default()` 填充的 `cfg` | `config.go:269`、`config.go:280` |
+| 空路径与文件缺失走同一默认配置 | 两个分支都返回 `Default()` 且不报错 | `config.go:270-272`、`config.go:273-279` |
+| `CurrentVersion()` 对空 `PatchVersion` 不产生尾部下划线 | 空值分支直接返回 `ProgramVersion` | `config.go:290-293` |
+| 三类码奖励的默认值一致 | 三个默认元素均为 `ItemID: 101`、`Count: 100` | `config.go:245-247` |
+| `console.language` 缺省回落到 `en-US` | `Default()` 显式赋值 `en-US`，空值与未支持的值由 `ResolveLanguage` 回落到同一语言 | `config.go:256`、`internal/console/i18n.go:43` |
+| 写回失败不丢当前会话语言 | `cmdLanguage` 先调用 `lang.set`，再调用 saver；错误只影响回执 | `internal/console/console.go:578-587` |
+| `update_check` 缺省开启 | `UpdateCheckConfig` 的默认值为 `Enabled: true`，仅当显式写 `false` 时用空地址调用 `Check` 并保持静默；版本未知时仍输出提示 | `config.go:257-259`、`cmd/openfield/main.go:124-128` |
 | API 失败可回退发布页 | 内置 API 失败时 `internal/updatecheck` 用内置发布页地址从 3xx 响应的 `Location` 路径直接取 tag，不请求目标 HTML 页；API 与回退各自有 5 秒超时，只写一条结果日志 | `internal/updatecheck/check.go`、`internal/updatecheck/fetch.go` |
 
 ## 7. 关联测试与验收命令
 
-`internal/config/` 目录有 `config.go` 与 `config_test.go`，后者验证 `server.tables_path`、`console.language` 与 `update_check` 的默认值和 YAML 加载；其他包中有直接调用 `config.Load` / `config.Default` 或读取配置字段的测试函数
+`internal/config/` 目录有 `config.go`、`config_save.go` 与对应测试，覆盖 `server.tables_path`、`console.language`、`update_check` 的默认值、YAML 加载及语言写回；其他包中有直接调用 `config.Load` / `config.Default` 或读取配置字段的测试函数
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
@@ -376,5 +390,8 @@ graph TD
 | `TestMemorialSupplyMailEnabledKeepsAllItemsMail` | `MemorialSupplyMail` 为 `true` 时保留全物品补给邮件 | `go test ./internal/game -run TestMemorialSupplyMailEnabledKeepsAllItemsMail -count=1` |
 | `TestConsoleLanguageDefault` | `Default()` 的 `Console.Language` 为 `en-US` | `go test ./internal/config -run TestConsoleLanguageDefault -count=1` |
 | `TestConsoleLanguageFromYAML` | YAML 显式配置、缺省段与空值的加载结果 | `go test ./internal/config -run TestConsoleLanguageFromYAML -count=1` |
-| `TestUpdateCheckDefault` | `Default()` 的 `UpdateCheck.Enabled` 为 `false`、`UpdateCheck.URL` 为空 | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
+| `TestSaveConsoleLanguagePreservesExistingDocument` | 写回更新 `console.language`，保留注释、其他字段与顶层顺序 | `go test ./internal/config -run TestSaveConsoleLanguagePreservesExistingDocument -count=1` |
+| `TestSaveConsoleLanguageAddsMissingSectionAndKey` | 缺少 `console` 段或 `language` 键时自动补齐 | `go test ./internal/config -run TestSaveConsoleLanguageAddsMissingSectionAndKey -count=1` |
+| `TestSaveConsoleLanguageHandlesMissingOrEmptyFile` | 目标文件缺失或为空时创建最小配置并可被 `Load` 读回 | `go test ./internal/config -run TestSaveConsoleLanguageHandlesMissingOrEmptyFile -count=1` |
+| `TestUpdateCheckDefault` | `Default()` 的 `UpdateCheck.Enabled` 为 `true` | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
 | `TestUpdateCheckFromYAML` | `update_check` 显式关闭、显式开启、缺省段与旧 URL 键被忽略的加载结果 | `go test ./internal/config -run TestUpdateCheckFromYAML -count=1` |
