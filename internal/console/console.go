@@ -654,7 +654,8 @@ func (c *Console) giveCharacters(target string, rawIDs []string) string {
 	if len(result.Added) > 0 {
 		summaryKey = "give_char_summary_relogin"
 	}
-	return c.t(summaryKey, uid, c.formatCharacterIDs(result.Added), c.formatCharacterIDs(result.Skipped))
+	names := c.characterNameMap()
+	return c.t(summaryKey, uid, c.formatCharacterIDsWithNames(result.Added, names), c.formatCharacterIDsWithNames(result.Skipped, names))
 }
 
 // giveItemCompletionCandidates 为 give item 位置返回常用道具 ID 补全候选
@@ -871,12 +872,40 @@ func (c *Console) cmdAccount(args []string) string {
 //
 // formatCharacterIDs renders character IDs as a comma-separated list and empty lists as the localized placeholder
 func (c *Console) formatCharacterIDs(ids []uint32) string {
+	return c.formatCharacterIDsWithNames(ids, nil)
+}
+
+// characterNameMap 按当前控制台语言构建角色编号到名称的查找表，供发放回执附加括号名称
+//
+// characterNameMap builds a character-ID-to-name lookup in the active console language for parenthesized grant receipts
+func (c *Console) characterNameMap() map[uint32]string {
+	rows := c.target.ListCharacters("", string(c.lang.current()))
+	if len(rows) == 0 {
+		return nil
+	}
+	names := make(map[uint32]string, len(rows))
+	for _, row := range rows {
+		if name := strings.TrimSpace(row.Name); name != "" {
+			names[row.ID] = name
+		}
+	}
+	return names
+}
+
+// formatCharacterIDsWithNames 将角色编号格式化为英文逗号分隔的文本，查到名称时附加 " (名称)"，空列表渲染为本地化占位词
+//
+// formatCharacterIDsWithNames renders character IDs as a comma-separated list with " (name)" when available, or the localized placeholder when empty
+func (c *Console) formatCharacterIDsWithNames(ids []uint32, names map[uint32]string) string {
 	if len(ids) == 0 {
 		return c.t("give_char_none")
 	}
 	parts := make([]string, 0, len(ids))
 	for _, id := range ids {
-		parts = append(parts, strconv.FormatUint(uint64(id), 10))
+		text := strconv.FormatUint(uint64(id), 10)
+		if name := strings.TrimSpace(names[id]); name != "" {
+			text = fmt.Sprintf("%s (%s)", text, name)
+		}
+		parts = append(parts, text)
 	}
 	return strings.Join(parts, ", ")
 }

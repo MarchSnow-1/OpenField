@@ -125,3 +125,38 @@ func TestConsoleGiveCharRendersOneLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleGiveCharFormatsLocalizedNames(t *testing.T) {
+	st := &stubTarget{
+		characters: []game.CharacterSummary{
+			{ID: 101001, Name: "Example Alpha"},
+			{ID: 101002, Name: "Example Beta"},
+		},
+		charNames: map[string]map[uint32]string{
+			"zh-Hans": {
+				101001: "示例甲",
+				101002: "示例乙",
+			},
+			"en-US": {
+				101001: "Example Alpha",
+				101002: "Example Beta",
+			},
+		},
+		charResult: game.CharacterGrantResult{
+			Added:   []uint32{101002, 101003},
+			Skipped: []uint32{101001},
+		},
+	}
+
+	zh := console.NewWithLanguage(st, "zh-Hans")
+	zhOut, quit := zh.Execute("give 100001 char 101002 101003 101001")
+	if quit || !strings.Contains(zhOut, "101002 (示例乙), 101003") || !strings.Contains(zhOut, "101001 (示例甲)") {
+		t.Fatalf("unexpected zh-Hans localized grant output: %q quit=%v", zhOut, quit)
+	}
+
+	en := console.NewWithLanguage(st, "en-US")
+	enOut, quit := en.Execute("give 100001 char 101002 101003 101001")
+	if quit || !strings.Contains(enOut, "101002 (Example Beta), 101003") || !strings.Contains(enOut, "101001 (Example Alpha)") {
+		t.Fatalf("unexpected en-US localized grant output: %q quit=%v", enOut, quit)
+	}
+}
