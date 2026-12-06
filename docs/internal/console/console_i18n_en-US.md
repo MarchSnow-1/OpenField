@@ -1,8 +1,8 @@
 # Console Internationalization
 
 > Source files: `internal/console/console.go`, `internal/console/i18n.go`
-> Baseline: `fbe8751`
-> Last verified: 2026-12-05
+> Baseline: `d31ec23`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning
 
@@ -14,11 +14,11 @@ Lookup decouples message text from command implementations, so command functions
 
 | Fact | Source Evidence |
 | --- | --- |
-| The Chinese table `zhHansMessages` and the English table `enUSMessages` hold 152 entries each | `internal/console/i18n.go:99`, `internal/console/i18n.go:279` |
+| The Chinese table `zhHansMessages` and the English table `enUSMessages` hold 164 entries each | `internal/console/i18n.go:99`, `internal/console/i18n.go:291` |
 | Both tables share one key set, and a missing key fails a test | `internal/console/i18n_internal_test.go:22` |
-| Format-verb sequences are compared entry by entry, so machine-parseable fields such as `uid=` are rendered per language | `internal/console/i18n_internal_test.go:16`, `internal/console/console_language_test.go:20-27` |
-| `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:72`, `internal/console/i18n.go:68` |
-| The startup banner, help, usage, errors, and success receipts all come from the tables | `internal/console/console.go:81`, `internal/console/console.go:171-265` |
+| Format-verb sequences are compared entry by entry, so machine-parseable fields such as `uid=` are rendered per language | `internal/console/i18n_internal_test.go:16`, `internal/console/console_language_test.go:116` |
+| `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:76`, `internal/console/i18n.go:60` |
+| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, and success receipts all come from the tables | `internal/console/console.go:85`, `internal/console/console.go:173-789` |
 
 Adding or removing a message requires edits to both tables with matching keys and placeholders
 
@@ -29,17 +29,17 @@ Adding or removing a message requires edits to both tables with matching keys an
 | Chinese | `zh-Hans` | Chinese entries only |
 | English | `en-US` | English entries only |
 
-`ResolveLanguage` accepts case-insensitive aliases, maps common abbreviations to their languages, and falls back to `en-US` for an empty or unsupported value (`internal/console/i18n.go:39`)
+`ResolveLanguage` accepts case-insensitive aliases, maps common abbreviations to their languages, and falls back to `en-US` for an empty or unsupported value (`internal/console/i18n.go:40`)
 
 `bilingual`, `both`, and `dual` are now unsupported values and fall back to `en-US` through `ResolveLanguage`
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
-`NewWithLanguage` constructs the console from the configured value, and the server entry point passes `cfg.Console.Language` at `cmd/openfield/main.go:115`
+`NewWithLanguage` constructs the console from the configured value, and the server entry point passes `cfg.Console.Language` at `cmd/openfield/main.go:157`
 
-`New` constructs the console with the `en-US` default for tests and callers that do not read configuration (`internal/console/console.go:56`)
+`New` constructs the console with the `en-US` default for tests and callers that do not read configuration (`internal/console/console.go:60`)
 
-Runtime language state is guarded by a read/write lock, so switching and concurrent command calls do not overwrite each other (`internal/console/i18n.go:87`)
+Runtime language state is guarded by a read/write lock, so switching and concurrent command calls do not overwrite each other (`internal/console/i18n.go:79`)
 
 ## 4. `language` Command
 
@@ -50,9 +50,9 @@ Runtime language state is guarded by a read/write lock, so switching and concurr
 | `language en-US` | Switches to English-only output |
 | `language <other>` | Returns an unsupported-value hint and keeps the current language |
 
-The command alias is `lang`, and its dispatch branch is added after `debug` without reordering existing cases (`internal/console/console.go:162`)
+The command alias is `lang`, and its dispatch branch is added after `debug` without reordering existing cases (`internal/console/console.go:164`)
 
-`help language` documents the values and the priority, and the root help list includes the command as well (`internal/console/console.go:171`)
+`help language` documents the values and the priority, and the root help list includes the command as well (`internal/console/console.go:249-253`)
 
 ## 5. Associated Tests and Acceptance Commands
 
@@ -64,6 +64,7 @@ The command alias is `lang`, and its dispatch branch is added after `debug` with
 | `TestLanguageSwitchAppliesToEveryCommandFamily` | Consistent output language across command families after a switch | `go test ./internal/console -run TestLanguageSwitchAppliesToEveryCommandFamily -count=1` |
 | `TestEmptyAndUnsupportedLanguageFallback` | Safe fallback for empty and unsupported values | `go test ./internal/console -run TestEmptyAndUnsupportedLanguageFallback -count=1` |
 | `TestResolveLanguageFallback` | `bilingual` and similar values fall back to `en-US` | `go test ./internal/console -run TestResolveLanguageFallback -count=1` |
+| `TestConsoleGiveCharRendersOneLanguage` | `give char` renders only the matching language in both modes | `go test ./internal/console -run TestConsoleGiveCharRendersOneLanguage -count=1` |
 | `TestConsoleLanguageDefault` | Configuration default set to `en-US` | `go test ./internal/config -run TestConsoleLanguageDefault -count=1` |
 
 See `docs/internal/config-and-store/config_en-US.md` for configuration details and `docs/internal/netx-and-dispatch/dispatch-and-http_en-US.md` for command entry points
