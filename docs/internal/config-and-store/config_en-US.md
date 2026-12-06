@@ -1,8 +1,8 @@
 # Configuration Loading
 
-> Source files: `internal/config/config.go`
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-06
+> Source files: `internal/config/config.go`, `internal/config/config_save.go`
+> Baseline commit: `7c69e20`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning and Scope of Responsibilities
 
@@ -12,11 +12,12 @@
 
 | Responsibility | Implementation Location | Notes |
 | --- | --- | --- |
-| Strongly typed configuration schema | `internal/config/config.go:21-27` | `Config` contains 9 section fields |
-| Definitions of each section and nested structure | `internal/config/config.go:36-187`, `internal/config/config.go:297-299` | `UpdateCheckConfig`, `CommerceConfig`, `RewardGrant`, `GameplayConfig`, `LogConfig`, `ServerConfig`, `NoticeContentItem`, `NoticeEntry`, `LoginURLEntry`, `DispatchConfig`, `GatewayConfig`, `StorageConfig`, `ConsoleConfig` |
-| Local default configuration | `internal/config/config.go:193-255` | `Default()` returns `*Config` and assigns values field by field |
-| YAML loading | `internal/config/config.go:262-278` | `Load(path)` returns `(*Config, error)` |
-| Version string assembly | `internal/config/config.go:283-288` | `(*ServerConfig).CurrentVersion()` |
+| Strongly typed configuration schema | `internal/config/config.go:21-28` | `Config` contains 9 section fields |
+| Definitions of each section and nested structure | `internal/config/config.go:38-193`, `internal/config/config.go:303-305` | `UpdateCheckConfig`, `CommerceConfig`, `RewardGrant`, `GameplayConfig`, `LogConfig`, `ServerConfig`, `NoticeContentItem`, `NoticeEntry`, `LoginURLEntry`, `DispatchConfig`, `GatewayConfig`, `StorageConfig`, `ConsoleConfig` |
+| Local default configuration | `internal/config/config.go:198-261` | `Default()` returns `*Config` and assigns values field by field |
+| YAML loading | `internal/config/config.go:268-284` | `Load(path)` returns `(*Config, error)` |
+| Language write-back | `internal/config/config_save.go:30-56` | `SaveConsoleLanguage(path, language)` updates only `console.language` |
+| Version string assembly | `internal/config/config.go:289-294` | `(*ServerConfig).CurrentVersion()` |
 
 ### 1.2 Out-of-Scope Items
 
@@ -27,7 +28,7 @@
 | Does not start HTTP / OAuth / TCP listeners | Listeners are started at `cmd/openfield/main.go:100-100` and `cmd/openfield/main.go:109-113` |
 | Does not write log files or toggle full-packet debugging | Log output is configured at `cmd/openfield/main.go:44-65`; the debug switch is passed to `netx.SetDebug` from `cfg.Log.Debug` and the `-debug` command-line flag (`cmd/openfield/main.go:44-46`) |
 | Performs no semantic validation or range clamping | `Load` has only three paths: path checking, `os.ReadFile`, and `yaml.Unmarshal` (`internal/config/config.go:262-278`); range handling for `SceneSyncTPS` is at `internal/game/engine.go:103-109` |
-| Does not write configuration files or hot-reload | The source only calls `os.ReadFile` (`internal/config/config.go:267`), and `Load` is called once at `cmd/openfield/main.go:40` |
+| Does not hot-reload | `Load` is called once at `cmd/openfield/main.go:48`, and after startup only the `language` command writes back `console.language` through `SaveConsoleLanguage` (`internal/config/config_save.go:30`) |
 | Does not issue version update check requests | `UpdateCheckConfig` only stores the switch; requests are issued after startup by `internal/updatecheck` with built-in endpoints (`cmd/openfield/main.go:96-99`); the unknown-version prompt does not depend on this configuration |
 
 ### 1.3 Boundaries with Adjacent Modules
@@ -59,7 +60,7 @@ There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 | `gameplay` | `Gameplay` | `GameplayConfig` | `GameplayConfig{...}` (`config.go:233-235`) | Defined at `config.go:26` |
 | `commerce` | `Commerce` | `CommerceConfig` | `CommerceConfig{...}` (`config.go:239-243`) | Defined at `config.go:27` |
 | `log` | `Log` | `LogConfig` | `LogConfig{...}` (`config.go:244-250`) | Defined at `config.go:28` |
-| `console` | `Console` | `ConsoleConfig` | `ConsoleConfig{Language: "en-US"}` (`config.go:249`) | Defined at `config.go:29`, structure at `config.go:297-299` |
+| `console` | `Console` | `ConsoleConfig` | `ConsoleConfig{Language: "en-US"}` (`config.go:256`) | Defined at `config.go:29`, structure at `config.go:303-305` |
 | `update_check` | `UpdateCheck` | `UpdateCheckConfig` | `UpdateCheckConfig{Enabled: true}` (`config.go:252-254`) | Defined at `config.go:30`, structure at `config.go:36-40` |
 
 ### 2.2 `ServerConfig` (`config.go:89-100`, 7 fields)
@@ -145,7 +146,7 @@ There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 | `log.max_size_mb` | `MaxSizeMB` | `int` | `20` | Defined at `config.go:76`, default at `config.go:246` |
 | `log.max_backups` | `MaxBackups` | `int` | `10` | Defined at `config.go:77`, default at `config.go:247` |
 | `log.max_age_days` | `MaxAgeDays` | `int` | `14` | Defined at `config.go:78`, default at `config.go:248` |
-| `log.compress` | `Compress` | `bool` | `true` | Defined at `config.go:79`, default at `config.go:249` |
+| `log.compress` | `Compress` | `bool` | `true` | Defined at `config.go:79`, default at `config.go:255` |
 | `log.debug` | `Debug` | `bool` | `false` | Defined at `config.go:80`; not listed in the `Default()` literal at `config.go:244-250` |
 
 ### 2.10 `NoticeEntry` (`config.go:110-133`, 22 fields)
@@ -195,16 +196,21 @@ There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 
 | Fact | Basis |
 | --- | --- |
-| `Config` is allocated in memory by `Default()`, and the load result is returned as a pointer | `config.go:193-194`, `config.go:277` |
-| `Load` only reads YAML files; no file-writing path appears in the source | `config.go:267` |
-| The load result is injected into each module in `main` and is not written to a file or database | `cmd/openfield/main.go:72-100` |
-| On process restart, `Load` runs again: a new `Default()` is constructed first and then overridden by the YAML | `config.go:263`, `config.go:274` |
+| `Config` is allocated in memory by `Default()`, and the load result is returned as a pointer | `config.go:198-199`, `config.go:283` |
+| `Load` only reads YAML files and does not take on file-writing responsibilities | `config.go:273`, `config.go:280` |
+| `SaveConsoleLanguage` updates only `console.language` after path, parsing, and node-type checks pass | `config_save.go:30-56` |
+| Write-back works on `yaml.Node` and preserves existing comments, field order, and other settings | `config_save.go:115-198` |
+| A missing or empty target creates a minimal `console` configuration, and a missing section or key is filled in | `config_save.go:65-112`, `config_save.go:115-156` |
+| Writing uses a temporary file in the same directory, `Sync`, and `Rename`, keeping the target permission bits when it exists | `config_save.go:203-237` |
+| Read, parse, encode, or write failures return an error, and the caller keeps the current session language | `config_save.go:30-56`, `config_save.go:184-237` |
+| `main` registers the actual `*cfgPath` as the console language saver | `cmd/openfield/main.go:157-160` |
+| On process restart, `Load` runs again: a new `Default()` is constructed first and then overridden by the YAML | `config.go:268-284` |
 
 ### 2.14 `ConsoleConfig` (`config.go:297-299`, 1 field)
 
 | YAML Key | Go Field | Type | Default Value | Notes |
 | --- | --- | --- | --- | --- |
-| `console.language` | `Language` | `string` | `"en-US"` | Defined at `config.go:298`, default at `config.go:249` |
+| `console.language` | `Language` | `string` | `"en-US"` | Defined at `config.go:304`, default at `config.go:256` |
 
 ### 2.14 `UpdateCheckConfig` (`config.go:36-40`, 1 field)
 
@@ -216,11 +222,17 @@ There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 
 `console.language` accepts only `zh-Hans` and `en-US`, and every console message renders in one of those languages
 
-`main` passes the value to the console through `console.NewWithLanguage(engine, cfg.Console.Language)` (`cmd/openfield/main.go:115`)
+`main` passes the value to the console through `console.NewWithLanguage(engine, cfg.Console.Language)` (`cmd/openfield/main.go:157`)
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
 An empty or unsupported value falls back to `en-US` in the console, and the command is documented at `docs/internal/console/console_i18n_en-US.md`
+
+The `language` command updates the current session language first, then calls the saver to write back the `-config` file used for this start
+
+A successful write applies the new language to both the current session and the next start, while a failed write keeps the new language in the current session and prints a warning with the cause
+
+The write-back path is registered at `cmd/openfield/main.go:158-160` and file handling lives in `internal/config/config_save.go`, so the console package does not access the file system directly
 
 ## 3. Protocol and Entry-Point Inventory
 
@@ -230,30 +242,31 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 
 | Entry Point | Call Site | Behavior | Source |
 | --- | --- | --- | --- |
-| `-config` command-line flag | `cmd/openfield/main.go:36` | Default path `./configs/config.yaml` | `cmd/openfield/main.go:36`, `cmd/openfield/main.go:38` |
-| `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:40` | Loads the configuration; on error, `log.Fatalf` terminates startup | `cmd/openfield/main.go:40-43`, `config.go:262-278` |
-| `config.Default() *Config` | `config.go:193` | Constructs the local default configuration; called directly inside `Load` and in tests | `config.go:193-255`, `config.go:263` |
-| `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:86` | Assembles the version string used for client hot-update validation | `config.go:283-288`, `internal/dispatch/server.go:531` |
+| `-config` command-line flag | `cmd/openfield/main.go:43` | Default path `./configs/config.yaml` | `cmd/openfield/main.go:43` |
+| `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:48` | Loads the configuration; on error, `log.Fatalf` terminates startup | `cmd/openfield/main.go:48-51`, `config.go:268-284` |
+| `config.Default() *Config` | `config.go:198` | Constructs the local default configuration; called directly inside `Load` and in tests | `config.go:198-261`, `config.go:269` |
+| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:158-160` | Called by the console saver and writes back only `console.language` | `config_save.go:30-56` |
+| `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | Assembles the version string used for client hot-update validation | `config.go:289-294`, `internal/dispatch/server.go:531` |
 
-### 3.2 `Load` Branches (`config.go:262-278`)
+### 3.2 `Load` Branches (`config.go:268-284`)
 
 | Condition | Return Value | Source |
 | --- | --- | --- |
-| `path == ""` | `cfg, nil`, where `cfg` is `Default()` | `config.go:264-266` |
-| File does not exist (`errors.Is(err, os.ErrNotExist)`) | `cfg, nil`, where `cfg` is `Default()` | `config.go:267-271` |
-| Other file-read error | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:272` |
-| YAML parsing error | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:274-276` |
-| Parsing succeeds | `cfg, nil` after YAML overrides | `config.go:277` |
+| `path == ""` | `cfg, nil`, where `cfg` is `Default()` | `config.go:270-272` |
+| File does not exist (`errors.Is(err, os.ErrNotExist)`) | `cfg, nil`, where `cfg` is `Default()` | `config.go:273-279` |
+| Other file-read error | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:278` |
+| YAML parsing error | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:280-282` |
+| Parsing succeeds | `cfg, nil` after YAML overrides | `config.go:283` |
 
 ### 3.3 Validation Rules
 
 | Rule | Source Fact | Basis |
 | --- | --- | --- |
-| Missing keys retain default values | `cfg := Default()` runs first, then `yaml.Unmarshal(raw, cfg)`; keys absent from the YAML retain their defaults | `config.go:263`, `config.go:274` |
-| Explicit zero values override defaults | Writing `memorial_supply_mail: false` in YAML yields `false` | `config.go:274`, `internal/dispatch/server_test.go:544-555` |
-| Unknown keys | `Load` calls `yaml.Unmarshal` and does not use a decoder with `KnownFields`; no branch rejecting unknown keys appears in the source | `config.go:274` |
-| Range and required checks | No range checks or required-field checks appear in `Load`; clamping of `SceneSyncTPS` is at `internal/game/engine.go:103-109` | `config.go:262-278` |
-| Syntax errors | Errors returned by `yaml.Unmarshal` are wrapped as `parse yaml %s: %w` | `config.go:274-276` |
+| Missing keys retain default values | `cfg := Default()` runs first, then `yaml.Unmarshal(raw, cfg)`; keys absent from the YAML retain their defaults | `config.go:269`, `config.go:280` |
+| Explicit zero values override defaults | Writing `memorial_supply_mail: false` in YAML yields `false` | `config.go:280`, `internal/dispatch/server_test.go:544-555` |
+| Unknown keys | `Load` calls `yaml.Unmarshal` and does not use a decoder with `KnownFields`; no branch rejecting unknown keys appears in the source | `config.go:280` |
+| Range and required checks | No range checks or required-field checks appear in `Load`; clamping of `SceneSyncTPS` is at `internal/game/engine.go:103-109` | `config.go:268-284` |
+| Syntax errors | Errors returned by `yaml.Unmarshal` are wrapped as `parse yaml %s: %w` | `config.go:280-282` |
 
 ### 3.4 Configuration Files
 
@@ -261,7 +274,7 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 | --- | --- | --- |
 | `configs/config.example.yaml` | `server` (including `tables_path`), `dispatch`, `gateway`, `storage` (`driver` and `dsn` only), `gameplay`, `log`, `console`, `update_check` | `server.tables_path: ""`, `gateway.read_timeout_seconds: 60` (`configs/config.example.yaml:57`), `console.language: "en-US"`, `update_check.enabled: true` |
 | `configs/config.yaml` | `server`, `dispatch`, `gateway`; the file header states that it is a local deployment configuration excluded from version control (`configs/config.yaml:1-2`) | `gateway.read_timeout_seconds: 60` (`configs/config.yaml:44`) |
-| Keys omitted by both files | The `commerce` section, `storage` connection-pool fields, `dispatch.photo_share_cdn_url`, `dispatch.resources_dir`, `dispatch.mobile_default_account`, and `log.debug` | See the corresponding default values in `config.go:226-250` |
+| Keys omitted by both files | The `commerce` section, `storage` connection-pool fields, `dispatch.photo_share_cdn_url`, `dispatch.resources_dir`, `dispatch.mobile_default_account`, and `log.debug` | See the corresponding default values in `config.go:231-255` |
 
 ## 4. Configuration Table Dependencies
 
@@ -282,7 +295,7 @@ Configuration items can change where static data is loaded from and continue to 
 | `Server.MemorialMode` | Memorial-server determination | When `e.cfg == nil || e.cfg.Server.MemorialMode` is true, the memorial-server branch is taken | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | Code-type rewards do not come from client configuration tables (comment at `config.go:41-47`) | `commerceCodeRewards` selects the configuration by code type, skips entries with `ItemID == 0` or `Count <= 0`, and rejects redemption when there are no valid entries | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | All-items supply mail on first entry | When `false`, this mail is not sent | `internal/game/mail_energy.go:284` |
-| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguage` at startup and overridable by the runtime `language` command | `cmd/openfield/main.go:115`, `internal/console/i18n.go:43` |
+| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguage` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:157`, `internal/console/console.go:570` |
 | `Gateway.SceneSyncTPS` | Scene-sync loop rate | `<= 0` takes `20`; `> 60` is clamped to `60` | `internal/game/engine.go:103-109` |
 | `Dispatch.ResourcesDir` / `PhotoDir` | Static file directories, not game static tables | When non-empty, the resource directory and photo directory are mounted respectively | `internal/dispatch/server.go:449-455` |
 | `Dispatch.ResourceBaseURLs` | Client resource addresses | Rewrites the loopback host according to the request address | `internal/dispatch/server.go:472-485` |
@@ -291,47 +304,47 @@ Configuration items can change where static data is loaded from and continue to 
 
 ### 5.1 Startup Loading Chain
 
-The trigger is the `-config` flag at `cmd/openfield/main.go:42`, and the endpoint is configuration injection at `cmd/openfield/main.go:96-130`; `log.Fatalf` terminates startup when loading fails (`cmd/openfield/main.go:47-50`)
+The trigger is the `-config` flag at `cmd/openfield/main.go:43`, and the endpoint is configuration injection at `cmd/openfield/main.go:101-160`; `log.Fatalf` terminates startup when loading fails (`cmd/openfield/main.go:48-51`)
 
 ```mermaid
 graph TD
-    cfg_flag[-config flag default path main.go:36] -->|config.Load| cfg_load[config.Load config.go:262]
-    cfg_load -->|Default| cfg_default[Default config.go:193]
-    cfg_load -->|os.ReadFile| cfg_read[ReadFile config.go:267]
-    cfg_read -->|success| cfg_unmarshal[yaml.Unmarshal config.go:274]
+    cfg_flag[-config flag default path main.go:43] -->|config.Load| cfg_load[config.Load config.go:268]
+    cfg_load -->|Default| cfg_default[Default config.go:198]
+    cfg_load -->|os.ReadFile| cfg_read[ReadFile config.go:273]
+    cfg_read -->|success| cfg_unmarshal[yaml.Unmarshal config.go:280]
     cfg_read -->|os.ErrNotExist| cfg_return[return *Config]
     cfg_unmarshal --> cfg_return
     cfg_default --> cfg_return
-    cfg_return -->|inject| cfg_consumers[store dispatch game netx main.go:72-95]
+    cfg_return -->|inject| cfg_consumers[store dispatch game netx main.go:101-160]
 ```
 
 | Step | Action | Source |
 | --- | --- | --- |
-| 1 | Parse the command-line flags and obtain the `-config` and `-tables` paths | `cmd/openfield/main.go:42-45` |
-| 2 | Call `config.Load(*cfgPath)` | `cmd/openfield/main.go:47` |
-| 3 | `Load` constructs `Default()` first | `config.go:263` |
-| 4 | When the path is non-empty, read the file; when the file does not exist, return the default configuration directly | `config.go:264-271` |
-| 5 | Deserialize the YAML bytes into `cfg`, which already holds default values | `config.go:274` |
-| 6 | Return `*Config`, which `main` injects into storage, the engine, Dispatch, the two TCP gateways, and the console language, and read `Server.TablesPath` | `config.go:283`, `cmd/openfield/main.go:82-130`, `cmd/openfield/main.go:149` |
+| 1 | Parse the command-line flags and obtain the `-config` and `-tables` paths | `cmd/openfield/main.go:43-46` |
+| 2 | Call `config.Load(*cfgPath)` | `cmd/openfield/main.go:48` |
+| 3 | `Load` constructs `Default()` first | `config.go:269` |
+| 4 | When the path is non-empty, read the file; when the file does not exist, return the default configuration directly | `config.go:270-280` |
+| 5 | Deserialize the YAML bytes into `cfg`, which already holds default values | `config.go:280` |
+| 6 | Return `*Config`, which `main` injects into storage, the engine, Dispatch, the two TCP gateways, and the console language, and read `Server.TablesPath` | `config.go:283`, `cmd/openfield/main.go:101-160` |
 
 ### 5.2 `Load` Result States
 
 | State | Condition | Result | Source |
 | --- | --- | --- | --- |
-| Default path empty | `path == ""` | Returns the default configuration, `err == nil` | `config.go:264-266` |
-| File missing | `os.ErrNotExist` | Returns the default configuration, `err == nil` | `config.go:269-271` |
-| Read failure | A read error other than `os.ErrNotExist` | Returns `nil` and a wrapped error | `config.go:272` |
-| Parsing failure | `yaml.Unmarshal` returns an error | Returns `nil` and a wrapped error | `config.go:274-276` |
-| Success | Neither file reading nor parsing produces an error | Returns `cfg` after YAML overrides | `config.go:277` |
+| Default path empty | `path == ""` | Returns the default configuration, `err == nil` | `config.go:270-272` |
+| File missing | `os.ErrNotExist` | Returns the default configuration, `err == nil` | `config.go:273-279` |
+| Read failure | A read error other than `os.ErrNotExist` | Returns `nil` and a wrapped error | `config.go:278` |
+| Parsing failure | `yaml.Unmarshal` returns an error | Returns `nil` and a wrapped error | `config.go:280-282` |
+| Success | Neither file reading nor parsing produces an error | Returns `cfg` after YAML overrides | `config.go:283` |
 
 ### 5.3 `CurrentVersion` Branches
 
 | Condition | Return Value | Source |
 | --- | --- | --- |
-| `PatchVersion == ""` | `ProgramVersion` | `config.go:284-286` |
-| `PatchVersion != ""` | `ProgramVersion + "_" + PatchVersion` | `config.go:287` |
+| `PatchVersion == ""` | `ProgramVersion` | `config.go:290-292` |
+| `PatchVersion != ""` | `ProgramVersion + "_" + PatchVersion` | `config.go:293` |
 
-The call sites are the startup log (`cmd/openfield/main.go:86`) and Dispatch's forced-update and registration endpoints (`internal/dispatch/server.go:531`)
+The call sites are the startup log (`cmd/openfield/main.go:114`) and Dispatch's forced-update and registration endpoints (`internal/dispatch/server.go:531`)
 
 ## 6. Concurrency, Lock Ordering, and Invariants
 
@@ -339,9 +352,9 @@ The call sites are the startup log (`cmd/openfield/main.go:86`) and Dispatch's f
 
 | Object | Fact | Basis |
 | --- | --- | --- |
-| Package-level state | `internal/config` imports only `errors`, `fmt`, `os`, and `gopkg.in/yaml.v3`; `sync`, `atomic`, channels, and goroutines do not appear in the source | `config.go:10-16`, all of `config.go` |
-| `Load` | Each call constructs a new `Default()` first, and no `Config` instance is shared between calls | `config.go:193-194`, `config.go:263` |
-| Configuration injection | During startup, `*Config` is injected into `Engine` and `dispatch.Server` and held as a field | `cmd/openfield/main.go:89`, `cmd/openfield/main.go:100`, `internal/game/engine.go:72`, `internal/dispatch/server.go:327` |
+| Package-level state | `config.go` imports `errors`, `fmt`, `os`, and `gopkg.in/yaml.v3`, while `config_save.go` also imports `bytes`, `path/filepath`, and `strings`; neither file uses `sync`, `atomic`, channels, or goroutines | `config.go:10-14`, `config_save.go:16-24` |
+| `Load` | Each call constructs a new `Default()` first, and no `Config` instance is shared between calls | `config.go:198-199`, `config.go:269` |
+| Configuration injection | During startup, `*Config` is injected into `Engine` and `dispatch.Server` and held as a field | `cmd/openfield/main.go:131`, `cmd/openfield/main.go:135`, `internal/game/engine.go:72`, `internal/dispatch/server.go:327` |
 | Test snapshots | Tests directly rewrite `*Config` fields to build snapshots | `internal/game/commerce_generic_test.go:426-429`, `internal/game/mail_energy_test.go:45` |
 
 There are no locked objects or lock ordering; no lock protection or atomic replacement of `*Config` appears in the source
@@ -350,18 +363,19 @@ There are no locked objects or lock ordering; no lock protection or atomic repla
 
 | Invariant | Implementation | Source |
 | --- | --- | --- |
-| A loading failure does not return a partially filled configuration | Both `ReadFile` failures and `yaml.Unmarshal` failures return `nil, err` | `config.go:272`, `config.go:274-276` |
-| Keys absent from YAML retain their defaults | The deserialization target is `cfg` already filled by `Default()` | `config.go:263`, `config.go:274` |
-| Empty path and missing file follow the same default configuration | Both branches return `Default()` without an error | `config.go:264-266`, `config.go:269-271` |
-| `CurrentVersion()` does not produce a trailing underscore for an empty `PatchVersion` | The empty-value branch returns `ProgramVersion` directly | `config.go:284-287` |
-| The three code-reward types share the same default values | All three default elements have `ItemID: 101` and `Count: 100` | `config.go:240-242` |
-| A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:249`, `internal/console/i18n.go:43` |
-| `update_check` is on by default | `UpdateCheckConfig` defaults to `Enabled: true`, and only an explicit `false` calls `Check` with empty URLs to stay silent; an unknown version still prints a prompt | `config.go:252-254`, `cmd/openfield/main.go:96-99` |
+| A loading failure does not return a partially filled configuration | Both `ReadFile` failures and `yaml.Unmarshal` failures return `nil, err` | `config.go:278`, `config.go:280-282` |
+| Keys absent from YAML retain their defaults | The deserialization target is `cfg` already filled by `Default()` | `config.go:269`, `config.go:280` |
+| Empty path and missing file follow the same default configuration | Both branches return `Default()` without an error | `config.go:270-272`, `config.go:273-279` |
+| `CurrentVersion()` does not produce a trailing underscore for an empty `PatchVersion` | The empty-value branch returns `ProgramVersion` directly | `config.go:290-293` |
+| The three code-reward types share the same default values | All three default elements have `ItemID: 101` and `Count: 100` | `config.go:245-247` |
+| A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:256`, `internal/console/i18n.go:43` |
+| A failed write-back does not lose the current session language | `cmdLanguage` calls `lang.set` first and then the saver, so the error affects only the receipt | `internal/console/console.go:578-587` |
+| `update_check` is on by default | `UpdateCheckConfig` defaults to `Enabled: true`, and only an explicit `false` calls `Check` with empty URLs to stay silent; an unknown version still prints a prompt | `config.go:257-259`, `cmd/openfield/main.go:124-128` |
 | API failure falls back to the release page | When the built-in API fails, `internal/updatecheck` takes the tag directly from the `Location` path of a 3xx response without requesting the target HTML page; the API and fallback each have a 5-second timeout and write one result log line | `internal/updatecheck/check.go`, `internal/updatecheck/fetch.go` |
 
 ## 7. Associated Tests and Acceptance Commands
 
-The `internal/config/` directory contains `config.go` and `config_test.go`, where the latter verifies the default values and YAML loading results of `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
+The `internal/config/` directory contains `config.go`, `config_save.go`, and their tests, covering defaults, YAML loading, and language write-back for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
 
 | Test Function | What It Verifies | Command |
 | --- | --- | --- |
@@ -376,5 +390,8 @@ The `internal/config/` directory contains `config.go` and `config_test.go`, wher
 | `TestMemorialSupplyMailEnabledKeepsAllItemsMail` | When `MemorialSupplyMail` is `true`, the all-items supply mail is kept | `go test ./internal/game -run TestMemorialSupplyMailEnabledKeepsAllItemsMail -count=1` |
 | `TestConsoleLanguageDefault` | `Default()` has `Console.Language` set to `en-US` | `go test ./internal/config -run TestConsoleLanguageDefault -count=1` |
 | `TestConsoleLanguageFromYAML` | Loading results for explicit YAML values, a missing section, and an empty value | `go test ./internal/config -run TestConsoleLanguageFromYAML -count=1` |
-| `TestUpdateCheckDefault` | `Default()` has `UpdateCheck.Enabled` set to `false` and `UpdateCheck.URL` empty | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
+| `TestSaveConsoleLanguagePreservesExistingDocument` | Write-back updates `console.language` while keeping comments, other fields, and top-level order | `go test ./internal/config -run TestSaveConsoleLanguagePreservesExistingDocument -count=1` |
+| `TestSaveConsoleLanguageAddsMissingSectionAndKey` | A missing `console` section or `language` key is filled in | `go test ./internal/config -run TestSaveConsoleLanguageAddsMissingSectionAndKey -count=1` |
+| `TestSaveConsoleLanguageHandlesMissingOrEmptyFile` | A missing or empty target creates a minimal configuration that `Load` can read | `go test ./internal/config -run TestSaveConsoleLanguageHandlesMissingOrEmptyFile -count=1` |
+| `TestUpdateCheckDefault` | `Default()` has `UpdateCheck.Enabled` set to `true` | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
 | `TestUpdateCheckFromYAML` | Loading results for explicit `update_check` false and true values, a missing section, and ignored legacy URL keys | `go test ./internal/config -run TestUpdateCheckFromYAML -count=1` |
