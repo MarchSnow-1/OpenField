@@ -1,12 +1,14 @@
 // 本文件提供启动期版本更新检查的日志型入口，任何分支只写一条日志且不返回错误
 // 版本为 dev 时表示未注入版本号，此时不发起请求，只提示自行检查更新
 // 先请求 API 地址，失败时再请求发布页地址，两者都不可用或都失败时才记一条日志，不做重试
+// API 与发布页各自使用 DefaultTimeout 创建子超时，API 超时不占用发布页回退的剩余时间
 // 两个检查地址由同一仓库常量拼出且只在源码中出现一次，CheckDefault 供生产调用，Check 供测试注入假地址
 // 所有日志按 i18n.Language 渲染单语，不再把中文与英文拼在同一行
 //
 // This file provides the log-only entry point for the startup version update check, and every branch writes at most one log line without returning an error
 // A dev version means no version was injected, so no request is made and the log only prompts a manual check
 // It tries the API URL first and falls back to the release page URL on failure, and writes one log line only when both are unavailable or both fail, with no retry
+// The API and release page each get their own DefaultTimeout child context, so an API timeout does not consume the fallback's remaining time
 // Both endpoints are derived from one repository constant that appears once in the source, CheckDefault serves production and Check lets tests inject fake URLs
 // Every log line is rendered in a single language selected by i18n.Language, without concatenating Chinese and English
 package updatecheck
@@ -20,10 +22,10 @@ import (
 	"openfield/internal/i18n"
 )
 
-// DefaultTimeout 是单次更新检查的短超时，仅覆盖一次请求
+// DefaultTimeout 是单次更新检查请求的短超时，API 与发布页各自独立计时
 //
-// DefaultTimeout is the short timeout of a single update check and covers exactly one request
-const DefaultTimeout = 3 * time.Second
+// DefaultTimeout is the short timeout of one update check request, and the API and release page are timed independently
+const DefaultTimeout = 5 * time.Second
 
 // DevVersion 是未通过 -ldflags 注入版本时 main.version 的默认值
 //
@@ -83,24 +85,25 @@ func Check(ctx context.Context, url, pageURL, current, language string, logf Log
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, DefaultTimeout)
-	defer cancel()
-
 	client := &http.Client{Timeout: DefaultTimeout}
 
 	var latest string
 	var err error
 	if url != "" {
-		latest, err = Fetch(ctx, client, url)
+		apiCtx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+		latest, err = Fetch(apiCtx, client, url)
+		cancel()
 	}
 	if err != nil || url == "" {
-		if pageURL == "" || ctx.Err() != nil {
+		if pageURL == "" {
 			if err != nil {
 				logf("%s", render(lang, "check_skipped", err))
 			}
 			return
 		}
-		latest, err = FetchTagFromReleasePage(ctx, client, pageURL)
+		pageCtx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+		latest, err = FetchTagFromReleasePage(pageCtx, client, pageURL)
+		cancel()
 		if err != nil {
 			logf("%s", render(lang, "check_skipped", err))
 			return
