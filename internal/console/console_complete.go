@@ -24,20 +24,22 @@ const completionMaxDistance = 3
 //
 // commandAliases normalizes command aliases to primary names so the catalog can be looked up by one key
 var commandAliases = map[string]string{
-	"?":      "help",
-	"list":   "online",
-	"acc":    "account",
-	"status": "tps",
-	"exit":   "quit",
-	"stop":   "quit",
-	"lang":   "language",
+	"?":           "help",
+	"list":        "online",
+	"acc":         "account",
+	"status":      "tps",
+	"exit":        "quit",
+	"stop":        "quit",
+	"lang":        "language",
+	"perms":       "perm",
+	"permissions": "perm",
 }
 
 // completionCatalog 描述每个主命令在第二个词位置可补全的取值
 //
 // completionCatalog describes the values that can be completed at the second word of each primary command
 var completionCatalog = map[string][]string{
-	"help":       {"give", "tp", "ls", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "acc", "photoreset", "status", "exit", "stop"},
+	"help":       {"give", "tp", "ls", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "acc", "photoreset", "status", "exit", "stop", "op", "deop", "perm", "perms", "permissions"},
 	"online":     {},
 	"give":       {"all"},
 	"tp":         {"world", "channel", "ch", "list", "worlds", "scenes", "all"},
@@ -45,6 +47,9 @@ var completionCatalog = map[string][]string{
 	"account":    {"create", "add", "del", "delete", "rm", "change", "passwd", "pwd", "list", "ls"},
 	"photo":      {"reset", "all"},
 	"photoreset": {"all"},
+	"op":         {},
+	"deop":       {},
+	"perm":       {},
 	"tps":        {},
 	"debug":      {"on", "off", "true", "false", "enable", "disable"},
 	"language":   {string(LangZhHans), string(LangEnUS)},
