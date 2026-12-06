@@ -77,7 +77,7 @@ OpenField 不内置协议数据, 未提供外部 OFPD 容器时服务端会拒�
 .\ofpd-parser.exe -client "C:\path\to\OverField" -out .\tables.ofpd
 ```
 
-3. 启动 OpenField 时通过 `-tables` 参数传入容器路径, 或在 `configs/config.yaml` 中填写 `server.tables_path`（两者同时设置时 `-tables` 优先）
+3. 将 `tables.ofpd` 放在 OpenField 运行根目录即可自动读取, 也可自定义路径; 读取优先级为 `-tables` > `server.tables_path`（`configs/config.yaml`）> `./tables.ofpd`
 
 > [!NOTE]
 > 当前构建基于 OFPD `v1.1.0`, 兼容大于等于 `v1.1.0` 且小于 `v2.0.0` 的全部版本; 容器格式细节与通用打包工具 `cmd/ofpack` 用法见 [protocoldata/README_zh-Hans.md](protocoldata/README_zh-Hans.md)

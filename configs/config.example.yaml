@@ -9,9 +9,9 @@ server:
   server_id: "31000"
   program_version: "2026-10-24-12-00-58"
   patch_version: "2026-11-25-17-28-12"
-  # 协议数据容器路径；本项与 -tables 都为空时服务端拒绝启动，-tables 优先于此项
+  # 协议数据容器路径；本项与 -tables 都为空时默认尝试读取当前目录下的 ./tables.ofpd，-tables 优先于此项
   #
-  # Protocol data container path; the server refuses to start when this and -tables are both empty, and -tables takes precedence
+  # Protocol data container path; defaults to ./tables.ofpd in the working directory when both this and -tables are empty, and -tables takes precedence
   tables_path: ""
   memorial_mode: true
   open_gm: false

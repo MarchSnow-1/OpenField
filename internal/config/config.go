@@ -91,9 +91,9 @@ type ServerConfig struct {
 	ServerID       string `yaml:"server_id"`
 	ProgramVersion string `yaml:"program_version"`
 	PatchVersion   string `yaml:"patch_version"`
-	// TablesPath 指定协议数据容器路径，空值时必须由 -tables 提供，否则服务端拒绝启动
+	// TablesPath 指定协议数据容器路径，与 -tables 均为空时默认尝试读取当前目录下的 ./tables.ofpd
 	//
-	// TablesPath names the protocol data container, and the server refuses to start when both it and -tables are empty
+	// TablesPath names the protocol data container, defaulting to ./tables.ofpd in the working directory when both it and -tables are empty
 	TablesPath   string `yaml:"tables_path"`
 	MemorialMode bool   `yaml:"memorial_mode"`
 	OpenGM       bool   `yaml:"open_gm"`

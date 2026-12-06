@@ -84,6 +84,9 @@ func main() {
 	if tablesPath == "" {
 		tablesPath = cfg.Server.TablesPath
 	}
+	if tablesPath == "" {
+		tablesPath = defaultTablesPath
+	}
 	reg, tables, data := loadStaticData(tablesPath)
 	game.SetSharedProtocolData(data)
 
@@ -166,20 +169,22 @@ func main() {
 
 var asyncLogger *asynclog.Writer
 
+const defaultTablesPath = "./tables.ofpd"
+
 // loadStaticData 按 tablesPath 加载协议数据容器并构造注册表与静态表
-// tablesPath 为空时直接退出，非空时只读取该路径，失败时直接退出且不回退
+// tablesPath 为空时默认读取当前工作目录下的 ./tables.ofpd，加载失败时直接退出且不回退
 // 启动期只解码容器，不生成协议数据
 //
 // loadStaticData loads the protocol data container selected by tablesPath and builds the registry and static tables
-// An empty tablesPath exits immediately, while a non-empty path is read exclusively and a failure exits without fallback
+// An empty tablesPath defaults to ./tables.ofpd in the working directory, and a load failure exits without fallback
 // Startup only decodes the container; it does not generate protocol data
 func loadStaticData(tablesPath string) (*protocol.Registry, *gamedata.Tables, *protocoldata.Data) {
 	if tablesPath == "" {
-		fatalStartup("no protocol data container provided; pass -tables <path> or set server.tables_path")
+		tablesPath = defaultTablesPath
 	}
 	data, err := protocoldata.LoadFrom(tablesPath)
 	if err != nil {
-		fatalStartup("load protocol data: %v", err)
+		fatalStartup("load protocol data (%s): %v; place tables.ofpd in the working directory, pass -tables <path>, or set server.tables_path", tablesPath, err)
 	}
 	if err := protocoldata.CheckSupported(data.FormatVersion()); err != nil {
 		fatalStartup("%v", err)
