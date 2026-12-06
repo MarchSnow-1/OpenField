@@ -27,6 +27,25 @@ jobs:
           npx auto-changelog-plus --starting-version ${{ github.ref_name }}
           sed -i '1,4d' CHANGELOG.md
 
+          # 从 protocoldata/protocoldata.go 读取本构建目标 OFPD 容器版本，并插入到 Release 正文顶部
+          # Read the target OFPD container version from protocoldata/protocoldata.go and prepend a notice to the Release notes
+          OFPD_VER=$(sed -nE 's/^[[:space:]]*ContainerFormat[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"/\1/p' protocoldata/protocoldata.go | head -n 1)
+          if [ -z "$OFPD_VER" ]; then
+            echo "failed to read ContainerFormat from protocoldata/protocoldata.go" >&2
+            exit 1
+          fi
+          OFPD_MAJOR=${OFPD_VER%%.*}
+          OFPD_NEXT_MAJOR="$((OFPD_MAJOR + 1)).0.0"
+
+          {
+            echo "> [!NOTE]"
+            echo "> **OFPD Container**: This release is based on OFPD \`v${OFPD_VER}\` (compatible with \`>= v${OFPD_VER}\` and \`< v${OFPD_NEXT_MAJOR}\`)"
+            echo ">"
+            echo "> **OFPD 容器**：本版本基于 OFPD \`v${OFPD_VER}\` 构建（兼容 \`>= v${OFPD_VER}\` 且 \`< v${OFPD_NEXT_MAJOR}\`）"
+            echo ""
+            cat CHANGELOG.md
+          } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+
       - name: Upload changelog
         uses: actions/upload-artifact@v4
         with:
