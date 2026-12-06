@@ -32,13 +32,14 @@ var commandAliases = map[string]string{
 	"status": "tps",
 	"exit":   "quit",
 	"stop":   "quit",
+	"lang":   "language",
 }
 
 // completionCatalog 描述每个主命令在第二个词位置可补全的取值
 //
 // completionCatalog describes the values that can be completed at the second word of each primary command
 var completionCatalog = map[string][]string{
-	"help":       {"give", "tp", "scenes", "items", "account", "photo", "tps", "debug", "quit", "online", "worlds", "find", "acc", "photoreset", "status", "exit", "stop"},
+	"help":       {"give", "tp", "scenes", "items", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "worlds", "find", "acc", "photoreset", "status", "exit", "stop"},
 	"online":     {},
 	"give":       {"all"},
 	"tp":         {"world", "channel", "ch", "list", "worlds", "scenes", "all"},
@@ -49,6 +50,7 @@ var completionCatalog = map[string][]string{
 	"photoreset": {"all"},
 	"tps":        {},
 	"debug":      {"on", "off", "true", "false", "enable", "disable"},
+	"language":   {string(LangZhHans), string(LangEnUS)},
 	"quit":       {},
 }
 
