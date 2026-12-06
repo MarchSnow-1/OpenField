@@ -189,7 +189,7 @@ func loadStaticData(tablesPath string) (*protocol.Registry, *gamedata.Tables, *p
 	if err := protocoldata.CheckSupported(data.FormatVersion()); err != nil {
 		fatalStartup("%v", err)
 	}
-	log.Printf("[protocoldata] container %s format=%s producer=%s source=%s", tablesPath, data.FormatVersion(), valueOrUnknown(data.ProducerVersion()), valueOrUnknown(data.SourceVersion()))
+	log.Printf("[protocoldata] container %s target=%s format=%s producer=%s source=%s", tablesPath, protocoldata.ContainerFormat, data.FormatVersion(), valueOrUnknown(data.ProducerVersion()), valueOrUnknown(data.SourceVersion()))
 	reg, err := protocol.LoadRegistryBytes(data.NetDescriptors())
 	if err != nil {
 		fatalStartup("load protocol descriptors: %v", err)
