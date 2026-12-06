@@ -31,6 +31,7 @@ import (
 	"openfield/internal/game"
 	"openfield/internal/gamedata"
 	"openfield/internal/netx"
+	"openfield/internal/permission"
 	"openfield/internal/protocol"
 	"openfield/internal/store"
 	"openfield/internal/updatecheck"
@@ -109,6 +110,12 @@ func main() {
 		log.Fatalf("open storage (%s): %v", cfg.Storage.Driver, err)
 	}
 	defer st.Close()
+	permManager := permission.New(st)
+	for _, uid := range cfg.Permission.BootstrapAdminUIDs {
+		if err := permManager.Grant(ctx, uid, permission.RootNodeID); err != nil {
+			log.Printf("[permission] bootstrap admin uid=%d: %v", uid, err)
+		}
+	}
 
 	log.Printf("[openfield] %s starting (opcodes=%d, items=%d, chars=%d, gachas=%d, shops=%d, storage=%s, region=%s, version=%s)",
 		version, len(reg.ByMsgID), len(tables.Items), len(tables.Characters), len(tables.Gachas), len(tables.Shops),
@@ -154,7 +161,7 @@ func main() {
 		startService("log-tcp", logTCP.Start)
 	}
 
-	cons := console.NewWithLanguage(engine, cfg.Console.Language)
+	cons := console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)
 	cons.SetLanguageSaver(func(language string) error {
 		return config.SaveConsoleLanguage(*cfgPath, language)
 	})
