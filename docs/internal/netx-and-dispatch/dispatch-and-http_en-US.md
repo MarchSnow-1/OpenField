@@ -1,8 +1,8 @@
 # HTTP Dispatch, Console, and Protocol Registry
 
 > Source files: `internal/dispatch/server.go`, `internal/dispatch/tls.go`, `internal/console/console.go`, `internal/protocol/registry.go`
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-03
+> Baseline commit: `5f1717e`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -15,7 +15,7 @@
 | Mobile QuickSDK v2 compatibility routes | `internal/dispatch/server.go:436-447`, `internal/dispatch/server.go:961-1083` | 6 login and registration routes, initialization, online reporting, and the `/v2/` fallback |
 | Accounts and session tokens | `internal/dispatch/server.go:45-321` | `TokenStore` manages `UID`, `Username`, and `Token`; when `store.AccountStore` is injected, unified storage is used |
 | Local 443 HTTPS certificate | `internal/dispatch/tls.go:25-94` | Loads existing certificate files when present; otherwise generates a self-signed ECDSA certificate and writes it to disk |
-| Interactive console | `internal/console/console.go:46-157` | `Console.Execute` dispatches the help, give, online, tp, scenes, items, account, photo, tps, debug, and quit commands |
+| Interactive console | `internal/console/console.go:133-169` | `Console.Execute` dispatches the help, give, online, tp, ls, account, photo, tps, debug, language, and quit commands |
 | Dynamic protocol registry | `internal/protocol/registry.go:48-377` | Loads FileDescriptorSet, builds bidirectional MsgID indexes, and encodes and decodes `PacketHead` and business payloads |
 
 ### 1.2 Scope of Non-Responsibility
@@ -65,9 +65,9 @@ The `AccountSession` definition is at `internal/dispatch/server.go:48-52`, and t
 | `Server` | `tokens` | `*TokenStore` | 328 | Used by OAuth login, token validation, and mobile login |
 | `Server` | `srv` | `*http.Server` | 329 | HTTP listener instance, with address `cfg.Dispatch.ListenAddr` (`server.go:345`) |
 | `Server` | `tlsSrv` | `*http.Server` | 330 | Constructed only when `cfg.Dispatch.OAuthListenAddr` is non-empty (`server.go:352-361`) |
-| `Console` | `target` | `Target` | 45 | Injected via `New(target)` (`console.go:56-61`); the 15 methods are defined at `internal/console/console.go:25-44` |
+| `Console` | `target` | `Target` | 45 | Injected via `New(target)` (`console.go:56-61`); the 17 methods are defined at `internal/console/console.go:25-43` |
 
-`Console`'s `Target` methods: `OnlinePlayers`, `GrantItem`, `GrantAllItems`, `TeleportPlayer`, `TeleportWorld`, `TeleportChannel`, `ListScenes`, `ResolveScene`, `SearchItems`, `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts`, `ServerStats`, and `ResetPhotoQuota` (`internal/console/console.go:26-43`)
+`Console`'s `Target` methods: `OnlinePlayers`, `GrantItem`, `GrantAllItems`, `TeleportPlayer`, `TeleportWorld`, `TeleportChannel`, `ListScenes`, `ListCharacters`, `ListItems`, `ResolveScene`, `SearchItems`, `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts`, `ServerStats`, and `ResetPhotoQuota` (`internal/console/console.go:25-43`)
 
 ### 2.3 Core Types of `protocol.Registry`
 
@@ -210,20 +210,21 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 
 | Command | Alias | Parameter Form | Dispatch Target | Basis |
 | --- | --- | --- | --- | --- |
-| `help` | `?` | `help [cmd]` | `cmdHelp`; subcommand queries `SearchItems` / `ListScenes` | `console.go:127-128`, `console.go:158-258` |
-| `online` | `list` | No parameters | `cmdOnline` → `OnlinePlayers` | `console.go:129-130`, `console.go:313-327` |
-| `give` | None | `give <uid\|all> <item_id\|all> [count]` | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` | `console.go:131-132`, `console.go:367-443` |
-| `tp` | None | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`, `TeleportWorld`, `TeleportChannel`, `TeleportPlayer`, `OnlinePlayers` | `console.go:133-134`, `console.go:444-531` |
-| `scenes` | `worlds` | `scenes [keyword]` | `cmdScenes` → `ListScenes` | `console.go:135-136`, `console.go:328-342` |
-| `items` | `find` | `items [keyword\|category] [limit]` | `cmdItems` → `SearchItems` | `console.go:137-138`, `console.go:343-366` |
-| `account` | `acc` | `create` / `del` / `change` / `list` subcommands | `cmdAccount` → `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts` | `console.go:139-140`, `console.go:552-631` |
-| `photo` | None | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:141-142`, `console.go:259-278` |
-| `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:167-144` |
-| `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:145-146`, `console.go:300-312` |
-| `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:147-148`, `console.go:279-299` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, overriding the configured value at runtime and falling back to the `en-US` default when unset or unrecognized | `console.go:149-150`, `console.go:532-543`, `i18n.go:39` |
-| `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:151-152`, `console.go:104-109` |
-| Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:153-155` |
+| `help` | `?` | `help [cmd]` | `cmdHelp`; subcommand queries `SearchItems` / `ListScenes` | `console.go:142-143`, `console.go:171-265` |
+| `online` | `list` | No parameters | `cmdOnline` → `OnlinePlayers` | `console.go:144-145`, `console.go:323-336` |
+| `give` | None | `give <uid\|all> <item_id\|all> [count]` | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` | `console.go:146-147`, `console.go:511-586` |
+| `tp` | None | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`, `TeleportWorld`, `TeleportChannel`, `TeleportPlayer`, `OnlinePlayers` | `console.go:148-149`, `console.go:588-643` |
+| `ls` | None | `ls <scene\|char\|item> [keyword] [page]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`, passing the current console language, with 20 entries per page | `console.go:150-151`, `console.go:363-509` |
+| `account` | `acc` | `create` / `del` / `change` / `list` subcommands | `cmdAccount` → `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts` | `console.go:152-153`, `console.go:696-774` |
+| `photo` | None | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:154-155`, `console.go:269-287` |
+| `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:156-157` |
+| `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:158-159`, `console.go:310-321` |
+| `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:160-161`, `console.go:289-308` |
+| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, overriding the configured value at runtime and falling back to the `en-US` default when unset or unrecognized | `console.go:162-163`, `console.go:676-687`, `i18n.go:39` |
+| `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:164-165`, `console.go:81-126` |
+| Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:166-167` |
+
+`ls` type aliases are normalized in `normalizeLSKind`, accepting scene/scenes, char/chars/character/characters, and item/items (`console.go:446-461`)
 
 ### 3.4 Public Registry Entry Points
 
@@ -247,8 +248,8 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 | Table Name / File | Primary Key | Purpose | Behavior When Missing |
 | --- | --- | --- | --- |
 | `NetDescriptors()` of the external OFPD container | No primary key; content is a `FileDescriptorSet` | `protocol.LoadRegistryBytes` constructs `ByMsgID`, `ByFullName`, and `PacketHeadD` | When `protocoldata.LoadFrom(tablesPath)` fails, `cmd/openfield/main.go:180` calls `fatalStartup` to exit; when the `PacketHead` descriptor is missing, `registry.go:160-162` returns an error and startup terminates as well |
-| `Item.bytes` | Item ID | The console's `items` / `help give` commands look up valid items; text at `console.go:167` and `console.go:355` | When `SearchItems` finds no match, it returns the prompt "please confirm that local Item.bytes is loaded" (`console.go:355`); `give` does not consult the table and passes the ID directly to `GrantItem` (`console.go:385-443`) |
-| Scene configuration | Scene ID | The console's `scenes` / `tp` commands resolve through `ListScenes` and `ResolveScene` | When `ListScenes` finds no match it returns "no matching world ..."; when `ResolveScene` misses, `tp` returns "unknown world" (`console.go:328-342`, `console.go:456-459`) |
+| `Item.bytes` | Item ID | The console's `ls item` command displays and searches valid items in the current language | `ListItems` uses `LocalizedItemName` and falls back to the default name; `give` does not consult the table and passes the ID directly to `GrantItem` (`console.go:422-439`, `console.go:511-586`) |
+| Scene and character configuration | Scene or character ID | The console's `ls scene` / `ls char` commands display and search in the current language, and `tp` resolves through `ResolveScene` | `ListScenes` and `ListCharacters` use the localized lookups and fall back to default names (`console.go:363-443`, `console.go:588-643`) |
 | Photo directory `PhotoDir` | Filenames (digits only or digits plus `.webp`) | The `/photo/` route serves static images | When the configuration is empty, the route is not registered (`server.go:453-458`); an invalid filename or missing file returns 404 (`server.go:673-694`) |
 
 ### 4.2 Runtime Configuration Fields

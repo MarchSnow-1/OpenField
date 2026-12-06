@@ -146,7 +146,7 @@ func (c *Console) runRaw(ctx context.Context, r io.Reader, file *os.File, fd int
 				draw()
 			case '\t':
 				text, caret := editor.Text(), editor.Caret()
-				comp := CompleteAtLocalized(text, caret, c.t("complete_item_keyword"))
+				comp := CompleteAt(text, caret)
 				next, nextCaret := ApplyCompletion(text, caret, comp)
 				if next != text {
 					editor.SetText(next)

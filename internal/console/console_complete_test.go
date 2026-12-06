@@ -52,7 +52,7 @@ func TestCompletionCandidatesGeneratedByPosition(t *testing.T) {
 
 func TestCompletionCandidatesIncludeAliases(t *testing.T) {
 	comp := CompleteAt("", 0)
-	for _, alias := range []string{"?", "list", "find", "acc", "worlds", "status", "exit", "stop"} {
+	for _, alias := range []string{"?", "list", "acc", "status", "exit", "stop"} {
 		if !containsValue(comp.Matches, alias) {
 			t.Errorf("command candidates missing alias %q", alias)
 		}
@@ -114,14 +114,15 @@ func TestCompletionNearestSuggestion(t *testing.T) {
 	}
 }
 
-func TestCompletionLocalizedItemKeyword(t *testing.T) {
-	zh := CompleteAtLocalized("items ", 6, render(LangZhHans, "complete_item_keyword"))
-	if !containsValue(zh.Matches, "抽卡") || containsValue(zh.Matches, "gacha") {
-		t.Fatalf("Chinese item candidates = %v", zh.Matches)
+func TestCompletionLSSubcommands(t *testing.T) {
+	comp := CompleteAt("ls ", 3)
+	for _, want := range []string{"scene", "char", "item"} {
+		if !containsValue(comp.Matches, want) {
+			t.Fatalf("ls candidates %v missing %q", comp.Matches, want)
+		}
 	}
-	en := CompleteAtLocalized("items ", 6, render(LangEnUS, "complete_item_keyword"))
-	if !containsValue(en.Matches, "gacha") || containsValue(en.Matches, "抽卡") {
-		t.Fatalf("English item candidates = %v", en.Matches)
+	if containsValue(comp.Matches, "scenes") || containsValue(comp.Matches, "items") {
+		t.Fatalf("ls candidates should list singular types only: %v", comp.Matches)
 	}
 }
 

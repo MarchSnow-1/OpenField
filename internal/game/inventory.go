@@ -993,10 +993,18 @@ type ItemSummary struct {
 	Quality uint32
 }
 
-// ListScenes 返回按 ID 升序排列的可用世界/场景列表；keyword 非空时按 ID、场景代码名或中文名过滤
+// CharacterSummary 描述可供控制台分页查询的角色摘要信息
 //
-// ListScenes returns available worlds/scenes sorted by ID, optionally filtered by keyword against ID, SceneName, or DisplayName
-func (e *Engine) ListScenes(keyword string) []SceneSummary {
+// CharacterSummary describes a character entry for console pagination
+type CharacterSummary struct {
+	ID   uint32
+	Name string
+}
+
+// ListScenes 返回按 ID 升序排列的可用世界/场景列表；keyword 非空时按 ID、场景代码名或指定语言名称过滤
+//
+// ListScenes returns available worlds/scenes sorted by ID, optionally filtered by keyword against ID, SceneName, or the requested-language name
+func (e *Engine) ListScenes(keyword, lang string) []SceneSummary {
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	var list []SceneSummary
 
@@ -1005,7 +1013,7 @@ func (e *Engine) ListScenes(keyword string) []SceneSummary {
 			list = append(list, SceneSummary{
 				ID:          sc.ID,
 				SceneName:   sc.SceneName,
-				DisplayName: sc.DisplayName,
+				DisplayName: e.tables.LocalizedSceneName(sc.ID, lang),
 				AreaID:      sc.AreaID,
 			})
 		}
@@ -1031,6 +1039,33 @@ func (e *Engine) ListScenes(keyword string) []SceneSummary {
 	return filtered
 }
 
+// ListCharacters 返回按 CharacterOrder 升序排列的已展示角色；keyword 非空时按 ID 或指定语言名称过滤
+// 默认只返回 IsShow 为 true 的角色，隐藏角色不进入控制台列表
+//
+// ListCharacters returns shown characters in CharacterOrder order, optionally filtered by ID or the requested-language name
+// Only entries whose IsShow is true are returned, so hidden characters stay out of the console list
+func (e *Engine) ListCharacters(keyword, lang string) []CharacterSummary {
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	if e.tables == nil {
+		return nil
+	}
+	out := make([]CharacterSummary, 0, len(e.tables.CharacterOrder))
+	for _, id := range e.tables.CharacterOrder {
+		def, ok := e.tables.Characters[id]
+		if !ok || !def.IsShow {
+			continue
+		}
+		name := e.tables.LocalizedCharacterName(def.ID, lang)
+		if kw != "" &&
+			!strings.Contains(strconv.FormatUint(uint64(def.ID), 10), kw) &&
+			!strings.Contains(strings.ToLower(name), kw) {
+			continue
+		}
+		out = append(out, CharacterSummary{ID: def.ID, Name: name})
+	}
+	return out
+}
+
 // ResolveScene 按数字 ID 或名称关键词解析目标世界/场景
 //
 // ResolveScene resolves a target world/scene by numeric ID or case-insensitive name match
@@ -1053,7 +1088,7 @@ func (e *Engine) ResolveScene(query string) (SceneSummary, bool) {
 		}
 		return SceneSummary{ID: id}, true
 	}
-	matches := e.ListScenes(q)
+	matches := e.ListScenes(q, "")
 	if len(matches) == 0 {
 		return SceneSummary{}, false
 	}
@@ -1087,32 +1122,69 @@ func (e *Engine) SearchItems(keyword string, limit int) []ItemSummary {
 	out := make([]ItemSummary, 0, limit)
 	for _, id := range ids {
 		def := e.tables.Items[id]
-		tagFull := gamedata.BagItemTagName(def.BagItemTag)
-		tagShort := strings.TrimPrefix(tagFull, "EBagItemTag_")
 		if kw == "" {
 			if def.BagItemTag != 9 && def.BagItemTag != 35 && def.BagItemTag != 32 {
 				continue
 			}
-		} else {
-			matched := strings.Contains(strconv.FormatUint(uint64(id), 10), kw) ||
-				strings.Contains(strings.ToLower(def.Name), kw) ||
-				strings.Contains(strings.ToLower(tagShort), kw) ||
-				strings.Contains(strings.ToLower(tagFull), kw)
-			if !matched {
-				continue
-			}
+		} else if !itemMatchesKeyword(def, def.Name, kw) {
+			continue
 		}
-		out = append(out, ItemSummary{
-			ID:      def.ID,
-			Name:    def.Name,
-			Tag:     tagShort,
-			Quality: def.Quality,
-		})
+		out = append(out, itemSummary(def, def.Name))
 		if len(out) >= limit {
 			break
 		}
 	}
 	return out
+}
+
+// ListItems 返回按 ID 升序排列的全部道具；keyword 非空时按 ID、指定语言名称或标签过滤
+//
+// ListItems returns every item in ascending ID order, optionally filtered by ID, the requested-language name, or tag
+func (e *Engine) ListItems(keyword, lang string) []ItemSummary {
+	if e.tables == nil || len(e.tables.Items) == 0 {
+		return nil
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	ids := make([]uint32, 0, len(e.tables.Items))
+	for id := range e.tables.Items {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+
+	out := make([]ItemSummary, 0, len(ids))
+	for _, id := range ids {
+		def := e.tables.Items[id]
+		name := e.tables.LocalizedItemName(def.ID, lang)
+		if kw != "" && !itemMatchesKeyword(def, name, kw) {
+			continue
+		}
+		out = append(out, itemSummary(def, name))
+	}
+	return out
+}
+
+// itemSummary 把静态道具定义转换为控制台展示摘要
+//
+// itemSummary converts a static item definition into the console summary
+func itemSummary(def gamedata.ItemDef, name string) ItemSummary {
+	return ItemSummary{
+		ID:      def.ID,
+		Name:    name,
+		Tag:     strings.TrimPrefix(gamedata.BagItemTagName(def.BagItemTag), "EBagItemTag_"),
+		Quality: def.Quality,
+	}
+}
+
+// itemMatchesKeyword 判断道具是否匹配 ID、展示名称或标签关键词，关键词已转为小写
+//
+// itemMatchesKeyword reports whether an item matches a lowercased ID, display name, or tag keyword
+func itemMatchesKeyword(def gamedata.ItemDef, name, kw string) bool {
+	tagFull := gamedata.BagItemTagName(def.BagItemTag)
+	tagShort := strings.TrimPrefix(tagFull, "EBagItemTag_")
+	return strings.Contains(strconv.FormatUint(uint64(def.ID), 10), kw) ||
+		strings.Contains(strings.ToLower(name), kw) ||
+		strings.Contains(strings.ToLower(tagShort), kw) ||
+		strings.Contains(strings.ToLower(tagFull), kw)
 }
 
 // TeleportWorld 将指定在线玩家传送至目标世界（保持当前频道不变，缺省为频道 1）

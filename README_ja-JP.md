@@ -80,7 +80,7 @@ OpenField はプロトコルデータを同梱しておらず、外部の OFPD �
 3. `tables.ofpd` を OpenField の作業ディレクトリに配置するか、カスタムパスを指定します。参照の優先順位は `-tables` > `server.tables_path`（`configs/config.yaml`）> `./tables.ofpd` です
 
 > [!NOTE]
-> このビルドは OFPD `v1.1.0` を基にしており、`v1.1.0` 以上 `v2.0.0` 未満のすべてのコンテナバージョンに対応します。形式の詳細と `cmd/ofpack` による汎用パッケージングについては [protocoldata/README_ja-JP.md](protocoldata/README_ja-JP.md) を参照してください
+> このビルドは OFPD `v1.2.0` を基にしており、`v1.2.0` 以上 `v2.0.0` 未満のすべてのコンテナバージョンに対応します。形式の詳細と `cmd/ofpack` による汎用パッケージングについては [protocoldata/README_ja-JP.md](protocoldata/README_ja-JP.md) を参照してください
 
 ### 1. 起動
 

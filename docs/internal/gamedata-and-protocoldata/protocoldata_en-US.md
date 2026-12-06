@@ -1,8 +1,8 @@
 # Protocol Data Container
 
 > Sources covered: `protocoldata/protocoldata.go`, `protocoldata/inspect.go`, `protocoldata/descriptors.go`, `protocoldata/rowjson.go`, `cmd/ofpack/main.go`
-> Verified against: `fbe8751`
-> Last verified: 2026-12-06
+> Verified against: `5f1717e`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -62,6 +62,8 @@ A varbytes value is a LEB128 length prefix followed by raw UTF-8 bytes
 
 The reader skips unknown section names and unknown section types, and unknown row fields are ignored as well
 
+Keys in the `texts` section may carry a BCP-47 language prefix such as `zh-Hans.StringItemText`, while an unprefixed key provides the default text
+
 ## 4. Exported Interface
 
 | Interface | Meaning |
@@ -91,7 +93,7 @@ The reader skips unknown section names and unknown section types, and unknown ro
 
 | Version | Meaning |
 | --- | --- |
-| `ContainerFormat` | The target version this build writes and requires, which is 1.1.0 |
+| `ContainerFormat` | The target version this build writes and requires, which is 1.2.0 |
 | `MinSupportedFormat` | The floor this build accepts, compatible only at or above it within the same major |
 | Semantic version | A different major is incompatible, a higher minor adds capability and a higher patch fixes behaviour |
 

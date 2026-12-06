@@ -80,7 +80,7 @@ OpenField does not bundle protocol data and refuses to start without an external
 3. Place `tables.ofpd` in the OpenField working directory, or specify a custom path; lookup priority is `-tables` > `server.tables_path` (`configs/config.yaml`) > `./tables.ofpd`
 
 > [!NOTE]
-> This build is based on OFPD `v1.1.0` and supports all container versions `>= v1.1.0` and `< v2.0.0`; see [protocoldata/README_en-US.md](protocoldata/README_en-US.md) for format details and generic packing with `cmd/ofpack`
+> This build is based on OFPD `v1.2.0` and supports all container versions `>= v1.2.0` and `< v2.0.0`; see [protocoldata/README_en-US.md](protocoldata/README_en-US.md) for format details and generic packing with `cmd/ofpack`
 
 ### 1. Launch
 

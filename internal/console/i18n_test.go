@@ -53,14 +53,14 @@ func TestRuntimeLanguageOverridesConfiguredValue(t *testing.T) {
 
 func TestLanguageSwitchAppliesToEveryCommandFamily(t *testing.T) {
 	c := console.NewWithLanguage(languageFixture(), "en-US")
-	for _, line := range []string{"help", "give", "tp", "photo reset nope", "account nope", "online", "tps"} {
+	for _, line := range []string{"help", "give", "tp", "ls scene", "ls char", "ls item", "photo reset nope", "account nope", "online", "tps"} {
 		out, _ := c.Execute(line)
 		if strings.Contains(out, "用法:") || strings.Contains(out, "无效") || strings.Contains(out, "当前没有在线玩家") {
 			t.Errorf("line %q produced Chinese output in en-US mode: %q", line, out)
 		}
 	}
 	c.Execute("language zh-Hans")
-	for _, line := range []string{"help", "give", "tp", "photo reset nope", "account nope", "online", "tps"} {
+	for _, line := range []string{"help", "give", "tp", "ls scene", "ls char", "ls item", "photo reset nope", "account nope", "online", "tps"} {
 		out, _ := c.Execute(line)
 		if strings.Contains(out, "Usage:") || strings.Contains(out, "Invalid ") || strings.Contains(out, "No players currently online") {
 			t.Errorf("line %q produced English output in zh-Hans mode: %q", line, out)

@@ -1,7 +1,7 @@
-// 本文件验证控制台 help、give、online、tp（切世界/切频道）、scenes、items、photo 与 quit 命令的参数校验、输出内容与调用行为
+// 本文件验证控制台 help、give、online、tp（切世界/切频道）、ls、photo 与 quit 命令的参数校验、输出内容与调用行为
 // 测试使用内存桩实现 Target 接口及 example 通用占位值，不依赖真实网络或外部数据库
 //
-// This file tests console help, give, online, tp (world/channel), scenes, items, photo, and quit argument validation, output formatting, and target delegation
+// This file tests console help, give, online, tp (world/channel), ls, photo, and quit argument validation, output formatting, and target delegation
 // Tests use an in-memory stub implementing Target with generic example fixtures
 package console_test
 
@@ -21,7 +21,11 @@ type stubTarget struct {
 	lastWorld   [2]uint32
 	lastChannel [2]uint32
 	scenes      []game.SceneSummary
+	characters  []game.CharacterSummary
 	items       []game.ItemSummary
+	sceneNames  map[string]map[uint32]string
+	charNames   map[string]map[uint32]string
+	itemNames   map[string]map[uint32]string
 	photoResets []uint32
 	photoErr    error
 	allGrants   [][2]int64
@@ -67,14 +71,12 @@ func (s *stubTarget) TeleportChannel(playerID, channelID uint32) error {
 	return nil
 }
 
-func (s *stubTarget) ListScenes(keyword string) []game.SceneSummary {
-	if keyword == "" {
-		return s.scenes
-	}
+func (s *stubTarget) ListScenes(keyword, lang string) []game.SceneSummary {
 	kw := strings.ToLower(keyword)
 	var out []game.SceneSummary
 	for _, sc := range s.scenes {
-		if strings.Contains(strings.ToLower(sc.DisplayName), kw) ||
+		sc.DisplayName = stubLocalizedName(s.sceneNames, sc.ID, lang, sc.DisplayName)
+		if kw == "" || strings.Contains(strings.ToLower(sc.DisplayName), kw) ||
 			strings.Contains(strings.ToLower(sc.SceneName), kw) ||
 			strings.Contains(strconv.FormatUint(uint64(sc.ID), 10), kw) {
 			out = append(out, sc)
@@ -83,8 +85,44 @@ func (s *stubTarget) ListScenes(keyword string) []game.SceneSummary {
 	return out
 }
 
+func (s *stubTarget) ListCharacters(keyword, lang string) []game.CharacterSummary {
+	kw := strings.ToLower(keyword)
+	var out []game.CharacterSummary
+	for _, ch := range s.characters {
+		ch.Name = stubLocalizedName(s.charNames, ch.ID, lang, ch.Name)
+		if kw == "" || strings.Contains(strings.ToLower(ch.Name), kw) ||
+			strings.Contains(strconv.FormatUint(uint64(ch.ID), 10), kw) {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+func (s *stubTarget) ListItems(keyword, lang string) []game.ItemSummary {
+	kw := strings.ToLower(keyword)
+	var out []game.ItemSummary
+	for _, it := range s.items {
+		it.Name = stubLocalizedName(s.itemNames, it.ID, lang, it.Name)
+		if kw == "" || strings.Contains(strings.ToLower(it.Name), kw) ||
+			strings.Contains(strings.ToLower(it.Tag), kw) ||
+			strings.Contains(strconv.FormatUint(uint64(it.ID), 10), kw) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func stubLocalizedName(overrides map[string]map[uint32]string, id uint32, lang, fallback string) string {
+	if names, ok := overrides[lang]; ok {
+		if name, ok := names[id]; ok {
+			return name
+		}
+	}
+	return fallback
+}
+
 func (s *stubTarget) ResolveScene(query string) (game.SceneSummary, bool) {
-	matches := s.ListScenes(query)
+	matches := s.ListScenes(query, "")
 	if len(matches) == 0 {
 		return game.SceneSummary{}, false
 	}
@@ -166,12 +204,12 @@ func TestConsoleHelpGiveAndQuit(t *testing.T) {
 		t.Fatalf("expected scene list in help tp output: %q", out)
 	}
 
-	out, quit = c.Execute("scenes")
+	out, quit = c.Execute("ls scene")
 	if quit || !strings.Contains(out, "9999") {
 		t.Fatalf("unexpected scenes output: %q", out)
 	}
 
-	out, quit = c.Execute("items currency")
+	out, quit = c.Execute("ls item currency")
 	if quit || !strings.Contains(out, "ExampleCoin") {
 		t.Fatalf("unexpected items output: %q", out)
 	}

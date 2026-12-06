@@ -1,8 +1,8 @@
 # 协议数据容器
 
 > 覆盖源码：`protocoldata/protocoldata.go`、`protocoldata/inspect.go`、`protocoldata/descriptors.go`、`protocoldata/rowjson.go`、`cmd/ofpack/main.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-06
+> 核对基线：`5f1717e`
+> 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
 
@@ -62,6 +62,8 @@
 
 读取端跳过未知段名与未知段类型，行内未知字段同样忽略
 
+`texts` 段的键可带 BCP-47 语言前缀，例如 `zh-Hans.StringItemText`；无前缀键作为默认文本
+
 ## 4. 导出接口
 
 | 接口 | 说明 |
@@ -91,7 +93,7 @@
 
 | 版本 | 含义 |
 | --- | --- |
-| `ContainerFormat` | 本构建写入并要求的目标版本，为 1.1.0 |
+| `ContainerFormat` | 本构建写入并要求的目标版本，为 1.2.0 |
 | `MinSupportedFormat` | 本构建接受的格式下限，同主版本内不低于它才兼容 |
 | 语义化版本 | 主版本不同不兼容，次版本升高表示新增能力，修订版本升高表示修正 |
 
