@@ -1,8 +1,8 @@
 # 控制台国际化
 
 > 覆盖源码：`internal/console/console.go`、`internal/console/i18n.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-05
+> 核对基线：`303bbe1`
+> 最后核对：2026-12-07
 
 ## 1. 模块定位
 
@@ -14,11 +14,11 @@
 
 | 事实 | 源码依据 |
 | --- | --- |
-| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 141 条 | `internal/console/i18n.go:107`、`internal/console/i18n.go:276` |
+| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 144 条 | `internal/console/i18n.go:99`、`internal/console/i18n.go:272` |
 | 两张表共用同一套键名，缺失键在单测中报错 | `internal/console/i18n_internal_test.go:22` |
-| 中英条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:16`、`internal/console/console_language_test.go:116` |
+| 中英条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:16`、`internal/console/console_language_test.go:123` |
 | `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:72`、`internal/console/i18n.go:68` |
-| 启动时横幅、帮助、用法、错误与成功回执均来自查表 | `internal/console/console.go:81`、`internal/console/console.go:158-631` |
+| 启动时横幅、帮助、用法、错误与成功回执均来自查表 | `internal/console/console.go:81`、`internal/console/console.go:140-644` |
 
 新增或删除文案时必须同时修改两张表，并保持键名与占位符一致
 
@@ -29,7 +29,7 @@
 | 中文 | `zh-Hans` | 仅中文条目 |
 | 英文 | `en-US` | 仅英文条目 |
 
-`ResolveLanguage` 接受大小写不敏感的别名，常见缩写按对应语言处理，空串与未支持的值回落到 `en-US`（`internal/console/i18n.go:39`）
+`ResolveLanguage` 接受大小写不敏感的别名，常见缩写按对应语言处理，空串与未支持的值回落到 `en-US`（`internal/console/i18n.go:33-42`）
 
 `bilingual`、`both`、`dual` 现在都属于未支持值，由 `ResolveLanguage` 回落到 `en-US`
 
@@ -39,7 +39,7 @@
 
 `New` 按默认的 `en-US` 构造控制台，供不读取配置的测试与调用方使用（`internal/console/console.go:56`）
 
-运行时语言状态由读写锁保护，切换与并发命令调用不会相互覆盖（`internal/console/i18n.go:87`）
+运行时语言状态由读写锁保护，切换与并发命令调用不会相互覆盖（`internal/console/i18n.go:79-94`）
 
 ## 4. `language` 命令
 
@@ -50,9 +50,11 @@
 | `language en-US` | 切换到仅英文输出 |
 | `language <其他>` | 返回未支持提示并保持当前语言不变 |
 
-命令别名为 `lang`，分派分支加在 `debug` 之后且不重排既有 case（`internal/console/console.go:149`）
+命令别名为 `lang`，分派分支加在 `debug` 之后且不重排既有 case（`internal/console/console.go:162`）
 
-`help language` 给出取值说明与优先级说明，根帮助列表同步加入该命令（`internal/console/console.go:158`）
+`help language` 给出取值说明与优先级说明，根帮助列表同步加入该命令（`internal/console/console.go:258-264`）
+
+补全候选复用同一组语言常量：首词包含 `language` 与 `lang`，参数位置给出 `zh-Hans`/`en-US`（`internal/console/console_complete.go:35-53`）
 
 ## 5. 关联测试与验收命令
 
@@ -64,6 +66,8 @@
 | `TestLanguageSwitchAppliesToEveryCommandFamily` | 切换后各命令族输出语言一致 | `go test ./internal/console -run TestLanguageSwitchAppliesToEveryCommandFamily -count=1` |
 | `TestEmptyAndUnsupportedLanguageFallback` | 空值与未支持取值的安全回落 | `go test ./internal/console -run TestEmptyAndUnsupportedLanguageFallback -count=1` |
 | `TestResolveLanguageFallback` | `bilingual` 等取值回落到 `en-US` | `go test ./internal/console -run TestResolveLanguageFallback -count=1` |
+| `TestCompletionLanguageCommandAndValues` | `language`/`lang` 命令名与语言参数补全 | `go test ./internal/console -run TestCompletionLanguageCommandAndValues -count=1` |
+| `TestScenesOutputFollowsLanguage` | `scenes` 标题、列头与空结果跟随当前语言 | `go test ./internal/console -run TestScenesOutputFollowsLanguage -count=1` |
 | `TestConsoleLanguageDefault` | 配置默认值为 `en-US` | `go test ./internal/config -run TestConsoleLanguageDefault -count=1` |
 
 配套配置说明见 `docs/internal/config-and-store/config_zh-Hans.md`，命令入口见 `docs/internal/netx-and-dispatch/dispatch-and-http_zh-Hans.md`
