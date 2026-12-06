@@ -58,7 +58,7 @@ Item, character, and equipment indexes
 | Field | Type | Source table | Purpose |
 | --- | --- | --- | --- |
 | `Items` | `map[uint32]ItemDef` | `Item.Item` | Item definitions; `Name` is backfilled from a text section (`gamedata.go:783-801`, `gamedata.go:2152-2160`) |
-| `Characters` | `map[uint32]CharacterDef` | `Character.Character` | Static character templates (`gamedata.go:803-831`) |
+| `Characters` | `map[uint32]CharacterDef` | `Character.Character` | Static character templates, with `Name` backfilled from `StringItemText` by `NameID` (`gamedata.go:836-864`, `gamedata.go:2288-2306`) |
 | `CharacterOrder` | `[]uint32` | `Character.Character` | Ascending list of character IDs (`gamedata.go:828-830`) |
 | `CharacterAchieveRewards` | `map[uint32]CharacterAchieveRewardDef` | `Character.CharacterAchieveReward` | Character medal reward configuration (`gamedata.go:833-856`) |
 | `Weapons` | `map[uint32]WeaponDef` | `Weapon.Weapon` | Indexed by weapon ID (`gamedata.go:858-883`) |
@@ -165,7 +165,7 @@ Activity and life-profession indexes
 | Type | Line number | Fields (field name: type) |
 | --- | --- | --- |
 | `ItemDef` | 38-47 | `ID: uint32`, `TextID: uint32`, `Name: string`, `RelateID: uint32`, `Quality: uint32`, `StackCount: uint32`, `BagItemTag: int32`, `UITag: int32` |
-| `CharacterDef` | 52-66 | `ID: uint32`, `ItemID: uint32`, `RuleID: uint32`, `HatID: uint32`, `HairID: uint32`, `ClothID: uint32`, `OrnID: uint32`, `DefaultWeaponID: uint32`, `SpellIDs: []uint32`, `SexType: int32`, `IsShow: bool`, `CharacterAchieveID: uint32`, `AchieveRewardID: uint32` |
+| `CharacterDef` | 52-67 | `ID: uint32`, `Name: string`, `ItemID: uint32`, `RuleID: uint32`, `HatID: uint32`, `HairID: uint32`, `ClothID: uint32`, `OrnID: uint32`, `DefaultWeaponID: uint32`, `SpellIDs: []uint32`, `SexType: int32`, `IsShow: bool`, `CharacterAchieveID: uint32`, `AchieveRewardID: uint32` |
 | `CharacterAchieveRewardEntry` | 71-79 | `Num: uint32`, `UIIndex: uint32`, `UnlockItemID: uint32`, `UnlockItemCount: uint32`, `RewardItemID: uint32`, `RewardItemCount: uint32`, `NewRewardPriceType: uint32` |
 | `CharacterAchieveRewardDef` | 84-87 | `ID: uint32`, `Items: []CharacterAchieveRewardEntry` |
 | `WeaponDef` | 92-98 | `ID: uint32`, `ItemID: uint32`, `Durability: uint32`, `SystemType: int32`, `WeaponType: int32` |
@@ -272,7 +272,7 @@ This module has no protocol entry points; there are no MsgID constants or protoc
 | Loading function | Signature | Line number |
 | --- | --- | --- |
 | `loadItems` | `func (t *Tables) loadItems()` | 782-801 |
-| `loadCharacters` | `func (t *Tables) loadCharacters()` | 803-831 |
+| `loadCharacters` | `func (t *Tables) loadCharacters()` | 836-864 |
 | `loadCharacterAchieveRewards` | `func (t *Tables) loadCharacterAchieveRewards()` | 833-856 |
 | `loadAchieveQuests` | `func (t *Tables) loadAchieveQuests()` | 1883-1918 |
 | `loadWeapons` | `func (t *Tables) loadWeapons()` | 858-883 |
@@ -298,9 +298,10 @@ This module has no protocol entry points; there are no MsgID constants or protoc
 | `loadMoonStone` | `func (t *Tables) loadMoonStone()` | 2005-2097 |
 | `loadAbilities` | `func (t *Tables) loadAbilities()` | 2099-2126 |
 | `loadHeads` | `func (t *Tables) loadHeads()` | 2128-2139 |
-| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2141-2146 |
-| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2151-2171 |
-| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2178-2194 |
+| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2249-2256 |
+| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2261-2281 |
+| `applyCharacterNames` | `func (t *Tables) applyCharacterNames(names map[uint32]string)` | 2288-2306 |
+| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2313-2329 |
 
 ## 4. Configuration Table Dependencies
 
@@ -311,7 +312,7 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 | Namespace.Table | Tables field | Primary key | Loading function |
 | --- | --- | --- | --- |
 | `Item.Item` | `Items` | `ID` | `loadItems` (`gamedata.go:783`) |
-| `Character.Character` | `Characters`, `CharacterOrder` | `ID` | `loadCharacters` (`gamedata.go:804`) |
+| `Character.Character` | `Characters`, `CharacterOrder` | `ID` | `loadCharacters` (`gamedata.go:836`) |
 | `Character.CharacterAchieveReward` | `CharacterAchieveRewards` | `ID` | `loadCharacterAchieveRewards` (`gamedata.go:834`) |
 | `Weapon.Weapon` | `Weapons`, `WeaponByItemID` | `ID` | `loadWeapons` (`gamedata.go:859`) |
 | `Armor.Armor` | `Armors`, `ArmorByItemID` | `ID` | `loadArmors` (`gamedata.go:886`) |
@@ -410,8 +411,8 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 
 | Data source | Tables field | Primary key | Loading function |
 | --- | --- | --- | --- |
-| Text section `StringItemText` | `Items[].Name` | `ID` | `protocolDataTextMap` (`gamedata.go:2145`, `gamedata.go:2178-2194`) |
-| Text section `StringScene` | `Scenes[].DisplayName` | `ID` | `protocolDataTextMap` (`gamedata.go:2145`, `gamedata.go:2178-2194`) |
+| Text section `StringItemText` | `Items[].Name`, `Characters[].Name` | `ID` | `protocolDataTextMap` (`gamedata.go:2253-2255`, `gamedata.go:2288-2306`, `gamedata.go:2313-2329`) |
+| Text section `StringScene` | `Scenes[].DisplayName` | `ID` | `protocolDataTextMap` (`gamedata.go:2254`, `gamedata.go:2313-2329`) |
 | Scene row set `SceneRows` | `SceneConfigs` | `ID` | `protocolDataSceneAsset` (`scenes.go:70-94`) |
 | Mini-game row set `MiniGameRows` | `MiniGames` | `ID` | `protocolDataSceneAsset` (`scenes.go:95-103`) |
 
@@ -432,7 +433,7 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 | 9 | `loadShops` | `gamedata.go:640`, implemented at `gamedata.go:1038` |
 | 10 | `loadScenes` | `gamedata.go:641`, implemented at `gamedata.go:1162` |
 | 11 | `loadHeads` | `gamedata.go:642`, implemented at `gamedata.go:2128` |
-| 12 | `loadLocalizedNames` | `gamedata.go:643`, implemented at `gamedata.go:2141` |
+| 12 | `loadLocalizedNames` | `gamedata.go:676`, implemented at `gamedata.go:2249` |
 | 13 | `loadQuickObtaining` | `gamedata.go:644`, implemented at `gamedata.go:1542` |
 | 14 | `loadUnlockLists` | `gamedata.go:645`, implemented at `gamedata.go:1597` |
 | 15 | `loadLevelRules` | `gamedata.go:646`, implemented at `gamedata.go:1939` |
@@ -455,7 +456,7 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 | Constraint | Source basis |
 | --- | --- |
 | `loadDescriptorFiles` runs before `warm`; otherwise `sheetSchema` cannot look up descriptors in `t.files` | `gamedata.go:606-612`, `gamedata.go:690` |
-| `loadLocalizedNames` runs after `loadItems` and `loadScenes`, writing `Item.Name` and `Scene.DisplayName` | `gamedata.go:632`, `gamedata.go:641`, `gamedata.go:643`, `gamedata.go:2152-2170` |
+| `loadLocalizedNames` runs after `loadItems`, `loadCharacters`, and `loadScenes`, writing `Item.Name`, `CharacterDef.Name`, and `Scene.DisplayName` | `gamedata.go:665-676`, `gamedata.go:2253-2255`, `gamedata.go:2261-2306` |
 | `loadUnlockLists` runs after `loadItems`, reading `BagItemTag` of `Items` to build the cosmetic item list | `gamedata.go:632`, `gamedata.go:645`, `gamedata.go:1615-1623` |
 | Inside `loadUnlockLists`, the Wishing Tree main table and info table are loaded first, then root nodes are computed from `RelateBoxID == 0` | `gamedata.go:1629-1686` |
 | Inside `loadUnlockLists`, `loadMoonStone` and `loadAbilities` are called in sequence | `gamedata.go:1687-1688` |
@@ -471,7 +472,7 @@ graph TD
     B --> C[loadDescriptorFiles compiles cfg_descriptors]
     C --> D[warmWithWarnings sets loading to true]
     D --> E[warm preheats in 28 steps]
-    E --> F[loadItems and loadScenes precede loadLocalizedNames]
+    E --> F[loadItems, loadCharacters, and loadScenes precede loadLocalizedNames]
     F --> G[loadUnlockLists reads Items and calls loadMoonStone and loadAbilities]
     G --> H[loadAreas builds the AreaLevelData map before reading AreaData]
     H --> I[loadLifeTables and loadActivityTables fill cross-file indexes]

@@ -58,7 +58,7 @@
 | 字段 | 类型 | 来源表 | 用途 |
 | --- | --- | --- | --- |
 | `Items` | `map[uint32]ItemDef` | `Item.Item` | 道具定义，`Name` 由文本段回填（`gamedata.go:783-801`、`gamedata.go:2152-2160`） |
-| `Characters` | `map[uint32]CharacterDef` | `Character.Character` | 角色静态模板（`gamedata.go:803-831`） |
+| `Characters` | `map[uint32]CharacterDef` | `Character.Character` | 角色静态模板，`Name` 按 `NameID` 从 `StringItemText` 回填（`gamedata.go:836-864`、`gamedata.go:2288-2306`） |
 | `CharacterOrder` | `[]uint32` | `Character.Character` | 角色 ID 升序列表（`gamedata.go:828-830`） |
 | `CharacterAchieveRewards` | `map[uint32]CharacterAchieveRewardDef` | `Character.CharacterAchieveReward` | 角色纪念章奖励配置（`gamedata.go:833-856`） |
 | `Weapons` | `map[uint32]WeaponDef` | `Weapon.Weapon` | 按武器 ID 索引（`gamedata.go:858-883`） |
@@ -165,7 +165,7 @@
 | 类型 | 行号 | 字段（字段名: 类型） |
 | --- | --- | --- |
 | `ItemDef` | 38-47 | `ID: uint32`、`TextID: uint32`、`Name: string`、`RelateID: uint32`、`Quality: uint32`、`StackCount: uint32`、`BagItemTag: int32`、`UITag: int32` |
-| `CharacterDef` | 52-66 | `ID: uint32`、`ItemID: uint32`、`RuleID: uint32`、`HatID: uint32`、`HairID: uint32`、`ClothID: uint32`、`OrnID: uint32`、`DefaultWeaponID: uint32`、`SpellIDs: []uint32`、`SexType: int32`、`IsShow: bool`、`CharacterAchieveID: uint32`、`AchieveRewardID: uint32` |
+| `CharacterDef` | 52-67 | `ID: uint32`、`Name: string`、`ItemID: uint32`、`RuleID: uint32`、`HatID: uint32`、`HairID: uint32`、`ClothID: uint32`、`OrnID: uint32`、`DefaultWeaponID: uint32`、`SpellIDs: []uint32`、`SexType: int32`、`IsShow: bool`、`CharacterAchieveID: uint32`、`AchieveRewardID: uint32` |
 | `CharacterAchieveRewardEntry` | 71-79 | `Num: uint32`、`UIIndex: uint32`、`UnlockItemID: uint32`、`UnlockItemCount: uint32`、`RewardItemID: uint32`、`RewardItemCount: uint32`、`NewRewardPriceType: uint32` |
 | `CharacterAchieveRewardDef` | 84-87 | `ID: uint32`、`Items: []CharacterAchieveRewardEntry` |
 | `WeaponDef` | 92-98 | `ID: uint32`、`ItemID: uint32`、`Durability: uint32`、`SystemType: int32`、`WeaponType: int32` |
@@ -272,7 +272,7 @@
 | 加载函数 | 签名 | 行号 |
 | --- | --- | --- |
 | `loadItems` | `func (t *Tables) loadItems()` | 782-801 |
-| `loadCharacters` | `func (t *Tables) loadCharacters()` | 803-831 |
+| `loadCharacters` | `func (t *Tables) loadCharacters()` | 836-864 |
 | `loadCharacterAchieveRewards` | `func (t *Tables) loadCharacterAchieveRewards()` | 833-856 |
 | `loadAchieveQuests` | `func (t *Tables) loadAchieveQuests()` | 1883-1918 |
 | `loadWeapons` | `func (t *Tables) loadWeapons()` | 858-883 |
@@ -298,9 +298,10 @@
 | `loadMoonStone` | `func (t *Tables) loadMoonStone()` | 2005-2097 |
 | `loadAbilities` | `func (t *Tables) loadAbilities()` | 2099-2126 |
 | `loadHeads` | `func (t *Tables) loadHeads()` | 2128-2139 |
-| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2141-2146 |
-| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2151-2171 |
-| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2178-2194 |
+| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2249-2256 |
+| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2261-2281 |
+| `applyCharacterNames` | `func (t *Tables) applyCharacterNames(names map[uint32]string)` | 2288-2306 |
+| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2313-2329 |
 
 ## 4. 配置表依赖
 
@@ -311,7 +312,7 @@
 | 命名空间.表名 | Tables 字段 | 主键 | 加载函数 |
 | --- | --- | --- | --- |
 | `Item.Item` | `Items` | `ID` | `loadItems`（`gamedata.go:783`） |
-| `Character.Character` | `Characters`、`CharacterOrder` | `ID` | `loadCharacters`（`gamedata.go:804`） |
+| `Character.Character` | `Characters`、`CharacterOrder` | `ID` | `loadCharacters`（`gamedata.go:836`） |
 | `Character.CharacterAchieveReward` | `CharacterAchieveRewards` | `ID` | `loadCharacterAchieveRewards`（`gamedata.go:834`） |
 | `Weapon.Weapon` | `Weapons`、`WeaponByItemID` | `ID` | `loadWeapons`（`gamedata.go:859`） |
 | `Armor.Armor` | `Armors`、`ArmorByItemID` | `ID` | `loadArmors`（`gamedata.go:886`） |
@@ -410,8 +411,8 @@
 
 | 数据源 | Tables 字段 | 主键 | 加载函数 |
 | --- | --- | --- | --- |
-| 文本段 `StringItemText` | `Items[].Name` | `ID` | `protocolDataTextMap`（`gamedata.go:2145`、`gamedata.go:2178-2194`） |
-| 文本段 `StringScene` | `Scenes[].DisplayName` | `ID` | `protocolDataTextMap`（`gamedata.go:2145`、`gamedata.go:2178-2194`） |
+| 文本段 `StringItemText` | `Items[].Name`、`Characters[].Name` | `ID` | `protocolDataTextMap`（`gamedata.go:2253-2255`、`gamedata.go:2288-2306`、`gamedata.go:2313-2329`） |
+| 文本段 `StringScene` | `Scenes[].DisplayName` | `ID` | `protocolDataTextMap`（`gamedata.go:2254`、`gamedata.go:2313-2329`） |
 | 场景行集 `SceneRows` | `SceneConfigs` | `ID` | `protocolDataSceneAsset`（`scenes.go:70-94`） |
 | 小游戏行集 `MiniGameRows` | `MiniGames` | `ID` | `protocolDataSceneAsset`（`scenes.go:95-103`） |
 
@@ -432,7 +433,7 @@
 | 9 | `loadShops` | `gamedata.go:640`，实现 `gamedata.go:1038` |
 | 10 | `loadScenes` | `gamedata.go:641`，实现 `gamedata.go:1162` |
 | 11 | `loadHeads` | `gamedata.go:642`，实现 `gamedata.go:2128` |
-| 12 | `loadLocalizedNames` | `gamedata.go:643`，实现 `gamedata.go:2141` |
+| 12 | `loadLocalizedNames` | `gamedata.go:676`，实现 `gamedata.go:2249` |
 | 13 | `loadQuickObtaining` | `gamedata.go:644`，实现 `gamedata.go:1542` |
 | 14 | `loadUnlockLists` | `gamedata.go:645`，实现 `gamedata.go:1597` |
 | 15 | `loadLevelRules` | `gamedata.go:646`，实现 `gamedata.go:1939` |
@@ -455,7 +456,7 @@
 | 约束 | 源码依据 |
 | --- | --- |
 | `loadDescriptorFiles` 在 `warm` 之前执行，否则 `sheetSchema` 无法从 `t.files` 查描述符 | `gamedata.go:606-612`、`gamedata.go:690` |
-| `loadLocalizedNames` 在 `loadItems` 与 `loadScenes` 之后执行，写入 `Item.Name` 与 `Scene.DisplayName` | `gamedata.go:632`、`gamedata.go:641`、`gamedata.go:643`、`gamedata.go:2152-2170` |
+| `loadLocalizedNames` 在 `loadItems`、`loadCharacters` 与 `loadScenes` 之后执行，写入 `Item.Name`、`CharacterDef.Name` 与 `Scene.DisplayName` | `gamedata.go:665-676`、`gamedata.go:2253-2255`、`gamedata.go:2261-2306` |
 | `loadUnlockLists` 在 `loadItems` 之后执行，读取 `Items` 的 `BagItemTag` 生成外观道具列表 | `gamedata.go:632`、`gamedata.go:645`、`gamedata.go:1615-1623` |
 | `loadUnlockLists` 内部先加载祈愿树主表与信息表，再由 `RelateBoxID == 0` 推导根节点 | `gamedata.go:1629-1686` |
 | `loadUnlockLists` 内部依次调用 `loadMoonStone` 与 `loadAbilities` | `gamedata.go:1687-1688` |
@@ -471,7 +472,7 @@ graph TD
     B --> C[loadDescriptorFiles 编译 cfg_descriptors]
     C --> D[warmWithWarnings 置 loading 为真]
     D --> E[warm 按 28 步预热]
-    E --> F[loadItems 与 loadScenes 先于 loadLocalizedNames]
+    E --> F[loadItems、loadCharacters 与 loadScenes 先于 loadLocalizedNames]
     F --> G[loadUnlockLists 读取 Items 并调用 loadMoonStone 与 loadAbilities]
     G --> H[loadAreas 先建 AreaLevelData 映射后读 AreaData]
     H --> I[loadLifeTables 与 loadActivityTables 填充跨文件索引]
