@@ -125,6 +125,57 @@ func TestCompletionLocalizedItemKeyword(t *testing.T) {
 	}
 }
 
+// TestCompletionLanguageCommandAndValues 验证 language 命令名、别名与语言参数候选
+//
+// TestCompletionLanguageCommandAndValues verifies the language command name, its alias, and language argument candidates
+func TestCompletionLanguageCommandAndValues(t *testing.T) {
+	for _, want := range []string{"language", "lang"} {
+		if !containsValue(commandWords(), want) {
+			t.Errorf("command candidates missing %q", want)
+		}
+	}
+	for _, want := range []string{"language", "lang"} {
+		if !containsValue(CompleteAt("", 0).Matches, want) {
+			t.Errorf("root completion missing %q", want)
+		}
+	}
+	for _, want := range []string{"language", "lang"} {
+		if !containsValue(CompleteAt("help ", 5).Matches, want) {
+			t.Errorf("help completion missing %q", want)
+		}
+	}
+
+	values := CompleteAt("language ", 9)
+	for _, want := range []string{string(LangZhHans), string(LangEnUS)} {
+		if !containsValue(values.Matches, want) {
+			t.Errorf("language completion missing %q: %v", want, values.Matches)
+		}
+	}
+	if len(values.Matches) != 2 {
+		t.Fatalf("language candidates = %v, want exactly zh-Hans and en-US", values.Matches)
+	}
+
+	for _, tc := range []struct {
+		line  string
+		caret int
+		want  string
+	}{
+		{"language en", 11, string(LangEnUS)},
+		{"language zh", 11, string(LangZhHans)},
+		{"lang en", 7, string(LangEnUS)},
+	} {
+		comp := CompleteAt(tc.line, tc.caret)
+		if len(comp.Matches) != 1 || comp.Matches[0] != tc.want {
+			t.Fatalf("%q matches = %v, want [%s]", tc.line, comp.Matches, tc.want)
+		}
+	}
+
+	next, caret := ApplyCompletion("language en", 11, CompleteAt("language en", 11))
+	if next != "language en-US " || caret != 15 {
+		t.Fatalf("applied = %q caret=%d, want %q caret=15", next, caret, "language en-US ")
+	}
+}
+
 func TestCompletionNoMatchOnLongInput(t *testing.T) {
 	long := strings.Repeat("example", 2000)
 	if got := nearestSuggestion(long, []string{"example"}); got != "" {
