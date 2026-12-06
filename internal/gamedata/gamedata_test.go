@@ -237,6 +237,43 @@ func TestBundledProtocolDataTables(t *testing.T) {
 	}
 }
 
+func TestBundledLocalizedNames(t *testing.T) {
+	tables := bundledTables(t)
+	cases := []struct {
+		lang              string
+		item, char, scene string
+	}{
+		{"zh-Hans", "菲", "菲", "罗塔花园广场"},
+		{"zh-Hant", "菲", "菲", "羅塔花園廣場"},
+		{"en-US", "Fei", "Fei", "Rota Garden Plaza"},
+		{"ja-JP", "フェイ", "フェイ", "ガーデン・ロータ"},
+		{"ko-KR", "페이", "페이", "로타 에덴광장"},
+	}
+	for _, tc := range cases {
+		if got := tables.LocalizedItemName(101001, tc.lang); got != tc.item {
+			t.Errorf("LocalizedItemName(101001, %s) = %q, want %q", tc.lang, got, tc.item)
+		}
+		if got := tables.LocalizedCharacterName(101001, tc.lang); got != tc.char {
+			t.Errorf("LocalizedCharacterName(101001, %s) = %q, want %q", tc.lang, got, tc.char)
+		}
+		if got := tables.LocalizedSceneName(9999, tc.lang); got != tc.scene {
+			t.Errorf("LocalizedSceneName(9999, %s) = %q, want %q", tc.lang, got, tc.scene)
+		}
+	}
+	if got := tables.LocalizedItemName(101001, ""); got != "Fei" {
+		t.Fatalf("default item name = %q, want English fallback Fei", got)
+	}
+	if got := tables.LocalizedCharacterName(101001, "example-unsupported"); got != "Fei" {
+		t.Fatalf("unsupported-language character name = %q, want English fallback Fei", got)
+	}
+	if got := tables.LocalizedSceneName(9999, "example-unsupported"); got != "Rota Garden Plaza" {
+		t.Fatalf("unsupported-language scene name = %q, want English fallback Rota Garden Plaza", got)
+	}
+	if got := tables.LocalizedItemName(101001, "ZH_hans"); got != "菲" {
+		t.Fatalf("case-insensitive item name = %q, want 菲", got)
+	}
+}
+
 func TestSceneSpawnPointFallback(t *testing.T) {
 	tables := Empty()
 	if _, ok := tables.SceneSpawnPoint(9999); ok {

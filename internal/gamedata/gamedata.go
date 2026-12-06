@@ -328,6 +328,13 @@ type Tables struct {
 	mu         sync.RWMutex
 	sheetCache map[string]map[int32]*dynamicpb.Message
 
+	// localizedNames 按语言标签保存已解析的实体名称，键为实体 ID，值来自对应语言的文本子表
+	//
+	// localizedNames holds resolved entity names by language tag, keyed by entity ID from the matching text sub-table
+	localizedItemNames      map[string]map[uint32]string
+	localizedCharacterNames map[string]map[uint32]string
+	localizedSceneNames     map[string]map[uint32]string
+
 	// loading 标记 Load 正在预热索引的阶段，只有此阶段的加载失败才计入启动告警
 	// 运行期按需查询同一张表失败时不重复输出告警，避免业务请求放大日志噪声
 	//
@@ -557,6 +564,9 @@ type AchieveQuestDef struct {
 func Empty() *Tables {
 	return &Tables{
 		sheetCache:               make(map[string]map[int32]*dynamicpb.Message),
+		localizedItemNames:       make(map[string]map[uint32]string),
+		localizedCharacterNames:  make(map[string]map[uint32]string),
+		localizedSceneNames:      make(map[string]map[uint32]string),
 		Items:                    make(map[uint32]ItemDef),
 		Characters:               make(map[uint32]CharacterDef),
 		CharacterAchieveRewards:  make(map[uint32]CharacterAchieveRewardDef),
@@ -2250,9 +2260,11 @@ func (t *Tables) loadLocalizedNames() {
 	if t.protocolData == nil {
 		return
 	}
-	itemNames := t.protocolDataTextMap("StringItemText")
-	t.applyLocalizedNames(itemNames, t.protocolDataTextMap("StringScene"))
+	texts := t.protocolData.Texts()
+	itemNames := textMapFromRows(texts["StringItemText"])
+	t.applyLocalizedNames(itemNames, textMapFromRows(texts["StringScene"]))
 	t.applyCharacterNames(itemNames)
+	t.loadLanguageNames(texts)
 }
 
 // applyLocalizedNames 把道具与场景的名称写回条目，优先按 TextID 匹配，缺失时按条目自身 ID 匹配
@@ -2305,14 +2317,170 @@ func (t *Tables) applyCharacterNames(names map[uint32]string) {
 	}
 }
 
+// loadLanguageNames 按 `<语言>.StringItemText` 与 `<语言>.StringScene` 前缀动态建立多语言名称索引
+// 语言标签不写死在代码里，容器新增语种子表后无需改代码即可生效；无前缀表仍作为默认名称来源
+//
+// loadLanguageNames builds the multilingual name indexes dynamically from `<language>.StringItemText` and `<language>.StringScene` prefixes
+// Language tags are not hardcoded, so new container text sub-tables take effect without code changes while unprefixed tables stay the default source
+func (t *Tables) loadLanguageNames(texts map[string][]map[string]any) {
+	sheets := make([]string, 0, len(texts))
+	for sheet := range texts {
+		sheets = append(sheets, sheet)
+	}
+	sort.Strings(sheets)
+	for _, sheet := range sheets {
+		lang, base, ok := strings.Cut(sheet, ".")
+		if !ok {
+			continue
+		}
+		lang = normalizeTextLanguage(lang)
+		if lang == "" {
+			continue
+		}
+		names := textMapFromRows(texts[sheet])
+		switch base {
+		case "StringItemText":
+			t.localizedItemNames[lang] = t.resolveItemNames(names)
+			t.localizedCharacterNames[lang] = t.resolveCharacterNames(names)
+		case "StringScene":
+			t.localizedSceneNames[lang] = t.resolveSceneNames(names)
+		}
+	}
+}
+
+// resolveItemNames 把文本 ID 名称表解析为道具 ID 名称表，优先 TextID 匹配并回退条目 ID
+//
+// resolveItemNames resolves a text-ID name map into an item-ID name map, preferring TextID and falling back to the item ID
+func (t *Tables) resolveItemNames(names map[uint32]string) map[uint32]string {
+	out := make(map[uint32]string, len(t.Items))
+	for id, item := range t.Items {
+		if name, ok := textName(names, item.TextID, id); ok {
+			out[id] = name
+		}
+	}
+	return out
+}
+
+// resolveSceneNames 把文本 ID 名称表解析为场景 ID 名称表，优先 TextID 匹配并回退条目 ID
+//
+// resolveSceneNames resolves a text-ID name map into a scene-ID name map, preferring TextID and falling back to the scene ID
+func (t *Tables) resolveSceneNames(names map[uint32]string) map[uint32]string {
+	out := make(map[uint32]string, len(t.Scenes))
+	for id, scene := range t.Scenes {
+		if name, ok := textName(names, scene.TextID, id); ok {
+			out[id] = name
+		}
+	}
+	return out
+}
+
+// resolveCharacterNames 按 Character.Character 的 NameID 把文本名称表解析为角色 ID 名称表
+//
+// resolveCharacterNames resolves a text name map into a character-ID name map through Character.Character.NameID
+func (t *Tables) resolveCharacterNames(names map[uint32]string) map[uint32]string {
+	rows, err := t.LoadSheet("Character", "Character")
+	if err != nil {
+		return nil
+	}
+	out := make(map[uint32]string, len(t.Characters))
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def, ok := t.Characters[uint32(id)]
+		if !ok {
+			continue
+		}
+		if name, ok := names[uint32(getInt32(row, "NameID"))]; ok {
+			out[def.ID] = name
+		}
+	}
+	return out
+}
+
+// textName 按文本 ID 优先、实体 ID 回退取名称，两者都缺失时返回 false
+//
+// textName reads a name by text ID first and falls back to the entity ID, returning false when both are absent
+func textName(names map[uint32]string, textID, entityID uint32) (string, bool) {
+	if name, ok := names[textID]; ok {
+		return name, true
+	}
+	name, ok := names[entityID]
+	return name, ok
+}
+
+// LocalizedItemName 返回指定语言的道具名称，目标语言或条目缺失时回退默认 `ItemDef.Name`
+//
+// LocalizedItemName returns the item name in the requested language and falls back to the default `ItemDef.Name` when the language or entry is absent
+func (t *Tables) LocalizedItemName(itemID uint32, lang string) string {
+	if t == nil {
+		return ""
+	}
+	if name := lookupLocalizedName(t.localizedItemNames, itemID, lang); name != "" {
+		return name
+	}
+	return t.Items[itemID].Name
+}
+
+// LocalizedCharacterName 返回指定语言的角色名称，目标语言或条目缺失时回退默认 `CharacterDef.Name`
+//
+// LocalizedCharacterName returns the character name in the requested language and falls back to the default `CharacterDef.Name` when the language or entry is absent
+func (t *Tables) LocalizedCharacterName(characterID uint32, lang string) string {
+	if t == nil {
+		return ""
+	}
+	if name := lookupLocalizedName(t.localizedCharacterNames, characterID, lang); name != "" {
+		return name
+	}
+	return t.Characters[characterID].Name
+}
+
+// LocalizedSceneName 返回指定语言的场景名称，目标语言或条目缺失时回退默认 `SceneDef.DisplayName`
+//
+// LocalizedSceneName returns the scene name in the requested language and falls back to the default `SceneDef.DisplayName` when the language or entry is absent
+func (t *Tables) LocalizedSceneName(sceneID uint32, lang string) string {
+	if t == nil {
+		return ""
+	}
+	if name := lookupLocalizedName(t.localizedSceneNames, sceneID, lang); name != "" {
+		return name
+	}
+	return t.Scenes[sceneID].DisplayName
+}
+
+// lookupLocalizedName 在指定语言索引中按实体 ID 查名称，未命中返回空串
+//
+// lookupLocalizedName looks up a name by entity ID in one language index and returns an empty string on a miss
+func lookupLocalizedName(index map[string]map[uint32]string, entityID uint32, lang string) string {
+	names, ok := index[normalizeTextLanguage(lang)]
+	if !ok {
+		return ""
+	}
+	return names[entityID]
+}
+
+// normalizeTextLanguage 把语言标签归一为小写并统一用连字符分隔，查询时兼容大小写与下划线写法
+//
+// normalizeTextLanguage lowercases a language tag and uses hyphens consistently so lookups accept case and underscores
+func normalizeTextLanguage(lang string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(lang), "_", "-"))
+}
+
 // protocolDataTextMap 从容器文本段读取某张子表的首条文本
 // 行 ID 为零或首条文本为空时跳过该行
 //
 // protocolDataTextMap reads the first text of one sub-table from the containerd text section
 // A row whose ID is zero or whose first text is empty is skipped
 func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string {
+	return textMapFromRows(t.protocolData.Texts()[sheetName])
+}
+
+// textMapFromRows 把文本行集转换为 ID 到首条文本的映射，行 ID 为零或首条文本为空时跳过
+//
+// textMapFromRows converts text rows into an ID-to-first-text map and skips zero IDs or empty first texts
+func textMapFromRows(rows []map[string]any) map[uint32]string {
 	out := make(map[uint32]string)
-	for _, row := range t.protocolData.Texts()[sheetName] {
+	for _, row := range rows {
 		id := rowUint32(row, "ID")
 		if id == 0 {
 			continue
