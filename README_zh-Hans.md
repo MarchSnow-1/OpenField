@@ -70,7 +70,7 @@ OpenField 基于 OverField Global Steam 客户端的网络协议进行独立开�
 
 OpenField 不内置协议数据, 未提供外部 OFPD 容器时服务端会拒绝启动
 
-1. 前往 [OFPD-Parser Releases](https://github.com/MarchSnow-1/OFPD-Parser/releases) 下载对应平台的预编译二进制文件（详见 [MarchSnow-1/OFPD-Parser](https://github.com/MarchSnow-1/OFPD-Parser)）
+1. 前往 [OFPD-Parser Releases](https://github.com/MarchSnow-1/OFPD-Parser/releases) 下载对应平台的预编译二进制文件（详见 [OFPD-Parser](https://github.com/MarchSnow-1/OFPD-Parser)）
 2. 指向你的本地客户端目录生成 `tables.ofpd`：
 
 ```pwsh

@@ -70,7 +70,7 @@ Past events, sign-in and activities, daily and weekly quests, main story and com
 
 OpenField does not bundle protocol data and refuses to start without an external OFPD container
 
-1. Download the prebuilt binary for your platform from [OFPD-Parser Releases](https://github.com/MarchSnow-1/OFPD-Parser/releases) (see [MarchSnow-1/OFPD-Parser](https://github.com/MarchSnow-1/OFPD-Parser))
+1. Download the prebuilt binary for your platform from [OFPD-Parser Releases](https://github.com/MarchSnow-1/OFPD-Parser/releases) (see [OFPD-Parser](https://github.com/MarchSnow-1/OFPD-Parser))
 2. Run it locally against your client directory to generate `tables.ofpd`:
 
 ```pwsh
