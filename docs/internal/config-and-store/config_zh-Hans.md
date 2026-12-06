@@ -357,7 +357,7 @@ graph TD
 | 三类码奖励的默认值一致 | 三个默认元素均为 `ItemID: 101`、`Count: 100` | `config.go:240-242` |
 | `console.language` 缺省回落到 `en-US` | `Default()` 显式赋值 `en-US`，空值与未支持的值由 `ResolveLanguage` 回落到同一语言 | `config.go:249`、`internal/console/i18n.go:43` |
 | `update_check` 缺省开启 | `UpdateCheckConfig` 的默认值为 `Enabled: true`，仅当显式写 `false` 时用空地址调用 `Check` 并保持静默；版本未知时仍输出提示 | `config.go:252-254`、`cmd/openfield/main.go:96-99` |
-| API 失败可回退发布页 | 内置 API 失败时 `internal/updatecheck` 用内置发布页地址从最终 URL 的 `/releases/tag/` 段取 tag，只写一条结果日志 | `internal/updatecheck/check.go`、`internal/updatecheck/fetch.go` |
+| API 失败可回退发布页 | 内置 API 失败时 `internal/updatecheck` 用内置发布页地址从 3xx 响应的 `Location` 路径直接取 tag，不请求目标 HTML 页；API 与回退各自有 5 秒超时，只写一条结果日志 | `internal/updatecheck/check.go`、`internal/updatecheck/fetch.go` |
 
 ## 7. 关联测试与验收命令
 

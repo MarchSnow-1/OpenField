@@ -1,7 +1,7 @@
-// 本文件用纯函数表与 httptest 本地假服务验证版本比较、单次抓取与日志型检查入口
+// 本文件用纯函数表与 httptest 本地假服务验证版本比较、发布页重定向解析与日志型检查入口
 // 测试只使用 example 通用占位与本地环回地址，不访问外部域名或真实仓库
 //
-// This file verifies version comparison, single-request fetching, and the log-only check entry point with tables and local httptest servers
+// This file verifies version comparison, release-page redirect parsing, and the log-only check entry point with tables and local httptest servers
 // Tests only use generic example fixtures and loopback addresses, without reaching external domains or real repositories
 package updatecheck_test
 
@@ -60,6 +60,9 @@ func TestFetchUsesOneRequestAndParsesTag(t *testing.T) {
 		calls.Add(1)
 		if r.URL.Path != "/example" {
 			t.Errorf("request path = %q, want /example", r.URL.Path)
+		}
+		if got := r.Header.Get("User-Agent"); got != "OpenField" {
+			t.Errorf("User-Agent = %q, want OpenField", got)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"tag_name":"0.1.5-beta1-gabc1234"}`)
@@ -238,11 +241,20 @@ func TestCheckCancelledContextMakesNoRequest(t *testing.T) {
 // This group verifies release-page fallback with local httptest servers and example-only paths
 // It covers fallback after API throttling and connection failure, redirects without a tag, cross-host redirects, and silence when both endpoints fail
 func TestFetchTagFromReleasePage(t *testing.T) {
+	var targetCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("User-Agent"); got != "OpenField" {
+			t.Errorf("User-Agent = %q, want OpenField", got)
+		}
 		switch r.URL.Path {
 		case "/releases/latest":
 			http.Redirect(w, r, "/releases/tag/v0.1.4", http.StatusFound)
+		case "/release-hop":
+			http.Redirect(w, r, "/release-step", http.StatusFound)
+		case "/release-step":
+			http.Redirect(w, r, "/releases/tag/v0.1.4", http.StatusFound)
 		case "/releases/tag/v0.1.4":
+			targetCalls.Add(1)
 			fmt.Fprint(w, "release notes are not read")
 		case "/no-tag/latest":
 			http.Redirect(w, r, "/no-tag", http.StatusFound)
@@ -254,8 +266,18 @@ func TestFetchTagFromReleasePage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	t.Run("follows redirect and extracts tag", func(t *testing.T) {
+	t.Run("stops at tag redirect without requesting the target", func(t *testing.T) {
 		got, err := updatecheck.FetchTagFromReleasePage(context.Background(), srv.Client(), srv.URL+"/releases/latest")
+		if err != nil {
+			t.Fatalf("FetchTagFromReleasePage: %v", err)
+		}
+		if got != "v0.1.4" {
+			t.Errorf("tag = %q, want v0.1.4", got)
+		}
+	})
+
+	t.Run("follows multiple same-host redirects before the tag", func(t *testing.T) {
+		got, err := updatecheck.FetchTagFromReleasePage(context.Background(), srv.Client(), srv.URL+"/release-hop")
 		if err != nil {
 			t.Fatalf("FetchTagFromReleasePage: %v", err)
 		}
@@ -275,10 +297,16 @@ func TestFetchTagFromReleasePage(t *testing.T) {
 			t.Error("expected an error for an empty tag")
 		}
 	})
+
+	if n := targetCalls.Load(); n != 0 {
+		t.Errorf("target tag endpoint received %d requests, want 0", n)
+	}
 }
 
 func TestFetchTagFromReleasePageRejectsDifferentHost(t *testing.T) {
+	var otherCalls atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherCalls.Add(1)
 		fmt.Fprint(w, "untrusted")
 	}))
 	defer other.Close()
@@ -289,6 +317,9 @@ func TestFetchTagFromReleasePageRejectsDifferentHost(t *testing.T) {
 
 	if _, err := updatecheck.FetchTagFromReleasePage(context.Background(), srv.Client(), srv.URL+"/releases/latest"); err == nil {
 		t.Fatal("expected an error when the final URL host differs from the configured host")
+	}
+	if n := otherCalls.Load(); n != 0 {
+		t.Errorf("cross-host target received %d requests, want 0", n)
 	}
 }
 
@@ -326,6 +357,47 @@ func TestCheckFallsBackAfterAPIConnectionFailure(t *testing.T) {
 
 	if len(logs) != 1 || !strings.Contains(logs[0], "0.2.0") {
 		t.Errorf("logs = %v, want one newer-version line from the fallback", logs)
+	}
+}
+
+// 本测试让 API 请求一直阻塞到客户端超时，确认发布页回退仍能使用自己的独立超时完成
+// 目标 tag 页不应收到请求，最终只记录一条来自发布页的新版本日志
+//
+// This test blocks the API request until the client times out and confirms the release-page fallback still finishes with its own timeout
+// The target tag page must receive no request, and exactly one newer-version log from the fallback is expected
+func TestCheckFallsBackAfterAPITimeout(t *testing.T) {
+	var apiCalls, pageCalls, targetCalls atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		apiCalls.Add(1)
+		<-r.Context().Done()
+	}))
+	defer api.Close()
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pageCalls.Add(1)
+		if r.URL.Path == "/releases/tag/v0.2.0" {
+			targetCalls.Add(1)
+			fmt.Fprint(w, "release notes are not read")
+			return
+		}
+		http.Redirect(w, r, "/releases/tag/v0.2.0", http.StatusFound)
+	}))
+	defer page.Close()
+
+	var logs []string
+	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	updatecheck.Check(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", "en-US", logf)
+
+	if len(logs) != 1 || !strings.Contains(logs[0], "0.2.0") {
+		t.Errorf("logs = %v, want one newer-version line from the fallback", logs)
+	}
+	if n := apiCalls.Load(); n != 1 {
+		t.Errorf("API request count = %d, want 1", n)
+	}
+	if n := pageCalls.Load(); n != 1 {
+		t.Errorf("release page request count = %d, want 1", n)
+	}
+	if n := targetCalls.Load(); n != 0 {
+		t.Errorf("target tag endpoint received %d requests, want 0", n)
 	}
 }
 
