@@ -27,8 +27,6 @@ var commandAliases = map[string]string{
 	"?":      "help",
 	"list":   "online",
 	"acc":    "account",
-	"find":   "items",
-	"worlds": "scenes",
 	"status": "tps",
 	"exit":   "quit",
 	"stop":   "quit",
@@ -39,12 +37,11 @@ var commandAliases = map[string]string{
 //
 // completionCatalog describes the values that can be completed at the second word of each primary command
 var completionCatalog = map[string][]string{
-	"help":       {"give", "tp", "scenes", "items", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "worlds", "find", "acc", "photoreset", "status", "exit", "stop"},
+	"help":       {"give", "tp", "ls", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "acc", "photoreset", "status", "exit", "stop"},
 	"online":     {},
 	"give":       {"all"},
 	"tp":         {"world", "channel", "ch", "list", "worlds", "scenes", "all"},
-	"scenes":     {},
-	"items":      {"currency", "weapon", "armor", "fashion", "material", "furniture", "food", "poster", "pet", "head", "dyestuff", "expbook"},
+	"ls":         {"scene", "char", "item"},
 	"account":    {"create", "add", "del", "delete", "rm", "change", "passwd", "pwd", "list", "ls"},
 	"photo":      {"reset", "all"},
 	"photoreset": {"all"},
@@ -74,11 +71,9 @@ func commandWords() []string {
 }
 
 // subcommandWords 返回某个首词对应的后续候选，未知命令返回空切片
-// extraItemKeyword 非空时仅给 items 命令追加一个本地化分类词
 //
 // subcommandWords returns later-word candidates for a first word, and an empty slice for unknown commands
-// A non-empty extraItemKeyword appends one localized category to the items command only
-func subcommandWords(first string, extraItemKeyword string) []string {
+func subcommandWords(first string) []string {
 	name := strings.ToLower(strings.TrimSpace(first))
 	if primary, ok := commandAliases[name]; ok {
 		name = primary
@@ -88,9 +83,6 @@ func subcommandWords(first string, extraItemKeyword string) []string {
 		return nil
 	}
 	out := append([]string(nil), values...)
-	if name == "items" && extraItemKeyword != "" {
-		out = append(out, extraItemKeyword)
-	}
 	sort.Strings(out)
 	return out
 }
@@ -99,15 +91,6 @@ func subcommandWords(first string, extraItemKeyword string) []string {
 //
 // messageRenderer renders one lookup message in the current language so completion hints can reuse the console language state
 type messageRenderer func(key string, args ...any) string
-
-// CompleteAtLocalized 按当前语言附加 items 的本地化分类词后生成补全结果
-// extraItemKeyword 为空时不追加候选，保持与 CompleteAt 一致
-//
-// CompleteAtLocalized builds a completion result with a localized item category appended for the current language
-// An empty extraItemKeyword adds no candidate and keeps the result identical to CompleteAt
-func CompleteAtLocalized(line string, caret int, extraItemKeyword string) Completion {
-	return completeAt(line, caret, extraItemKeyword)
-}
 
 // Completion 描述一次补全的输入位置、匹配结果、公共前缀与最近建议
 //
@@ -126,13 +109,13 @@ type Completion struct {
 // CompleteAt parses the text before a rune-indexed caret and builds a completion result
 // The first word offers command candidates, the second word offers subcommand candidates, and later words offer none
 func CompleteAt(line string, caret int) Completion {
-	return completeAt(line, caret, "")
+	return completeAt(line, caret)
 }
 
-// completeAt 是补全生成的内部实现，extraItemKeyword 为当前语言的 items 分类词
+// completeAt 是补全生成的内部实现
 //
-// completeAt is the internal completion builder and extraItemKeyword is the items category for the current language
-func completeAt(line string, caret int, extraItemKeyword string) Completion {
+// completeAt is the internal completion builder
+func completeAt(line string, caret int) Completion {
 	runes := []rune(line)
 	if caret < 0 {
 		caret = 0
@@ -151,7 +134,7 @@ func completeAt(line string, caret int, extraItemKeyword string) Completion {
 	case len(tokens) == 0:
 		candidates = commandWords()
 	case len(tokens) == 1:
-		candidates = subcommandWords(tokens[0], extraItemKeyword)
+		candidates = subcommandWords(tokens[0])
 	}
 
 	result := Completion{Word: word, Start: start}

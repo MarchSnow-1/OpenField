@@ -1,8 +1,8 @@
-// 本文件实现 OpenField 的交互式服务端命令行控制台，支持 help、give、online、tp（切世界/切频道）、scenes、items、photo（重置照片墙每日上传限额）与 quit 等管理指令
+// 本文件实现 OpenField 的交互式服务端命令行控制台，支持 help、give、online、tp（切世界/切频道）、ls（分页查询静态表）、photo（重置照片墙每日上传限额）与 quit 等管理指令
 // 指令解析与标准输入循环解耦，便于单元测试直接调用 Execute 验证全部命令行为
 // 全部输出文案经 i18n.go 的查表渲染，语言由构造参数或运行时 language 命令决定
 //
-// This file implements the OpenField interactive server console supporting help, give, online, tp (world/channel), scenes, items, photo (photo wall daily upload quota reset), and quit commands
+// This file implements the OpenField interactive server console supporting help, give, online, tp (world/channel), ls (paginated static table queries), photo (photo wall daily upload quota reset), and quit commands
 // Command execution is decoupled from stdin reading so unit tests can exercise all commands directly via Execute
 // All output text is rendered through the lookup tables in i18n.go, with the language chosen at construction or by the runtime language command
 package console
@@ -30,6 +30,8 @@ type Target interface {
 	TeleportWorld(playerID, sceneID uint32) error
 	TeleportChannel(playerID, channelID uint32) error
 	ListScenes(keyword string) []game.SceneSummary
+	ListCharacters(keyword string) []game.CharacterSummary
+	ListItems(keyword string) []game.ItemSummary
 	ResolveScene(query string) (game.SceneSummary, bool)
 	SearchItems(keyword string, limit int) []game.ItemSummary
 	CreateAccount(username, password string) (uid uint32, err error)
@@ -145,10 +147,8 @@ func (c *Console) Execute(line string) (string, bool) {
 		return c.cmdGive(args), false
 	case "tp":
 		return c.cmdTeleport(args), false
-	case "scenes", "worlds":
-		return c.cmdScenes(args), false
-	case "items", "find":
-		return c.cmdItems(args), false
+	case "ls":
+		return c.cmdLS(args), false
 	case "account", "acc":
 		return c.cmdAccount(args), false
 	case "photo":
@@ -212,13 +212,10 @@ func (c *Console) cmdHelp(args []string) string {
 			}
 			return strings.TrimRight(b.String(), "\n")
 
-		case "scenes", "worlds":
-			return c.t("help_scenes_usage") + "\n" + c.t("help_scenes_desc")
-
-		case "items", "find":
+		case "ls":
 			return strings.Join([]string{
-				c.t("help_items_usage"), c.t("help_items_desc"),
-				c.t("help_items_categories"), c.t("help_items_examples"),
+				c.t("help_ls_usage"), c.t("help_ls_desc"), c.t("help_ls_scene"),
+				c.t("help_ls_char"), c.t("help_ls_item"), c.t("help_ls_page"),
 			}, "\n")
 
 		case "online", "list":
@@ -257,9 +254,9 @@ func (c *Console) cmdHelp(args []string) string {
 
 	return strings.Join([]string{
 		c.t("help_title"),
-		c.t("help_help"), c.t("help_online"), c.t("help_give"), c.t("help_items"),
+		c.t("help_help"), c.t("help_online"), c.t("help_give"), c.t("help_ls"),
 		c.t("help_root_tp_world"), c.t("help_root_tp_channel"), c.t("help_root_tp_short"),
-		c.t("help_scenes"), c.t("help_account"), c.t("help_photo"), c.t("help_tps"),
+		c.t("help_account"), c.t("help_photo"), c.t("help_tps"),
 		c.t("help_debug"), c.t("help_language"), c.t("help_quit"),
 	}, "\n")
 }
@@ -353,28 +350,162 @@ func (c *Console) cmdScenes(args []string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func (c *Console) cmdItems(args []string) string {
-	kw := ""
-	limit := 25
-	if len(args) >= 1 {
-		kw = args[0]
+// lsPageSize 是 ls 命令每一页展示的最大条目数
+//
+// lsPageSize is the maximum number of entries shown on one page of the ls command
+const lsPageSize = 20
+
+// cmdLS 按场景、角色或道具分页查询静态表，页码缺省为 1
+// 第二个参数为正整数时视为页码，否则视为关键词，此时第三个参数可选为正整数页码
+//
+// cmdLS paginates scenes, characters, or items and defaults the page to 1
+// A positive second argument is a page number; otherwise it is a keyword and an optional positive third argument is the page
+func (c *Console) cmdLS(args []string) string {
+	if len(args) == 0 || len(args) > 3 {
+		return c.t("ls_usage")
 	}
-	if len(args) >= 2 {
-		if n, err := strconv.Atoi(args[1]); err == nil && n > 0 {
-			limit = n
+	kind, ok := normalizeLSKind(args[0])
+	if !ok {
+		return c.t("ls_unknown_type", args[0])
+	}
+	keyword := ""
+	page := 1
+	rest := args[1:]
+	if len(rest) > 0 {
+		if n, ok := positiveInt(rest[0]); ok {
+			page = n
+			if len(rest) > 1 {
+				return c.t("ls_usage")
+			}
+		} else {
+			keyword = rest[0]
+			if len(rest) > 1 {
+				n, ok := positiveInt(rest[1])
+				if !ok {
+					return c.t("ls_invalid_page", rest[1])
+				}
+				page = n
+			}
 		}
 	}
-	items := c.target.SearchItems(kw, limit)
-	if len(items) == 0 {
-		return c.t("items_empty", kw)
+
+	switch kind {
+	case "scene":
+		rows := c.target.ListScenes(keyword)
+		if len(rows) == 0 {
+			return c.lsEmpty(kind, keyword)
+		}
+		pageRows, pages, ok := slicePage(rows, page)
+		if !ok {
+			return c.t("ls_page_out_of_range", page, pages)
+		}
+		var b strings.Builder
+		b.WriteString(c.t("ls_header", c.t("ls_kind_scene"), page, pages, len(rows)) + "\n")
+		b.WriteString(c.t("ls_columns_scene") + "\n")
+		for _, sc := range pageRows {
+			fmt.Fprintf(&b, "  %-6d %-22s %s\n", sc.ID, displayOrDash(sc.DisplayName), sc.SceneName)
+		}
+		return strings.TrimRight(b.String(), "\n")
+
+	case "char":
+		rows := c.target.ListCharacters(keyword)
+		if len(rows) == 0 {
+			return c.lsEmpty(kind, keyword)
+		}
+		pageRows, pages, ok := slicePage(rows, page)
+		if !ok {
+			return c.t("ls_page_out_of_range", page, pages)
+		}
+		var b strings.Builder
+		b.WriteString(c.t("ls_header", c.t("ls_kind_char"), page, pages, len(rows)) + "\n")
+		b.WriteString(c.t("ls_columns_char") + "\n")
+		for _, ch := range pageRows {
+			fmt.Fprintf(&b, "  %-6d %s\n", ch.ID, displayOrDash(ch.Name))
+		}
+		return strings.TrimRight(b.String(), "\n")
+
+	default:
+		rows := c.target.ListItems(keyword)
+		if len(rows) == 0 {
+			return c.lsEmpty(kind, keyword)
+		}
+		pageRows, pages, ok := slicePage(rows, page)
+		if !ok {
+			return c.t("ls_page_out_of_range", page, pages)
+		}
+		var b strings.Builder
+		b.WriteString(c.t("ls_header", c.t("ls_kind_item"), page, pages, len(rows)) + "\n")
+		b.WriteString(c.t("ls_columns_item") + "\n")
+		for _, it := range pageRows {
+			fmt.Fprintf(&b, "  %-8d %-24s [%s]\n", it.ID, displayOrDash(it.Name), it.Tag)
+		}
+		return strings.TrimRight(b.String(), "\n")
 	}
-	var b strings.Builder
-	b.WriteString(c.t("items_header", len(items)) + "\n")
-	b.WriteString(c.t("items_columns") + "\n")
-	for _, it := range items {
-		fmt.Fprintf(&b, "  %-8d %-24s [%s]\n", it.ID, displayOrDash(it.Name), it.Tag)
+}
+
+// normalizeLSKind 把 ls 的类型别名归一到 scene、char 或 item
+//
+// normalizeLSKind maps ls type aliases to scene, char, or item
+func normalizeLSKind(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "scene", "scenes":
+		return "scene", true
+	case "char", "chars", "character", "characters":
+		return "char", true
+	case "item", "items":
+		return "item", true
+	default:
+		return "", false
 	}
-	return strings.TrimRight(b.String(), "\n")
+}
+
+// positiveInt 把十进制字符串解析为正整数
+//
+// positiveInt parses a decimal string as a positive integer
+func positiveInt(raw string) (int, bool) {
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+// slicePage 截取指定页的条目并返回总页数，页码越界时返回 false
+//
+// slicePage returns the entries of one page and the total page count, or false when the page is out of range
+func slicePage[T any](rows []T, page int) ([]T, int, bool) {
+	pages := (len(rows) + lsPageSize - 1) / lsPageSize
+	if page < 1 || page > pages {
+		return nil, pages, false
+	}
+	start := (page - 1) * lsPageSize
+	end := min(start+lsPageSize, len(rows))
+	return rows[start:end], pages, true
+}
+
+// lsEmpty 按类型与关键词生成空结果提示，关键词为空时只提示该类型暂无条目
+//
+// lsEmpty renders an empty-result hint for one type and keyword, or only reports an empty type when the keyword is empty
+func (c *Console) lsEmpty(kind, keyword string) string {
+	label := c.lsKindLabel(kind)
+	if keyword == "" {
+		return c.t("ls_empty_all", label)
+	}
+	return c.t("ls_empty", label, keyword)
+}
+
+// lsKindLabel 返回 ls 类型的中英文展示名称
+//
+// lsKindLabel returns the localized display name of one ls type
+func (c *Console) lsKindLabel(kind string) string {
+	switch kind {
+	case "scene":
+		return c.t("ls_kind_scene")
+	case "char":
+		return c.t("ls_kind_char")
+	default:
+		return c.t("ls_kind_item")
+	}
 }
 
 func (c *Console) cmdGive(args []string) string {

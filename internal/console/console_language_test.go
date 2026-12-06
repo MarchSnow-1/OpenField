@@ -1,8 +1,8 @@
-// 本文件验证控制台核心输出在 zh-Hans 与 en-US 下各只输出一种语言，涵盖 help、give 列表与发放回执、在线/世界/道具列表、状态与错误提示及启动横幅
+// 本文件验证控制台核心输出在 zh-Hans 与 en-US 下各只输出一种语言，涵盖 help、give 列表与发放回执、ls 分页列表、状态与错误提示及启动横幅
 // 测试沿用内存桩 Target 与 example 通用占位值，同一用例按两种语言各跑一次，断言只含对应语言的那句且不含另一语言的那句
 // 同时校验 uid=、new total= 等机器可解析字段在两种语言下保持不变
 //
-// This file verifies that core console output renders one language only in zh-Hans and en-US, covering help, give lists and grant receipts, online/scene/item lists, status and error hints, and the startup banner
+// This file verifies that core console output renders one language only in zh-Hans and en-US, covering help, give lists and grant receipts, ls paginated lists, status and error hints, and the startup banner
 // Tests reuse the in-memory Target stub with generic example fixtures, run every case once per language, and assert that only the matching phrase appears while the other-language phrase does not
 // Machine-parseable fields such as uid= and new total= are also checked in both languages
 package console_test
@@ -36,6 +36,9 @@ func languageFixture() *stubTarget {
 			{ID: 1, SceneName: "ExampleWorld", DisplayName: "ExampleGarden"},
 			{ID: 9999, SceneName: "ExampleHub", DisplayName: "ExamplePlaza"},
 		},
+		characters: []game.CharacterSummary{
+			{ID: 1, Name: "ExampleCharacter"},
+		},
 		items: []game.ItemSummary{
 			{ID: 101, Name: "ExampleCoin", Tag: "Currency"},
 		},
@@ -68,8 +71,7 @@ func TestConsoleSingleLanguageHelpAndLists(t *testing.T) {
 		{"help give", "help give", "合法参数", "Valid arguments"},
 		{"help give item list", "help give", "常用货币与道具", "Common currency and item IDs"},
 		{"help tp", "help tp", "部分可传送世界", "Sample teleportable worlds"},
-		{"help scenes", "help scenes", "可按关键词筛选", "filter by keyword"},
-		{"help items", "help items", "可用分类关键词", "Category keywords"},
+		{"help ls", "help ls", "统一分页查询", "Unified paginated query"},
 		{"help online", "help online", "在线玩家", "online players"},
 		{"help account", "help account", "创建登录邮箱账号", "Create a login account"},
 		{"help tps", "help tps", "场景同步循环", "real-time scene sync TPS"},
@@ -80,8 +82,9 @@ func TestConsoleSingleLanguageHelpAndLists(t *testing.T) {
 		{"give all", "give 100001 all 3", "已发放", "item kinds x3"},
 		{"give all players", "give all 101 2", "已发放道具", "granted item"},
 		{"online", "online", "在线玩家", "Online players"},
-		{"scenes", "scenes", "世界", "Scenes"},
-		{"items", "items", "道具", "Items"},
+		{"ls scene", "ls scene", "场景", "Scenes"},
+		{"ls char", "ls char", "角色", "Characters"},
+		{"ls item", "ls item", "道具", "Items"},
 		{"tps", "tps", "场景同步", "Scene Sync TPS"},
 		{"account list", "account list", "已注册账号", "Registered accounts"},
 	}
@@ -110,6 +113,9 @@ func TestConsoleSingleLanguageErrorsAndUsage(t *testing.T) {
 		{"account usage", "account create", "用法", "Usage: account create"},
 		{"account invalid uid", "account del nope", "无效的 uid", "Invalid uid"},
 		{"account unknown", "account nope", "未知账号子命令", "Unknown account subcommand"},
+		{"ls unknown type", "ls nope", "未知查询类型", "Unknown query type"},
+		{"ls invalid page", "ls item ExampleCoin nope", "无效页码", "Invalid page"},
+		{"ls page out of range", "ls scene 9", "超出范围", "out of range"},
 		{"debug usage", "debug maybe", "用法", "Usage: debug"},
 		{"debug off", "debug off", "报文调试日志已关闭", "Debug packet logging: OFF"},
 		{"quit", "quit", "正在关闭", "Shutting down"},

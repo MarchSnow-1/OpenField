@@ -1,7 +1,7 @@
-// 本文件验证控制台 help、give、online、tp（切世界/切频道）、scenes、items、photo 与 quit 命令的参数校验、输出内容与调用行为
+// 本文件验证控制台 help、give、online、tp（切世界/切频道）、ls、photo 与 quit 命令的参数校验、输出内容与调用行为
 // 测试使用内存桩实现 Target 接口及 example 通用占位值，不依赖真实网络或外部数据库
 //
-// This file tests console help, give, online, tp (world/channel), scenes, items, photo, and quit argument validation, output formatting, and target delegation
+// This file tests console help, give, online, tp (world/channel), ls, photo, and quit argument validation, output formatting, and target delegation
 // Tests use an in-memory stub implementing Target with generic example fixtures
 package console_test
 
@@ -21,6 +21,7 @@ type stubTarget struct {
 	lastWorld   [2]uint32
 	lastChannel [2]uint32
 	scenes      []game.SceneSummary
+	characters  []game.CharacterSummary
 	items       []game.ItemSummary
 	photoResets []uint32
 	photoErr    error
@@ -78,6 +79,37 @@ func (s *stubTarget) ListScenes(keyword string) []game.SceneSummary {
 			strings.Contains(strings.ToLower(sc.SceneName), kw) ||
 			strings.Contains(strconv.FormatUint(uint64(sc.ID), 10), kw) {
 			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+func (s *stubTarget) ListCharacters(keyword string) []game.CharacterSummary {
+	if keyword == "" {
+		return s.characters
+	}
+	kw := strings.ToLower(keyword)
+	var out []game.CharacterSummary
+	for _, ch := range s.characters {
+		if strings.Contains(strings.ToLower(ch.Name), kw) ||
+			strings.Contains(strconv.FormatUint(uint64(ch.ID), 10), kw) {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+func (s *stubTarget) ListItems(keyword string) []game.ItemSummary {
+	if keyword == "" {
+		return s.items
+	}
+	kw := strings.ToLower(keyword)
+	var out []game.ItemSummary
+	for _, it := range s.items {
+		if strings.Contains(strings.ToLower(it.Name), kw) ||
+			strings.Contains(strings.ToLower(it.Tag), kw) ||
+			strings.Contains(strconv.FormatUint(uint64(it.ID), 10), kw) {
+			out = append(out, it)
 		}
 	}
 	return out
@@ -166,12 +198,12 @@ func TestConsoleHelpGiveAndQuit(t *testing.T) {
 		t.Fatalf("expected scene list in help tp output: %q", out)
 	}
 
-	out, quit = c.Execute("scenes")
+	out, quit = c.Execute("ls scene")
 	if quit || !strings.Contains(out, "9999") {
 		t.Fatalf("unexpected scenes output: %q", out)
 	}
 
-	out, quit = c.Execute("items currency")
+	out, quit = c.Execute("ls item currency")
 	if quit || !strings.Contains(out, "ExampleCoin") {
 		t.Fatalf("unexpected items output: %q", out)
 	}
