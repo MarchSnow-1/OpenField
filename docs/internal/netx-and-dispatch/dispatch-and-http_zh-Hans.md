@@ -1,7 +1,7 @@
 # HTTP Dispatch、控制台与协议注册表
 
 > 覆盖源码：`internal/dispatch/server.go`、`internal/dispatch/tls.go`、`internal/console/console.go`、`internal/protocol/registry.go`
-> 核对基线：`d31ec23`
+> 核对基线：`b1de720`
 > 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
@@ -15,7 +15,8 @@
 | 移动端 QuickSDK v2 兼容路由 | `internal/dispatch/server.go:436-447`、`internal/dispatch/server.go:961-1083` | 6 条登录注册路由、初始化、在线上报与 `/v2/` 兜底 |
 | 账号与会话令牌 | `internal/dispatch/server.go:45-323` | `TokenStore` 管理 `UID`、`Username`、`Token`，注入 `store.AccountStore` 时走统一存储 |
 | 本地 443 HTTPS 证书 | `internal/dispatch/tls.go:25-94` | 已有证书文件则加载，否则生成自签名 ECDSA 证书并落盘 |
-| 交互式控制台 | `internal/console/console.go:135-171` | `Console.Execute` 分派 help、give、online、tp、ls、account、photo、tps、debug、language、quit 命令 |
+| 交互式控制台 | `internal/console/console.go:161-207` | `Console.Execute` 分派 help、give、online、tp、ls、account、photo、tps、debug、language 与权限命令等入口 |
+| 权限树判定 | `internal/permission/permission.go:1-311`、`internal/console/console_permission.go:1-175` | 节点沿父链接继承，`op` / `deop` 把管理员授予写入归档，服务端控制台自身不做权限校验 |
 | 动态协议注册表 | `internal/protocol/registry.go:48-377` | 加载 FileDescriptorSet、建立 MsgID 双向索引、编解码 `PacketHead` 与业务载荷 |
 
 ### 1.2 不负责的范围
@@ -26,15 +27,16 @@
 | 不负责 `1001 VerifyLoginTokenReq` 及后续业务逻辑 | TCP 入口在 `internal/game/engine.go:438-439`，令牌校验在 `internal/game/engine.go:1109-1119`，本模块只提供 `ResolveByToken`（`internal/dispatch/server.go:123-140`） |
 | 不负责游戏 TCP 与日志 TCP 的监听 | `cmd/openfield/main.go:94-95` 构造 `netx.NewServer`，`cmd/openfield/main.go:110-113` 启动它们 |
 | 不负责静态表解析 | `cmd/openfield/main.go:124-143` 的 `loadStaticData` 解码 外部 OFPD 容器，本模块不读取表文件 |
-| 不负责账号密码的交互输入 | `Console.Run` 只从 `io.Reader` 读行（`internal/console/console.go:85-130`），`AccountSession` 的签发由 HTTP OAuth 与 `TokenStore` 完成 |
+| 不负责账号密码的交互输入 | `Console.Run` 只从 `io.Reader` 读行（`internal/console/console.go:111-122`），`AccountSession` 的签发由 HTTP OAuth 与 `TokenStore` 完成 |
 
 ### 1.3 与相邻模块的边界
 
 | 相邻模块 | 边界 | 源码依据 |
 | --- | --- | --- |
 | `internal/store` | `TokenStore` 通过 `store.AccountStore` 接口读写账号与令牌，不直接打开数据库 | `internal/dispatch/server.go:58`、`internal/dispatch/server.go:86-101`、`cmd/openfield/main.go:72-88` |
-| `internal/game` | 控制台通过 18 个方法的 `Target` 接口调用引擎，引擎同时作为 `TokenStore` 的持有者 | `internal/console/console.go:25-44`、`cmd/openfield/main.go:88-89`、`cmd/openfield/main.go:115-116` |
-| `internal/netx` | 控制台的 `debug` 命令调用 `netx.SetDebug` / `netx.DebugEnabled` 切换全局报文日志开关 | `internal/console/console.go:18-19`、`internal/console/console.go:292-311` |
+| `internal/game` | 控制台通过 18 个方法的 `Target` 接口调用引擎，引擎同时作为 `TokenStore` 的持有者 | `internal/console/console.go:29-50`、`cmd/openfield/main.go:88-89`、`cmd/openfield/main.go:115-116` |
+| `internal/permission` | 控制台通过 `PermissionService` 调用授予、撤销与节点列举，服务端控制台自身不做权限校验 | `internal/console/console_permission.go:21-29`、`cmd/openfield/main.go:113-118` |
+| `internal/netx` | 控制台的 `debug` 命令调用 `netx.SetDebug` / `netx.DebugEnabled` 切换全局报文日志开关 | `internal/console/console.go:22-23`、`internal/console/console.go:330-349` |
 | `internal/protocol` | 注册表由 `cmd/openfield/main.go:135` 构造并注入引擎与两个 TCP 服务，HTTP 路由不直接调用注册表 | `cmd/openfield/main.go:88-95` |
 | `protocoldata` | 描述符字节来自 `protocoldata.LoadFrom(tablesPath)` 的 `NetDescriptors()`，注册表不自己解析容器格式 | `cmd/openfield/main.go:175-198` |
 
@@ -65,9 +67,10 @@
 | `Server` | `tokens` | `*TokenStore` | 328 | 供 OAuth 登录、令牌校验与移动端登录使用 |
 | `Server` | `srv` | `*http.Server` | 329 | HTTP 监听实例，地址为 `cfg.Dispatch.ListenAddr`（`server.go:345`） |
 | `Server` | `tlsSrv` | `*http.Server` | 330 | 仅当 `cfg.Dispatch.OAuthListenAddr` 非空时构造（`server.go:352-361`） |
-| `Console` | `target` | `Target` | 50 | `New(target)` 注入（`console.go:60-65`），18 个方法定义见 `internal/console/console.go:25-44` |
+| `Console` | `target` | `Target` | 54 | `New(target)` 注入（`console.go:66-77`），18 个方法定义见 `internal/console/console.go:29-50` |
+| `Console` | `permissions` | `PermissionService` | 56 | 由 `NewWithLanguageAndPermissions(target, rawLanguage, permissions)` 注入（`console_permission.go:46-48`），4 个方法定义见 `internal/console/console_permission.go:21-29` |
 
-`Console` 的 `Target` 方法：`OnlinePlayers`、`GrantItem`、`GrantAllItems`、`TeleportPlayer`、`TeleportWorld`、`TeleportChannel`、`ListScenes`、`ListCharacters`、`ListItems`、`ResolveScene`、`SearchItems`、`CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts`、`GrantCharacters`、`ServerStats`、`ResetPhotoQuota`（`internal/console/console.go:25-44`）
+`Console` 的 `Target` 方法：`OnlinePlayers`、`GrantItem`、`GrantAllItems`、`TeleportPlayer`、`TeleportWorld`、`TeleportChannel`、`ListScenes`、`ListCharacters`、`ListItems`、`ResolveScene`、`SearchItems`、`CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts`、`GrantCharacters`、`ServerStats`、`ResetPhotoQuota`（`internal/console/console.go:29-50`）
 
 ### 2.3 `protocol.Registry` 核心类型
 
@@ -210,19 +213,22 @@ MsgID 索引方式
 
 | 命令 | 别名 | 参数形式 | 分派目标 | 依据 |
 | --- | --- | --- | --- | --- |
-| `help` | `?` | `help [cmd]` | `cmdHelp`，子命令查询 `SearchItems` / `ListScenes` | `console.go:144-145`、`console.go:173-270` |
-| `online` | `list` | 无参数 | `cmdOnline` → `OnlinePlayers` | `console.go:146-147`、`console.go:326-340` |
-| `give` | 无 | 旧版道具、类型化道具或类型化角色形式 | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` / `GrantCharacters` | `console.go:148-149`、`console.go:514-663` |
-| `tp` | 无 | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`、`TeleportWorld`、`TeleportChannel`、`TeleportPlayer`、`OnlinePlayers` | `console.go:150-151`、`console.go:681-767` |
-| `ls` | 无 | `ls <scene\|char\|item> [关键词] [页码]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`，传入当前控制台语言，每页 20 条 | `console.go:152-153`、`console.go:366-512` |
-| `account` | `acc` | `create` / `del` / `change` / `list` 子命令 | `cmdAccount` → `CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts` | `console.go:154-155`、`console.go:789-871` |
-| `photo` | 无 | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:156-157`、`console.go:272-290` |
-| `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:158-159` |
-| `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:160-161`、`console.go:313-324` |
-| `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:162-163`、`console.go:292-311` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，运行时设置优先于配置，未配置或未识别时回落到默认 `en-US` | `console.go:164-165`、`console.go:769-787`、`i18n.go:40` |
-| `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:166-167`、`console.go:85-130` |
-| 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:168-169` |
+| `help` | `?` | `help [cmd]` | 先查 `permissionHelp`，再回落到 `cmdHelp`；子命令查询 `ListScenes` / `ListCharacters` / `ListItems` | `console.go:170-176`、`console.go:210-309` |
+| `online` | `list` | 无参数 | `cmdOnline` → `OnlinePlayers` | `console.go:177-178`、`console.go:364-377` |
+| `give` | 无 | 旧版道具、类型化道具或类型化角色形式 | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` / `GrantCharacters` | `console.go:179-180`、`console.go:552-568` |
+| `tp` | 无 | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`、`TeleportWorld`、`TeleportChannel`、`TeleportPlayer`、`OnlinePlayers` | `console.go:181-182`、`console.go:720-775` |
+| `ls` | 无 | `ls <scene\|char\|item> [关键词] [页码]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`，传入当前控制台语言，每页 20 条 | `console.go:183-184`、`console.go:404-529` |
+| `account` | `acc` | `create` / `del` / `change` / `list` 子命令 | `cmdAccount` → `CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts` | `console.go:185-186`、`console.go:837-920` |
+| `photo` | 无 | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:187-188`、`console.go:310-328` |
+| `op` | 无 | `op <uid>` | `cmdOp` → `Grant` 授予 `admin` 根节点，服务端控制台自身不做权限校验 | `console.go:189-190`、`console_permission.go:53-65` |
+| `deop` | 无 | `deop <uid>` | `cmdDeop` → `Revoke` 撤销 `admin` 根节点 | `console.go:191-192`、`console_permission.go:70-82` |
+| `perm` | `perms`、`permissions` | `perm [uid]` | `cmdPerm` → 无 uid 时用 `Nodes` 列出树，带 uid 时用 `ListGrants` 列出授予 | `console.go:193-194`、`console_permission.go:89-131` |
+| `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:195-196` |
+| `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:197-198`、`console.go:351-362` |
+| `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:199-200`、`console.go:330-349` |
+| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，成功后经 saver 写回配置，未识别时回落到默认 `en-US` | `console.go:201-202`、`console.go:810-835`、`i18n.go:40` |
+| `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:203-204`、`console.go:111-122` |
+| 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:205-206` |
 
 `ls` 的类型别名在 `normalizeLSKind` 中归一，支持 scene/scenes、char/chars/character/characters 与 item/items（`console.go:449-464`）
 
@@ -342,7 +348,7 @@ sequenceDiagram
 
 | 步骤 | 动作 | 源码位置 |
 | --- | --- | --- |
-| 1 | `main` 用引擎与 `cfg.Console.Language` 构造 `console.NewWithLanguage`，并起协程 `cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `cmd/openfield/main.go:115-116` |
+| 1 | `main` 用引擎、配置语言与 `permManager` 构造 `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)`，并起协程 `cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `cmd/openfield/main.go:164-168` |
 | 2 | `Run` 按当前语言打印就绪提示，另起协程用 `bufio.Scanner` 把输入行送入无缓冲通道 `lines` | `internal/console/console.go:79-96` |
 | 3 | 主循环 `select` 等待 `ctx.Done()` 或 `lines`；EOF / 通道关闭时返回 | `internal/console/console.go:92-100` |
 | 4 | 每行交给 `Execute`，`strings.Fields` 分词，首词转小写后 `switch` 分派 | `internal/console/console.go:118-156` |
@@ -421,7 +427,7 @@ sequenceDiagram
 
 ### 7.2 Console 测试
 
-测试文件 `internal/console/console_test.go` 与 `internal/console/console_language_test.go`，使用内存桩 `stubTarget` 与 `example` 占位值（`console_test.go:17-28`、`console_language_test.go:29-42`）
+测试文件 `internal/console/console_test.go`、`internal/console/console_language_test.go` 与 `internal/console/console_permission_test.go`，使用内存桩 `stubTarget` 与 `example` 占位值（`console_test.go:17-28`、`console_language_test.go:29-42`）
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
@@ -433,6 +439,14 @@ sequenceDiagram
 | `TestConsoleSingleLanguageStartupBanner` | 启动横幅在两种语言下的单语文本 | `go test ./internal/console/ -run TestConsoleSingleLanguageStartupBanner -count=1` |
 | `TestI18nMessageKeysAligned` | 中英查表的键集、非空条目与占位符一致 | `go test ./internal/console/ -run TestI18nMessageKeysAligned -count=1` |
 | `TestRuntimeLanguageOverridesConfiguredValue` | 运行时 `language` 命令覆盖配置初始值 | `go test ./internal/console/ -run TestRuntimeLanguageOverridesConfiguredValue -count=1` |
+| `TestConsolePermissionCommands` | `op` / `deop` / `perm` 的参数校验、管理员往返与单语输出 | `go test ./internal/console/ -run TestConsolePermissionCommands -count=1` |
+| `TestConsolePermissionTreeAndHelp` | 权限树列举与新增命令的单语帮助 | `go test ./internal/console/ -run TestConsolePermissionTreeAndHelp -count=1` |
+| `TestConsolePermissionNodeNamesLocalized` | 权限树与授予列表的节点名只输出当前语言 | `go test ./internal/console/ -run TestConsolePermissionNodeNamesLocalized -count=1` |
+| `TestConsolePermissionOutputHasNoFormatArtifacts` | 权限命令输出不出现 `%!` 格式化残片 | `go test ./internal/console/ -run TestConsolePermissionOutputHasNoFormatArtifacts -count=1` |
+| `TestConsolePermissionRootHelpListsCommands` | 根帮助列出 `op` / `deop` / `perm` | `go test ./internal/console/ -run TestConsolePermissionRootHelpListsCommands -count=1` |
+| `TestConsolePermissionCompletion` | Tab 补全补出权限命令及其帮助主题 | `go test ./internal/console/ -run TestConsolePermissionCompletion -count=1` |
+| `TestConsolePermissionDisabledWithoutManager` | 未注入管理器时命令提示权限系统未启用 | `go test ./internal/console/ -run TestConsolePermissionDisabledWithoutManager -count=1` |
+| `TestConsolePermissionChineseLanguage` | 切换语言后权限命令只输出中文 | `go test ./internal/console/ -run TestConsolePermissionChineseLanguage -count=1` |
 
 ### 7.3 注册表相关测试
 

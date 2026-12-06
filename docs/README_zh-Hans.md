@@ -1,10 +1,10 @@
 # OpenField 文档总入口
 
 > 覆盖源码：全仓文档索引（覆盖 `cmd/`、`pkg/`、`protocoldata/`、`internal/`）
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-06
+> 核对基线：`b1de720`
+> 最后核对：2026-12-07
 
-本目录是镜像代码结构的中文文档：20 篇分片文档 + 3 篇总览文档（架构、全局约定、协议索引），本文件是总入口
+本目录是镜像代码结构的中文文档：21 篇分片文档 + 3 篇总览文档（架构、全局约定、协议索引），本文件是总入口
 
 ## 1. 阅读顺序建议
 
@@ -40,6 +40,7 @@
 | --- | --- |
 | `internal/config-and-store/config.md` | `Config` 结构、默认值、YAML 加载与校验、4 个端口及关键配置项 |
 | `internal/config-and-store/store.md` | `Store` 接口、SQLite/MySQL 方言、4 张 SQL 表与 `player_kv` 命名空间/key 约定 |
+| `internal/permission/permission.md` | 权限树节点、父链继承判定、授予撤销与键值存档持久化、控制台命令 |
 | `internal/netx-and-dispatch/netx.md` | TCP 帧格式、`PacketHead` 的 `flag` 位掩码、Snappy、序列号、会话与出站队列 |
 | `internal/netx-and-dispatch/dispatch-and-http.md` | 31 条 HTTP Dispatch 路由、OAuth 回跳白名单、控制台与 `protocol.Registry` 编解码入口 |
 | `internal/console/console_i18n.md` | 控制台文案查表、中英条目对齐、语言优先级与 `language` 命令 |
@@ -101,7 +102,7 @@
 
 | 项 | 状态 |
 | --- | --- |
-| 中文版 | 20 篇分片 + 3 篇总览已完成 |
+| 中文版 | 21 篇分片 + 3 篇总览已完成 |
 | 英文版 | 待中文定稿后按模板逐段对应补 `*_en-US.md` |
 | 头部三行元信息 | 「覆盖源码 / 核对基线 / 最后核对」的值留空，待 git 重置后按实际行数与新 commit 统一回填，参考 `.dev/docgen/header_original.md` |
 | 正文行号 | git 重置后需重新对账，参考 `.dev/docgen/header_original.md` |

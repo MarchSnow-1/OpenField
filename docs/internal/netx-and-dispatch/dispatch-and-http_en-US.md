@@ -1,7 +1,7 @@
 # HTTP Dispatch, Console, and Protocol Registry
 
 > Source files: `internal/dispatch/server.go`, `internal/dispatch/tls.go`, `internal/console/console.go`, `internal/protocol/registry.go`
-> Baseline commit: `d31ec23`
+> Baseline commit: `b1de720`
 > Last verified: 2026-12-07
 
 ## 1. Module Positioning and Responsibility Boundaries
@@ -15,7 +15,8 @@
 | Mobile QuickSDK v2 compatibility routes | `internal/dispatch/server.go:436-447`, `internal/dispatch/server.go:961-1083` | 6 login and registration routes, initialization, online reporting, and the `/v2/` fallback |
 | Accounts and session tokens | `internal/dispatch/server.go:45-323` | `TokenStore` manages `UID`, `Username`, and `Token`; when `store.AccountStore` is injected, unified storage is used |
 | Local 443 HTTPS certificate | `internal/dispatch/tls.go:25-94` | Loads existing certificate files when present; otherwise generates a self-signed ECDSA certificate and writes it to disk |
-| Interactive console | `internal/console/console.go:135-171` | `Console.Execute` dispatches the help, give, online, tp, ls, account, photo, tps, debug, language, and quit commands |
+| Interactive console | `internal/console/console.go:161-207` | `Console.Execute` dispatches help, give, online, tp, ls, account, photo, tps, debug, language, and permission commands |
+| Permission tree checks | `internal/permission/permission.go:1-311`, `internal/console/console_permission.go:1-175` | Nodes inherit through parent links, `op` / `deop` persist the admin grant in the archive, and the server console needs no permission check |
 | Dynamic protocol registry | `internal/protocol/registry.go:48-377` | Loads FileDescriptorSet, builds bidirectional MsgID indexes, and encodes and decodes `PacketHead` and business payloads |
 
 ### 1.2 Scope of Non-Responsibility
@@ -26,15 +27,16 @@
 | Not responsible for `1001 VerifyLoginTokenReq` or subsequent business logic | The TCP entry point is at `internal/game/engine.go:438-439`, token validation is at `internal/game/engine.go:1109-1119`, and this module only provides `ResolveByToken` (`internal/dispatch/server.go:123-140`) |
 | Not responsible for listening on the game TCP and log TCP ports | `cmd/openfield/main.go:94-95` constructs `netx.NewServer`, and `cmd/openfield/main.go:110-113` starts them |
 | Not responsible for static table parsing | `loadStaticData` at `cmd/openfield/main.go:124-143` decodes the external OFPD container; this module does not read table files |
-| Not responsible for interactive input of account credentials | `Console.Run` only reads lines from `io.Reader` (`internal/console/console.go:85-130`); issuance of `AccountSession` is handled by HTTP OAuth and `TokenStore` |
+| Not responsible for interactive input of account credentials | `Console.Run` only reads lines from `io.Reader` (`internal/console/console.go:111-122`); issuance of `AccountSession` is handled by HTTP OAuth and `TokenStore` |
 
 ### 1.3 Boundaries with Adjacent Modules
 
 | Adjacent Module | Boundary | Source Basis |
 | --- | --- | --- |
 | `internal/store` | `TokenStore` reads and writes accounts and tokens through the `store.AccountStore` interface without opening the database directly | `internal/dispatch/server.go:58`, `internal/dispatch/server.go:86-101`, `cmd/openfield/main.go:72-88` |
-| `internal/game` | The console calls the engine through an 18-method `Target` interface; the engine is also the holder of `TokenStore` | `internal/console/console.go:25-44`, `cmd/openfield/main.go:88-89`, `cmd/openfield/main.go:115-116` |
-| `internal/netx` | The console's `debug` command calls `netx.SetDebug` / `netx.DebugEnabled` to toggle the global packet logging switch | `internal/console/console.go:18-19`, `internal/console/console.go:292-311` |
+| `internal/game` | The console calls the engine through an 18-method `Target` interface; the engine is also the holder of `TokenStore` | `internal/console/console.go:29-50`, `cmd/openfield/main.go:88-89`, `cmd/openfield/main.go:115-116` |
+| `internal/permission` | The console calls grant, revoke, and node listing through `PermissionService`; the server console itself needs no permission check | `internal/console/console_permission.go:21-29`, `cmd/openfield/main.go:113-118` |
+| `internal/netx` | The console's `debug` command calls `netx.SetDebug` / `netx.DebugEnabled` to toggle the global packet logging switch | `internal/console/console.go:22-23`, `internal/console/console.go:330-349` |
 | `internal/protocol` | The registry is constructed at `cmd/openfield/main.go:135` and injected into the engine and the two TCP services; HTTP routes do not call the registry directly | `cmd/openfield/main.go:88-95` |
 | `protocoldata` | Descriptor bytes come from `NetDescriptors()` of `protocoldata.LoadFrom(tablesPath)`; the registry does not parse the container format itself | `cmd/openfield/main.go:175-198` |
 
@@ -65,9 +67,10 @@ The `AccountSession` definition is at `internal/dispatch/server.go:48-52`, and t
 | `Server` | `tokens` | `*TokenStore` | 328 | Used by OAuth login, token validation, and mobile login |
 | `Server` | `srv` | `*http.Server` | 329 | HTTP listener instance, with address `cfg.Dispatch.ListenAddr` (`server.go:345`) |
 | `Server` | `tlsSrv` | `*http.Server` | 330 | Constructed only when `cfg.Dispatch.OAuthListenAddr` is non-empty (`server.go:352-361`) |
-| `Console` | `target` | `Target` | 50 | Injected via `New(target)` (`console.go:60-65`); the 18 methods are defined at `internal/console/console.go:25-44` |
+| `Console` | `target` | `Target` | 54 | Injected via `New(target)` (`console.go:66-77`); the 18 methods are defined at `internal/console/console.go:29-50` |
+| `Console` | `permissions` | `PermissionService` | 56 | Injected via `NewWithLanguageAndPermissions(target, rawLanguage, permissions)` (`console_permission.go:46-48`); the 4 methods are defined at `internal/console/console_permission.go:21-29` |
 
-`Console`'s `Target` methods: `OnlinePlayers`, `GrantItem`, `GrantAllItems`, `TeleportPlayer`, `TeleportWorld`, `TeleportChannel`, `ListScenes`, `ListCharacters`, `ListItems`, `ResolveScene`, `SearchItems`, `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts`, `GrantCharacters`, `ServerStats`, and `ResetPhotoQuota` (`internal/console/console.go:25-44`)
+`Console`'s `Target` methods: `OnlinePlayers`, `GrantItem`, `GrantAllItems`, `TeleportPlayer`, `TeleportWorld`, `TeleportChannel`, `ListScenes`, `ListCharacters`, `ListItems`, `ResolveScene`, `SearchItems`, `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts`, `GrantCharacters`, `ServerStats`, and `ResetPhotoQuota` (`internal/console/console.go:29-50`)
 
 ### 2.3 Core Types of `protocol.Registry`
 
@@ -210,19 +213,22 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 
 | Command | Alias | Parameter Form | Dispatch Target | Basis |
 | --- | --- | --- | --- | --- |
-| `help` | `?` | `help [cmd]` | `cmdHelp`; subcommand queries `SearchItems` / `ListScenes` | `console.go:144-145`, `console.go:173-270` |
-| `online` | `list` | No parameters | `cmdOnline` → `OnlinePlayers` | `console.go:146-147`, `console.go:326-340` |
-| `give` | None | Legacy item, typed item, or typed character form | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` / `GrantCharacters` | `console.go:148-149`, `console.go:514-663` |
-| `tp` | None | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`, `TeleportWorld`, `TeleportChannel`, `TeleportPlayer`, `OnlinePlayers` | `console.go:150-151`, `console.go:681-767` |
-| `ls` | None | `ls <scene\|char\|item> [keyword] [page]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`, passing the current console language, with 20 entries per page | `console.go:152-153`, `console.go:366-512` |
-| `account` | `acc` | `create` / `del` / `change` / `list` subcommands | `cmdAccount` → `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts` | `console.go:154-155`, `console.go:789-871` |
-| `photo` | None | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:156-157`, `console.go:272-290` |
-| `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:158-159` |
-| `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:160-161`, `console.go:313-324` |
-| `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:162-163`, `console.go:292-311` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, overriding the configured value at runtime and falling back to the `en-US` default when unset or unrecognized | `console.go:164-165`, `console.go:769-787`, `i18n.go:40` |
-| `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:166-167`, `console.go:85-130` |
-| Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:168-169` |
+| `help` | `?` | `help [cmd]` | `permissionHelp` first, then `cmdHelp`; subcommand queries `ListScenes` / `ListCharacters` / `ListItems` | `console.go:170-176`, `console.go:210-309` |
+| `online` | `list` | No parameters | `cmdOnline` → `OnlinePlayers` | `console.go:177-178`, `console.go:364-377` |
+| `give` | None | Legacy item, typed item, or typed character form | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` / `GrantCharacters` | `console.go:179-180`, `console.go:552-568` |
+| `tp` | None | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`, `TeleportWorld`, `TeleportChannel`, `TeleportPlayer`, `OnlinePlayers` | `console.go:181-182`, `console.go:720-775` |
+| `ls` | None | `ls <scene\|char\|item> [keyword] [page]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`, passing the current console language, with 20 entries per page | `console.go:183-184`, `console.go:404-529` |
+| `account` | `acc` | `create` / `del` / `change` / `list` subcommands | `cmdAccount` → `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts` | `console.go:185-186`, `console.go:837-920` |
+| `photo` | None | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:187-188`, `console.go:310-328` |
+| `op` | None | `op <uid>` | `cmdOp` → `Grant` grants the `admin` root; the server console needs no permission check | `console.go:189-190`, `console_permission.go:53-65` |
+| `deop` | None | `deop <uid>` | `cmdDeop` → `Revoke` revokes the `admin` root | `console.go:191-192`, `console_permission.go:70-82` |
+| `perm` | `perms`, `permissions` | `perm [uid]` | `cmdPerm` → `Nodes` lists the tree without a uid and `ListGrants` lists grants with a uid | `console.go:193-194`, `console_permission.go:89-131` |
+| `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:195-196` |
+| `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:197-198`, `console.go:351-362` |
+| `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:199-200`, `console.go:330-349` |
+| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, writes the value back through its saver after success, and falls back to the `en-US` default when unrecognized | `console.go:201-202`, `console.go:810-835`, `i18n.go:40` |
+| `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:203-204`, `console.go:111-122` |
+| Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:205-206` |
 
 `ls` type aliases are normalized in `normalizeLSKind`, accepting scene/scenes, char/chars/character/characters, and item/items (`console.go:449-464`)
 
@@ -342,7 +348,7 @@ sequenceDiagram
 
 | Step | Action | Source Location |
 | --- | --- | --- |
-| 1 | `main` constructs `console.NewWithLanguage` with the engine and `cfg.Console.Language`, then starts the goroutine `cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `cmd/openfield/main.go:115-116` |
+| 1 | `main` constructs `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` with the engine, configured language, and permission manager, then starts the goroutine `cons.Run(ctx, os.Stdin, os.Stdout, stop)` | `cmd/openfield/main.go:164-168` |
 | 2 | `Run` prints the readiness message in the current language and starts another goroutine that feeds input lines into the unbuffered channel `lines` using `bufio.Scanner` | `internal/console/console.go:79-96` |
 | 3 | The main loop `select`s on `ctx.Done()` or `lines`; it returns on EOF / channel closure | `internal/console/console.go:92-100` |
 | 4 | Each line is passed to `Execute`, tokenized with `strings.Fields`, and dispatched by a `switch` after lowercasing the first word | `internal/console/console.go:118-156` |
@@ -421,7 +427,7 @@ The test file `internal/dispatch/server_test.go` uses package `dispatch_test`, `
 
 ### 7.2 Console Tests
 
-The test files `internal/console/console_test.go` and `internal/console/console_language_test.go` use the in-memory stub `stubTarget` and `example` placeholder values (`console_test.go:17-28`, `console_language_test.go:29-42`)
+The test files `internal/console/console_test.go`, `internal/console/console_language_test.go`, and `internal/console/console_permission_test.go` use the in-memory stub `stubTarget` and `example` placeholder values (`console_test.go:17-28`, `console_language_test.go:29-42`)
 
 | Test Function | Verification | Command |
 | --- | --- | --- |
@@ -433,6 +439,14 @@ The test files `internal/console/console_test.go` and `internal/console/console_
 | `TestConsoleSingleLanguageStartupBanner` | Single-language text of the startup banner in both languages | `go test ./internal/console/ -run TestConsoleSingleLanguageStartupBanner -count=1` |
 | `TestI18nMessageKeysAligned` | Matching keys, non-empty entries, and placeholders in both lookup tables | `go test ./internal/console/ -run TestI18nMessageKeysAligned -count=1` |
 | `TestRuntimeLanguageOverridesConfiguredValue` | Runtime `language` command overriding the configured initial value | `go test ./internal/console/ -run TestRuntimeLanguageOverridesConfiguredValue -count=1` |
+| `TestConsolePermissionCommands` | Argument validation, admin round trip, and single-language output for `op` / `deop` / `perm` | `go test ./internal/console/ -run TestConsolePermissionCommands -count=1` |
+| `TestConsolePermissionTreeAndHelp` | Permission tree listing and single-language help for the new commands | `go test ./internal/console/ -run TestConsolePermissionTreeAndHelp -count=1` |
+| `TestConsolePermissionNodeNamesLocalized` | Node names in the tree and grant listings render only in the current language | `go test ./internal/console/ -run TestConsolePermissionNodeNamesLocalized -count=1` |
+| `TestConsolePermissionOutputHasNoFormatArtifacts` | Permission output contains no `%!` formatting artifacts | `go test ./internal/console/ -run TestConsolePermissionOutputHasNoFormatArtifacts -count=1` |
+| `TestConsolePermissionRootHelpListsCommands` | Root help lists `op` / `deop` / `perm` | `go test ./internal/console/ -run TestConsolePermissionRootHelpListsCommands -count=1` |
+| `TestConsolePermissionCompletion` | Tab completion offers permission commands and their help topics | `go test ./internal/console/ -run TestConsolePermissionCompletion -count=1` |
+| `TestConsolePermissionDisabledWithoutManager` | Commands report that permissions are disabled when no manager is injected | `go test ./internal/console/ -run TestConsolePermissionDisabledWithoutManager -count=1` |
+| `TestConsolePermissionChineseLanguage` | Permission commands render Chinese only after switching the runtime language | `go test ./internal/console/ -run TestConsolePermissionChineseLanguage -count=1` |
 
 ### 7.3 Registry-Related Tests
 

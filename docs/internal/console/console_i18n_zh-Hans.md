@@ -1,7 +1,7 @@
 # 控制台国际化
 
-> 覆盖源码：`internal/console/console.go`、`internal/console/i18n.go`、`internal/config/config_save.go`
-> 核对基线：`741a235`
+> 覆盖源码：`internal/console/console.go`、`internal/console/i18n.go`、`internal/console/console_permission.go`、`internal/config/config_save.go`
+> 核对基线：`b1de720`
 > 最后核对：2026-12-07
 
 ## 1. 模块定位
@@ -16,12 +16,12 @@
 
 | 事实 | 源码依据 |
 | --- | --- |
-| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 167 条 | `internal/console/i18n.go:99`、`internal/console/i18n.go:294` |
+| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 195 条 | `internal/console/i18n.go:99`、`internal/console/i18n.go:323` |
 | 两张表共用同一套键名，缺失键在单测中报错 | `internal/console/i18n_internal_test.go:22` |
 | 中英条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:16`、`internal/console/console_language_test.go:123` |
-| `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:99`、`internal/console/i18n.go:60` |
-| 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总与成功回执均来自查表 | `internal/console/console.go:108`、`internal/console/console.go:175-813` |
-| 语言写回成功与失败分别使用独立键，两键在两张表中保持相同占位符 | `internal/console/i18n.go:107-108`、`internal/console/i18n.go:302-303` |
+| `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:102`、`internal/console/i18n.go:60` |
+| 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总、权限命令回执与节点名均来自查表 | `internal/console/console.go:108`、`internal/console/console.go:210-920`、`internal/console/console_permission.go:155-161` |
+| 语言写回成功与失败分别使用独立键，两键在两张表中保持相同占位符 | `internal/console/i18n.go:107-108`、`internal/console/i18n.go:331-332` |
 
 新增或删除文案时必须同时修改两张表，并保持键名与占位符一致
 
@@ -38,13 +38,13 @@
 
 语言选择优先级为运行时 `language` 命令 > 配置文件 `console.language` > 默认值 `en-US`
 
-`NewWithLanguage` 按配置值构造控制台，服务端入口在 `cmd/openfield/main.go:157` 传入 `cfg.Console.Language`
+`NewWithLanguage` 按配置值构造控制台，服务端入口在 `cmd/openfield/main.go:164` 调用 `NewWithLanguageAndPermissions` 并同时传入 `cfg.Console.Language` 与权限管理器
 
 `New` 按默认的 `en-US` 构造控制台，供不读取配置的测试与调用方使用（`internal/console/console.go:68`）
 
 运行时语言状态由读写锁保护，切换与并发命令调用不会相互覆盖（`internal/console/i18n.go:79`）
 
-服务端入口随后通过 `SetLanguageSaver` 注入写回函数，目标路径是本次启动实际使用的 `-config` 文件（`cmd/openfield/main.go:158-160`）
+服务端入口随后通过 `SetLanguageSaver` 注入写回函数，目标路径是本次启动实际使用的 `-config` 文件（`cmd/openfield/main.go:164-167`）
 
 写回成功时新语言同时用于当前会话和下次启动，写回失败时当前会话继续使用新语言并输出含原因的警告
 

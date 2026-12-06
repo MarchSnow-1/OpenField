@@ -1,8 +1,8 @@
 # 命令行入口
 
-> 覆盖源码：`cmd/openfield/main.go`、`cmd/ofdecode/main.go`、`cmd/ofpack/main.go`、`cmd/ofbench/main.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-06
+> 覆盖源码：`cmd/openfield/main.go`、`cmd/ofdecode/main.go`、`cmd/ofpack/main.go`、`cmd/ofbench/main.go`、`internal/permission/permission.go`、`internal/console/console_permission.go`
+> 核对基线：`b1de720`
+> 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
 
@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | 1 | 解析 `-config`、`-debug`、`-tables` | `main.go` |
 | 2 | 加载 YAML 配置并校验 | `internal/config` |
-| 3 | 打开存储、初始化日志与异步日志 | `internal/store`、`internal/asynclog` |
+| 3 | 打开存储、初始化权限管理器与日志异步写入 | `internal/store`、`internal/permission`、`internal/asynclog` |
 | 4 | 解析容器来源：`-tables` > `server.tables_path` | `main.go` |
 | 5 | `protocoldata.LoadFrom(path)` 解码容器 | `protocoldata` |
 | 6 | 校验容器格式版本不低于 `MinSupportedFormat` | `main.go` |
@@ -42,6 +42,8 @@
 | 8 | 记录共享协议数据，供无引擎上下文的路径使用 | `internal/game` |
 | 9 | 启动 Dispatch HTTP、OAuth HTTPS、游戏 TCP、日志 TCP | `internal/dispatch`、`internal/netx` |
 | 10 | 启动控制台、等待信号退出 | `internal/console` |
+
+存储打开后立即调用 `permission.New(st)`，遍历 `cfg.Permission.BootstrapAdminUIDs` 授予 `admin`，单项失败只记录日志（`main.go:113-118`）；控制台经 `NewWithLanguageAndPermissions` 注入该管理器（`main.go:164-168`）
 
 ### 2.1 启动失败的行为
 

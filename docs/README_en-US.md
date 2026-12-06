@@ -1,10 +1,10 @@
 # OpenField Documentation Hub
 
 > Source files: Repository documentation index (covering `cmd/`, `pkg/`, `protocoldata/`, `internal/`)
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-06
+> Baseline commit: `b1de720`
+> Last verified: 2026-12-07
 
-This directory holds the Chinese documentation that mirrors the code structure: 20 fragment documents + 3 overview documents (architecture, global conventions, protocol index), with this file as the main entry point
+This directory holds the Chinese documentation that mirrors the code structure: 21 fragment documents + 3 overview documents (architecture, global conventions, protocol index), with this file as the main entry point
 
 ## 1. Suggested Reading Order
 
@@ -40,6 +40,7 @@ This directory holds the Chinese documentation that mirrors the code structure: 
 | --- | --- |
 | `internal/config-and-store/config.md` | The `Config` structure, default values, YAML loading and validation, 4 ports, and key configuration items |
 | `internal/config-and-store/store.md` | The `Store` interface, SQLite/MySQL dialects, 4 SQL tables, and `player_kv` namespace/key conventions |
+| `internal/permission/permission.md` | Permission tree nodes, parent-chain checks, grant and revoke, archive KV persistence, and console commands |
 | `internal/netx-and-dispatch/netx.md` | TCP frame format, the `flag` bitmask of `PacketHead`, Snappy, sequence numbers, sessions, and outbound queues |
 | `internal/netx-and-dispatch/dispatch-and-http.md` | 31 HTTP Dispatch routes, the OAuth callback whitelist, the console, and the `protocol.Registry` codec entry point |
 | `internal/console/console_i18n.md` | Console message lookup, Chinese/English entry alignment, language priority, and the `language` command |
@@ -101,7 +102,7 @@ The three overview documents in this directory are indexes and distillations; fo
 
 | Item | Status |
 | --- | --- |
-| Chinese version | 20 fragments + 3 overviews completed |
+| Chinese version | 21 fragments + 3 overviews completed |
 | English version | After the Chinese version is finalized, add `*_en-US.md` section by section according to the template |
 | Three-line header metadata | Leave the values of "Source files / Baseline commit / Last verified" empty; after the git reset, fill them in together based on the actual line counts and the new commit, see `.dev/docgen/header_original.md` |
 | Body line numbers | After the git reset, these need to be reconciled again, see `.dev/docgen/header_original.md` |
