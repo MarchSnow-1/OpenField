@@ -40,8 +40,6 @@ jobs:
           {
             echo "> [!NOTE]"
             echo "> **OFPD Container**: This release is based on OFPD \`v${OFPD_VER}\` (compatible with \`>= v${OFPD_VER}\` and \`< v${OFPD_NEXT_MAJOR}\`)"
-            echo ">"
-            echo "> **OFPD 容器**：本版本基于 OFPD \`v${OFPD_VER}\` 构建（兼容 \`>= v${OFPD_VER}\` 且 \`< v${OFPD_NEXT_MAJOR}\`）"
             echo ""
             cat CHANGELOG.md
           } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
