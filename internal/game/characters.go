@@ -8,6 +8,8 @@ package game
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"sort"
 	"strconv"
@@ -176,6 +178,45 @@ type TeamState struct {
 	Char1 uint32 `json:"char1"`
 	Char2 uint32 `json:"char2"`
 	Char3 uint32 `json:"char3"`
+}
+
+// 控制台添加角色的错误分类，供调用方按语言渲染未知账号与未知角色编号
+//
+// Error classes for console character grants, letting callers render unknown accounts and unknown character IDs in their own language
+var (
+	ErrAccountNotFound    = errors.New("account not found")
+	ErrUnknownCharacterID = errors.New("unknown character id")
+)
+
+// CharacterGrantError 携带添加角色失败的分类、目标 UID 与未知角色编号
+//
+// CharacterGrantError carries the failure class, target UID, and unknown character IDs of a failed grant
+type CharacterGrantError struct {
+	UID        uint32
+	UnknownIDs []uint32
+	Cause      error
+}
+
+func (err *CharacterGrantError) Error() string {
+	if errors.Is(err.Cause, ErrAccountNotFound) {
+		return fmt.Sprintf("account uid=%d not found", err.UID)
+	}
+	return fmt.Sprintf("unknown character ids %v for uid=%d", err.UnknownIDs, err.UID)
+}
+
+// Unwrap 返回错误分类，便于调用方用 errors.Is 判断
+//
+// Unwrap returns the error class so callers can match it with errors.Is
+func (err *CharacterGrantError) Unwrap() error {
+	return err.Cause
+}
+
+// CharacterGrantResult 汇总一次添加角色的新增与跳过结果
+//
+// CharacterGrantResult summarizes added and skipped characters
+type CharacterGrantResult struct {
+	Added   []uint32
+	Skipped []uint32
 }
 
 func (e *Engine) defaultCharacterState(charID uint32) CharacterState {
@@ -396,6 +437,89 @@ func (e *Engine) EnsureCharacter(pid, charID uint32) bool {
 	roster[charID] = e.defaultCharacterState(charID)
 	_ = e.saveCharacters(pid, roster)
 	return true
+}
+
+// GrantCharacters 按账号 UID 添加一个或多个角色，全部角色编号先校验通过后才写入
+// 已拥有的角色跳过并保留等级、星级、突破与技能；缺失角色复用 defaultCharacterState 生成默认外观与技能
+// 命令不向在线客户端推送角色列表，新增角色在目标下次登录的 1006 中随完整角色列表下发
+//
+// GrantCharacters adds one or more characters to the account identified by UID after validating every character ID
+// Owned characters are skipped with their level, star, break, and skills preserved, and missing ones reuse defaultCharacterState
+// The command pushes no roster update, so added characters appear in the full 1006 roster on the next login
+func (e *Engine) GrantCharacters(uid uint32, charIDs []uint32) (CharacterGrantResult, error) {
+	result := CharacterGrantResult{Added: []uint32{}, Skipped: []uint32{}}
+	if uid == 0 {
+		return result, &CharacterGrantError{UID: uid, Cause: ErrAccountNotFound}
+	}
+	if e.tokens == nil {
+		return result, &CharacterGrantError{UID: uid, Cause: ErrAccountNotFound}
+	}
+	exists, err := e.tokens.AccountExistsByUID(uid)
+	if err != nil {
+		return result, fmt.Errorf("check account uid=%d: %w", uid, err)
+	}
+	if !exists {
+		return result, &CharacterGrantError{UID: uid, Cause: ErrAccountNotFound}
+	}
+
+	ids := uniqueSortedIDs(charIDs)
+	if len(ids) == 0 {
+		return result, errors.New("no character ids")
+	}
+	unknown := make([]uint32, 0)
+	for _, charID := range ids {
+		if e.tables == nil {
+			unknown = append(unknown, charID)
+			continue
+		}
+		if _, ok := e.tables.Characters[charID]; !ok {
+			unknown = append(unknown, charID)
+		}
+	}
+	if len(unknown) > 0 {
+		return result, &CharacterGrantError{UID: uid, UnknownIDs: unknown, Cause: ErrUnknownCharacterID}
+	}
+
+	e.invMu.Lock()
+	roster := e.loadCharacters(uid)
+	for _, charID := range ids {
+		if _, owned := roster[charID]; owned {
+			result.Skipped = append(result.Skipped, charID)
+			continue
+		}
+		roster[charID] = e.defaultCharacterState(charID)
+		result.Added = append(result.Added, charID)
+	}
+	var saveErr error
+	if len(result.Added) > 0 {
+		saveErr = e.saveCharacters(uid, roster)
+	}
+	e.invMu.Unlock()
+	if saveErr != nil {
+		return CharacterGrantResult{Added: []uint32{}, Skipped: result.Skipped}, fmt.Errorf("save characters: %w", saveErr)
+	}
+
+	return result, nil
+}
+
+// uniqueSortedIDs 去重并按升序返回角色编号，保证汇总与写入顺序稳定
+//
+// uniqueSortedIDs removes duplicates and returns character IDs in ascending order for stable summaries and writes
+func uniqueSortedIDs(ids []uint32) []uint32 {
+	seen := make(map[uint32]struct{}, len(ids))
+	out := make([]uint32, 0, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 // MarkCharacterUnlockPaymentByCharID 将指定角色的 IsUnlockPayment 标记为 true 并持久化

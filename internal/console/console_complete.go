@@ -51,6 +51,16 @@ var completionCatalog = map[string][]string{
 	"quit":       {},
 }
 
+// giveTypeCandidates 返回 give 目标 UID 之后的类型候选，all 目标只支持道具形式
+//
+// giveTypeCandidates returns the type candidates after a give target UID, and the all target supports only the item form
+func giveTypeCandidates(target string) []string {
+	if strings.EqualFold(target, "all") {
+		return []string{"item"}
+	}
+	return []string{"item", "char"}
+}
+
 // commandWords 返回全部可补全的首词，按字典序排列
 //
 // commandWords returns every completable first word in lexicographic order
@@ -92,6 +102,15 @@ func subcommandWords(first string) []string {
 // messageRenderer renders one lookup message in the current language so completion hints can reuse the console language state
 type messageRenderer func(key string, args ...any) string
 
+// CompleteAtWithGiveItems 在 give item 位置追加常用道具 ID 候选
+// itemIDs 为空时行为与 CompleteAt 一致
+//
+// CompleteAtWithGiveItems adds common item ID candidates at the give item position
+// An empty itemIDs slice keeps the result identical to CompleteAt
+func CompleteAtWithGiveItems(line string, caret int, itemIDs []string) Completion {
+	return completeAt(line, caret, itemIDs)
+}
+
 // Completion 描述一次补全的输入位置、匹配结果、公共前缀与最近建议
 //
 // Completion describes the input range, matches, common prefix, and nearest suggestion of one completion
@@ -104,18 +123,20 @@ type Completion struct {
 }
 
 // CompleteAt 按 rune 下标解析光标前的文本并生成补全结果
-// 首词位置给命令候选，第二词位置给子命令候选，更靠后的位置不给候选
+// 首词位置给命令候选，第二词位置给子命令候选，give 的目标与类型位置给固定类型词
 //
 // CompleteAt parses the text before a rune-indexed caret and builds a completion result
-// The first word offers command candidates, the second word offers subcommand candidates, and later words offer none
+// The first word offers command candidates, the second word offers subcommand candidates, and give target and type positions offer fixed type words
 func CompleteAt(line string, caret int) Completion {
-	return completeAt(line, caret)
+	return completeAt(line, caret, nil)
 }
 
 // completeAt 是补全生成的内部实现
+// giveItemIDs 只在 give item 位置追加，避免影响其他命令的候选
 //
 // completeAt is the internal completion builder
-func completeAt(line string, caret int) Completion {
+// giveItemIDs is appended only at the give item position so other command candidates stay unchanged
+func completeAt(line string, caret int, giveItemIDs []string) Completion {
 	runes := []rune(line)
 	if caret < 0 {
 		caret = 0
@@ -135,6 +156,10 @@ func completeAt(line string, caret int) Completion {
 		candidates = commandWords()
 	case len(tokens) == 1:
 		candidates = subcommandWords(tokens[0])
+	case len(tokens) == 2 && strings.EqualFold(tokens[0], "give"):
+		candidates = giveTypeCandidates(tokens[1])
+	case len(tokens) == 3 && strings.EqualFold(tokens[0], "give") && strings.EqualFold(tokens[2], "item"):
+		candidates = append([]string{"all"}, giveItemIDs...)
 	}
 
 	result := Completion{Word: word, Start: start}

@@ -38,6 +38,10 @@ func TestCompletionCandidatesGeneratedByPosition(t *testing.T) {
 		{"help topic", "help ", "give", 5},
 		{"tp subcommand", "tp ", "channel", 3},
 		{"account subcommand", "account ", "create", 8},
+		{"give target type item", "give 100001 ", "item", 12},
+		{"give target type char", "give 100001 ", "char", 12},
+		{"give typed item all", "give 100001 item ", "all", 17},
+		{"give all typed item", "give all ", "item", 9},
 		{"debug value", "debug ", "on", 6},
 	}
 	for _, tc := range cases {
@@ -47,6 +51,19 @@ func TestCompletionCandidatesGeneratedByPosition(t *testing.T) {
 				t.Fatalf("%q: matches %v missing %q", tc.line, comp.Matches, tc.want)
 			}
 		})
+	}
+}
+
+func TestCompletionGiveItemCandidates(t *testing.T) {
+	comp := CompleteAtWithGiveItems("give 100001 item ", 17, []string{"101", "102"})
+	for _, want := range []string{"all", "101", "102"} {
+		if !containsValue(comp.Matches, want) {
+			t.Fatalf("give item matches %v missing %q", comp.Matches, want)
+		}
+	}
+	comp = CompleteAtWithGiveItems("give 100001 item 10", 20, []string{"101", "102"})
+	if len(comp.Matches) != 2 || comp.Matches[0] != "101" || comp.Matches[1] != "102" {
+		t.Fatalf("give item prefix matches = %v, want [101 102]", comp.Matches)
 	}
 }
 

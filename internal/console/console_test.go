@@ -29,6 +29,17 @@ type stubTarget struct {
 	photoResets []uint32
 	photoErr    error
 	allGrants   [][2]int64
+	charResult  game.CharacterGrantResult
+	charErr     error
+	charCalls   []grantCharCall
+}
+
+// grantCharCall 记录一次添加角色的控制台目标调用
+//
+// grantCharCall records one character grant call made through the console target
+type grantCharCall struct {
+	uid uint32
+	ids []uint32
 }
 
 func (s *stubTarget) OnlinePlayers() []game.OnlinePlayerInfo {
@@ -147,6 +158,11 @@ func (s *stubTarget) ChangeAccountPassword(uid uint32, newPassword string) (stri
 
 func (s *stubTarget) ListAccounts() ([]game.AccountSummary, error) {
 	return []game.AccountSummary{{UID: 100001, Username: "example", HasPassword: true, Online: true}}, nil
+}
+
+func (s *stubTarget) GrantCharacters(uid uint32, charIDs []uint32) (game.CharacterGrantResult, error) {
+	s.charCalls = append(s.charCalls, grantCharCall{uid: uid, ids: append([]uint32(nil), charIDs...)})
+	return s.charResult, s.charErr
 }
 
 func (s *stubTarget) ServerStats() game.ServerStats {
@@ -317,5 +333,36 @@ func TestConsolePhotoQuotaReset(t *testing.T) {
 		if len(st.photoResets) != before {
 			t.Fatalf("line %q: target called unexpectedly: %v", line, st.photoResets)
 		}
+	}
+}
+
+func TestConsoleGiveTypedItemCompatibility(t *testing.T) {
+	st := &stubTarget{
+		players: []game.OnlinePlayerInfo{{PlayerID: 100001}},
+		bag:     make(map[uint32]map[uint32]int64),
+	}
+	c := console.New(st)
+
+	out, quit := c.Execute("give 100001 item 101 500")
+	if quit || !strings.Contains(out, "new total=500") {
+		t.Fatalf("unexpected typed item output: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("give 100001 101 2")
+	if quit || !strings.Contains(out, "new total=502") {
+		t.Fatalf("legacy numeric syntax should stay compatible: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("give all item all 7")
+	if quit || !strings.Contains(out, "2 item kinds x7") {
+		t.Fatalf("unexpected typed give-all output: %q quit=%v", out, quit)
+	}
+	if len(st.allGrants) != 1 || st.allGrants[0] != [2]int64{100001, 7} {
+		t.Fatalf("unexpected typed give-all call: %+v", st.allGrants)
+	}
+	out, quit = c.Execute("give all all 7")
+	if quit || !strings.Contains(out, "2 item kinds x7") {
+		t.Fatalf("legacy give-all syntax should stay compatible: %q quit=%v", out, quit)
+	}
+	if len(st.allGrants) != 2 || st.allGrants[1] != [2]int64{100001, 7} {
+		t.Fatalf("unexpected legacy give-all call: %+v", st.allGrants)
 	}
 }
