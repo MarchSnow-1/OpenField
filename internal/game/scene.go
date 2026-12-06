@@ -6,6 +6,7 @@
 package game
 
 import (
+	"sort"
 	"sync"
 	"time"
 
@@ -89,6 +90,29 @@ type PlayerLiveState struct {
 type PeerSnapshot struct {
 	PlayerID uint32
 	Record   *dynamicpb.Message
+}
+
+// sceneSyncCullPlan 保存单个接收者裁剪后的同伴顺序，PIDs 已按距离由近到远排列并截断到 top-N
+//
+// sceneSyncCullPlan holds one recipient's culled peer order, with PIDs sorted nearest-first and truncated to top-N
+type sceneSyncCullPlan struct {
+	PIDs []uint32
+}
+
+// sceneSyncCullMover 记录参与网格分桶的移动玩家及其最新坐标
+//
+// sceneSyncCullMover records one moving player and its latest position for grid bucketing
+type sceneSyncCullMover struct {
+	PID uint32
+	Pos ScenePos
+}
+
+// sceneSyncGridCell 表示水平 XZ 平面上的一个正方形网格单元
+//
+// sceneSyncGridCell identifies one square cell on the horizontal XZ plane
+type sceneSyncGridCell struct {
+	X int64
+	Z int64
 }
 
 // KeptActionStatus 缓存玩家在当前频道最近一条持久交互姿态及其推送类型，用于 1016.status 与晚入场 1922 补发
@@ -575,6 +599,126 @@ func (m *SceneManager) PeerSnapshots(sceneID, channelID uint32, excludeID uint64
 		}
 	}
 	return out
+}
+
+// planSceneSyncCull 为一批接收者计算距离裁剪结果，网格只构建一次并在每个接收者间复用
+// 网格边长取裁剪半径，圆内任意两点在 XZ 轴上的格坐标差不超过 1，因此查询 3x3 邻格即可覆盖半径内全部候选
+// 坐标缺失的玩家或接收者不参与裁剪，调用方保持裁剪前的行为
+//
+// planSceneSyncCull computes distance culling for a batch of recipients, building the grid once and reusing it across recipients
+// The cell size equals the culling radius, so any point inside the radius differs by at most one cell on each XZ axis and a 3x3 neighbour query covers every candidate
+// Players or recipients without coordinates take no part in culling, so callers keep their pre-cull behaviour
+func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePIDs map[uint32]struct{}, recipientPIDs []uint32, radius int32, topN int) map[uint32]sceneSyncCullPlan {
+	if radius <= 0 || topN <= 0 || len(candidatePIDs) == 0 || len(recipientPIDs) == 0 {
+		return nil
+	}
+	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	bucket := m.channels[key]
+	if len(bucket) == 0 {
+		return nil
+	}
+
+	recipientSet := make(map[uint32]struct{}, len(recipientPIDs))
+	for _, pid := range recipientPIDs {
+		if pid != 0 {
+			recipientSet[pid] = struct{}{}
+		}
+	}
+	if len(recipientSet) == 0 {
+		return nil
+	}
+
+	movers := make([]sceneSyncCullMover, 0, len(candidatePIDs))
+	origins := make(map[uint32]ScenePos, len(recipientSet))
+	for sessID, sess := range bucket {
+		if sess == nil {
+			continue
+		}
+		pid, _ := sess.PlayerInfo()
+		if pid == 0 {
+			continue
+		}
+		st := m.live[sessID]
+		if st == nil || !st.HasPos {
+			continue
+		}
+		if _, ok := candidatePIDs[pid]; ok {
+			movers = append(movers, sceneSyncCullMover{PID: pid, Pos: st.Pos})
+		}
+		if _, ok := recipientSet[pid]; ok {
+			origins[pid] = st.Pos
+		}
+	}
+	if len(movers) == 0 || len(origins) == 0 {
+		return nil
+	}
+
+	cellSize := int64(radius)
+	grid := make(map[sceneSyncGridCell][]sceneSyncCullMover, len(movers))
+	for _, mover := range movers {
+		cell := sceneSyncGridCell{
+			X: sceneSyncFloorDiv(int64(mover.Pos.X), cellSize),
+			Z: sceneSyncFloorDiv(int64(mover.Pos.Z), cellSize),
+		}
+		grid[cell] = append(grid[cell], mover)
+	}
+
+	radiusSq := cellSize * cellSize
+	plans := make(map[uint32]sceneSyncCullPlan, len(origins))
+	for recipientPID, origin := range origins {
+		cell := sceneSyncGridCell{
+			X: sceneSyncFloorDiv(int64(origin.X), cellSize),
+			Z: sceneSyncFloorDiv(int64(origin.Z), cellSize),
+		}
+		type nearbyPeer struct {
+			pid    uint32
+			distSq int64
+		}
+		nearby := make([]nearbyPeer, 0, topN)
+		for dx := int64(-1); dx <= 1; dx++ {
+			for dz := int64(-1); dz <= 1; dz++ {
+				for _, mover := range grid[sceneSyncGridCell{X: cell.X + dx, Z: cell.Z + dz}] {
+					if mover.PID == 0 || mover.PID == recipientPID {
+						continue
+					}
+					deltaX := int64(mover.Pos.X) - int64(origin.X)
+					deltaZ := int64(mover.Pos.Z) - int64(origin.Z)
+					distSq := deltaX*deltaX + deltaZ*deltaZ
+					if distSq <= radiusSq {
+						nearby = append(nearby, nearbyPeer{pid: mover.PID, distSq: distSq})
+					}
+				}
+			}
+		}
+		sort.Slice(nearby, func(i, j int) bool {
+			if nearby[i].distSq != nearby[j].distSq {
+				return nearby[i].distSq < nearby[j].distSq
+			}
+			return nearby[i].pid < nearby[j].pid
+		})
+		if len(nearby) > topN {
+			nearby = nearby[:topN]
+		}
+		pids := make([]uint32, len(nearby))
+		for i, peer := range nearby {
+			pids[i] = peer.pid
+		}
+		plans[recipientPID] = sceneSyncCullPlan{PIDs: pids}
+	}
+	return plans
+}
+
+// sceneSyncFloorDiv 返回向下取整的整数除法，负坐标也能落到连续的网格单元
+//
+// sceneSyncFloorDiv returns floor division so negative coordinates map to contiguous grid cells
+func sceneSyncFloorDiv(value, divisor int64) int64 {
+	quotient := value / divisor
+	if value%divisor != 0 && (value < 0) != (divisor < 0) {
+		quotient--
+	}
+	return quotient
 }
 
 // ActiveChannels 返回当前至少有一名在线玩家的场景频道数量

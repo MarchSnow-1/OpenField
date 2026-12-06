@@ -27,9 +27,31 @@ import (
 	"openfield/internal/config"
 	"openfield/internal/dispatch"
 	"openfield/internal/gamedata"
+	"openfield/internal/i18n"
 	"openfield/internal/netx"
 	"openfield/internal/protocol"
 	"openfield/internal/store"
+)
+
+const (
+	// defaultSceneSyncTPS 是未配置时场景同步循环的目标节拍
+	//
+	// defaultSceneSyncTPS is the target scene-sync tick rate when unset
+	defaultSceneSyncTPS = 5
+
+	// defaultSceneSyncCullRadiusMeters 是未配置时按收件人裁剪的水平半径（米）
+	// 客户端角色 LODGroup 末级阈值 0.03、最大体型 2.305、世界相机 FOV 38 换算约 111.6 米，加 10% 余量后向上取整为 125 米
+	// 该距离只是 LOD 末级距离，不是客户端硬剔除；超过后角色仍以最低模显示，只是位置同步会停在最后一次
+	//
+	// defaultSceneSyncCullRadiusMeters is the default horizontal culling radius around each recipient in meters
+	// A 0.03 last LOD threshold, 2.305 max body size, and FOV 38 world camera give ~111.6 m, rounded up to 125 m after 10% headroom
+	// This is a last-LOD distance rather than a hard client cull; beyond it the character stays at the lowest LOD and stops receiving position sync
+	defaultSceneSyncCullRadiusMeters = 125
+
+	// defaultSceneSyncCullMaxPeers 是未配置时单条 1206 保留的最近同伴数上限
+	//
+	// defaultSceneSyncCullMaxPeers is the default nearest-peer cap in one 1206 when unset
+	defaultSceneSyncCullMaxPeers = 30
 )
 
 // ServerStats 描述服务端实时同步节拍、包吞吐与运行时资源快照，供控制台 tps/status 命令查询
@@ -100,18 +122,33 @@ type Engine struct {
 	fishingLifeMu  sync.Mutex
 	fishingClosing bool
 	fishingWG      sync.WaitGroup
+	sceneCullOn    bool
+	sceneCullR     int32
+	sceneCullMax   int
 }
 
 // NewEngine 创建绑定配置、协议注册表、令牌存储与统一持久化接口的游戏引擎实例
 //
 // NewEngine creates a game engine instance wired to cfg, reg, tokens, and the unified store.Store interface
 func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.TokenStore, st store.Store) *Engine {
-	targetTPS := 20
+	targetTPS := defaultSceneSyncTPS
+	cullEnabled := true
+	cullRadius := int32(defaultSceneSyncCullRadiusMeters * 100)
+	cullMaxPeers := defaultSceneSyncCullMaxPeers
 	if cfg != nil && cfg.Gateway.SceneSyncTPS > 0 {
 		targetTPS = cfg.Gateway.SceneSyncTPS
 	}
 	if targetTPS > 60 {
 		targetTPS = 60
+	}
+	if cfg != nil {
+		cullEnabled = cfg.Gateway.SceneSyncCullEnabled
+		if cfg.Gateway.SceneSyncCullRadiusM > 0 {
+			cullRadius = int32(cfg.Gateway.SceneSyncCullRadiusM * 100)
+		}
+		if cfg.Gateway.SceneSyncCullMaxPeers > 0 {
+			cullMaxPeers = cfg.Gateway.SceneSyncCullMaxPeers
+		}
 	}
 	photoDir := ""
 	if cfg != nil {
@@ -140,6 +177,18 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 		logTokensByPID: make(map[uint32]string),
 		stopCh:         make(chan struct{}),
 		doneCh:         make(chan struct{}),
+		sceneCullOn:    cullEnabled,
+		sceneCullR:     cullRadius,
+		sceneCullMax:   cullMaxPeers,
+	}
+	lang := i18n.LangEnUS
+	if cfg != nil {
+		lang = i18n.ResolveLanguage(cfg.Console.Language)
+	}
+	if cullEnabled {
+		log.Printf("%s", sceneSyncMessage(lang, "scene_sync_cull_enabled", targetTPS, int(cullRadius/100), cullMaxPeers))
+	} else {
+		log.Printf("%s", sceneSyncMessage(lang, "scene_sync_cull_disabled", targetTPS))
 	}
 	go e.runSceneSyncLoop(targetTPS)
 	return e
@@ -188,12 +237,12 @@ func (e *Engine) ServerStats() ServerStats {
 	return st
 }
 
-// runSceneSyncLoop 按目标 TPS 节拍（默认 20 TPS / 50ms）将同频道内各玩家的 1203 同步帧合并为单条 1206 批量广播，并统计实时 TPS 与单 tick 耗时
+// runSceneSyncLoop 按目标 TPS 节拍（默认 5 TPS / 200ms）将同频道内各玩家的 1203 同步帧合并为单条 1206 批量广播，并统计实时 TPS 与单 tick 耗时
 //
-// runSceneSyncLoop flushes queued per-channel 1203 recorder frames at the configured target TPS (default 20 TPS / 50ms) into a single batched 1206 notice per peer while tracking tick metrics
+// runSceneSyncLoop flushes queued per-channel 1203 recorder frames at the configured target TPS (default 5 TPS / 200ms) into a single batched 1206 notice per peer while tracking tick metrics
 func (e *Engine) runSceneSyncLoop(targetTPS int) {
 	if targetTPS <= 0 {
-		targetTPS = 20
+		targetTPS = defaultSceneSyncTPS
 	}
 	interval := time.Second / time.Duration(targetTPS)
 	ticker := time.NewTicker(interval)
@@ -217,23 +266,7 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 		case <-ticker.C:
 		}
 		tickStart := time.Now()
-		batches := e.scenes.DrainPendingSync()
-		for key, byPID := range batches {
-			peers := e.scenes.Peers(key.SceneID, key.ChannelID, 0)
-			if len(peers) == 0 {
-				continue
-			}
-			for _, peer := range peers {
-				peerPID, _ := peer.PlayerInfo()
-				raw, ok := e.buildSceneSyncNoticeBatch(byPID, peerPID)
-				if !ok || len(raw) == 0 {
-					continue
-				}
-				if err := peer.SendRaw(1206, 0, raw); err == nil {
-					e.metrics.sent1206.Add(1)
-				}
-			}
-		}
+		e.flushSceneSyncBatches()
 		work := time.Since(tickStart)
 		ticksInWindow++
 		totalWork += work
@@ -281,6 +314,66 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 			prev1206 = cur1206
 		}
 	}
+}
+
+// flushSceneSyncBatches 执行单个同步 tick：换出全部待广播帧，按收件人裁剪后再逐条编码 1206
+// 关闭裁剪时 sceneSyncCullPlans 直接返回 nil，既不收集候选也不构建网格
+//
+// flushSceneSyncBatches runs one sync tick: it swaps out all pending frames, culls per recipient, and then encodes one 1206 per recipient
+// When culling is off, sceneSyncCullPlans returns nil without collecting candidates or building a grid
+func (e *Engine) flushSceneSyncBatches() {
+	batches := e.scenes.DrainPendingSync()
+	for key, byPID := range batches {
+		peers := e.scenes.Peers(key.SceneID, key.ChannelID, 0)
+		if len(peers) == 0 {
+			continue
+		}
+		plans := e.sceneSyncCullPlans(key, byPID, peers)
+		for _, peer := range peers {
+			peerPID, _ := peer.PlayerInfo()
+			var raw []byte
+			var ok bool
+			if plan, culled := plans[peerPID]; culled {
+				raw, ok = e.buildSceneSyncNoticeBatchOrdered(byPID, peerPID, plan.PIDs)
+			} else {
+				raw, ok = e.buildSceneSyncNoticeBatch(byPID, peerPID)
+			}
+			if !ok || len(raw) == 0 {
+				continue
+			}
+			if err := peer.SendRaw(1206, 0, raw); err == nil {
+				e.metrics.sent1206.Add(1)
+			}
+		}
+	}
+}
+
+// sceneSyncCullPlans 在一次 tick 内为整个频道构建一次网格，并返回每位收件人的裁剪顺序
+// 关闭裁剪时直接返回 nil，调用方回退到遍历完整 byPID 的旧路径
+//
+// sceneSyncCullPlans builds the channel grid once per tick and returns every recipient's culled order
+// With culling disabled it returns nil immediately, so callers fall back to the legacy full byPID walk
+func (e *Engine) sceneSyncCullPlans(key SceneKey, byPID map[uint32][]*dynamicpb.Message, peers []*netx.Session) map[uint32]sceneSyncCullPlan {
+	if !e.sceneCullOn || len(byPID) == 0 || len(peers) == 0 {
+		return nil
+	}
+	candidates := make(map[uint32]struct{}, len(byPID))
+	for pid, recs := range byPID {
+		if pid != 0 && len(recs) > 0 {
+			candidates[pid] = struct{}{}
+		}
+	}
+	recipients := make([]uint32, 0, len(peers))
+	for _, peer := range peers {
+		if peer == nil {
+			continue
+		}
+		pid, _ := peer.PlayerInfo()
+		if pid != 0 {
+			recipients = append(recipients, pid)
+		}
+	}
+	return e.scenes.planSceneSyncCull(key.SceneID, key.ChannelID, candidates, recipients, e.sceneCullR, e.sceneCullMax)
 }
 
 // SetTables 注入静态游戏配置表索引，供背包分类、角色模板、商店与抽卡系统使用
@@ -1713,7 +1806,7 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 	// 紧随 1016 向新进频道玩家补发同频道已有玩家的最新 1206 姿态快照，避免必须等对方移动后才显示正确位置
 	//
 	// Immediately follow 1016 with a 1206 snapshot of all existing peers so their live positions and poses appear on frame 1
-	if snaps := e.scenes.PeerSnapshots(sceneID, channelID, sess.ID()); len(snaps) > 0 {
+	if snaps := e.cullSceneSyncSnapshots(sceneID, channelID, pid, e.scenes.PeerSnapshots(sceneID, channelID, sess.ID())); len(snaps) > 0 {
 		if raw, err := e.buildSceneSyncNoticeBytes(snaps); err == nil {
 			_ = sess.SendRaw(1206, 0, raw)
 		}
@@ -1739,6 +1832,41 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 			"player":      selfPlayer,
 		},
 	})
+}
+
+// cullSceneSyncSnapshots 对晚入场补发的 1206 快照执行与 tick 相同的距离裁剪
+// 关闭裁剪或收件人没有坐标时原样返回，新进玩家不会因为裁剪暂时看不到任何已有同伴
+//
+// cullSceneSyncSnapshots applies the same distance culling as the tick path to the late-join 1206 snapshot
+// It returns the input unchanged when culling is off or the recipient has no coordinates
+func (e *Engine) cullSceneSyncSnapshots(sceneID, channelID, recipientPID uint32, snaps []PeerSnapshot) []PeerSnapshot {
+	if !e.sceneCullOn || recipientPID == 0 || len(snaps) == 0 {
+		return snaps
+	}
+	candidates := make(map[uint32]struct{}, len(snaps))
+	for _, snap := range snaps {
+		if snap.PlayerID != 0 {
+			candidates[snap.PlayerID] = struct{}{}
+		}
+	}
+	plans := e.scenes.planSceneSyncCull(sceneID, channelID, candidates, []uint32{recipientPID}, e.sceneCullR, e.sceneCullMax)
+	plan, ok := plans[recipientPID]
+	if !ok {
+		return snaps
+	}
+	byPID := make(map[uint32]*dynamicpb.Message, len(snaps))
+	for _, snap := range snaps {
+		if snap.PlayerID != 0 && snap.Record != nil {
+			byPID[snap.PlayerID] = snap.Record
+		}
+	}
+	culled := make([]PeerSnapshot, 0, len(plan.PIDs))
+	for _, peerPID := range plan.PIDs {
+		if record, ok := byPID[peerPID]; ok {
+			culled = append(culled, PeerSnapshot{PlayerID: peerPID, Record: record})
+		}
+	}
+	return culled
 }
 
 func (e *Engine) handlePlayerPing(sess *netx.Session, pkt netx.Packet) {
@@ -2064,6 +2192,17 @@ func (e *Engine) buildSceneSyncNoticeBytes(snaps []PeerSnapshot) ([]byte, error)
 }
 
 func (e *Engine) buildSceneSyncNoticeBatch(byPID map[uint32][]*dynamicpb.Message, excludePID uint32) ([]byte, bool) {
+	return e.buildSceneSyncNoticeBatchOrdered(byPID, excludePID, nil)
+}
+
+// buildSceneSyncNoticeBatchOrdered 按给定玩家顺序组装 1206，order 为 nil 时保持遍历 byPID 的旧行为
+// 裁剪路径传入已按距离排序的 order，条目编码在筛选之后发生，裁剪掉的同学不会被 dynamicpb 编码
+// 裁剪后 order 为空时 count 保持 0 并返回 false，调用方不会发出空 1206
+//
+// buildSceneSyncNoticeBatchOrdered assembles 1206 in the given player order, keeping the legacy byPID walk when order is nil
+// The culling path passes a distance-sorted order, so encoding happens after filtering and culled peers never reach dynamicpb
+// When order is empty after culling, count stays 0 and the function returns false, so callers never send an empty 1206
+func (e *Engine) buildSceneSyncNoticeBatchOrdered(byPID map[uint32][]*dynamicpb.Message, excludePID uint32, order []uint32) ([]byte, bool) {
 	noticeDesc, ok := e.reg.ByMsgID[1206]
 	if !ok {
 		return nil, false
@@ -2081,7 +2220,15 @@ func (e *Engine) buildSceneSyncNoticeBatch(byPID map[uint32][]*dynamicpb.Message
 	pidField := entryDesc.Fields().ByName("player_id")
 	recListField := entryDesc.Fields().ByName("data")
 	count := 0
-	for pid, recs := range byPID {
+	pids := order
+	if pids == nil {
+		pids = make([]uint32, 0, len(byPID))
+		for pid := range byPID {
+			pids = append(pids, pid)
+		}
+	}
+	for _, pid := range pids {
+		recs := byPID[pid]
 		if pid == 0 || pid == excludePID || len(recs) == 0 {
 			continue
 		}

@@ -1,0 +1,309 @@
+// 本文件回归测试 1206 场景同步的距离裁剪与最近 30 人上限
+// 覆盖网格分桶与朴素实现对照、半径外排除、关闭裁剪保持旧行为，以及裁剪后空包不发
+// 全部测试数据使用 example 通用占位与临时构造的会话，不依赖真实账号或本地路径
+//
+// This file regression-tests distance culling and the nearest-30 cap for 1206 scene sync
+// It covers grid versus naive comparison, peers outside the radius, the disabled path keeping legacy behaviour, and skipping empty packets after culling
+// All fixtures use generic example placeholders and locally constructed sessions, with no real accounts or local paths
+package game
+
+import (
+	"encoding/json"
+	"math/rand"
+	"net"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/dynamicpb"
+
+	"openfield/internal/i18n"
+	"openfield/internal/netx"
+	"openfield/internal/protocol"
+)
+
+// newSceneCullTestSession 构造仅用于场景索引与坐标缓存的会话，不启动读写协程
+//
+// newSceneCullTestSession builds a session used only for scene indexing and position caching without starting read/write loops
+func newSceneCullTestSession(t *testing.T, id uint64, pid uint32) *netx.Session {
+	t.Helper()
+	srv, cli := net.Pipe()
+	t.Cleanup(func() {
+		_ = cli.Close()
+		_ = srv.Close()
+	})
+	sess := netx.NewSession(id, srv, nil, 1024, time.Second)
+	sess.BindPlayer(pid, "example")
+	return sess
+}
+
+// addSceneCullPeer 把会话加入主城频道并写入水平坐标缓存
+//
+// addSceneCullPeer joins a session to the hub channel and caches its horizontal position
+func addSceneCullPeer(t *testing.T, m *SceneManager, id uint64, pid uint32, pos ScenePos) *netx.Session {
+	t.Helper()
+	sess := newSceneCullTestSession(t, id, pid)
+	m.Join(sess, DefaultHubSceneID, 1)
+	m.UpdateLiveState(sess.ID(), pos, true, SceneRot{}, false, 0, nil)
+	return sess
+}
+
+// sceneCullCandidates 把玩家编号集合转换为裁剪候选集合
+//
+// sceneCullCandidates converts a PID list into the candidate set used by culling
+func sceneCullCandidates(pids []uint32) map[uint32]struct{} {
+	out := make(map[uint32]struct{}, len(pids))
+	for _, pid := range pids {
+		out[pid] = struct{}{}
+	}
+	return out
+}
+
+// sceneCullRecords 为每个玩家编号构造一条空的原生 PlayerRecorderData，供 1206 组包使用
+//
+// sceneCullRecords builds one empty native PlayerRecorderData per PID for 1206 assembly
+func sceneCullRecords(t *testing.T, e *Engine, pids []uint32) map[uint32][]*dynamicpb.Message {
+	t.Helper()
+	msg := e.reg.ByMsgID[1203]
+	if msg == nil {
+		t.Fatal("registry has no 1203 descriptor")
+	}
+	field := msg.Fields().ByName("data")
+	if field == nil || field.Message() == nil {
+		t.Fatal("1203 has no message data field")
+	}
+	out := make(map[uint32][]*dynamicpb.Message, len(pids))
+	for _, pid := range pids {
+		out[pid] = []*dynamicpb.Message{dynamicpb.NewMessage(field.Message())}
+	}
+	return out
+}
+
+// sceneSync1206PlayerIDs 解码 1206 并返回 data 中按出现顺序排列的 player_id
+//
+// sceneSync1206PlayerIDs decodes 1206 and returns player_id values in data order
+func sceneSync1206PlayerIDs(t *testing.T, e *Engine, raw []byte) []uint32 {
+	t.Helper()
+	_, msg, _, err := e.reg.DecodeBody(1206, 0, raw)
+	if err != nil {
+		t.Fatalf("decode 1206: %v", err)
+	}
+	jb, err := protocol.MarshalJSON(msg)
+	if err != nil {
+		t.Fatalf("marshal 1206 JSON: %v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(jb, &body); err != nil {
+		t.Fatalf("unmarshal 1206 JSON: %v", err)
+	}
+	entries, _ := body["data"].([]any)
+	pids := make([]uint32, 0, len(entries))
+	for _, entry := range entries {
+		entryMap, _ := entry.(map[string]any)
+		switch value := entryMap["player_id"].(type) {
+		case float64:
+			pids = append(pids, uint32(value))
+		case string:
+			t.Fatalf("unexpected string player_id %q", value)
+		default:
+			t.Fatalf("unexpected player_id type %T", entryMap["player_id"])
+		}
+	}
+	return pids
+}
+
+func TestSceneSyncCullTopNOrder(t *testing.T) {
+	m := NewSceneManager()
+	addSceneCullPeer(t, m, 9000, 1000, ScenePos{})
+	pids := make([]uint32, 0, 35)
+	pids = append(pids, 1000)
+	for i := 1; i <= 35; i++ {
+		pid := uint32(i)
+		pids = append(pids, pid)
+		addSceneCullPeer(t, m, uint64(9000+pid), pid, ScenePos{X: int32(i * 100)})
+	}
+
+	plans := m.planSceneSyncCull(DefaultHubSceneID, 1, sceneCullCandidates(pids), []uint32{1000}, 5000, 30)
+	plan, ok := plans[1000]
+	if !ok {
+		t.Fatal("recipient has coordinates but received no cull plan")
+	}
+	if len(plan.PIDs) != 30 {
+		t.Fatalf("culled peer count = %d, want 30", len(plan.PIDs))
+	}
+	for i, pid := range plan.PIDs {
+		if want := uint32(i + 1); pid != want {
+			t.Fatalf("plan[%d] = %d, want %d", i, pid, want)
+		}
+		if pid == 1000 {
+			t.Fatal("recipient appeared in its own cull plan")
+		}
+	}
+	e := NewTestEngine(t, nil, sharedClientRegistry(t), nil, nil)
+	byPID := sceneCullRecords(t, e, pids)
+	raw, ok := e.buildSceneSyncNoticeBatchOrdered(byPID, 1000, plan.PIDs)
+	if !ok {
+		t.Fatal("ordered batch was empty")
+	}
+	got := sceneSync1206PlayerIDs(t, e, raw)
+	if len(got) != 30 {
+		t.Fatalf("1206 entry count = %d, want 30", len(got))
+	}
+	for i, pid := range got {
+		if want := uint32(i + 1); pid != want {
+			t.Fatalf("1206 data[%d] = %d, want %d", i, pid, want)
+		}
+	}
+}
+
+func TestSceneSyncCullExcludesOutsideRadius(t *testing.T) {
+	m := NewSceneManager()
+	addSceneCullPeer(t, m, 9100, 1000, ScenePos{})
+	addSceneCullPeer(t, m, 9101, 1001, ScenePos{X: 1000})
+	addSceneCullPeer(t, m, 9102, 1002, ScenePos{X: 3000})
+
+	plans := m.planSceneSyncCull(DefaultHubSceneID, 1, sceneCullCandidates([]uint32{1001, 1002}), []uint32{1000}, 2000, 30)
+	plan, ok := plans[1000]
+	if !ok {
+		t.Fatal("recipient received no cull plan")
+	}
+	if len(plan.PIDs) != 1 || plan.PIDs[0] != 1001 {
+		t.Fatalf("culled peers = %v, want [1001] inside the 20-metre radius", plan.PIDs)
+	}
+}
+
+func TestSceneSyncCullDisabledKeepsLegacyBatch(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Gateway.SceneSyncCullEnabled = false
+	e := NewTestEngine(t, cfg, sharedClientRegistry(t), nil, nil)
+	pids := make([]uint32, 0, 35)
+	peers := make([]*netx.Session, 0, 35)
+	for i := 1; i <= 35; i++ {
+		pid := uint32(i)
+		pids = append(pids, pid)
+		peers = append(peers, addSceneCullPeer(t, e.scenes, uint64(9200+pid), pid, ScenePos{X: int32(i * 100)}))
+	}
+	byPID := sceneCullRecords(t, e, pids)
+	key := SceneKey{SceneID: DefaultHubSceneID, ChannelID: 1}
+	if plans := e.sceneSyncCullPlans(key, byPID, peers); plans != nil {
+		t.Fatalf("disabled culling built plans: %+v", plans)
+	}
+	raw, ok := e.buildSceneSyncNoticeBatch(byPID, 0)
+	if !ok {
+		t.Fatal("legacy batch was empty")
+	}
+	if got := sceneSync1206PlayerIDs(t, e, raw); len(got) != 35 {
+		t.Fatalf("legacy 1206 entry count = %d, want 35", len(got))
+	}
+}
+
+func TestSceneSyncCullMatchesNaive(t *testing.T) {
+	const (
+		recipientPID = 1000
+		radius       = int32(5000)
+		topN         = 30
+	)
+	m := NewSceneManager()
+	addSceneCullPeer(t, m, 9300, recipientPID, ScenePos{})
+	rng := rand.New(rand.NewSource(7))
+	positions := map[uint32]ScenePos{recipientPID: {}}
+	pids := make([]uint32, 0, 79)
+	for i := 1; i <= 79; i++ {
+		pid := uint32(1000 + i)
+		pos := ScenePos{X: int32(rng.Intn(20000) - 10000), Z: int32(rng.Intn(20000) - 10000)}
+		positions[pid] = pos
+		pids = append(pids, pid)
+		addSceneCullPeer(t, m, uint64(9300+i), pid, pos)
+	}
+
+	plans := m.planSceneSyncCull(DefaultHubSceneID, 1, sceneCullCandidates(pids), []uint32{recipientPID}, radius, topN)
+	plan, ok := plans[recipientPID]
+	if !ok {
+		t.Fatal("recipient received no cull plan")
+	}
+	want := naiveSceneCullOrder(recipientPID, positions, radius, topN)
+	if len(plan.PIDs) != len(want) {
+		t.Fatalf("grid cull count = %d, naive count = %d", len(plan.PIDs), len(want))
+	}
+	for i := range want {
+		if plan.PIDs[i] != want[i] {
+			t.Fatalf("grid cull[%d] = %d, naive cull[%d] = %d", i, plan.PIDs[i], i, want[i])
+		}
+	}
+}
+
+// naiveSceneCullOrder 全量两两计算距离，作为小规模随机对照的基准实现
+//
+// naiveSceneCullOrder compares every pair and serves as the brute-force baseline for the small random comparison
+func naiveSceneCullOrder(recipientPID uint32, positions map[uint32]ScenePos, radius int32, topN int) []uint32 {
+	type candidate struct {
+		pid    uint32
+		distSq int64
+	}
+	origin := positions[recipientPID]
+	nearby := make([]candidate, 0, len(positions))
+	for pid, pos := range positions {
+		if pid == recipientPID {
+			continue
+		}
+		dx := int64(pos.X) - int64(origin.X)
+		dz := int64(pos.Z) - int64(origin.Z)
+		distSq := dx*dx + dz*dz
+		if distSq <= int64(radius)*int64(radius) {
+			nearby = append(nearby, candidate{pid: pid, distSq: distSq})
+		}
+	}
+	sort.Slice(nearby, func(i, j int) bool {
+		if nearby[i].distSq != nearby[j].distSq {
+			return nearby[i].distSq < nearby[j].distSq
+		}
+		return nearby[i].pid < nearby[j].pid
+	})
+	if len(nearby) > topN {
+		nearby = nearby[:topN]
+	}
+	out := make([]uint32, len(nearby))
+	for i, peer := range nearby {
+		out[i] = peer.pid
+	}
+	return out
+}
+
+func TestSceneSyncCullEmptyBatchOmits1206(t *testing.T) {
+	m := NewSceneManager()
+	addSceneCullPeer(t, m, 9400, 1000, ScenePos{})
+	addSceneCullPeer(t, m, 9401, 1001, ScenePos{X: 9000})
+	plans := m.planSceneSyncCull(DefaultHubSceneID, 1, sceneCullCandidates([]uint32{1001}), []uint32{1000}, 1000, 30)
+	plan, ok := plans[1000]
+	if !ok {
+		t.Fatal("recipient received no cull plan")
+	}
+	if len(plan.PIDs) != 0 {
+		t.Fatalf("expected an empty plan, got %v", plan.PIDs)
+	}
+	e := NewTestEngine(t, nil, sharedClientRegistry(t), nil, nil)
+	byPID := sceneCullRecords(t, e, []uint32{1001})
+	if raw, ok := e.buildSceneSyncNoticeBatchOrdered(byPID, 1000, plan.PIDs); ok || len(raw) != 0 {
+		t.Fatalf("empty plan produced a 1206 with %d bytes", len(raw))
+	}
+}
+
+func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
+	if len(zhHansMessages) != len(enUSMessages) {
+		t.Fatalf("message table sizes differ: zh=%d en=%d", len(zhHansMessages), len(enUSMessages))
+	}
+	for key := range zhHansMessages {
+		if _, ok := enUSMessages[key]; !ok {
+			t.Fatalf("English table is missing key %q", key)
+		}
+	}
+	zh := sceneSyncMessage(i18n.LangZhHans, "scene_sync_cull_enabled", 5, 125, 30)
+	if zh == "" || !strings.Contains(zh, "距离裁剪已启用") || strings.Contains(zh, "distance culling") {
+		t.Fatalf("unexpected Chinese startup message: %q", zh)
+	}
+	en := sceneSyncMessage(i18n.LangEnUS, "scene_sync_cull_disabled", 5)
+	if en == "" || !strings.Contains(en, "culling disabled") || strings.Contains(en, "距离") {
+		t.Fatalf("unexpected English startup message: %q", en)
+	}
+}
