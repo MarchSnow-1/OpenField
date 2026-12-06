@@ -1,8 +1,8 @@
 # HTTP Dispatch、控制台与协议注册表
 
 > 覆盖源码：`internal/dispatch/server.go`、`internal/dispatch/tls.go`、`internal/console/console.go`、`internal/protocol/registry.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-03
+> 核对基线：`5f1717e`
+> 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
 
@@ -65,9 +65,9 @@
 | `Server` | `tokens` | `*TokenStore` | 328 | 供 OAuth 登录、令牌校验与移动端登录使用 |
 | `Server` | `srv` | `*http.Server` | 329 | HTTP 监听实例，地址为 `cfg.Dispatch.ListenAddr`（`server.go:345`） |
 | `Server` | `tlsSrv` | `*http.Server` | 330 | 仅当 `cfg.Dispatch.OAuthListenAddr` 非空时构造（`server.go:352-361`） |
-| `Console` | `target` | `Target` | 45 | `New(target)` 注入（`console.go:56-61`），15 个方法定义见 `internal/console/console.go:25-44` |
+| `Console` | `target` | `Target` | 45 | `New(target)` 注入（`console.go:56-61`），17 个方法定义见 `internal/console/console.go:25-43` |
 
-`Console` 的 `Target` 方法：`OnlinePlayers`、`GrantItem`、`GrantAllItems`、`TeleportPlayer`、`TeleportWorld`、`TeleportChannel`、`ListScenes`、`ResolveScene`、`SearchItems`、`CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts`、`ServerStats`、`ResetPhotoQuota`（`internal/console/console.go:26-43`）
+`Console` 的 `Target` 方法：`OnlinePlayers`、`GrantItem`、`GrantAllItems`、`TeleportPlayer`、`TeleportWorld`、`TeleportChannel`、`ListScenes`、`ListCharacters`、`ListItems`、`ResolveScene`、`SearchItems`、`CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts`、`ServerStats`、`ResetPhotoQuota`（`internal/console/console.go:25-43`）
 
 ### 2.3 `protocol.Registry` 核心类型
 
@@ -214,7 +214,7 @@ MsgID 索引方式
 | `online` | `list` | 无参数 | `cmdOnline` → `OnlinePlayers` | `console.go:144-145`、`console.go:323-336` |
 | `give` | 无 | `give <uid\|all> <item_id\|all> [count]` | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` | `console.go:146-147`、`console.go:511-586` |
 | `tp` | 无 | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`、`TeleportWorld`、`TeleportChannel`、`TeleportPlayer`、`OnlinePlayers` | `console.go:148-149`、`console.go:588-643` |
-| `ls` | 无 | `ls <scene\|char\|item> [关键词] [页码]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`，每页 20 条 | `console.go:150-151`、`console.go:363-509` |
+| `ls` | 无 | `ls <scene\|char\|item> [关键词] [页码]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`，传入当前控制台语言，每页 20 条 | `console.go:150-151`、`console.go:363-509` |
 | `account` | `acc` | `create` / `del` / `change` / `list` 子命令 | `cmdAccount` → `CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts` | `console.go:152-153`、`console.go:696-774` |
 | `photo` | 无 | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:154-155`、`console.go:269-287` |
 | `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:156-157` |
@@ -248,8 +248,8 @@ MsgID 索引方式
 | 表名/文件 | 主键 | 用途 | 缺失时行为 |
 | --- | --- | --- | --- |
 | 外部 OFPD 容器的 `NetDescriptors()` | 无主键，内容为 `FileDescriptorSet` | `protocol.LoadRegistryBytes` 构造 `ByMsgID`、`ByFullName`、`PacketHeadD` | `protocoldata.LoadFrom(tablesPath)` 失败时 `cmd/openfield/main.go:180` 调 `fatalStartup` 退出；缺 `PacketHead` 描述符时 `registry.go:160-162` 返回错误，启动同样终止 |
-| `Item.bytes` | 道具 ID | 控制台 `ls item` / `help give` 检索合法道具 | `ListItems` 无匹配时返回双语空结果提示；`give` 不查表，直接把 ID 交给 `GrantItem`（`console.go:422-439`、`console.go:511-586`） |
-| 场景与角色配置 | 场景或角色 ID | 控制台 `ls scene` / `ls char` / `tp` 经 `ListScenes`、`ListCharacters` 与 `ResolveScene` 解析 | `ListScenes` 无匹配返回双语空结果提示，`ResolveScene` 未命中时 `tp` 返回「未知世界」（`console.go:363-443`、`console.go:588-643`） |
+| `Item.bytes` | 道具 ID | 控制台 `ls item` 按当前语言显示与搜索合法道具 | `ListItems` 使用 `LocalizedItemName` 并回退默认名称；`give` 不查表，直接把 ID 交给 `GrantItem`（`console.go:422-439`、`console.go:511-586`） |
+| 场景与角色配置 | 场景或角色 ID | 控制台 `ls scene` / `ls char` 按当前语言显示与搜索，`tp` 经 `ResolveScene` 解析 | `ListScenes` 与 `ListCharacters` 使用本地化查询方法并回退默认名称（`console.go:363-443`、`console.go:588-643`） |
 | 照片目录 `PhotoDir` | 文件名（纯数字或数字加 `.webp`） | `/photo/` 路由提供静态图片 | 配置为空时不注册该路由（`server.go:453-458`）；文件名非法或文件不存在返回 404（`server.go:673-694`） |
 
 ### 4.2 运行配置字段

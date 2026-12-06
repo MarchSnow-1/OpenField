@@ -1,8 +1,8 @@
 # Console Interaction and Line Editing
 
 > Source files: `internal/console/console.go`, `internal/console/console_complete.go`, `internal/console/console_history.go`, `internal/console/console_line.go`, `internal/console/console_tty.go`, `internal/console/console_ansi_windows.go`, `internal/console/console_ansi_other.go`
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-06
+> Baseline commit: `5f1717e`
+> Last verified: 2026-12-07
 
 This page covers only the new interactions and their fallback boundaries, while the command list and parameter semantics stay in section 3.3 of `docs/internal/netx-and-dispatch/dispatch-and-http_en-US.md`
 
@@ -10,7 +10,7 @@ This page covers only the new interactions and their fallback boundaries, while 
 
 | Responsibility | Behavior | Source |
 | --- | --- | --- |
-| Command dispatch | `Console.Execute` dispatches help, give, online, tp, ls, account, photo, tps, debug, language, and quit, where `ls` is the unified paginated static-table query | `internal/console/console.go:133-169` |
+| Command dispatch | `Console.Execute` dispatches help, give, online, tp, ls, account, photo, tps, debug, language, and quit, where `ls` displays and searches static-table names in the current console language | `internal/console/console.go:133-169` |
 | Non-TTY input | Piped and redirected input still uses `bufio.Scanner` line by line and emits no control sequences | `internal/console/console.go:93-126` |
 | TTY input | Input directly from `*os.File` enters terminal raw mode and the line editor | `internal/console/console.go:81-91`, `internal/console/console_tty.go:34-49` |
 | Layered pure logic | Completion, history, and editor state hold no terminal or engine dependency and can be called directly by tests | `internal/console/console_complete.go:25-52`, `internal/console/console_history.go:25-33`, `internal/console/console_line.go:28-35` |
@@ -67,7 +67,7 @@ A reader wrapped outside `*os.File` uses the line scanner path, Tab and arrow ke
 
 ## 7. Related Tests and Acceptance Commands
 
-Added `internal/console/console_complete_test.go`, `internal/console/console_history_test.go`, `internal/console/console_line_test.go`, and `internal/console/console_ls_test.go` cover candidate generation, `ls` pagination, prefix matching, language-specific suggestions, history paging boundaries, blank and overlong input, and render fallback
+Added `internal/console/console_complete_test.go`, `internal/console/console_history_test.go`, `internal/console/console_line_test.go`, and `internal/console/console_ls_test.go` cover candidate generation, `ls` pagination and language-specific search, prefix matching, language-specific suggestions, history paging boundaries, blank and overlong input, and render fallback
 
 | Command | Purpose |
 | --- | --- |

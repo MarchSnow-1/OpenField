@@ -1,8 +1,8 @@
 # 静态表核心加载器
 
 > 覆盖源码：`internal/gamedata/gamedata.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-03
+> 核对基线：`5f1717e`
+> 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
 
@@ -50,6 +50,9 @@
 | `protocolData` | `*protocoldata.Data` | `LoadProtocolData` 入参 | `LoadSheet` 取行集、文本段取名称（`gamedata.go:611`、`gamedata.go:733`、`gamedata.go:2145`） |
 | `mu` | `sync.RWMutex` | 无（内存状态） | 保护 `sheetCache` 的读写（`gamedata.go:716-718`、`gamedata.go:728-729`） |
 | `sheetCache` | `map[string]map[int32]*dynamicpb.Message` | `LoadSheet` 解码结果 | 以 `Excel.Sheet` 为键缓存行映射（`gamedata.go:715`、`gamedata.go:753`） |
+| `localizedItemNames` | `map[string]map[uint32]string` | `<语言>.StringItemText` | 按小写语言标签索引道具 ID 名称（`gamedata.go:334`、`gamedata.go:2354-2362`） |
+| `localizedCharacterNames` | `map[string]map[uint32]string` | `<语言>.StringItemText` | 按 `NameID` 解析后索引角色 ID 名称（`gamedata.go:335`、`gamedata.go:2380-2399`） |
+| `localizedSceneNames` | `map[string]map[uint32]string` | `<语言>.StringScene` | 按场景 `TextID` 解析后索引场景 ID 名称（`gamedata.go:336`、`gamedata.go:2367-2375`） |
 | `loading` | `atomic.Bool` | 无（内存状态） | 标记预热阶段，决定是否计告警（`gamedata.go:623-625`、`gamedata.go:763`） |
 | `loadWarnings` | `atomic.Int64` | 无（内存状态） | 统计预热期子表解码失败次数（`gamedata.go:766`、`gamedata.go:775-780`） |
 
@@ -264,6 +267,9 @@
 | `BreakTiers` | `func (t *Tables) BreakTiers(charID uint32) []BreakTier` | 按角色 `RuleID` 查突破档位 | 1920-1926 |
 | `InitialMaxLevel` | `func (t *Tables) InitialMaxLevel(charID uint32) uint32` | 取最低档位的 `TopLevel`，无规则返回 0 | 1931-1937 |
 | `AreaMaxLevel` | `func (t *Tables) AreaMaxLevel(areaID uint32) uint32` | 按区域 ID 查最高等级，未配置返回 0 | 1966-1968 |
+| `LocalizedItemName` | `func (t *Tables) LocalizedItemName(itemID uint32, lang string) string` | 返回指定语言的道具名称，语言或条目缺失时回退 `ItemDef.Name` | 2415-2423 |
+| `LocalizedCharacterName` | `func (t *Tables) LocalizedCharacterName(characterID uint32, lang string) string` | 返回指定语言的角色名称，语言或条目缺失时回退 `CharacterDef.Name` | 2428-2436 |
+| `LocalizedSceneName` | `func (t *Tables) LocalizedSceneName(sceneID uint32, lang string) string` | 返回指定语言的场景名称，语言或条目缺失时回退 `SceneDef.DisplayName` | 2441-2449 |
 | `ItemTagForID` | `func (t *Tables) ItemTagForID(itemID uint32) string` | 返回 `EBagItemTag_*` 枚举名，未命中回 `EBagItemTag_Item` | 2201-2210 |
 | `BagItemTagName` | `func BagItemTagName(tag int32) string` | 按整型标签查 `bagItemTagNames` 映射 | 2277-2279 |
 
@@ -298,10 +304,15 @@
 | `loadMoonStone` | `func (t *Tables) loadMoonStone()` | 2005-2097 |
 | `loadAbilities` | `func (t *Tables) loadAbilities()` | 2099-2126 |
 | `loadHeads` | `func (t *Tables) loadHeads()` | 2128-2139 |
-| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2249-2256 |
-| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2261-2281 |
-| `applyCharacterNames` | `func (t *Tables) applyCharacterNames(names map[uint32]string)` | 2288-2306 |
-| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2313-2329 |
+| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2259-2268 |
+| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2273-2298 |
+| `applyCharacterNames` | `func (t *Tables) applyCharacterNames(names map[uint32]string)` | 2300-2318 |
+| `loadLanguageNames` | `func (t *Tables) loadLanguageNames(texts map[string][]map[string]any)` | 2325-2349 |
+| `resolveItemNames` | `func (t *Tables) resolveItemNames(names map[uint32]string) map[uint32]string` | 2354-2362 |
+| `resolveSceneNames` | `func (t *Tables) resolveSceneNames(names map[uint32]string) map[uint32]string` | 2367-2375 |
+| `resolveCharacterNames` | `func (t *Tables) resolveCharacterNames(names map[uint32]string) map[uint32]string` | 2380-2399 |
+| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2474-2476 |
+| `textMapFromRows` | `func textMapFromRows(rows []map[string]any) map[uint32]string` | 2481-2497 |
 
 ## 4. 配置表依赖
 
@@ -411,10 +422,12 @@
 
 | 数据源 | Tables 字段 | 主键 | 加载函数 |
 | --- | --- | --- | --- |
-| 文本段 `StringItemText` | `Items[].Name`、`Characters[].Name` | `ID` | `protocolDataTextMap`（`gamedata.go:2253-2255`、`gamedata.go:2288-2306`、`gamedata.go:2313-2329`） |
-| 文本段 `StringScene` | `Scenes[].DisplayName` | `ID` | `protocolDataTextMap`（`gamedata.go:2254`、`gamedata.go:2313-2329`） |
+| 文本段 `StringItemText` | `Items[].Name`、`Characters[].Name`、`localizedItemNames`、`localizedCharacterNames` | `ID` | `textMapFromRows`（`gamedata.go:2474-2497`）、`loadLanguageNames`（`gamedata.go:2325-2349`） |
+| 文本段 `StringScene` | `Scenes[].DisplayName`、`localizedSceneNames` | `ID` | `textMapFromRows`（`gamedata.go:2474-2497`）、`loadLanguageNames`（`gamedata.go:2325-2349`） |
 | 场景行集 `SceneRows` | `SceneConfigs` | `ID` | `protocolDataSceneAsset`（`scenes.go:70-94`） |
 | 小游戏行集 `MiniGameRows` | `MiniGames` | `ID` | `protocolDataSceneAsset`（`scenes.go:95-103`） |
+
+`texts` 段以 `<语言>.StringItemText` 与 `<语言>.StringScene` 动态识别语种，语言列表不写死；无前缀表是默认名称，1.2.0 容器的默认文本为英文
 
 ## 5. 关键调用链与状态机
 
@@ -456,7 +469,7 @@
 | 约束 | 源码依据 |
 | --- | --- |
 | `loadDescriptorFiles` 在 `warm` 之前执行，否则 `sheetSchema` 无法从 `t.files` 查描述符 | `gamedata.go:606-612`、`gamedata.go:690` |
-| `loadLocalizedNames` 在 `loadItems`、`loadCharacters` 与 `loadScenes` 之后执行，写入 `Item.Name`、`CharacterDef.Name` 与 `Scene.DisplayName` | `gamedata.go:665-676`、`gamedata.go:2253-2255`、`gamedata.go:2261-2306` |
+| `loadLocalizedNames` 在 `loadItems`、`loadCharacters` 与 `loadScenes` 之后执行，写入默认名称并调用 `loadLanguageNames` 建立多语言索引 | `gamedata.go:665-676`、`gamedata.go:2259-2268`、`gamedata.go:2325-2349` |
 | `loadUnlockLists` 在 `loadItems` 之后执行，读取 `Items` 的 `BagItemTag` 生成外观道具列表 | `gamedata.go:632`、`gamedata.go:645`、`gamedata.go:1615-1623` |
 | `loadUnlockLists` 内部先加载祈愿树主表与信息表，再由 `RelateBoxID == 0` 推导根节点 | `gamedata.go:1629-1686` |
 | `loadUnlockLists` 内部依次调用 `loadMoonStone` 与 `loadAbilities` | `gamedata.go:1687-1688` |

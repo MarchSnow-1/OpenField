@@ -1,8 +1,8 @@
 # Static Table Core Loader
 
 > Source files: `internal/gamedata/gamedata.go`
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-03
+> Baseline commit: `5f1717e`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -50,6 +50,9 @@ Descriptors, caches, and counters
 | `protocolData` | `*protocoldata.Data` | `LoadProtocolData` argument | `LoadSheet` gets row sets; text sections provide names (`gamedata.go:611`, `gamedata.go:733`, `gamedata.go:2145`) |
 | `mu` | `sync.RWMutex` | None (in-memory state) | Guards reads and writes of `sheetCache` (`gamedata.go:716-718`, `gamedata.go:728-729`) |
 | `sheetCache` | `map[string]map[int32]*dynamicpb.Message` | `LoadSheet` decode result | Caches row maps keyed by `Excel.Sheet` (`gamedata.go:715`, `gamedata.go:753`) |
+| `localizedItemNames` | `map[string]map[uint32]string` | `<language>.StringItemText` | Indexes item-ID names by lowercase language tag (`gamedata.go:334`, `gamedata.go:2354-2362`) |
+| `localizedCharacterNames` | `map[string]map[uint32]string` | `<language>.StringItemText` | Indexes character-ID names resolved through `NameID` (`gamedata.go:335`, `gamedata.go:2380-2399`) |
+| `localizedSceneNames` | `map[string]map[uint32]string` | `<language>.StringScene` | Indexes scene-ID names resolved through the scene `TextID` (`gamedata.go:336`, `gamedata.go:2367-2375`) |
 | `loading` | `atomic.Bool` | None (in-memory state) | Marks the preheat phase and decides whether to count warnings (`gamedata.go:623-625`, `gamedata.go:763`) |
 | `loadWarnings` | `atomic.Int64` | None (in-memory state) | Counts sub-table decode failures during preheat (`gamedata.go:766`, `gamedata.go:775-780`) |
 
@@ -264,6 +267,9 @@ This module has no protocol entry points; there are no MsgID constants or protoc
 | `BreakTiers` | `func (t *Tables) BreakTiers(charID uint32) []BreakTier` | Looks up breakthrough tiers by character `RuleID` | 1920-1926 |
 | `InitialMaxLevel` | `func (t *Tables) InitialMaxLevel(charID uint32) uint32` | Gets the `TopLevel` of the lowest tier; returns 0 when there is no rule | 1931-1937 |
 | `AreaMaxLevel` | `func (t *Tables) AreaMaxLevel(areaID uint32) uint32` | Looks up the maximum level by area ID; returns 0 when not configured | 1966-1968 |
+| `LocalizedItemName` | `func (t *Tables) LocalizedItemName(itemID uint32, lang string) string` | Returns the item name in one language, falling back to `ItemDef.Name` when the language or entry is absent | 2415-2423 |
+| `LocalizedCharacterName` | `func (t *Tables) LocalizedCharacterName(characterID uint32, lang string) string` | Returns the character name in one language, falling back to `CharacterDef.Name` when the language or entry is absent | 2428-2436 |
+| `LocalizedSceneName` | `func (t *Tables) LocalizedSceneName(sceneID uint32, lang string) string` | Returns the scene name in one language, falling back to `SceneDef.DisplayName` when the language or entry is absent | 2441-2449 |
 | `ItemTagForID` | `func (t *Tables) ItemTagForID(itemID uint32) string` | Returns the `EBagItemTag_*` enum name; falls back to `EBagItemTag_Item` on a miss | 2201-2210 |
 | `BagItemTagName` | `func BagItemTagName(tag int32) string` | Looks up the `bagItemTagNames` map by integer tag | 2277-2279 |
 
@@ -298,10 +304,15 @@ This module has no protocol entry points; there are no MsgID constants or protoc
 | `loadMoonStone` | `func (t *Tables) loadMoonStone()` | 2005-2097 |
 | `loadAbilities` | `func (t *Tables) loadAbilities()` | 2099-2126 |
 | `loadHeads` | `func (t *Tables) loadHeads()` | 2128-2139 |
-| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2249-2256 |
-| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2261-2281 |
-| `applyCharacterNames` | `func (t *Tables) applyCharacterNames(names map[uint32]string)` | 2288-2306 |
-| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2313-2329 |
+| `loadLocalizedNames` | `func (t *Tables) loadLocalizedNames()` | 2259-2268 |
+| `applyLocalizedNames` | `func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string)` | 2273-2298 |
+| `applyCharacterNames` | `func (t *Tables) applyCharacterNames(names map[uint32]string)` | 2300-2318 |
+| `loadLanguageNames` | `func (t *Tables) loadLanguageNames(texts map[string][]map[string]any)` | 2325-2349 |
+| `resolveItemNames` | `func (t *Tables) resolveItemNames(names map[uint32]string) map[uint32]string` | 2354-2362 |
+| `resolveSceneNames` | `func (t *Tables) resolveSceneNames(names map[uint32]string) map[uint32]string` | 2367-2375 |
+| `resolveCharacterNames` | `func (t *Tables) resolveCharacterNames(names map[uint32]string) map[uint32]string` | 2380-2399 |
+| `protocolDataTextMap` | `func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string` | 2474-2476 |
+| `textMapFromRows` | `func textMapFromRows(rows []map[string]any) map[uint32]string` | 2481-2497 |
 
 ## 4. Configuration Table Dependencies
 
@@ -411,10 +422,12 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 
 | Data source | Tables field | Primary key | Loading function |
 | --- | --- | --- | --- |
-| Text section `StringItemText` | `Items[].Name`, `Characters[].Name` | `ID` | `protocolDataTextMap` (`gamedata.go:2253-2255`, `gamedata.go:2288-2306`, `gamedata.go:2313-2329`) |
-| Text section `StringScene` | `Scenes[].DisplayName` | `ID` | `protocolDataTextMap` (`gamedata.go:2254`, `gamedata.go:2313-2329`) |
+| Text section `StringItemText` | `Items[].Name`, `Characters[].Name`, `localizedItemNames`, `localizedCharacterNames` | `ID` | `textMapFromRows` (`gamedata.go:2474-2497`), `loadLanguageNames` (`gamedata.go:2325-2349`) |
+| Text section `StringScene` | `Scenes[].DisplayName`, `localizedSceneNames` | `ID` | `textMapFromRows` (`gamedata.go:2474-2497`), `loadLanguageNames` (`gamedata.go:2325-2349`) |
 | Scene row set `SceneRows` | `SceneConfigs` | `ID` | `protocolDataSceneAsset` (`scenes.go:70-94`) |
 | Mini-game row set `MiniGameRows` | `MiniGames` | `ID` | `protocolDataSceneAsset` (`scenes.go:95-103`) |
+
+The `texts` section recognizes languages dynamically from `<language>.StringItemText` and `<language>.StringScene` without a hardcoded list; the unprefixed tables are the default names, and the 1.2.0 container uses English as that default
 
 ## 5. Key Call Chains and State Machine
 
@@ -456,7 +469,7 @@ The tables below index all table dependencies reachable by `warm`. The `ID` in t
 | Constraint | Source basis |
 | --- | --- |
 | `loadDescriptorFiles` runs before `warm`; otherwise `sheetSchema` cannot look up descriptors in `t.files` | `gamedata.go:606-612`, `gamedata.go:690` |
-| `loadLocalizedNames` runs after `loadItems`, `loadCharacters`, and `loadScenes`, writing `Item.Name`, `CharacterDef.Name`, and `Scene.DisplayName` | `gamedata.go:665-676`, `gamedata.go:2253-2255`, `gamedata.go:2261-2306` |
+| `loadLocalizedNames` runs after `loadItems`, `loadCharacters`, and `loadScenes`, writing default names and calling `loadLanguageNames` to build the multilingual indexes | `gamedata.go:665-676`, `gamedata.go:2259-2268`, `gamedata.go:2325-2349` |
 | `loadUnlockLists` runs after `loadItems`, reading `BagItemTag` of `Items` to build the cosmetic item list | `gamedata.go:632`, `gamedata.go:645`, `gamedata.go:1615-1623` |
 | Inside `loadUnlockLists`, the Wishing Tree main table and info table are loaded first, then root nodes are computed from `RelateBoxID == 0` | `gamedata.go:1629-1686` |
 | Inside `loadUnlockLists`, `loadMoonStone` and `loadAbilities` are called in sequence | `gamedata.go:1687-1688` |

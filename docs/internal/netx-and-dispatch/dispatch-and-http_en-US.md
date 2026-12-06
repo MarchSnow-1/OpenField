@@ -1,8 +1,8 @@
 # HTTP Dispatch, Console, and Protocol Registry
 
 > Source files: `internal/dispatch/server.go`, `internal/dispatch/tls.go`, `internal/console/console.go`, `internal/protocol/registry.go`
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-03
+> Baseline commit: `5f1717e`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -65,9 +65,9 @@ The `AccountSession` definition is at `internal/dispatch/server.go:48-52`, and t
 | `Server` | `tokens` | `*TokenStore` | 328 | Used by OAuth login, token validation, and mobile login |
 | `Server` | `srv` | `*http.Server` | 329 | HTTP listener instance, with address `cfg.Dispatch.ListenAddr` (`server.go:345`) |
 | `Server` | `tlsSrv` | `*http.Server` | 330 | Constructed only when `cfg.Dispatch.OAuthListenAddr` is non-empty (`server.go:352-361`) |
-| `Console` | `target` | `Target` | 45 | Injected via `New(target)` (`console.go:56-61`); the 15 methods are defined at `internal/console/console.go:25-44` |
+| `Console` | `target` | `Target` | 45 | Injected via `New(target)` (`console.go:56-61`); the 17 methods are defined at `internal/console/console.go:25-43` |
 
-`Console`'s `Target` methods: `OnlinePlayers`, `GrantItem`, `GrantAllItems`, `TeleportPlayer`, `TeleportWorld`, `TeleportChannel`, `ListScenes`, `ResolveScene`, `SearchItems`, `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts`, `ServerStats`, and `ResetPhotoQuota` (`internal/console/console.go:26-43`)
+`Console`'s `Target` methods: `OnlinePlayers`, `GrantItem`, `GrantAllItems`, `TeleportPlayer`, `TeleportWorld`, `TeleportChannel`, `ListScenes`, `ListCharacters`, `ListItems`, `ResolveScene`, `SearchItems`, `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts`, `ServerStats`, and `ResetPhotoQuota` (`internal/console/console.go:25-43`)
 
 ### 2.3 Core Types of `protocol.Registry`
 
@@ -214,7 +214,7 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 | `online` | `list` | No parameters | `cmdOnline` → `OnlinePlayers` | `console.go:144-145`, `console.go:323-336` |
 | `give` | None | `give <uid\|all> <item_id\|all> [count]` | `cmdGive` → `GrantItem` / `GrantAllItems` / `OnlinePlayers` | `console.go:146-147`, `console.go:511-586` |
 | `tp` | None | `tp world/channel/list ...` | `cmdTeleport` → `ResolveScene`, `TeleportWorld`, `TeleportChannel`, `TeleportPlayer`, `OnlinePlayers` | `console.go:148-149`, `console.go:588-643` |
-| `ls` | None | `ls <scene\|char\|item> [keyword] [page]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`, with 20 entries per page | `console.go:150-151`, `console.go:363-509` |
+| `ls` | None | `ls <scene\|char\|item> [keyword] [page]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`, passing the current console language, with 20 entries per page | `console.go:150-151`, `console.go:363-509` |
 | `account` | `acc` | `create` / `del` / `change` / `list` subcommands | `cmdAccount` → `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts` | `console.go:152-153`, `console.go:696-774` |
 | `photo` | None | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:154-155`, `console.go:269-287` |
 | `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:156-157` |
@@ -248,8 +248,8 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 | Table Name / File | Primary Key | Purpose | Behavior When Missing |
 | --- | --- | --- | --- |
 | `NetDescriptors()` of the external OFPD container | No primary key; content is a `FileDescriptorSet` | `protocol.LoadRegistryBytes` constructs `ByMsgID`, `ByFullName`, and `PacketHeadD` | When `protocoldata.LoadFrom(tablesPath)` fails, `cmd/openfield/main.go:180` calls `fatalStartup` to exit; when the `PacketHead` descriptor is missing, `registry.go:160-162` returns an error and startup terminates as well |
-| `Item.bytes` | Item ID | The console's `ls item` / `help give` commands look up valid items | When `ListItems` finds no match it returns a bilingual empty-result hint; `give` does not consult the table and passes the ID directly to `GrantItem` (`console.go:422-439`, `console.go:511-586`) |
-| Scene and character configuration | Scene or character ID | The console's `ls scene` / `ls char` / `tp` commands resolve through `ListScenes`, `ListCharacters`, and `ResolveScene` | When `ListScenes` finds no match it returns a bilingual empty-result hint; when `ResolveScene` misses, `tp` returns "unknown world" (`console.go:363-443`, `console.go:588-643`) |
+| `Item.bytes` | Item ID | The console's `ls item` command displays and searches valid items in the current language | `ListItems` uses `LocalizedItemName` and falls back to the default name; `give` does not consult the table and passes the ID directly to `GrantItem` (`console.go:422-439`, `console.go:511-586`) |
+| Scene and character configuration | Scene or character ID | The console's `ls scene` / `ls char` commands display and search in the current language, and `tp` resolves through `ResolveScene` | `ListScenes` and `ListCharacters` use the localized lookups and fall back to default names (`console.go:363-443`, `console.go:588-643`) |
 | Photo directory `PhotoDir` | Filenames (digits only or digits plus `.webp`) | The `/photo/` route serves static images | When the configuration is empty, the route is not registered (`server.go:453-458`); an invalid filename or missing file returns 404 (`server.go:673-694`) |
 
 ### 4.2 Runtime Configuration Fields

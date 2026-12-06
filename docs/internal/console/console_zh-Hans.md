@@ -1,8 +1,8 @@
 # 控制台交互与行编辑
 
 > 覆盖源码：`internal/console/console.go`、`internal/console/console_complete.go`、`internal/console/console_history.go`、`internal/console/console_line.go`、`internal/console/console_tty.go`、`internal/console/console_ansi_windows.go`、`internal/console/console_ansi_other.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-06
+> 核对基线：`5f1717e`
+> 最后核对：2026-12-07
 
 本页只说明新增的交互能力与降级边界，命令清单与参数语义仍以 `docs/internal/netx-and-dispatch/dispatch-and-http_zh-Hans.md` 第 3.3 节为准
 
@@ -10,7 +10,7 @@
 
 | 职责 | 行为 | 源码依据 |
 | --- | --- | --- |
-| 命令分派 | `Console.Execute` 分派 help、give、online、tp、ls、account、photo、tps、debug、language 与 quit，其中 `ls` 统一分页查询静态表 | `internal/console/console.go:133-169` |
+| 命令分派 | `Console.Execute` 分派 help、give、online、tp、ls、account、photo、tps、debug、language 与 quit，其中 `ls` 按当前控制台语言显示与搜索静态表名称 | `internal/console/console.go:133-169` |
 | 非 TTY 输入 | 管道与重定向输入继续使用 `bufio.Scanner` 逐行读取，不输出任何控制序列 | `internal/console/console.go:93-126` |
 | TTY 输入 | 直接来自 `*os.File` 的终端输入进入原始终端模式与行编辑器 | `internal/console/console.go:81-91`、`internal/console/console_tty.go:34-49` |
 | 纯逻辑分层 | 补全、历史与编辑状态不持有终端或引擎依赖，可由单测直接调用 | `internal/console/console_complete.go:25-52`、`internal/console/console_history.go:25-33`、`internal/console/console_line.go:28-35` |
@@ -67,7 +67,7 @@
 
 ## 7. 关联测试与验收命令
 
-新增 `internal/console/console_complete_test.go`、`internal/console/console_history_test.go`、`internal/console/console_line_test.go` 与 `internal/console/console_ls_test.go`，覆盖候选生成、`ls` 分页、前缀匹配、按语言输出建议、历史翻页边界、空输入与超长输入以及渲染降级
+新增 `internal/console/console_complete_test.go`、`internal/console/console_history_test.go`、`internal/console/console_line_test.go` 与 `internal/console/console_ls_test.go`，覆盖候选生成、`ls` 分页与按语言检索、前缀匹配、按语言输出建议、历史翻页边界、空输入与超长输入以及渲染降级
 
 | 命令 | 用途 |
 | --- | --- |
