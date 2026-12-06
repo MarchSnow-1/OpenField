@@ -146,10 +146,10 @@ func TestConsoleSingleLanguageKeepsMachineFields(t *testing.T) {
 	runPerLanguage(t, "give 100001 all 7", "已发放", "item kinds x7", checkFields(" x7"))
 }
 
-// TestScenesOutputFollowsLanguage 验证 scenes 的标题、列头与空结果完全跟随当前语言
+// TestScenesOutputFollowsLanguage 验证 ls scene 的标题、列头与空结果完全跟随当前语言
 // 场景原始名称来自 Target，测试只断言控制台固定标签，不要求改写游戏配置中的名称
 //
-// TestScenesOutputFollowsLanguage verifies that scenes titles, column headers, and empty results follow the current language
+// TestScenesOutputFollowsLanguage verifies that ls scene titles, column headers, and empty results follow the current language
 // Scene names come from Target, so the test asserts only fixed console labels and does not require rewriting names from game configuration
 func TestScenesOutputFollowsLanguage(t *testing.T) {
 	cases := []struct {
@@ -160,40 +160,40 @@ func TestScenesOutputFollowsLanguage(t *testing.T) {
 		{
 			name:  "zh-Hans",
 			raw:   "zh-Hans",
-			want:  []string{"世界 (2):", "ID 世界ID", "显示名称", "内部场景", "场景名", "ExampleGarden"},
-			avoid: []string{"Scenes (", "world ID", "display name", "internal scene name"},
+			want:  []string{"场景 第 1/1 页（共 2 条）", "ID 场景ID", "显示名称", "内部场景", "ExampleGarden"},
+			avoid: []string{"Scenes page", "scene ID", "display name", "internal scene name"},
 		},
 		{
 			name:  "en-US",
 			raw:   "en-US",
-			want:  []string{"Scenes (2):", "ID world ID", "display name", "internal scene name", "ExampleGarden"},
-			avoid: []string{"世界 (", "显示名称", "内部场景", "场景名"},
+			want:  []string{"Scenes page 1/1 (2 entries)", "ID scene ID", "display name", "internal scene name", "ExampleGarden"},
+			avoid: []string{"场景 第", "显示名称", "内部场景", "场景名"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := console.NewWithLanguage(languageFixture(), tc.raw)
-			out, _ := c.Execute("scenes")
+			out, _ := c.Execute("ls scene")
 			for _, want := range tc.want {
 				if !strings.Contains(out, want) {
-					t.Errorf("scenes output missing %q: %q", want, out)
+					t.Errorf("ls scene output missing %q: %q", want, out)
 				}
 			}
 			for _, avoid := range tc.avoid {
 				if strings.Contains(out, avoid) {
-					t.Errorf("scenes output unexpectedly contains %q: %q", avoid, out)
+					t.Errorf("ls scene output unexpectedly contains %q: %q", avoid, out)
 				}
 			}
 
-			empty, _ := c.Execute("scenes ExampleMissing")
+			empty, _ := c.Execute("ls scene ExampleMissing")
 			if tc.raw == "zh-Hans" {
-				if !strings.Contains(empty, `没有匹配 "ExampleMissing" 的世界`) || strings.Contains(empty, "No scenes matched") {
-					t.Errorf("zh-Hans empty scenes = %q", empty)
+				if !strings.Contains(empty, `场景: 没有匹配 "ExampleMissing" 的条目`) || strings.Contains(empty, "no entries matched") {
+					t.Errorf("zh-Hans empty ls scene = %q", empty)
 				}
 				return
 			}
-			if !strings.Contains(empty, `No scenes matched "ExampleMissing"`) || strings.Contains(empty, "没有匹配") {
-				t.Errorf("en-US empty scenes = %q", empty)
+			if !strings.Contains(empty, `Scenes: no entries matched "ExampleMissing"`) || strings.Contains(empty, "没有匹配") {
+				t.Errorf("en-US empty ls scene = %q", empty)
 			}
 		})
 	}
