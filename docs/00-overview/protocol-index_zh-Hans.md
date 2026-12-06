@@ -1,7 +1,7 @@
 # 协议全量索引
 
 > 覆盖源码：`internal/protocol/registry.go`、`internal/dispatch/server.go`、`internal/game/*.go`、外部 OFPD 容器
-> 核对基线：`fbe8751`
+> 核对基线：`cfe74e9`
 > 最后核对：2026-12-03
 
 ## 1. 索引说明
@@ -94,15 +94,15 @@
 | 1126 | OperateMailsRsp | 服务端→客户端 | handleOperateMails（internal/game/mail_energy.go:466） | `docs/internal/game/activity-and-commerce_zh-Hans.md` |
 | 1128 | ReceiveMailNotice | 服务端→客户端 | sendMailNotice（internal/game/mail_energy.go:180） | `docs/internal/game/activity-and-commerce_zh-Hans.md` |
 | 1201 | ChangeSceneChannelReq | 客户端→服务端 | e.handleChangeSceneChannel(sess, pkt)（engine.go:466） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/garden-life-pet_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md`、`docs/internal/game/world-interact_zh-Hans.md` |
-| 1202 | ChangeSceneChannelRsp | 服务端→客户端 | handleChangeSceneChannel（engine.go:1794-1813） | `docs/internal/game/garden-life-pet_zh-Hans.md`、`docs/internal/game/inventory-shop-gacha_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md`、`docs/internal/game/world-interact_zh-Hans.md` |
-| 1203 | PlayerSceneRecordReq | 客户端→服务端 | e.handlePlayerSceneRecord(sess, pkt)（engine.go:468） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md` |
+| 1202 | ChangeSceneChannelRsp | 服务端→客户端 | handleChangeSceneChannel（engine.go:1939-2037） | `docs/internal/game/garden-life-pet_zh-Hans.md`、`docs/internal/game/inventory-shop-gacha_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md`、`docs/internal/game/world-interact_zh-Hans.md` |
+| 1203 | PlayerSceneRecordReq | 客户端→服务端 | e.handlePlayerSceneRecord(sess, pkt)（engine.go:2254） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md` |
 | 1204 | PlayerSceneRecordRsp | 服务端→客户端 | 无处理器（描述集存在，无 handler） | 无分片文档收录 |
-| 1206 | PlayerSceneSyncDataNotice | 服务端→客户端 | e.buildSceneSyncNoticeBatch（engine.go:2023） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
+| 1206 | PlayerSceneSyncDataNotice | 服务端→客户端 | e.buildSceneSyncNoticeBatch（engine.go:2188）/ e.buildSceneSyncNoticeBatchOrdered（engine.go:2199） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
 | 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | broadcastScenePlayerUpdate（internal/game/characters.go:1356） | `docs/internal/game/characters-and-equip_zh-Hans.md`、`docs/internal/game/inventory-shop-gacha_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md`、`docs/internal/game/social-minigame-and-ability_zh-Hans.md` |
 | 1211 | SetArchiveInfoReq | 客户端→服务端 | e.handleSetArchiveInfo(sess, pkt)（engine.go:470） | `docs/internal/game/engine-and-login_zh-Hans.md` |
-| 1212 | SetArchiveInfoRsp | 服务端→客户端 | handleSetArchiveInfo（internal/game/engine.go:2423） | 无分片文档收录 |
+| 1212 | SetArchiveInfoRsp | 服务端→客户端 | handleSetArchiveInfo（internal/game/engine.go:2599） | 无分片文档收录 |
 | 1213 | GetArchiveInfoReq | 客户端→服务端 | e.handleGetArchiveInfo(sess, pkt)（engine.go:472） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md` |
-| 1214 | GetArchiveInfoRsp | 服务端→客户端 | e.handleGetArchiveInfo（engine.go:2451） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
+| 1214 | GetArchiveInfoRsp | 服务端→客户端 | e.handleGetArchiveInfo（engine.go:2614） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
 | 1301 | ChallengeFriendRankReq | 客户端→服务端 | e.handleChallengeFriendRank(sess, pkt)（engine.go:474） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1302 | ChallengeFriendRankRsp | 服务端→客户端 | handleChallengeFriendRank（combat_world_ext.go:383） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1321 | ChallengeStateUpdateReq | 客户端→服务端 | e.handleChallengeStateUpdate(sess, pkt)（engine.go:476） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
@@ -858,8 +858,8 @@
 
 | MsgID | 消息名 | 处理位置 | 所属模块文档 |
 | --- | --- | --- | --- |
-| 1206 | PlayerSceneSyncDataNotice | e.buildSceneSyncNoticeBatch（engine.go:2023） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
-| 1352 | PlayerTimeOffsetNotice | e.broadcastTimeSync（engine.go:2660） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
+| 1206 | PlayerSceneSyncDataNotice | e.buildSceneSyncNoticeBatch（engine.go:2188）/ e.buildSceneSyncNoticeBatchOrdered（engine.go:2199） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
+| 1352 | PlayerTimeOffsetNotice | e.broadcastTimeSync（engine.go:2844） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
 
 ### 5.3 背包变更
 
@@ -1095,4 +1095,3 @@
 | 4700 | CollapseFailReq | 客户端→服务端 | 描述集与导出扫描 | CollapseFail 三连包在描述集存在，源码未检索到对应编号或消息名 |
 | 4701 | CollapseFailRsp | 服务端→客户端 | 描述集与导出扫描 | CollapseFail 三连包在描述集存在，源码未检索到对应编号或消息名 |
 | 4702 | CollapseFailNotice | 服务端→客户端 | 描述集与导出扫描 | CollapseFail 三连包在描述集存在，源码未检索到对应编号或消息名 |
-

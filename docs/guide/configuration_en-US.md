@@ -122,9 +122,14 @@ Each `notices` entry supports `notice_id`, `title`, `content` (with `order_id` a
 | `log_listen_addr` | `"0.0.0.0:21001"` | Client log upload listen address; when empty or equal to the game listen address, the log channel does not start |
 | `snappy_threshold_bytes` | `1024` | Enable compression when outgoing data exceeds this many bytes |
 | `read_timeout_seconds` | `300` | Read timeout in seconds; the example configuration uses `60`, and a smaller value increases idle disconnects |
-| `scene_sync_tps` | `20` | Target scene sync TPS; effective when greater than 0, and values above 60 are treated as 60 |
+| `scene_sync_tps` | `5` | Target scene sync TPS; effective when greater than 0, and values above 60 are treated as 60 |
+| `scene_sync_cull_enabled` | `true` | Cull 1206 scene sync per recipient; when disabled, each tick carries every mover in the channel for troubleshooting |
+| `scene_sync_cull_radius_m` | `125` | Culling radius in meters on the horizontal XZ plane; peers farther away are left out of that recipient's 1206 |
+| `scene_sync_cull_max_peers` | `30` | Maximum nearest peers kept in one 1206 per recipient, from 1 to 128 |
 
 `gateway.listen_addr` decides where the server listens, while `dispatch.public_gate_ip` and `public_gate_port` decide where clients connect; in a public deployment, if the router forwards public 11001 to internal 11001, keep `11001` on both sides, and if a different public port is used, make `public_gate_port` match it
+
+Culling narrows each recipient's 1206 by distance; when disabled, sync cost grows with the number of movers in the channel and is better for temporary troubleshooting
 
 ## 5. `storage`: Save Database
 

@@ -1,7 +1,7 @@
 # Configuration Loading
 
-> Source files: `internal/config/config.go`, `internal/config/config_save.go`
-> Baseline commit: `7c69e20`
+> Source files: `internal/config/config.go`, `internal/config/config_save.go`, `internal/config/messages.go`
+> Baseline commit: `cfe74e9`
 > Last verified: 2026-12-07
 
 ## 1. Module Positioning and Scope of Responsibilities
@@ -12,12 +12,13 @@
 
 | Responsibility | Implementation Location | Notes |
 | --- | --- | --- |
-| Strongly typed configuration schema | `internal/config/config.go:21-28` | `Config` contains 9 section fields |
-| Definitions of each section and nested structure | `internal/config/config.go:38-193`, `internal/config/config.go:303-305` | `UpdateCheckConfig`, `CommerceConfig`, `RewardGrant`, `GameplayConfig`, `LogConfig`, `ServerConfig`, `NoticeContentItem`, `NoticeEntry`, `LoginURLEntry`, `DispatchConfig`, `GatewayConfig`, `StorageConfig`, `ConsoleConfig` |
-| Local default configuration | `internal/config/config.go:198-261` | `Default()` returns `*Config` and assigns values field by field |
-| YAML loading | `internal/config/config.go:268-284` | `Load(path)` returns `(*Config, error)` |
+| Strongly typed configuration schema | `internal/config/config.go:19-28` | `Config` contains 9 section fields |
+| Definitions of each section and nested structure | `internal/config/config.go:38-205`, `internal/config/config.go:345-348` | `UpdateCheckConfig`, `CommerceConfig`, `RewardGrant`, `GameplayConfig`, `LogConfig`, `ServerConfig`, `NoticeContentItem`, `NoticeEntry`, `LoginURLEntry`, `DispatchConfig`, `GatewayConfig`, `StorageConfig`, `ConsoleConfig` |
+| Local default configuration | `internal/config/config.go:215-275` | `Default()` returns `*Config` and assigns values field by field |
+| YAML loading | `internal/config/config.go:307-325` | `Load(path)` returns `(*Config, error)` |
+| Culling parameter validation | `internal/config/config.go:286-300` | `Validate()` checks a positive radius and `scene_sync_cull_max_peers` in `1-128` |
 | Language write-back | `internal/config/config_save.go:30-56` | `SaveConsoleLanguage(path, language)` updates only `console.language` |
-| Version string assembly | `internal/config/config.go:289-294` | `(*ServerConfig).CurrentVersion()` |
+| Version string assembly | `internal/config/config.go:331-336` | `(*ServerConfig).CurrentVersion()` |
 
 ### 1.2 Out-of-Scope Items
 
@@ -27,7 +28,7 @@
 | Does not establish persistent connections | `store.Open` is driven by `store.Config` (`cmd/openfield/main.go:72-78`); the `config` package only supplies field values |
 | Does not start HTTP / OAuth / TCP listeners | Listeners are started at `cmd/openfield/main.go:100-100` and `cmd/openfield/main.go:109-113` |
 | Does not write log files or toggle full-packet debugging | Log output is configured at `cmd/openfield/main.go:44-65`; the debug switch is passed to `netx.SetDebug` from `cfg.Log.Debug` and the `-debug` command-line flag (`cmd/openfield/main.go:44-46`) |
-| Performs no semantic validation or range clamping | `Load` has only three paths: path checking, `os.ReadFile`, and `yaml.Unmarshal` (`internal/config/config.go:262-278`); range handling for `SceneSyncTPS` is at `internal/game/engine.go:103-109` |
+| Validates culling parameters only, not the whole schema | `Load` calls `Validate` after `yaml.Unmarshal` to check the culling radius and cap (`internal/config/config.go:307-325`, `internal/config/config.go:286-300`); `SceneSyncTPS` is still clamped by `NewEngine` (`internal/game/engine.go:133-152`) |
 | Does not hot-reload | `Load` is called once at `cmd/openfield/main.go:48`, and after startup only the `language` command writes back `console.language` through `SaveConsoleLanguage` (`internal/config/config_save.go:30`) |
 | Does not issue version update check requests | `UpdateCheckConfig` only stores the switch; requests are issued after startup by `internal/updatecheck` with built-in endpoints (`cmd/openfield/main.go:96-99`); the unknown-version prompt does not depend on this configuration |
 
@@ -37,17 +38,17 @@
 | --- | --- | --- |
 | `cmd/openfield` | The `-config` command-line flag supplies the path; on a loading error, `log.Fatalf` terminates startup, and `Server.TablesPath` together with `-tables` selects the data source | `cmd/openfield/main.go:42`, `cmd/openfield/main.go:47-50`, `cmd/openfield/main.go:82-86` |
 | `internal/dispatch` | Receives an injected `*config.Config` and reads the `Dispatch` and `Server` sections | `cmd/openfield/main.go:100`, `internal/dispatch/server.go:327`, `internal/dispatch/server.go:336` |
-| `internal/game` | Receives an injected `*config.Config` and reads the `Gateway`, `Dispatch`, `Server`, `Gameplay`, and `Commerce` sections | `cmd/openfield/main.go:89`, `internal/game/engine.go:102-115` |
+| `internal/game` | Receives an injected `*config.Config` and reads the `Gateway`, `Dispatch`, `Server`, `Gameplay`, and `Commerce` sections | `cmd/openfield/main.go:89`, `internal/game/engine.go:133-152` |
 | `internal/netx` | Receives the gateway listen address, compression threshold, and read timeout via `main` | `cmd/openfield/main.go:100-100` |
 | `internal/store` | Passes the `Storage` section through `store.Config` | `cmd/openfield/main.go:72-78` |
-| `gopkg.in/yaml.v3` | `Load` parses YAML bytes with `yaml.Unmarshal` | `internal/config/config.go:15`, `internal/config/config.go:274` |
+| `gopkg.in/yaml.v3` | `Load` parses YAML bytes with `yaml.Unmarshal` | `internal/config/config.go:15`, `internal/config/config.go:311` |
 | `internal/updatecheck` | `cmd/openfield` reads `UpdateCheck.Enabled` and `UpdateCheck.URL` to decide whether to start a check; the config package does not depend on updatecheck | `cmd/openfield/main.go:100-100`, `internal/config/config.go:30` |
 
 ## 2. Core Data Structures and Persistence
 
-`Config` defaults are assigned by `Default()` (`config.go:198-261`), and fields not assigned in that function take their Go zero values
+`Config` defaults are assigned by `Default()` (`config.go:215-275`), and fields not assigned in that function take their Go zero values
 
-There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `DispatchConfig` + 5 in `GatewayConfig` + 5 in `StorageConfig` + 1 in `GameplayConfig` + 3 in `CommerceConfig` + 2 in `RewardGrant` + 6 in `LogConfig` + 22 in `NoticeEntry` + 2 in `NoticeContentItem` + 2 in `LoginURLEntry` + 1 in `ConsoleConfig` + 1 in `UpdateCheckConfig`
+There are 84 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `DispatchConfig` + 8 in `GatewayConfig` + 5 in `StorageConfig` + 1 in `GameplayConfig` + 3 in `CommerceConfig` + 2 in `RewardGrant` + 6 in `LogConfig` + 22 in `NoticeEntry` + 2 in `NoticeContentItem` + 2 in `LoginURLEntry` + 1 in `ConsoleConfig` + 1 in `UpdateCheckConfig`
 
 ### 2.1 `Config` Top-Level Sections (`config.go:21-27`, 9 fields)
 
@@ -97,7 +98,7 @@ There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 | `dispatch.login_urls` | `LoginURLs` | `[]LoginURLEntry` | `nil` | Defined at `config.go:164`; explicitly set to `nil` at `config.go:217` |
 | `dispatch.mobile_default_account` | `MobileDefaultAccount` | `string` | `""` | Defined at `config.go:165`; not listed in the `Default()` literal at `config.go:203-218` |
 
-### 2.4 `GatewayConfig` (`config.go:171-177`, 5 fields)
+### 2.4 `GatewayConfig` (`config.go:176-195`, 8 fields)
 
 | YAML Key | Go Field | Type | Default Value | Notes |
 | --- | --- | --- | --- | --- |
@@ -105,7 +106,12 @@ There are 81 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 | `gateway.log_listen_addr` | `LogListenAddr` | `string` | `"0.0.0.0:21001"` | Defined at `config.go:173`, default at `config.go:221` |
 | `gateway.snappy_threshold_bytes` | `SnappyThresholdBytes` | `int` | `1024` | Defined at `config.go:174`, default at `config.go:222` |
 | `gateway.read_timeout_seconds` | `ReadTimeoutSeconds` | `int` | `300` | Defined at `config.go:175`, default at `config.go:223` |
-| `gateway.scene_sync_tps` | `SceneSyncTPS` | `int` | `20` | Defined at `config.go:176`, default at `config.go:224` |
+| `gateway.scene_sync_tps` | `SceneSyncTPS` | `int` | `5` | Defined at `config.go:181`, default at `config.go:246` |
+| `gateway.scene_sync_cull_enabled` | `SceneSyncCullEnabled` | `bool` | `true` | Defined at `config.go:185`, default at `config.go:247` |
+| `gateway.scene_sync_cull_radius_m` | `SceneSyncCullRadiusM` | `int` | `125` | Defined at `config.go:189`, default at `config.go:248` |
+| `gateway.scene_sync_cull_max_peers` | `SceneSyncCullMaxPeers` | `int` | `30` | Defined at `config.go:193`, default at `config.go:249`, upper bound `MaxSceneSyncCullPeers = 128` (`config.go:199`) |
+
+The culling radius approximates the character LODGroup last-stage distance on the horizontal XZ plane; disabling `scene_sync_cull_enabled` builds no grid and restores the unculled behaviour
 
 ### 2.5 `StorageConfig` (`config.go:182-188`, 5 fields)
 
@@ -248,31 +254,32 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 | `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:158-160` | Called by the console saver and writes back only `console.language` | `config_save.go:30-56` |
 | `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | Assembles the version string used for client hot-update validation | `config.go:289-294`, `internal/dispatch/server.go:531` |
 
-### 3.2 `Load` Branches (`config.go:268-284`)
+### 3.2 `Load` Branches (`config.go:307-325`)
 
 | Condition | Return Value | Source |
 | --- | --- | --- |
-| `path == ""` | `cfg, nil`, where `cfg` is `Default()` | `config.go:270-272` |
-| File does not exist (`errors.Is(err, os.ErrNotExist)`) | `cfg, nil`, where `cfg` is `Default()` | `config.go:273-279` |
-| Other file-read error | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:278` |
-| YAML parsing error | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:280-282` |
-| Parsing succeeds | `cfg, nil` after YAML overrides | `config.go:283` |
+| `path == ""` | `cfg, nil`, where `cfg` is `Default()` | `config.go:264-266` |
+| File does not exist (`errors.Is(err, os.ErrNotExist)`) | `cfg, nil`, where `cfg` is `Default()` | `config.go:267-271` |
+| Other file-read error | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:272` |
+| YAML parsing error | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:274-276` |
+| Parsing succeeds | `cfg, nil` after YAML overrides | `config.go:316` |
+| Illegal culling configuration | `nil, fmt.Errorf("validate yaml %s: %w", path, err)` | `config.go:317-319` |
 
 ### 3.3 Validation Rules
 
 | Rule | Source Fact | Basis |
 | --- | --- | --- |
-| Missing keys retain default values | `cfg := Default()` runs first, then `yaml.Unmarshal(raw, cfg)`; keys absent from the YAML retain their defaults | `config.go:269`, `config.go:280` |
-| Explicit zero values override defaults | Writing `memorial_supply_mail: false` in YAML yields `false` | `config.go:280`, `internal/dispatch/server_test.go:544-555` |
-| Unknown keys | `Load` calls `yaml.Unmarshal` and does not use a decoder with `KnownFields`; no branch rejecting unknown keys appears in the source | `config.go:280` |
-| Range and required checks | No range checks or required-field checks appear in `Load`; clamping of `SceneSyncTPS` is at `internal/game/engine.go:103-109` | `config.go:268-284` |
-| Syntax errors | Errors returned by `yaml.Unmarshal` are wrapped as `parse yaml %s: %w` | `config.go:280-282` |
+| Missing keys retain default values | `cfg := Default()` runs first, then `yaml.Unmarshal(raw, cfg)`; keys absent from the YAML retain their defaults | `config.go:308`, `config.go:311` |
+| Explicit zero values override defaults | Writing `memorial_supply_mail: false` in YAML yields `false` | `config.go:311`, `internal/dispatch/server_test.go:544-555` |
+| Unknown keys | `Load` calls `yaml.Unmarshal` and does not use a decoder with `KnownFields`; no branch rejecting unknown keys appears in the source | `config.go:311` |
+| Culling range and required checks | `Validate` requires `scene_sync_cull_radius_m > 0` and `scene_sync_cull_max_peers` within `1-128`; invalid values return an error instead of falling back to defaults | `config.go:286-300` |
+| Syntax errors | Errors returned by `yaml.Unmarshal` are wrapped as `parse yaml %s: %w` | `config.go:311-313` |
 
 ### 3.4 Configuration Files
 
 | File | YAML Sections Covered | Difference from Source Default Values |
 | --- | --- | --- |
-| `configs/config.example.yaml` | `server` (including `tables_path`), `dispatch`, `gateway`, `storage` (`driver` and `dsn` only), `gameplay`, `log`, `console`, `update_check` | `server.tables_path: ""`, `gateway.read_timeout_seconds: 60` (`configs/config.example.yaml:57`), `console.language: "en-US"`, `update_check.enabled: true` |
+| `configs/config.example.yaml` | `server` (including `tables_path`), `dispatch`, `gateway`, `storage` (`driver` and `dsn` only), `gameplay`, `log`, `console`, `update_check` | `server.tables_path: ""`, `gateway.read_timeout_seconds: 60` and the sync/culling keys (`configs/config.example.yaml:57-79`), `console.language: "en-US"`, `update_check.enabled: true` |
 | `configs/config.yaml` | `server`, `dispatch`, `gateway`; the file header states that it is a local deployment configuration excluded from version control (`configs/config.yaml:1-2`) | `gateway.read_timeout_seconds: 60` (`configs/config.yaml:44`) |
 | Keys omitted by both files | The `commerce` section, `storage` connection-pool fields, `dispatch.photo_share_cdn_url`, `dispatch.resources_dir`, `dispatch.mobile_default_account`, and `log.debug` | See the corresponding default values in `config.go:231-255` |
 
@@ -296,7 +303,8 @@ Configuration items can change where static data is loaded from and continue to 
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | Code-type rewards do not come from client configuration tables (comment at `config.go:41-47`) | `commerceCodeRewards` selects the configuration by code type, skips entries with `ItemID == 0` or `Count <= 0`, and rejects redemption when there are no valid entries | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | All-items supply mail on first entry | When `false`, this mail is not sent | `internal/game/mail_energy.go:284` |
 | `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguage` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:157`, `internal/console/console.go:570` |
-| `Gateway.SceneSyncTPS` | Scene-sync loop rate | `<= 0` takes `20`; `> 60` is clamped to `60` | `internal/game/engine.go:103-109` |
+| `Gateway.SceneSyncTPS` | Scene-sync loop rate | `<= 0` takes `5`; `> 60` is clamped to `60` | `internal/game/engine.go:139-145` |
+| `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | Per-packet 1206 culling | Disabled sends every mover per 1206; enabled culls by radius and the per-packet peer cap | `internal/game/engine.go:133-152`, `internal/game/scene.go:611-714` |
 | `Dispatch.ResourcesDir` / `PhotoDir` | Static file directories, not game static tables | When non-empty, the resource directory and photo directory are mounted respectively | `internal/dispatch/server.go:449-455` |
 | `Dispatch.ResourceBaseURLs` | Client resource addresses | Rewrites the loopback host according to the request address | `internal/dispatch/server.go:472-485` |
 
@@ -322,20 +330,22 @@ graph TD
 | --- | --- | --- |
 | 1 | Parse the command-line flags and obtain the `-config` and `-tables` paths | `cmd/openfield/main.go:43-46` |
 | 2 | Call `config.Load(*cfgPath)` | `cmd/openfield/main.go:48` |
-| 3 | `Load` constructs `Default()` first | `config.go:269` |
-| 4 | When the path is non-empty, read the file; when the file does not exist, return the default configuration directly | `config.go:270-280` |
-| 5 | Deserialize the YAML bytes into `cfg`, which already holds default values | `config.go:280` |
-| 6 | Return `*Config`, which `main` injects into storage, the engine, Dispatch, the two TCP gateways, and the console language, and read `Server.TablesPath` | `config.go:283`, `cmd/openfield/main.go:101-160` |
+| 3 | `Load` constructs `Default()` first | `config.go:308` |
+| 4 | When the path is non-empty, read the file; when the file does not exist, return the default configuration directly | `config.go:309-316` |
+| 5 | Deserialize the YAML bytes into `cfg`, which already holds default values | `config.go:311` |
+| 6 | Call `Validate` to check the culling parameters; invalid values return an error | `config.go:317-319` |
+| 7 | Return `*Config`, which `main` injects into storage, the engine, Dispatch, the two TCP gateways, and the console language, and read `Server.TablesPath` | `config.go:331`, `cmd/openfield/main.go:101-160` |
 
 ### 5.2 `Load` Result States
 
 | State | Condition | Result | Source |
 | --- | --- | --- | --- |
-| Default path empty | `path == ""` | Returns the default configuration, `err == nil` | `config.go:270-272` |
-| File missing | `os.ErrNotExist` | Returns the default configuration, `err == nil` | `config.go:273-279` |
-| Read failure | A read error other than `os.ErrNotExist` | Returns `nil` and a wrapped error | `config.go:278` |
-| Parsing failure | `yaml.Unmarshal` returns an error | Returns `nil` and a wrapped error | `config.go:280-282` |
-| Success | Neither file reading nor parsing produces an error | Returns `cfg` after YAML overrides | `config.go:283` |
+| Default path empty | `path == ""` | Returns the default configuration, `err == nil` | `config.go:308-310` |
+| File missing | `os.ErrNotExist` | Returns the default configuration, `err == nil` | `config.go:309-316` |
+| Read failure | A read error other than `os.ErrNotExist` | Returns `nil` and a wrapped error | `config.go:314` |
+| Parsing failure | `yaml.Unmarshal` returns an error | Returns `nil` and a wrapped error | `config.go:311-313` |
+| Illegal culling configuration | `Validate` returns an error | Returns `nil` and a wrapped error | `config.go:317-319` |
+| Success | File reading, parsing, and validation all succeed | Returns `cfg` after YAML overrides | `config.go:320` |
 
 ### 5.3 `CurrentVersion` Branches
 
@@ -375,7 +385,7 @@ There are no locked objects or lock ordering; no lock protection or atomic repla
 
 ## 7. Associated Tests and Acceptance Commands
 
-The `internal/config/` directory contains `config.go`, `config_save.go`, and their tests, covering defaults, YAML loading, and language write-back for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
+The `internal/config/` directory contains `config.go`, `config_save.go`, `messages.go`, and their tests, covering defaults, YAML loading, language write-back, bilingual message keys, and culling validation for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
 
 | Test Function | What It Verifies | Command |
 | --- | --- | --- |
@@ -395,3 +405,5 @@ The `internal/config/` directory contains `config.go`, `config_save.go`, and the
 | `TestSaveConsoleLanguageHandlesMissingOrEmptyFile` | A missing or empty target creates a minimal configuration that `Load` can read | `go test ./internal/config -run TestSaveConsoleLanguageHandlesMissingOrEmptyFile -count=1` |
 | `TestUpdateCheckDefault` | `Default()` has `UpdateCheck.Enabled` set to `true` | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
 | `TestUpdateCheckFromYAML` | Loading results for explicit `update_check` false and true values, a missing section, and ignored legacy URL keys | `go test ./internal/config -run TestUpdateCheckFromYAML -count=1` |
+| `TestSceneSyncGatewayDefaults` | `scene_sync_tps` is `5`, culling is enabled by default, radius is `125`, and the cap is `30` | `go test ./internal/config -run TestSceneSyncGatewayDefaults -count=1` |
+| `TestSceneSyncCullConfigValidation` | A non-positive radius, a non-positive cap, and a cap above `128` fail `Load`, while explicitly disabling culling stays valid | `go test ./internal/config -run TestSceneSyncCullConfigValidation -count=1` |

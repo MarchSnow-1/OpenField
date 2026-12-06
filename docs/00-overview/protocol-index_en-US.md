@@ -1,7 +1,7 @@
 # Complete Protocol Index
 
 > Source files: `internal/protocol/registry.go`, `internal/dispatch/server.go`, `internal/game/*.go`, the external OFPD container
-> Baseline commit: `fbe8751`
+> Baseline commit: `cfe74e9`
 > Last verified: 2026-12-03
 
 ## 1. Index Notes
@@ -94,15 +94,15 @@ Message naming: `Req` denotes a request sent from the client to the server, `Rsp
 | 1126 | OperateMailsRsp | Server → Client | handleOperateMails(internal/game/mail_energy.go:466) | `docs/internal/game/activity-and-commerce_en-US.md` |
 | 1128 | ReceiveMailNotice | Server → Client | sendMailNotice(internal/game/mail_energy.go:180) | `docs/internal/game/activity-and-commerce_en-US.md` |
 | 1201 | ChangeSceneChannelReq | Client → Server | e.handleChangeSceneChannel(sess, pkt)(engine.go:466) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/garden-life-pet_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md`, `docs/internal/game/world-interact_en-US.md` |
-| 1202 | ChangeSceneChannelRsp | Server → Client | handleChangeSceneChannel(engine.go:1794-1813) | `docs/internal/game/garden-life-pet_en-US.md`, `docs/internal/game/inventory-shop-gacha_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md`, `docs/internal/game/world-interact_en-US.md` |
-| 1203 | PlayerSceneRecordReq | Client → Server | e.handlePlayerSceneRecord(sess, pkt)(engine.go:468) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md` |
+| 1202 | ChangeSceneChannelRsp | Server → Client | handleChangeSceneChannel(engine.go:1939-2037) | `docs/internal/game/garden-life-pet_en-US.md`, `docs/internal/game/inventory-shop-gacha_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md`, `docs/internal/game/world-interact_en-US.md` |
+| 1203 | PlayerSceneRecordReq | Client → Server | e.handlePlayerSceneRecord(sess, pkt)(engine.go:2254) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md` |
 | 1204 | PlayerSceneRecordRsp | Server → Client | No handler (message in descriptor set, no handler found) | No shard document entry |
-| 1206 | PlayerSceneSyncDataNotice | Server → Client | e.buildSceneSyncNoticeBatch(engine.go:2023) | `docs/internal/game/scene-and-sync_en-US.md` |
+| 1206 | PlayerSceneSyncDataNotice | Server → Client | e.buildSceneSyncNoticeBatch(engine.go:2188) / e.buildSceneSyncNoticeBatchOrdered(engine.go:2199) | `docs/internal/game/scene-and-sync_en-US.md` |
 | 1208 | ServerSceneSyncDataNotice | Server → Client | broadcastScenePlayerUpdate(internal/game/characters.go:1356) | `docs/internal/game/characters-and-equip_en-US.md`, `docs/internal/game/inventory-shop-gacha_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md`, `docs/internal/game/social-minigame-and-ability_en-US.md` |
 | 1211 | SetArchiveInfoReq | Client → Server | e.handleSetArchiveInfo(sess, pkt)(engine.go:470) | `docs/internal/game/engine-and-login_en-US.md` |
-| 1212 | SetArchiveInfoRsp | Server → Client | handleSetArchiveInfo(internal/game/engine.go:2423) | No shard document entry |
+| 1212 | SetArchiveInfoRsp | Server → Client | handleSetArchiveInfo(internal/game/engine.go:2599) | No shard document entry |
 | 1213 | GetArchiveInfoReq | Client → Server | e.handleGetArchiveInfo(sess, pkt)(engine.go:472) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md` |
-| 1214 | GetArchiveInfoRsp | Server → Client | e.handleGetArchiveInfo(engine.go:2451) | `docs/internal/game/scene-and-sync_en-US.md` |
+| 1214 | GetArchiveInfoRsp | Server → Client | e.handleGetArchiveInfo(engine.go:2614) | `docs/internal/game/scene-and-sync_en-US.md` |
 | 1301 | ChallengeFriendRankReq | Client → Server | e.handleChallengeFriendRank(sess, pkt)(engine.go:474) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/world-dungeon-explore_en-US.md` |
 | 1302 | ChallengeFriendRankRsp | Server → Client | handleChallengeFriendRank(combat_world_ext.go:383) | `docs/internal/game/world-dungeon-explore_en-US.md` |
 | 1321 | ChallengeStateUpdateReq | Client → Server | e.handleChallengeStateUpdate(sess, pkt)(engine.go:476) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/world-dungeon-explore_en-US.md` |
@@ -858,8 +858,8 @@ There are 127 messages ending in `Notice` in the descriptor set; `1720 AchieveNo
 
 | MsgID | Message name | Handling location | Owning module document |
 | --- | --- | --- | --- |
-| 1206 | PlayerSceneSyncDataNotice | e.buildSceneSyncNoticeBatch(engine.go:2023) | `docs/internal/game/scene-and-sync_en-US.md` |
-| 1352 | PlayerTimeOffsetNotice | e.broadcastTimeSync(engine.go:2660) | `docs/internal/game/scene-and-sync_en-US.md` |
+| 1206 | PlayerSceneSyncDataNotice | e.buildSceneSyncNoticeBatch(engine.go:2188) / e.buildSceneSyncNoticeBatchOrdered(engine.go:2199) | `docs/internal/game/scene-and-sync_en-US.md` |
+| 1352 | PlayerTimeOffsetNotice | e.broadcastTimeSync(engine.go:2844) | `docs/internal/game/scene-and-sync_en-US.md` |
 
 ### 5.3 Inventory Changes
 
@@ -1095,4 +1095,3 @@ There are 127 messages ending in `Notice` in the descriptor set; `1720 AchieveNo
 | 4700 | CollapseFailReq | Client → Server | Descriptor set and export scan | The three CollapseFail messages are present in the descriptor set, but no matching number or message name was found in the source |
 | 4701 | CollapseFailRsp | Server → Client | Descriptor set and export scan | The three CollapseFail messages are present in the descriptor set, but no matching number or message name was found in the source |
 | 4702 | CollapseFailNotice | Server → Client | Descriptor set and export scan | The three CollapseFail messages are present in the descriptor set, but no matching number or message name was found in the source |
-

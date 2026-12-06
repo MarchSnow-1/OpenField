@@ -1,8 +1,8 @@
 # Scene and Movement Synchronization
 
-> Source files: `internal/game/scene.go`
-> Baseline commit: `fbe8751`
-> Last verified: 2026-12-03
+> Source files: `internal/game/scene.go`, `internal/game/engine.go`, `internal/config/config.go`
+> Baseline commit: `cfe74e9`
+> Last verified: 2026-12-06
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -15,6 +15,7 @@
 | Movement sync pending-broadcast batch | `scene.go:389-431`, `scene.go:438-491` | `EnqueueSyncRecord` writes to `pendingSync`, `DrainPendingSync` swaps out the whole batch, and `SuppressSync` / `ClearSyncSuppression` / `IsSyncSuppressed` manage the guard window |
 | Multi-player actions and persistent posture | `scene.go:217-288`, `scene.go:493-535` | `keptActionStatus` caches the 1016.status and the posture needed for 1922 re-send, while `multiAction` records the participant group |
 | Channel queries and snapshot construction | `scene.go:550-609`, `scene.go:616-788` | `PeerSnapshots` / `Peers` / `ActiveChannels`; `ResolveDefaultSpawn` / `BuildScenePlayerAt` / `BuildStarterCharacter` provide spawn points and character snapshots |
+| Per-recipient 1206 distance culling | `scene.go:98-119`, `scene.go:611-714`, `engine.go:324-377` | `planSceneSyncCull` buckets movers on an XZ grid whose cell size equals the radius and checks only the 3x3 neighbourhood, then returns the nearest `topN` peers inside each recipient's radius; the grid is built once per channel per tick |
 | 1208 scene action broadcast | `scene.go:643-671` | `BroadcastSceneAction` assembles `ServerSceneSyncDataNotice` and sends it session by session following the peers list |
 
 ### 1.2 Out-of-Scope Items
@@ -22,7 +23,7 @@
 | Out-of-scope item | Basis |
 | --- | --- |
 | Does not parse 1201 / 1203 packets | Dispatch happens in `OnPacket` (`engine.go:437-473`); handling happens in `handleChangeSceneChannel` (`engine.go:1774`) and `handlePlayerSceneRecord` (`engine.go:2070`) |
-| Does not drive the sync tick and does not directly send batched 1206 | The global ticker is in `runSceneSyncLoop` (`engine.go:171-255`), batch assembly is in `buildSceneSyncNoticeBatch` (`engine.go:2023`), and sending happens at `engine.go:203` and `engine.go:1675` |
+| Does not drive the sync tick and does not directly send batched 1206 | The global ticker is in `runSceneSyncLoop` (`engine.go:243-314`), batch assembly is in `buildSceneSyncNoticeBatch` (`engine.go:2188`), and sending happens at `engine.go:344` and `engine.go:1805` |
 | Does not handle TCP framing, compression, or the `flag` bitmask | Handled by `internal/netx/session.go` (`session.go:157-227`, `session.go:397-418`) |
 | Does not persist the player's main profile | The five maps of `SceneManager` are initialized in `NewSceneManager` (`scene.go:117-125`); scene and channel are written to disk in `handleChangeSceneChannel` (`engine.go:1900-1906`) |
 | Does not load runtime static game tables | The spawn point is a built-in constant of `ResolveDefaultSpawn` (`scene.go:616-641`), and `scene.go` contains no table-loading code |
@@ -34,7 +35,7 @@
 | `internal/game/engine.go` | `Engine` holds `scenes *SceneManager` and calls `Join` / `Leave` / `EnqueueSyncRecord` in the business flow | `engine.go:77`, `engine.go:1631`, `engine.go:2119` |
 | `internal/netx` | `SceneManager` uses `*netx.Session` as the index value and sends notifications via `SendJSON` / `SendRaw` without touching frame headers or compression | `scene.go:107`, `scene.go:669`, `engine.go:203` |
 | `internal/game/world_dungeon.go` | The 1871 / 1872 scene-progress list is handled by `handleSceneProcessList` and has no read/write relationship with the five maps of `SceneManager` | `world_dungeon.go:1219-1256` |
-| `internal/config` | The sync tick is injected into `NewEngine` via `cfg.Gateway.SceneSyncTPS`; `scene.go` does not read configuration | `config.go:164`, `engine.go:103-109` |
+| `internal/config` | The sync tick plus the culling switch, radius, and cap are injected into `NewEngine` from the `Gateway` section; `scene.go` does not read configuration | `config.go:176-195`, `engine.go:133-152` |
 
 ## 2. Core Data Structures and Persistence
 
@@ -49,6 +50,9 @@
 | `PlayerLiveState` | `MusicalItemID`, `MusicalItemInstID`, `MusicalItemSource`, `PlayingNoteID`, `PlayingNoteStartMs` | Musical item ID, instance ID (int64), source, note ID, and start timestamp in milliseconds | `scene.go:77-81` |
 | `PlayerLiveState` | `SuppressSyncUntil time.Time` | Deadline of the guard window for entry into a multi-player action | `scene.go:82` |
 | `PeerSnapshot` | `PlayerID uint32`, `Record *dynamicpb.Message` | Player ID and the most recent raw movement sync frame, used for 1206 catch-up for late joiners | `scene.go:89-92` |
+| `sceneSyncCullPlan` | `PIDs []uint32` | One recipient's player order sorted by distance and truncated to top-N | `scene.go:98-101` |
+| `sceneSyncCullMover` | `PID uint32`, `Pos ScenePos` | One moving player and its latest position for grid bucketing | `scene.go:105-109` |
+| `sceneSyncGridCell` | `X int64`, `Z int64` | Grid cell coordinates on the horizontal XZ plane | `scene.go:113-117` |
 | `KeptActionStatus` | `Status map[string]any`, `PushType any` | Persistent interaction posture and push type, used for 1016.status and 1922 re-send | `scene.go:97-100` |
 | `SceneManager` | `mu sync.RWMutex`, `channels`, `live`, `pendingSync`, `multiAction`, `keptActionStatus` | A single read-write lock protects the five in-memory maps | `scene.go:105-112` |
 
@@ -98,7 +102,7 @@
 | 1201 | ChangeSceneChannelReq | Client → Server | `e.handleChangeSceneChannel` (`engine.go:466`, `engine.go:1774`) | `scene_id`, `channel_label` / `channel_id`, `pos` / `rot` (fixed-point coordinates, unit 1/100 meter), `target_player_label` (`engine.go:1778-1787`, `engine.go:1868-1887`) |
 | 1202 | ChangeSceneChannelRsp | Server → Client | `e.handleChangeSceneChannel` (`engine.go:1794`, `engine.go:1807`, `engine.go:1899`) | `status`, `scene_id`, `channel_id`, `channel_label`; includes `target_player_id` when following fails |
 | 1203 | PlayerSceneRecordReq | Client → Server | `e.handlePlayerSceneRecord` (`engine.go:468`, `engine.go:2070`) | `data` is `PlayerRecorderData`; `ping` is a millisecond value, and values above `100` are written back as `100` (`engine.go:2088-2108`) |
-| 1206 | PlayerSceneSyncDataNotice | Server → Client | `e.buildSceneSyncNoticeBatch` (`engine.go:2023`)/ `e.buildSceneSyncNoticeBytes` (`engine.go:1990`) | `status`, `data[].player_id`, `data[].data[]` (`PlayerRecorderData`, including the clamped `ping`); batch sending excludes the recipient itself (`engine.go:2042`) |
+| 1206 | PlayerSceneSyncDataNotice | Server → Client | `e.buildSceneSyncNoticeBatch` (`engine.go:2188`)/ `e.buildSceneSyncNoticeBatchOrdered` (`engine.go:2199`)/ `e.buildSceneSyncNoticeBytes` (`engine.go:2155`) | `status`, `data[].player_id`, `data[].data[]` (`PlayerRecorderData`, including the clamped `ping`); batch sending excludes the recipient itself (`engine.go:2224-2228`) |
 | 1208 | ServerSceneSyncDataNotice | Server → Client | `(*SceneManager).BroadcastSceneAction` (`scene.go:648`)/ `e.broadcastScenePlayerUpdate` (`characters.go:1480`)/ `e.broadcastScenePlayerUpdateIfCharacter` (`characters.go:1492`)/ `e.broadcastSceneTimeSync` (`engine.go:2615`) | `data[].player_id`, `serverData[].action_type`; `SceneActionType_ENTER` / `SceneActionType_LEAVE` / `SceneActionType_UPDATE_EQUIP` / `SceneActionType_TOD_UPDATE`; `tod_time` is the number of seconds into the current day in UTC+8 (`world_interact.go:998-1000`) |
 | 1213 | GetArchiveInfoReq | Client → Server | `e.handleGetArchiveInfo` (`engine.go:472`, `engine.go:2430`) | `key`: string, KV archive key (`engine.go:2433`) |
 | 1214 | GetArchiveInfoRsp | Server → Client | `e.handleGetArchiveInfo` (`engine.go:2451`) | `status`, `key`, `value`; tutorial keys are backfilled with defaults when empty (`engine.go:2443-2449`) |
@@ -124,6 +128,7 @@
 | `SuppressSync` / `ClearSyncSuppression` / `IsSyncSuppressed` | `scene.go:438` / `scene.go:473` / `scene.go:486` | Sets, clears, and queries the sync guard window |
 | `SetMultiActionGroup` / `DissolveMultiActionGroup` | `scene.go:496` / `scene.go:517` | Records and dissolves multi-player action participant groups |
 | `GetLiveState` / `PeerSnapshots` / `Peers` / `ActiveChannels` | `scene.go:540` / `scene.go:553` / `scene.go:592` / `scene.go:583` | Reads caches, snapshots, session lists, and the active channel count |
+| `planSceneSyncCull` | `scene.go:611` | Builds the channel grid once and returns each recipient's distance-sorted `topN` list inside the radius |
 | `ResolveDefaultSpawn` | `scene.go:616` | Returns the built-in spawn point for a given scene ID |
 | `BroadcastSceneAction` | `scene.go:648` | Broadcasts 1208 to peers |
 | `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:688` / `scene.go:754` | Constructs 1016 / 1208 player snapshots and the 1006 starting character; `BuildScenePlayerAt` receives the weapon config ID and star explicitly so the base payload cannot overwrite the caller's resolution |
@@ -142,16 +147,22 @@
 
 | Parameter | Source | Point of effect |
 | --- | --- | --- |
-| `cfg.Gateway.SceneSyncTPS` | Config field `scene_sync_tps` (`config.go:164`), default value `20` (`config.go:212`) | `NewEngine` takes the `>0` value and clamps it to `60` when `>60` (`engine.go:103-109`); `runSceneSyncLoop` falls back to `20` when `<=0` (`engine.go:172-174`); the tick interval is `time.Second / targetTPS` (`engine.go:175`) |
+| `cfg.Gateway.SceneSyncTPS` | Config field `scene_sync_tps` (`config.go:181`), default value `5` (`config.go:246`) | `NewEngine` takes the `>0` value and clamps it to `60` when `>60` (`engine.go:139-145`); `runSceneSyncLoop` falls back to `5` when `<=0` (`engine.go:244-246`); the tick interval is `time.Second / targetTPS` (`engine.go:248`) |
+| `cfg.Gateway.SceneSyncCullEnabled` | Config field `scene_sync_cull_enabled` (`config.go:185`), default `true` (`config.go:247`) | When disabled, `sceneSyncCullPlans` returns nil without building a grid and falls back to walking the full `byPID` (`engine.go:356-359`) |
+| `cfg.Gateway.SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | `scene_sync_cull_radius_m` defaults to `125` (`config.go:248`), `scene_sync_cull_max_peers` to `30` (`config.go:249`) | The radius is multiplied by 100 into fixed-point units; `planSceneSyncCull` uses it as the XZ cell size and truncates to top-N (`engine.go:149-151`, `scene.go:611-714`); `Validate` rejects illegal values (`config.go:286-300`) |
 | `cfg.Server.MemorialMode` | Config item `memorial_mode`, example value `true` (`configs/config.example.yaml:12`) | `handleSceneProcessList` only backfills `process` to `10000` for the 8 exploration scenes in the response list and does not write back to `st.SceneProgressMap` (`world_dungeon.go:1222-1239`) |
 
-The `scene_sync_tps` key is not present in `configs/config.example.yaml`
+`configs/config.example.yaml` contains `scene_sync_tps: 5`, `scene_sync_cull_enabled: true`, `scene_sync_cull_radius_m: 125`, and `scene_sync_cull_max_peers: 30` (`configs/config.example.yaml:57-79`)
+
+The radius approximates the last-LOD distance rather than a hard client cull; disabling culling builds no grid and restores the pre-change behaviour
 
 ## 5. Key Call Chains and State Machines
 
 ### 5.1 1203 → Cache → tick-batched 1206
 
-Uplink 1203 is processed once by `handlePlayerSceneRecord` and is not replied to: first `recv1203.Add(1)`, then the `data` field is decoded; depending on the `ping` field type (string, int64, int32), values above `100` are written back as `100`; then the guard window is checked, the `live` cache is written, and the frame is enqueued (`engine.go:2070-2120`). Enqueued data is copied via `proto.Clone`, and at most 4 frames are kept per player in the current channel (`scene.go:401-415`). On every tick, the global ticker calls `DrainPendingSync` to swap out the entire batch, gets `Peers` by `SceneKey`, assembles a separate packet for each recipient and calls `SendRaw(1206, 0, raw)`; the recipient's own record is excluded during assembly (`engine.go:189-207`, `engine.go:2042`)
+Uplink 1203 is processed once by `handlePlayerSceneRecord` and is not replied to: first `recv1203.Add(1)`, then the `data` field is decoded; depending on the `ping` field type (string, int64, int32), values above `100` are written back as `100`; then the guard window is checked, the `live` cache is written, and the frame is enqueued (`engine.go:2254-2304`). Enqueued data is copied via `proto.Clone`, and at most 4 frames are kept per player in the current channel (`scene.go:416-440`)
+
+On every tick, the global ticker calls `DrainPendingSync` to swap out the entire batch and gets `Peers` by `SceneKey`. With culling on, `sceneSyncCullPlans` builds the channel grid once, queries the 3x3 neighbourhood per recipient, sorts by squared distance, and truncates to `topN`; `buildSceneSyncNoticeBatchOrdered` encodes only that order, and an empty order returns false so no empty 1206 is sent (`engine.go:324-348`, `engine.go:2199-2250`)
 
 ```mermaid
 sequenceDiagram
@@ -166,7 +177,8 @@ sequenceDiagram
     E->>S: EnqueueSyncRecord writes pendingSync
     T->>S: DrainPendingSync
     S-->>T: pending broadcast batch by SceneKey
-    T->>E: buildSceneSyncNoticeBatch excludes self
+    T->>E: planSceneSyncCull culls and sorts
+    E->>E: buildSceneSyncNoticeBatchOrdered excludes self
     E->>P: SendRaw 1206 PlayerSceneSyncDataNotice
 ```
 
@@ -221,6 +233,7 @@ LEAVE has two additional trigger paths: `OnDisconnect` goes through `Leave` and 
 | 2 | `m.mu.Lock()` → `drained := m.pendingSync` → `m.pendingSync = make(...)` → `Unlock()` | `scene.go:423-430` |
 | 3 | `m.mu.Lock()` → `liveEntryForSessionLocked` verifies channel ownership → write `live` → `Unlock()` | `scene.go:295-314`, `scene.go:321-387` |
 | 4 | `m.mu.RLock()` → iterate `channels` to get peers or `live.LastRecord` → `RUnlock()` | `scene.go:553-577`, `scene.go:592-609` |
+| 5 | `m.mu.RLock()` → iterate the channel bucket to build candidates and recipient origins → build the grid → query 9 cells per recipient → `RUnlock()` | `scene.go:611-714` |
 
 On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` return, and `buildSceneSyncNoticeBatch` and `peer.SendRaw` are called only afterwards (`engine.go:191-206`); the source shows no path where `m.mu` is held nested with `metrics.mu` or netx `sendMu`
 
@@ -231,7 +244,7 @@ On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` retur
 | The peers list returned by `Peers` | Iterates the `m.channels[key]` map; the source does not define a fixed iteration order | `scene.go:601-608` |
 | `BroadcastSceneAction` | Calls `SendJSON(1208, 0, notice)` item by item in the order of the supplied peers slice, skipping nil and `actorPID` | `scene.go:661-670` |
 | The peers list returned by `Join` / `Leave` | Iterates the bucket map to construct the slice | `scene.go:171-177`, `scene.go:207-213` |
-| Player entries in the 1206 batch | Iterates the `byPID` map to construct `data[]` | `engine.go:2041-2059` |
+| Player entries in the 1206 batch | With culling on, writes in `plan.PIDs` distance order; with culling off, iterates the `byPID` map in an undefined order | `engine.go:333-340`, `engine.go:2199-2250` |
 | 1208 TOD witness ID | Takes the next player in the same channel by group slice index `(i+1)%len(peers)` | `engine.go:2638-2643` |
 
 `SendJSON` is enqueued asynchronously via netx's `sendCh`, so the arrival order across sessions is not determined by `SceneManager` (`scene.go:669`, `engine.go:203`)
@@ -244,7 +257,10 @@ On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` retur
 | Replaying 1005 does not cause the same player to accumulate multiple sessions across channels | `Join` first deletes old sessions and `live` entries in all channels by player ID (`scene.go:138-153`) and clears the `pending` and `kept` caches (`scene.go:154-164`) |
 | Frames enqueued within a tick are kept until the next tick | `DrainPendingSync` swaps out the entire map and creates a new empty map (`scene.go:428-429`) |
 | In-flight old frames within the guard window are not enqueued | `EnqueueSyncRecord` checks `SuppressSyncUntil` under the lock (`scene.go:398-399`), and `handlePlayerSceneRecord` checks again before enqueueing (`engine.go:2110-2112`) |
-| 1206 does not send a player's own movement record back | `buildSceneSyncNoticeBatch` skips `pid == excludePID` (`engine.go:2042`), where `excludePID` is taken from the recipient's `PlayerInfo()` (`engine.go:198`, `engine.go:199`) |
+| 1206 does not send a player's own movement record back | `buildSceneSyncNoticeBatch` skips `pid == excludePID` (`engine.go:2224-2228`), where `excludePID` is taken from the recipient's `PlayerInfo()` (`engine.go:247`, `engine.go:248`) |
+| A 1206 contains only the nearest top-N peers inside the radius | `planSceneSyncCull` skips self, filters `distSq > radiusSq`, sorts by distance, and truncates to `topN` (`scene.go:611-714`) |
+| Culling adds no encoding cost | Each recipient gets `plan.PIDs` first, and `buildSceneSyncNoticeBatchOrdered` encodes only those players; an empty order returns false (`engine.go:324-348`, `engine.go:2199-2250`) |
+| Disabling culling builds no grid at all | `sceneSyncCullPlans` returns nil when `!e.sceneCullOn`, before candidate collection (`engine.go:356-359`) |
 | 1208 action notifications are not sent to the action initiator | `BroadcastSceneAction` skips `peerPID == actorPID` (`scene.go:665-668`) |
 | Equipment appearance updates target only the character currently shown in the scene | `broadcastScenePlayerUpdateIfCharacter` builds the live snapshot, compares `char1.char_id` with the changed character, and sends no 1208 when they differ (`characters.go:1492-1509`) |
 | Putting down a musical item clears the playing note | When `instID == 0`, `SetMusicalItem` resets `MusicalItemSource`, `PlayingNoteID`, and `PlayingNoteStartMs` to zero (`scene.go:360-363`) |
@@ -264,10 +280,16 @@ On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` retur
 | `TestSceneSnapshotAndEnterBroadcast` | In the full 1016 snapshot, a late-joining player can see other players in the same channel, while ENTER 1208 is sent only to others (`engine_test.go:598-710`) | `go test ./internal/game -run TestSceneSnapshotAndEnterBroadcast -count=1` |
 | `TestSceneWeaponSnapshotUsesEquippedConfig` | `char1.weaponId` / `weaponStar` in 1016 and 1208 ENTER use the real equipped weapon config and star (`scene_weapon_sync_test.go:107-144`) | `go test ./internal/game -run TestSceneWeaponSnapshotUsesEquippedConfig -count=1` |
 | `TestEquipUpdateBroadcastsEquippedWeapon` | After a 1417 weapon change, channel peers receive `SceneActionType_UPDATE_EQUIP` with the new weapon config ID and star (`scene_weapon_sync_test.go:146-187`) | `go test ./internal/game -run TestEquipUpdateBroadcastsEquippedWeapon -count=1` |
+| `TestSceneSyncCullTopNOrder` | With 35 peers inside the radius only the nearest 30 remain, 1206 entries are distance-sorted, and self is absent (`scene_sync_cull_test.go:116-159`) | `go test ./internal/game -run TestSceneSyncCullTopNOrder -count=1` |
+| `TestSceneSyncCullExcludesOutsideRadius` | A 20 m radius keeps only the 10 m peer and excludes the 30 m peer from the plan (`scene_sync_cull_test.go:160-175`) | `go test ./internal/game -run TestSceneSyncCullExcludesOutsideRadius -count=1` |
+| `TestSceneSyncCullDisabledKeepsLegacyBatch` | With culling off `sceneSyncCullPlans` returns nil and one 1206 still carries all 35 entries (`scene_sync_cull_test.go:176-200`) | `go test ./internal/game -run TestSceneSyncCullDisabledKeepsLegacyBatch -count=1` |
+| `TestSceneSyncCullMatchesNaive` | With 79 random positions the grid result matches the brute-force all-pairs result entry by entry (`scene_sync_cull_test.go:201-272`) | `go test ./internal/game -run TestSceneSyncCullMatchesNaive -count=1` |
+| `TestSceneSyncCullEmptyBatchOmits1206` | With no peer inside the radius the plan is empty and `buildSceneSyncNoticeBatchOrdered` returns false, so no empty 1206 is sent (`scene_sync_cull_test.go:273-291`) | `go test ./internal/game -run TestSceneSyncCullEmptyBatchOmits1206 -count=1` |
+| `TestSceneSyncStartupMessagesBilingual` | The Chinese and English startup messages share keys and each line renders only the selected language (`scene_sync_cull_test.go:292-318`) | `go test ./internal/game -run TestSceneSyncStartupMessagesBilingual -count=1` |
 
 ### 7.2 Acceptance Record
 
-The 9 tests above were run together with `go test ./internal/game -run 'TestSceneSyncPingClamp|TestSceneTimeSyncNoticeShape|TestSceneProcessListMemorialBackfillsBigWorldScenes|TestSceneProcessListNonMemorialDoesNotForge|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1`, and the result was `ok openfield/internal/game`
+The 15 tests above were run together with `go test ./internal/game -run 'TestSceneSync|TestSceneTimeSyncNoticeShape|TestSceneProcessList|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1`, and the result was `ok openfield/internal/game`
 
 Package-level commands
 

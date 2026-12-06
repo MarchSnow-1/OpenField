@@ -1,7 +1,7 @@
 # 配置加载
 
-> 覆盖源码：`internal/config/config.go`、`internal/config/config_save.go`
-> 核对基线：`7c69e20`
+> 覆盖源码：`internal/config/config.go`、`internal/config/config_save.go`、`internal/config/messages.go`
+> 核对基线：`cfe74e9`
 > 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
@@ -12,12 +12,13 @@
 
 | 职责 | 实现位置 | 说明 |
 | --- | --- | --- |
-| 强类型配置结构 | `internal/config/config.go:21-28` | `Config` 含 9 个段字段 |
-| 各段与嵌套结构定义 | `internal/config/config.go:38-193`、`internal/config/config.go:303-305` | `UpdateCheckConfig`、`CommerceConfig`、`RewardGrant`、`GameplayConfig`、`LogConfig`、`ServerConfig`、`NoticeContentItem`、`NoticeEntry`、`LoginURLEntry`、`DispatchConfig`、`GatewayConfig`、`StorageConfig`、`ConsoleConfig` |
-| 本地默认配置 | `internal/config/config.go:198-261` | `Default()` 返回 `*Config`，逐字段赋值 |
-| YAML 加载 | `internal/config/config.go:268-284` | `Load(path)` 返回 `(*Config, error)` |
+| 强类型配置结构 | `internal/config/config.go:19-28` | `Config` 含 9 个段字段 |
+| 各段与嵌套结构定义 | `internal/config/config.go:38-205`、`internal/config/config.go:345-348` | `UpdateCheckConfig`、`CommerceConfig`、`RewardGrant`、`GameplayConfig`、`LogConfig`、`ServerConfig`、`NoticeContentItem`、`NoticeEntry`、`LoginURLEntry`、`DispatchConfig`、`GatewayConfig`、`StorageConfig`、`ConsoleConfig` |
+| 本地默认配置 | `internal/config/config.go:215-275` | `Default()` 返回 `*Config`，逐字段赋值 |
+| YAML 加载 | `internal/config/config.go:307-325` | `Load(path)` 返回 `(*Config, error)` |
+| 裁剪参数校验 | `internal/config/config.go:286-300` | `Validate()` 检查正半径与 `1-128` 的 `scene_sync_cull_max_peers` |
 | 语言写回 | `internal/config/config_save.go:30-56` | `SaveConsoleLanguage(path, language)` 只更新 `console.language` |
-| 版本字符串拼接 | `internal/config/config.go:289-294` | `(*ServerConfig).CurrentVersion()` |
+| 版本字符串拼接 | `internal/config/config.go:331-336` | `(*ServerConfig).CurrentVersion()` |
 
 ### 1.2 不负责的范围
 
@@ -27,7 +28,7 @@
 | 不建立持久化连接 | `store.Open` 由 `store.Config` 驱动（`cmd/openfield/main.go:72-78`），`config` 包只提供字段值 |
 | 不启动 HTTP / OAuth / TCP 监听 | 监听在 `cmd/openfield/main.go:100-100` 与 `cmd/openfield/main.go:109-113` 启动 |
 | 不写日志文件、不切换全量报文调试 | 日志输出配置在 `cmd/openfield/main.go:44-65`，调试开关由 `cfg.Log.Debug` 与命令行 `-debug` 传入 `netx.SetDebug`（`cmd/openfield/main.go:44-46`） |
-| 不做语义校验与范围钳制 | `Load` 中只有路径判断、`os.ReadFile` 与 `yaml.Unmarshal` 三条路径（`internal/config/config.go:262-278`）；`SceneSyncTPS` 的范围处理在 `internal/game/engine.go:103-109` |
+| 只做裁剪参数校验，不做全量语义校验 | `Load` 在 `yaml.Unmarshal` 后调用 `Validate` 检查裁剪半径与上限（`internal/config/config.go:307-325`、`internal/config/config.go:286-300`）；`SceneSyncTPS` 仍由 `NewEngine` 钳制（`internal/game/engine.go:133-152`） |
 | 不热重载 | `Load` 在 `cmd/openfield/main.go:48` 调用一次，启动后只有 `language` 命令经 `SaveConsoleLanguage` 写回 `console.language`（`internal/config/config_save.go:30`） |
 | 不发起版本更新检查请求 | `UpdateCheckConfig` 只保存开关，请求由 `internal/updatecheck` 用内置地址在启动后发起（`cmd/openfield/main.go:96-99`）；版本未知的提示不依赖此配置 |
 
@@ -37,17 +38,17 @@
 | --- | --- | --- |
 | `cmd/openfield` | 命令行 `-config` 给出路径，加载出错时 `log.Fatalf` 终止启动；`Server.TablesPath` 与 `-tables` 共同决定数据源 | `cmd/openfield/main.go:42`、`cmd/openfield/main.go:47-50`、`cmd/openfield/main.go:82-86` |
 | `internal/dispatch` | 注入 `*config.Config`，读取 `Dispatch` 与 `Server` 段 | `cmd/openfield/main.go:100`、`internal/dispatch/server.go:327`、`internal/dispatch/server.go:336` |
-| `internal/game` | 注入 `*config.Config`，读取 `Gateway`、`Dispatch`、`Server`、`Gameplay` 与 `Commerce` 段 | `cmd/openfield/main.go:89`、`internal/game/engine.go:102-115` |
+| `internal/game` | 注入 `*config.Config`，读取 `Gateway`、`Dispatch`、`Server`、`Gameplay` 与 `Commerce` 段 | `cmd/openfield/main.go:89`、`internal/game/engine.go:133-152` |
 | `internal/netx` | 经 `main` 传入网关监听地址、压缩阈值与读超时 | `cmd/openfield/main.go:100-100` |
 | `internal/store` | 经 `store.Config` 中转 `Storage` 段 | `cmd/openfield/main.go:72-78` |
-| `gopkg.in/yaml.v3` | `Load` 用 `yaml.Unmarshal` 解析 YAML 字节 | `internal/config/config.go:15`、`internal/config/config.go:274` |
+| `gopkg.in/yaml.v3` | `Load` 用 `yaml.Unmarshal` 解析 YAML 字节 | `internal/config/config.go:15`、`internal/config/config.go:311` |
 | `internal/updatecheck` | `cmd/openfield` 读取 `UpdateCheck.Enabled` 与 `UpdateCheck.URL` 决定是否启动检查，config 包不依赖 updatecheck | `cmd/openfield/main.go:100-100`、`internal/config/config.go:30` |
 
 ## 2. 核心数据结构与持久化
 
-`Config` 的默认值由 `Default()`（`config.go:198-261`）赋值，未在该函数中赋值的字段取 Go 零值
+`Config` 的默认值由 `Default()`（`config.go:215-275`）赋值，未在该函数中赋值的字段取 Go 零值
 
-字段合计 81 个：顶层 9 + `ServerConfig` 7 + `DispatchConfig` 17 + `GatewayConfig` 5 + `StorageConfig` 5 + `GameplayConfig` 1 + `CommerceConfig` 3 + `RewardGrant` 2 + `LogConfig` 6 + `NoticeEntry` 22 + `NoticeContentItem` 2 + `LoginURLEntry` 2 + `ConsoleConfig` 1 + `UpdateCheckConfig` 1
+字段合计 84 个：顶层 9 + `ServerConfig` 7 + `DispatchConfig` 17 + `GatewayConfig` 8 + `StorageConfig` 5 + `GameplayConfig` 1 + `CommerceConfig` 3 + `RewardGrant` 2 + `LogConfig` 6 + `NoticeEntry` 22 + `NoticeContentItem` 2 + `LoginURLEntry` 2 + `ConsoleConfig` 1 + `UpdateCheckConfig` 1
 
 ### 2.1 `Config` 顶层段（`config.go:21-27`，9 个字段）
 
@@ -97,7 +98,7 @@
 | `dispatch.login_urls` | `LoginURLs` | `[]LoginURLEntry` | `nil` | 定义 `config.go:164`，显式置 `nil` 于 `config.go:217` |
 | `dispatch.mobile_default_account` | `MobileDefaultAccount` | `string` | `""` | 定义 `config.go:165`，`Default()` 字面量 `config.go:203-218` 未列该字段 |
 
-### 2.4 `GatewayConfig`（`config.go:171-177`，5 个字段）
+### 2.4 `GatewayConfig`（`config.go:176-195`，8 个字段）
 
 | YAML 键 | Go 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -105,7 +106,12 @@
 | `gateway.log_listen_addr` | `LogListenAddr` | `string` | `"0.0.0.0:21001"` | 定义 `config.go:173`，默认 `config.go:221` |
 | `gateway.snappy_threshold_bytes` | `SnappyThresholdBytes` | `int` | `1024` | 定义 `config.go:174`，默认 `config.go:222` |
 | `gateway.read_timeout_seconds` | `ReadTimeoutSeconds` | `int` | `300` | 定义 `config.go:175`，默认 `config.go:223` |
-| `gateway.scene_sync_tps` | `SceneSyncTPS` | `int` | `20` | 定义 `config.go:176`，默认 `config.go:224` |
+| `gateway.scene_sync_tps` | `SceneSyncTPS` | `int` | `5` | 定义 `config.go:181`，默认 `config.go:246` |
+| `gateway.scene_sync_cull_enabled` | `SceneSyncCullEnabled` | `bool` | `true` | 定义 `config.go:185`，默认 `config.go:247` |
+| `gateway.scene_sync_cull_radius_m` | `SceneSyncCullRadiusM` | `int` | `125` | 定义 `config.go:189`，默认 `config.go:248` |
+| `gateway.scene_sync_cull_max_peers` | `SceneSyncCullMaxPeers` | `int` | `30` | 定义 `config.go:193`，默认 `config.go:249`，上限 `MaxSceneSyncCullPeers = 128`（`config.go:199`） |
+
+裁剪半径取角色 LODGroup 末级距离的近似值，按水平 XZ 平面计算；关闭 `scene_sync_cull_enabled` 时不建网格，恢复未裁剪行为
 
 ### 2.5 `StorageConfig`（`config.go:182-188`，5 个字段）
 
@@ -248,31 +254,32 @@
 | `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:158-160` | 供控制台 saver 调用，只写回 `console.language` | `config_save.go:30-56` |
 | `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | 拼接客户端热更校验版本字符串 | `config.go:289-294`、`internal/dispatch/server.go:531` |
 
-### 3.2 `Load` 分支（`config.go:268-284`）
+### 3.2 `Load` 分支（`config.go:307-325`）
 
 | 条件 | 返回值 | 源码 |
 | --- | --- | --- |
-| `path == ""` | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:270-272` |
-| 文件不存在（`errors.Is(err, os.ErrNotExist)`） | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:273-279` |
-| 其他读文件错误 | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:278` |
-| YAML 解析出错 | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:280-282` |
-| 解析成功 | YAML 覆盖后的 `cfg, nil` | `config.go:283` |
+| `path == ""` | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:264-266` |
+| 文件不存在（`errors.Is(err, os.ErrNotExist)`） | `cfg, nil`，其中 `cfg` 为 `Default()` | `config.go:267-271` |
+| 其他读文件错误 | `nil, fmt.Errorf("read config %s: %w", path, err)` | `config.go:272` |
+| YAML 解析出错 | `nil, fmt.Errorf("parse yaml %s: %w", path, err)` | `config.go:274-276` |
+| 解析成功 | YAML 覆盖后的 `cfg, nil` | `config.go:316` |
+| 裁剪参数非法 | `nil, fmt.Errorf("validate yaml %s: %w", path, err)` | `config.go:317-319` |
 
 ### 3.3 校验规则
 
 | 规则 | 源码事实 | 依据 |
 | --- | --- | --- |
-| 缺省键保留默认值 | 先 `cfg := Default()`，再 `yaml.Unmarshal(raw, cfg)`，YAML 未出现的键保留默认值 | `config.go:269`、`config.go:280` |
-| 显式零值覆盖默认值 | YAML 写 `memorial_supply_mail: false` 得到 `false` | `config.go:280`、`internal/dispatch/server_test.go:544-555` |
-| 未知键 | `Load` 调用 `yaml.Unmarshal`，未使用带 `KnownFields` 的解码器，源码中未见拒绝未知键的分支 | `config.go:280` |
-| 范围与必填 | `Load` 中未见范围检查或必填检查；`SceneSyncTPS` 的钳制在 `internal/game/engine.go:103-109` | `config.go:268-284` |
-| 语法错误 | `yaml.Unmarshal` 返回的错误被包装为 `parse yaml %s: %w` | `config.go:280-282` |
+| 缺省键保留默认值 | 先 `cfg := Default()`，再 `yaml.Unmarshal(raw, cfg)`，YAML 未出现的键保留默认值 | `config.go:308`、`config.go:311` |
+| 显式零值覆盖默认值 | YAML 写 `memorial_supply_mail: false` 得到 `false` | `config.go:311`、`internal/dispatch/server_test.go:544-555` |
+| 未知键 | `Load` 调用 `yaml.Unmarshal`，未使用带 `KnownFields` 的解码器，源码中未见拒绝未知键的分支 | `config.go:311` |
+| 裁剪范围与必填 | `Validate` 要求 `scene_sync_cull_radius_m > 0`，`scene_sync_cull_max_peers` 在 `1-128`；非法值返回错误而不回落默认值 | `config.go:286-300` |
+| 语法错误 | `yaml.Unmarshal` 返回的错误被包装为 `parse yaml %s: %w` | `config.go:311-313` |
 
 ### 3.4 配置文件
 
 | 文件 | 覆盖的 YAML 段 | 与源码默认值的差异 |
 | --- | --- | --- |
-| `configs/config.example.yaml` | `server`（含 `tables_path`）、`dispatch`、`gateway`、`storage`（仅 `driver` 与 `dsn`）、`gameplay`、`log`、`console`、`update_check` | `server.tables_path: ""`，`gateway.read_timeout_seconds: 60`（`configs/config.example.yaml:57`），`console.language: "en-US"`，`update_check.enabled: true` |
+| `configs/config.example.yaml` | `server`（含 `tables_path`）、`dispatch`、`gateway`、`storage`（仅 `driver` 与 `dsn`）、`gameplay`、`log`、`console`、`update_check` | `server.tables_path: ""`，`gateway.read_timeout_seconds: 60`、同步与裁剪参数（`configs/config.example.yaml:57-79`），`console.language: "en-US"`，`update_check.enabled: true` |
 | `configs/config.yaml` | `server`、`dispatch`、`gateway`；文件头注明为本地部署配置且被版本控制排除（`configs/config.yaml:1-2`） | `gateway.read_timeout_seconds: 60`（`configs/config.yaml:44`） |
 | 两份文件共同未列的键 | `commerce` 段、`storage` 连接池字段、`dispatch.photo_share_cdn_url`、`dispatch.resources_dir`、`dispatch.mobile_default_account`、`log.debug` | 见 `config.go:231-255` 中对应的默认值 |
 
@@ -296,7 +303,8 @@
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | 码类奖励不来自客户端配置表（`config.go:41-47` 注释） | `commerceCodeRewards` 按码类型取配置，跳过 `ItemID == 0` 或 `Count <= 0` 的条目，无有效条目时拒绝兑换 | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | 首次进入的全物品补给邮件 | 为 `false` 时不发该邮件 | `internal/game/mail_energy.go:284` |
 | `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguage`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:157`、`internal/console/console.go:570` |
-| `Gateway.SceneSyncTPS` | 场景同步循环速率 | `<= 0` 取 `20`，`> 60` 钳到 `60` | `internal/game/engine.go:103-109` |
+| `Gateway.SceneSyncTPS` | 场景同步循环速率 | `<= 0` 取 `5`，`> 60` 钳到 `60` | `internal/game/engine.go:139-145` |
+| `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | 1206 单包裁剪 | 关闭后每次 1206 携带该 tick 全部移动玩家；开启时按半径与单包人数上限裁剪 | `internal/game/engine.go:133-152`、`internal/game/scene.go:611-714` |
 | `Dispatch.ResourcesDir` / `PhotoDir` | 静态文件目录，非游戏静态表 | 非空时分别挂载资源目录与照片目录 | `internal/dispatch/server.go:449-455` |
 | `Dispatch.ResourceBaseURLs` | 客户端资源地址 | 依请求地址改写 loopback 主机 | `internal/dispatch/server.go:472-485` |
 
@@ -322,20 +330,22 @@ graph TD
 | --- | --- | --- |
 | 1 | 解析命令行 flag，取 `-config` 与 `-tables` 路径 | `cmd/openfield/main.go:43-46` |
 | 2 | 调用 `config.Load(*cfgPath)` | `cmd/openfield/main.go:48` |
-| 3 | `Load` 先构造 `Default()` | `config.go:269` |
-| 4 | 路径非空时读取文件，文件不存在时直接返回默认配置 | `config.go:270-280` |
-| 5 | YAML 字节反序列化到已含默认值的 `cfg` | `config.go:280` |
-| 6 | 返回 `*Config`，由 `main` 注入存储、引擎、Dispatch、两个 TCP 网关与控制台语言，并读取 `Server.TablesPath` | `config.go:283`、`cmd/openfield/main.go:101-160` |
+| 3 | `Load` 先构造 `Default()` | `config.go:308` |
+| 4 | 路径非空时读取文件，文件不存在时直接返回默认配置 | `config.go:309-316` |
+| 5 | YAML 字节反序列化到已含默认值的 `cfg` | `config.go:311` |
+| 6 | 调用 `Validate` 校验裁剪参数，非法值返回错误 | `config.go:317-319` |
+| 7 | 返回 `*Config`，由 `main` 注入存储、引擎、Dispatch、两个 TCP 网关与控制台语言，并读取 `Server.TablesPath` | `config.go:331`、`cmd/openfield/main.go:101-160` |
 
 ### 5.2 `Load` 结果状态
 
 | 状态 | 条件 | 结果 | 源码 |
 | --- | --- | --- | --- |
-| 默认路径空 | `path == ""` | 返回默认配置，`err == nil` | `config.go:270-272` |
-| 文件缺失 | `os.ErrNotExist` | 返回默认配置，`err == nil` | `config.go:273-279` |
-| 读取失败 | 非 `os.ErrNotExist` 的读错误 | 返回 `nil` 与包装后的错误 | `config.go:278` |
-| 解析失败 | `yaml.Unmarshal` 返回错误 | 返回 `nil` 与包装后的错误 | `config.go:280-282` |
-| 成功 | 文件读取与解析均无错误 | 返回被 YAML 覆盖的 `cfg` | `config.go:283` |
+| 默认路径空 | `path == ""` | 返回默认配置，`err == nil` | `config.go:308-310` |
+| 文件缺失 | `os.ErrNotExist` | 返回默认配置，`err == nil` | `config.go:309-316` |
+| 读取失败 | 非 `os.ErrNotExist` 的读错误 | 返回 `nil` 与包装后的错误 | `config.go:314` |
+| 解析失败 | `yaml.Unmarshal` 返回错误 | 返回 `nil` 与包装后的错误 | `config.go:311-313` |
+| 裁剪配置非法 | `Validate` 返回错误 | 返回 `nil` 与包装后的错误 | `config.go:317-319` |
+| 成功 | 文件读取、解析与校验均无错误 | 返回被 YAML 覆盖的 `cfg` | `config.go:320` |
 
 ### 5.3 `CurrentVersion` 分支
 
@@ -375,7 +385,7 @@ graph TD
 
 ## 7. 关联测试与验收命令
 
-`internal/config/` 目录有 `config.go`、`config_save.go` 与对应测试，覆盖 `server.tables_path`、`console.language`、`update_check` 的默认值、YAML 加载及语言写回；其他包中有直接调用 `config.Load` / `config.Default` 或读取配置字段的测试函数
+`internal/config/` 目录有 `config.go`、`config_save.go`、`messages.go` 与对应测试，覆盖 `server.tables_path`、`console.language`、`update_check` 的默认值、YAML 加载、语言写回、双语文案键集与裁剪校验；其他包中有直接调用 `config.Load` / `config.Default` 或读取配置字段的测试函数
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
@@ -395,3 +405,5 @@ graph TD
 | `TestSaveConsoleLanguageHandlesMissingOrEmptyFile` | 目标文件缺失或为空时创建最小配置并可被 `Load` 读回 | `go test ./internal/config -run TestSaveConsoleLanguageHandlesMissingOrEmptyFile -count=1` |
 | `TestUpdateCheckDefault` | `Default()` 的 `UpdateCheck.Enabled` 为 `true` | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
 | `TestUpdateCheckFromYAML` | `update_check` 显式关闭、显式开启、缺省段与旧 URL 键被忽略的加载结果 | `go test ./internal/config -run TestUpdateCheckFromYAML -count=1` |
+| `TestSceneSyncGatewayDefaults` | `scene_sync_tps` 为 `5`，裁剪默认开启，半径 `125`，上限 `30` | `go test ./internal/config -run TestSceneSyncGatewayDefaults -count=1` |
+| `TestSceneSyncCullConfigValidation` | 非正半径、非正上限、超 `128` 上限均在 `Load` 时报错，显式关闭裁剪仍合法 | `go test ./internal/config -run TestSceneSyncCullConfigValidation -count=1` |
