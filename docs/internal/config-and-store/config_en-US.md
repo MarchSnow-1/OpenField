@@ -357,7 +357,7 @@ There are no locked objects or lock ordering; no lock protection or atomic repla
 | The three code-reward types share the same default values | All three default elements have `ItemID: 101` and `Count: 100` | `config.go:240-242` |
 | A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:249`, `internal/console/i18n.go:43` |
 | `update_check` is on by default | `UpdateCheckConfig` defaults to `Enabled: true`, and only an explicit `false` calls `Check` with empty URLs to stay silent; an unknown version still prints a prompt | `config.go:252-254`, `cmd/openfield/main.go:96-99` |
-| API failure falls back to the release page | When the built-in API fails, `internal/updatecheck` uses the built-in page endpoint and takes the tag from `/releases/tag/` in the final URL, writing one result log line | `internal/updatecheck/check.go`, `internal/updatecheck/fetch.go` |
+| API failure falls back to the release page | When the built-in API fails, `internal/updatecheck` takes the tag directly from the `Location` path of a 3xx response without requesting the target HTML page; the API and fallback each have a 5-second timeout and write one result log line | `internal/updatecheck/check.go`, `internal/updatecheck/fetch.go` |
 
 ## 7. Associated Tests and Acceptance Commands
 
