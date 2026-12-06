@@ -51,6 +51,7 @@ type ItemDef struct {
 // CharacterDef describes a static character template loaded from Character.bytes
 type CharacterDef struct {
 	ID                 uint32
+	Name               string
 	ItemID             uint32
 	RuleID             uint32
 	HatID              uint32
@@ -580,7 +581,7 @@ func Empty() *Tables {
 		LevelRules:               make(map[uint32][]BreakTier),
 		AreaMaxLevels:            make(map[uint32]uint32),
 		GatherRewards:            make(map[uint32]RewardItem),
-		LaplaceTreeNodes:           make(map[LaplaceTreeNode][]RewardItem),
+		LaplaceTreeNodes:         make(map[LaplaceTreeNode][]RewardItem),
 		StoryQuestIDs:            make(map[uint32]uint32),
 		QuestConditions:          make(map[uint32][]uint32),
 		Quests:                   make(map[uint32]QuestMeta),
@@ -2249,7 +2250,9 @@ func (t *Tables) loadLocalizedNames() {
 	if t.protocolData == nil {
 		return
 	}
-	t.applyLocalizedNames(t.protocolDataTextMap("StringItemText"), t.protocolDataTextMap("StringScene"))
+	itemNames := t.protocolDataTextMap("StringItemText")
+	t.applyLocalizedNames(itemNames, t.protocolDataTextMap("StringScene"))
+	t.applyCharacterNames(itemNames)
 }
 
 // applyLocalizedNames 把道具与场景的名称写回条目，优先按 TextID 匹配，缺失时按条目自身 ID 匹配
@@ -2273,6 +2276,31 @@ func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string) {
 		} else if name, ok := sceneNames[id]; ok {
 			sc.DisplayName = name
 			t.Scenes[id] = sc
+		}
+	}
+}
+
+// applyCharacterNames 按 Character.Character 的 NameID 从 StringItemText 回填角色名称
+// NameID 缺失或文本不存在时保留空名称，不阻断其余角色
+//
+// applyCharacterNames fills character names from StringItemText using the NameID of each Character.Character row
+// A missing NameID or text keeps the name empty without blocking the other characters
+func (t *Tables) applyCharacterNames(names map[uint32]string) {
+	rows, err := t.LoadSheet("Character", "Character")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def, ok := t.Characters[uint32(id)]
+		if !ok {
+			continue
+		}
+		if name, ok := names[uint32(getInt32(row, "NameID"))]; ok {
+			def.Name = name
+			t.Characters[def.ID] = def
 		}
 	}
 }

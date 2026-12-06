@@ -6,6 +6,7 @@ package gamedata
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -221,6 +222,18 @@ func TestBundledProtocolDataTables(t *testing.T) {
 	}
 	if tag := tables.ItemTagForID(10); tag != "EBagItemTag_Currency" {
 		t.Fatalf("expected item 10 to be EBagItemTag_Currency, got %q", tag)
+	}
+	if len(tables.CharacterOrder) == 0 {
+		t.Fatalf("expected a non-empty character order")
+	}
+	for _, id := range tables.CharacterOrder {
+		def, ok := tables.Characters[id]
+		if !ok {
+			t.Fatalf("character order contains missing id %d", id)
+		}
+		if strings.TrimSpace(def.Name) == "" {
+			t.Fatalf("character %d has no name from StringItemText", id)
+		}
 	}
 }
 
