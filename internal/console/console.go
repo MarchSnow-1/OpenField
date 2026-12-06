@@ -10,6 +10,7 @@ package console
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -38,6 +39,7 @@ type Target interface {
 	DeleteAccount(uid uint32) (username string, kicked bool, err error)
 	ChangeAccountPassword(uid uint32, newPassword string) (username string, kicked bool, err error)
 	ListAccounts() ([]game.AccountSummary, error)
+	GrantCharacters(uid uint32, charIDs []uint32) (game.CharacterGrantResult, error)
 	ServerStats() game.ServerStats
 	ResetPhotoQuota(playerID uint32) error
 }
@@ -174,8 +176,9 @@ func (c *Console) cmdHelp(args []string) string {
 		case "give":
 			var b strings.Builder
 			for _, key := range []string{
-				"help_give_usage", "help_give_valid_args", "help_give_uid", "help_give_item",
-				"help_give_item_all", "help_give_count", "help_give_note",
+				"help_give_usage", "help_give_typed_usage", "help_give_char_usage",
+				"help_give_valid_args", "help_give_uid", "help_give_item",
+				"help_give_item_all", "help_give_count", "help_give_note", "help_give_char_note",
 			} {
 				b.WriteString(c.t(key) + "\n")
 			}
@@ -509,33 +512,59 @@ func (c *Console) lsKindLabel(kind string) string {
 }
 
 func (c *Console) cmdGive(args []string) string {
+	if len(args) < 2 {
+		return c.t("give_usage")
+	}
+	switch strings.ToLower(args[1]) {
+	case "item":
+		return c.giveItems(args[0], args[2:])
+	case "char":
+		return c.giveCharacters(args[0], args[2:])
+	default:
+		return c.giveLegacyItems(args)
+	}
+}
+
+// giveLegacyItems 兼容原有纯数字道具语法 give <uid|all> <item_id|all> [amount]
+//
+// giveLegacyItems keeps the original numeric item form give <uid|all> <item_id|all> [amount]
+func (c *Console) giveLegacyItems(args []string) string {
 	if len(args) < 2 || len(args) > 3 {
 		return c.t("give_usage")
 	}
+	return c.giveItems(args[0], args[1:])
+}
 
+// giveItems 解析道具目标、道具编号与可选数量，并统一处理单玩家与全体在线玩家
+//
+// giveItems parses the item target, item ID, and optional amount, then handles one player or every online player
+func (c *Console) giveItems(target string, rest []string) string {
+	if len(rest) < 1 || len(rest) > 2 {
+		return c.t("give_usage")
+	}
 	count := int64(1)
 	var err error
-	if len(args) == 3 {
-		count, err = strconv.ParseInt(args[2], 10, 64)
+	if len(rest) == 2 {
+		count, err = strconv.ParseInt(rest[1], 10, 64)
 		if err != nil || count <= 0 {
-			return c.t("give_invalid_count", args[2])
+			return c.t("give_invalid_count", rest[1])
 		}
 	}
 
 	// 道具位接受 all，表示配置表中的全部道具各发 count 件
 	//
 	// The item argument accepts all, meaning every configured item at count each
-	allItems := strings.EqualFold(args[1], "all")
+	allItems := strings.EqualFold(rest[0], "all")
 	itemID := uint32(0)
 	if !allItems {
-		itemID64, parseErr := strconv.ParseUint(args[1], 10, 32)
+		itemID64, parseErr := strconv.ParseUint(rest[0], 10, 32)
 		if parseErr != nil || itemID64 == 0 {
-			return c.t("give_invalid_item", args[1])
+			return c.t("give_invalid_item", rest[0])
 		}
 		itemID = uint32(itemID64)
 	}
 
-	if strings.EqualFold(args[0], "all") {
+	if strings.EqualFold(target, "all") {
 		players := c.target.OnlinePlayers()
 		if len(players) == 0 {
 			return c.t("give_no_players")
@@ -561,9 +590,9 @@ func (c *Console) cmdGive(args []string) string {
 		return strings.TrimRight(b.String(), "\n")
 	}
 
-	uid64, err := strconv.ParseUint(args[0], 10, 32)
+	uid64, err := strconv.ParseUint(target, 10, 32)
 	if err != nil || uid64 == 0 {
-		return c.t("give_invalid_uid", args[0])
+		return c.t("give_invalid_uid", target)
 	}
 
 	if allItems {
@@ -583,6 +612,71 @@ func (c *Console) cmdGive(args []string) string {
 		pushState = c.t("push_online")
 	}
 	return c.t("give_ok_item", itemID, count, uid64, total, pushState)
+}
+
+// giveCharacters 按 UID 添加一个或多个角色，拒绝 all 目标并复用 GrantCharacters 的账号与角色校验
+//
+// giveCharacters adds one or more characters by UID, rejects the all target, and reuses the account and character checks in GrantCharacters
+func (c *Console) giveCharacters(target string, rawIDs []string) string {
+	if strings.EqualFold(target, "all") {
+		return c.t("give_char_all_unsupported")
+	}
+	if len(rawIDs) == 0 {
+		return c.t("give_char_usage")
+	}
+	rawUID, err := strconv.ParseUint(target, 10, 32)
+	if err != nil || rawUID == 0 {
+		return c.t("give_invalid_uid", target)
+	}
+	uid := uint32(rawUID)
+	ids := make([]uint32, 0, len(rawIDs))
+	for _, raw := range rawIDs {
+		rawID, parseErr := strconv.ParseUint(raw, 10, 32)
+		if parseErr != nil || rawID == 0 {
+			return c.t("give_char_invalid_id", raw)
+		}
+		ids = append(ids, uint32(rawID))
+	}
+	result, err := c.target.GrantCharacters(uid, ids)
+	if err != nil {
+		var grantErr *game.CharacterGrantError
+		if errors.As(err, &grantErr) {
+			if errors.Is(err, game.ErrAccountNotFound) {
+				return c.t("give_char_unknown_uid", uid)
+			}
+			if errors.Is(err, game.ErrUnknownCharacterID) {
+				return c.t("give_char_unknown_ids", c.formatCharacterIDs(grantErr.UnknownIDs))
+			}
+		}
+		return c.t("give_char_failed", err)
+	}
+	summaryKey := "give_char_summary"
+	if len(result.Added) > 0 {
+		summaryKey = "give_char_summary_relogin"
+	}
+	names := c.characterNameMap()
+	return c.t(summaryKey, uid, c.formatCharacterIDsWithNames(result.Added, names), c.formatCharacterIDsWithNames(result.Skipped, names))
+}
+
+// giveItemCompletionCandidates 为 give item 位置返回常用道具 ID 补全候选
+// 当前词仍是 item 时返回空，保证 Tab 先把类型词补全完整
+//
+// giveItemCompletionCandidates returns common item ID candidates for the give item position
+// It returns nothing while the current word is still item so Tab first completes the type word
+func (c *Console) giveItemCompletionCandidates(line string) []string {
+	fields := strings.Fields(line)
+	if len(fields) < 3 || !strings.EqualFold(fields[0], "give") || !strings.EqualFold(fields[2], "item") {
+		return nil
+	}
+	if !strings.HasSuffix(line, " ") && strings.EqualFold(fields[len(fields)-1], "item") {
+		return nil
+	}
+	items := c.target.SearchItems("", 15)
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		out = append(out, strconv.FormatUint(uint64(item.ID), 10))
+	}
+	return out
 }
 
 func (c *Console) cmdTeleport(args []string) string {
@@ -772,4 +866,46 @@ func (c *Console) cmdAccount(args []string) string {
 	default:
 		return c.t("account_unknown_sub", sub)
 	}
+}
+
+// formatCharacterIDs 将角色编号格式化为英文逗号分隔的文本，空列表渲染为本地化占位词
+//
+// formatCharacterIDs renders character IDs as a comma-separated list and empty lists as the localized placeholder
+func (c *Console) formatCharacterIDs(ids []uint32) string {
+	return c.formatCharacterIDsWithNames(ids, nil)
+}
+
+// characterNameMap 按当前控制台语言构建角色编号到名称的查找表，供发放回执附加括号名称
+//
+// characterNameMap builds a character-ID-to-name lookup in the active console language for parenthesized grant receipts
+func (c *Console) characterNameMap() map[uint32]string {
+	rows := c.target.ListCharacters("", string(c.lang.current()))
+	if len(rows) == 0 {
+		return nil
+	}
+	names := make(map[uint32]string, len(rows))
+	for _, row := range rows {
+		if name := strings.TrimSpace(row.Name); name != "" {
+			names[row.ID] = name
+		}
+	}
+	return names
+}
+
+// formatCharacterIDsWithNames 将角色编号格式化为英文逗号分隔的文本，查到名称时附加 " (名称)"，空列表渲染为本地化占位词
+//
+// formatCharacterIDsWithNames renders character IDs as a comma-separated list with " (name)" when available, or the localized placeholder when empty
+func (c *Console) formatCharacterIDsWithNames(ids []uint32, names map[uint32]string) string {
+	if len(ids) == 0 {
+		return c.t("give_char_none")
+	}
+	parts := make([]string, 0, len(ids))
+	for _, id := range ids {
+		text := strconv.FormatUint(uint64(id), 10)
+		if name := strings.TrimSpace(names[id]); name != "" {
+			text = fmt.Sprintf("%s (%s)", text, name)
+		}
+		parts = append(parts, text)
+	}
+	return strings.Join(parts, ", ")
 }

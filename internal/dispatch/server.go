@@ -180,6 +180,30 @@ func (s *TokenStore) DeleteAccountByUID(uid uint32) (*store.Account, error) {
 	return nil, fmt.Errorf("account uid=%d not found", uid)
 }
 
+// AccountExistsByUID 判断指定 UID 是否已注册账号，供控制台在写入前拒绝未知目标
+//
+// AccountExistsByUID reports whether an account is registered for the UID so the console can reject unknown targets before writing
+func (s *TokenStore) AccountExistsByUID(uid uint32) (bool, error) {
+	if uid == 0 {
+		return false, nil
+	}
+	if s.accounts != nil {
+		_, err := s.accounts.GetAccountByUID(context.Background(), uid)
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, acc := range s.byUser {
+		if acc.UID == uid {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // ChangePasswordByUID 按 UID 修改账号密码并作废旧会话令牌
 //
 // ChangePasswordByUID updates an account's password hash by UID and invalidates its old session token
