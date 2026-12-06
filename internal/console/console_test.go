@@ -23,6 +23,9 @@ type stubTarget struct {
 	scenes      []game.SceneSummary
 	characters  []game.CharacterSummary
 	items       []game.ItemSummary
+	sceneNames  map[string]map[uint32]string
+	charNames   map[string]map[uint32]string
+	itemNames   map[string]map[uint32]string
 	photoResets []uint32
 	photoErr    error
 	allGrants   [][2]int64
@@ -68,14 +71,12 @@ func (s *stubTarget) TeleportChannel(playerID, channelID uint32) error {
 	return nil
 }
 
-func (s *stubTarget) ListScenes(keyword string) []game.SceneSummary {
-	if keyword == "" {
-		return s.scenes
-	}
+func (s *stubTarget) ListScenes(keyword, lang string) []game.SceneSummary {
 	kw := strings.ToLower(keyword)
 	var out []game.SceneSummary
 	for _, sc := range s.scenes {
-		if strings.Contains(strings.ToLower(sc.DisplayName), kw) ||
+		sc.DisplayName = stubLocalizedName(s.sceneNames, sc.ID, lang, sc.DisplayName)
+		if kw == "" || strings.Contains(strings.ToLower(sc.DisplayName), kw) ||
 			strings.Contains(strings.ToLower(sc.SceneName), kw) ||
 			strings.Contains(strconv.FormatUint(uint64(sc.ID), 10), kw) {
 			out = append(out, sc)
@@ -84,14 +85,12 @@ func (s *stubTarget) ListScenes(keyword string) []game.SceneSummary {
 	return out
 }
 
-func (s *stubTarget) ListCharacters(keyword string) []game.CharacterSummary {
-	if keyword == "" {
-		return s.characters
-	}
+func (s *stubTarget) ListCharacters(keyword, lang string) []game.CharacterSummary {
 	kw := strings.ToLower(keyword)
 	var out []game.CharacterSummary
 	for _, ch := range s.characters {
-		if strings.Contains(strings.ToLower(ch.Name), kw) ||
+		ch.Name = stubLocalizedName(s.charNames, ch.ID, lang, ch.Name)
+		if kw == "" || strings.Contains(strings.ToLower(ch.Name), kw) ||
 			strings.Contains(strconv.FormatUint(uint64(ch.ID), 10), kw) {
 			out = append(out, ch)
 		}
@@ -99,14 +98,12 @@ func (s *stubTarget) ListCharacters(keyword string) []game.CharacterSummary {
 	return out
 }
 
-func (s *stubTarget) ListItems(keyword string) []game.ItemSummary {
-	if keyword == "" {
-		return s.items
-	}
+func (s *stubTarget) ListItems(keyword, lang string) []game.ItemSummary {
 	kw := strings.ToLower(keyword)
 	var out []game.ItemSummary
 	for _, it := range s.items {
-		if strings.Contains(strings.ToLower(it.Name), kw) ||
+		it.Name = stubLocalizedName(s.itemNames, it.ID, lang, it.Name)
+		if kw == "" || strings.Contains(strings.ToLower(it.Name), kw) ||
 			strings.Contains(strings.ToLower(it.Tag), kw) ||
 			strings.Contains(strconv.FormatUint(uint64(it.ID), 10), kw) {
 			out = append(out, it)
@@ -115,8 +112,17 @@ func (s *stubTarget) ListItems(keyword string) []game.ItemSummary {
 	return out
 }
 
+func stubLocalizedName(overrides map[string]map[uint32]string, id uint32, lang, fallback string) string {
+	if names, ok := overrides[lang]; ok {
+		if name, ok := names[id]; ok {
+			return name
+		}
+	}
+	return fallback
+}
+
 func (s *stubTarget) ResolveScene(query string) (game.SceneSummary, bool) {
-	matches := s.ListScenes(query)
+	matches := s.ListScenes(query, "")
 	if len(matches) == 0 {
 		return game.SceneSummary{}, false
 	}

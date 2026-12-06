@@ -72,6 +72,61 @@ func TestConsoleLSPagination(t *testing.T) {
 	}
 }
 
+func TestConsoleLSFollowsCurrentLanguage(t *testing.T) {
+	st := &stubTarget{
+		scenes: []game.SceneSummary{
+			{ID: 9999, SceneName: "RotaPlaza", DisplayName: "Rota Garden Plaza"},
+		},
+		characters: []game.CharacterSummary{
+			{ID: 101001, Name: "Fei"},
+		},
+		items: []game.ItemSummary{
+			{ID: 101001, Name: "Fei", Tag: "Character"},
+		},
+		sceneNames: map[string]map[uint32]string{
+			"zh-Hans": {9999: "罗塔花园广场"},
+		},
+		charNames: map[string]map[uint32]string{
+			"zh-Hans": {101001: "菲"},
+		},
+		itemNames: map[string]map[uint32]string{
+			"zh-Hans": {101001: "菲"},
+		},
+	}
+	zh := console.NewWithLanguage(st, "zh-Hans")
+	en := console.NewWithLanguage(st, "en-US")
+
+	zhScene, _ := zh.Execute("ls scene 罗塔")
+	if !strings.Contains(zhScene, "9999") || !strings.Contains(zhScene, "罗塔花园广场") {
+		t.Fatalf("zh-Hans scene query = %q", zhScene)
+	}
+	if out, _ := zh.Execute("ls scene Garden"); strings.Contains(out, "9999") {
+		t.Fatalf("zh-Hans scene search matched the English name: %q", out)
+	}
+	enScene, _ := en.Execute("ls scene Garden")
+	if !strings.Contains(enScene, "9999") || !strings.Contains(enScene, "Rota Garden Plaza") {
+		t.Fatalf("en-US scene query = %q", enScene)
+	}
+
+	zhChar, _ := zh.Execute("ls char 菲")
+	if !strings.Contains(zhChar, "101001") || !strings.Contains(zhChar, "菲") {
+		t.Fatalf("zh-Hans character query = %q", zhChar)
+	}
+	enChar, _ := en.Execute("ls char Fei")
+	if !strings.Contains(enChar, "101001") || !strings.Contains(enChar, "Fei") {
+		t.Fatalf("en-US character query = %q", enChar)
+	}
+
+	zhItem, _ := zh.Execute("ls item 菲")
+	if !strings.Contains(zhItem, "101001") || !strings.Contains(zhItem, "菲") {
+		t.Fatalf("zh-Hans item query = %q", zhItem)
+	}
+	enItem, _ := en.Execute("ls item Fei")
+	if !strings.Contains(enItem, "101001") || !strings.Contains(enItem, "Fei") {
+		t.Fatalf("en-US item query = %q", enItem)
+	}
+}
+
 func TestConsoleLSTypeAliases(t *testing.T) {
 	c := console.New(lsFixture())
 	for _, line := range []string{"ls scene", "ls scenes", "ls char", "ls chars", "ls character", "ls characters", "ls item", "ls items"} {

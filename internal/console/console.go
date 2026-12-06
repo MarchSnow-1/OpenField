@@ -29,9 +29,9 @@ type Target interface {
 	TeleportPlayer(playerID, sceneID, channelID uint32) error
 	TeleportWorld(playerID, sceneID uint32) error
 	TeleportChannel(playerID, channelID uint32) error
-	ListScenes(keyword string) []game.SceneSummary
-	ListCharacters(keyword string) []game.CharacterSummary
-	ListItems(keyword string) []game.ItemSummary
+	ListScenes(keyword, lang string) []game.SceneSummary
+	ListCharacters(keyword, lang string) []game.CharacterSummary
+	ListItems(keyword, lang string) []game.ItemSummary
 	ResolveScene(query string) (game.SceneSummary, bool)
 	SearchItems(keyword string, limit int) []game.ItemSummary
 	CreateAccount(username, password string) (uid uint32, err error)
@@ -197,7 +197,7 @@ func (c *Console) cmdHelp(args []string) string {
 			} {
 				b.WriteString(c.t(key) + "\n")
 			}
-			if scenes := c.target.ListScenes(""); len(scenes) > 0 {
+			if scenes := c.target.ListScenes("", string(c.lang.current())); len(scenes) > 0 {
 				b.WriteString(c.t("help_tp_samples") + "\n")
 				limit := len(scenes)
 				if limit > 15 {
@@ -337,7 +337,7 @@ func (c *Console) cmdOnline() string {
 
 func (c *Console) cmdScenes(args []string) string {
 	kw := strings.Join(args, " ")
-	scenes := c.target.ListScenes(kw)
+	scenes := c.target.ListScenes(kw, string(c.lang.current()))
 	if len(scenes) == 0 {
 		return c.t("scenes_empty", kw)
 	}
@@ -391,7 +391,7 @@ func (c *Console) cmdLS(args []string) string {
 
 	switch kind {
 	case "scene":
-		rows := c.target.ListScenes(keyword)
+		rows := c.target.ListScenes(keyword, string(c.lang.current()))
 		if len(rows) == 0 {
 			return c.lsEmpty(kind, keyword)
 		}
@@ -408,7 +408,7 @@ func (c *Console) cmdLS(args []string) string {
 		return strings.TrimRight(b.String(), "\n")
 
 	case "char":
-		rows := c.target.ListCharacters(keyword)
+		rows := c.target.ListCharacters(keyword, string(c.lang.current()))
 		if len(rows) == 0 {
 			return c.lsEmpty(kind, keyword)
 		}
@@ -425,7 +425,7 @@ func (c *Console) cmdLS(args []string) string {
 		return strings.TrimRight(b.String(), "\n")
 
 	default:
-		rows := c.target.ListItems(keyword)
+		rows := c.target.ListItems(keyword, string(c.lang.current()))
 		if len(rows) == 0 {
 			return c.lsEmpty(kind, keyword)
 		}
