@@ -48,7 +48,7 @@ const (
 	//
 	// ContainerFormat is the container format this build writes and requires, following semantic versioning
 	// A major change is incompatible, a minor change adds capability and a patch change fixes behaviour
-	ContainerFormat = "1.2.0"
+	ContainerFormat = "1.3.0"
 
 	// MinSupportedFormat 是本构建接受的容器格式下限，同主版本内不低于它就是兼容的
 	//
