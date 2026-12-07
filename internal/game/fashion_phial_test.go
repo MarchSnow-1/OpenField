@@ -79,8 +79,11 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 		t.Fatalf("1880 buffId = %d, want %d", got, wantBuffID)
 	}
 	endTime := fashionPhialInt64(t, buff["endTime"])
-	if got, min := endTime-before.UnixMilli(), int64((15*24*time.Hour)/time.Millisecond); got < min {
+	if got, min := endTime-before.Unix(), int64((15*24*time.Hour)/time.Second); got < min {
 		t.Fatalf("1880 endTime remaining = %d, want >= %d", got, min)
+	}
+	if endTime >= 1_000_000_000_000 {
+		t.Fatalf("1880 endTime = %d, want 10-digit Unix seconds (milliseconds overflow client DateTime)", endTime)
 	}
 	if got := inventoryBalance(t, env, pid, itemID); got != 0 {
 		t.Fatalf("phial balance after use = %d, want 0", got)
@@ -127,8 +130,8 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 	if got := fashionPhialInt64(t, buff["buffId"]); got != int64(wantBuffID) {
 		t.Fatalf("1006 buffId after relogin = %d, want %d", got, wantBuffID)
 	}
-	if endTime := fashionPhialInt64(t, buff["endTime"]); endTime <= time.Now().UnixMilli() {
-		t.Fatalf("1006 endTime already elapsed: %d", endTime)
+	if endTime := fashionPhialInt64(t, buff["endTime"]); endTime <= time.Now().Unix() || endTime >= 1_000_000_000_000 {
+		t.Fatalf("1006 endTime = %d, want future 10-digit Unix seconds", endTime)
 	}
 }
 

@@ -416,10 +416,10 @@ func (e *Engine) buildPlayerBuffsProto(pid uint32, now time.Time) []map[string]a
 		for _, buff := range active {
 			item := map[string]any{"buffId": buff.BuffID}
 			if buff.ExpiresAt > 0 {
-				// 客户端 PlayerBuffData.UpdateTime 经 ServerTimeStamp2DateTime 按毫秒换算，协议必须下发毫秒
+				// 客户端 PlayerBuffData.UpdateTime 经 ServerTimeStamp2DateTime 按 10 位 Unix 秒解析（毫秒接口是 ServerTimeMilliStamp2DataTime），传毫秒会超出 DateTime.MaxValue 导致 1006 解析异常
 				//
-				// The client converts Buff.endTime through ServerTimeStamp2DateTime as milliseconds, so the protocol must carry milliseconds
-				item["endTime"] = buff.ExpiresAt
+				// Client PlayerBuffData.UpdateTime parses Buff.endTime as 10-digit Unix seconds via ServerTimeStamp2DateTime (milliseconds use ServerTimeMilliStamp2DataTime); passing milliseconds overflows DateTime.MaxValue and breaks 1006 parsing
+				item["endTime"] = buff.ExpiresAt / int64(time.Second/time.Millisecond)
 			}
 			list = append(list, item)
 		}

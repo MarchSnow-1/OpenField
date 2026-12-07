@@ -88,7 +88,7 @@
 | 1400 | PackNotice | Server → Client | `pushPackNoticeItems` / `GrantItem` / `ConsumeItem` (`inventory.go:764-777`, `inventory.go:691-696`, `inventory.go:635-642`) | `items:ItemDetail[]`, at most 250 items per frame, with `tempPackMaxSize` fixed at `50` |
 | 1959 | ItemUseReq | Client → Server | `e.handleItemUse(sess, pkt)` (`engine.go:760`) | `itemId:uint32`, `num:uint32`; `num == 0` is treated as 1; `chooseItemId:uint32` (`inventory.go:895-900`) |
 | 1960 | ItemUseRsp | Server → Client | `handleItemUse` (`inventory.go:909-941`) | `status:enum`, `items:ItemDetail[]` |
-| 1880 | PlayerBuffNotice | Server → Client | `notifyFashionPhialUpdate` / `expireFashionPhials` (`fashion_phial.go:257-279`, `fashion_phial.go:434-446`) | `status:enum`, `player_buffs:PlayerBuff[]`; the `GLOBAL` entry's `buffLst[]` carries `buffId:uint32` and `endTime:int64` as Unix milliseconds |
+| 1880 | PlayerBuffNotice | Server → Client | `notifyFashionPhialUpdate` / `expireFashionPhials` (`fashion_phial.go:257-279`, `fashion_phial.go:434-446`) | `status:enum`, `player_buffs:PlayerBuff[]`; the `GLOBAL` entry's `buffLst[]` carries `buffId:uint32` and `endTime:int64` as Unix seconds |
 | 1010 | PlayerOfflineRsp | Server → Client | `kickSession` (`inventory.go:82-85`) | `status:StatusCode_OK`, `reason:string` |
 | 1202 | ChangeSceneChannelRsp | Server → Client | `TeleportPlayer` (`inventory.go:1187-1192`) | `scene_id:uint32`, `channel_id:uint32`, `channel_label:uint32` |
 | 1208 | ServerSceneSyncDataNotice | Server → Client | `scenes.BroadcastSceneAction` (`scene.go:648`, called by `inventory.go:79-81`, `inventory.go:1175-1177`) | `data[].serverData[].action_type` is `SceneActionType_LEAVE` |

@@ -88,7 +88,7 @@
 | 1400 | PackNotice | 服务端→客户端 | `pushPackNoticeItems` / `GrantItem` / `ConsumeItem`（`inventory.go:764-777`、`inventory.go:691-696`、`inventory.go:635-642`） | `items:ItemDetail[]` 每帧最多 250 件，`tempPackMaxSize` 固定为 `50` |
 | 1959 | ItemUseReq | 客户端→服务端 | `e.handleItemUse(sess, pkt)`（`engine.go:760`） | `itemId:uint32`、`num:uint32`，`num == 0` 按 1 处理；`chooseItemId:uint32`（`inventory.go:895-900`） |
 | 1960 | ItemUseRsp | 服务端→客户端 | `handleItemUse`（`inventory.go:909-941`） | `status:enum`、`items:ItemDetail[]` |
-| 1880 | PlayerBuffNotice | 服务端→客户端 | `notifyFashionPhialUpdate` / `expireFashionPhials`（`fashion_phial.go:257-279`、`fashion_phial.go:434-446`） | `status:enum`、`player_buffs:PlayerBuff[]`，`GLOBAL` 条目的 `buffLst[]` 含 `buffId:uint32` 与 `endTime:int64` Unix 毫秒 |
+| 1880 | PlayerBuffNotice | 服务端→客户端 | `notifyFashionPhialUpdate` / `expireFashionPhials`（`fashion_phial.go:257-279`、`fashion_phial.go:434-446`） | `status:enum`、`player_buffs:PlayerBuff[]`，`GLOBAL` 条目的 `buffLst[]` 含 `buffId:uint32` 与 `endTime:int64` Unix 秒 |
 | 1010 | PlayerOfflineRsp | 服务端→客户端 | `kickSession`（`inventory.go:82-85`） | `status:StatusCode_OK`、`reason:string` |
 | 1202 | ChangeSceneChannelRsp | 服务端→客户端 | `TeleportPlayer`（`inventory.go:1187-1192`） | `scene_id:uint32`、`channel_id:uint32`、`channel_label:uint32` |
 | 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | `scenes.BroadcastSceneAction`（`scene.go:648`，由 `inventory.go:79-81`、`inventory.go:1175-1177` 调用） | `data[].serverData[].action_type` 为 `SceneActionType_LEAVE` |
