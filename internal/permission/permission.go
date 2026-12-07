@@ -32,11 +32,6 @@ const (
 	//
 	// ChatMuteNodeID identifies the chat mute child node
 	ChatMuteNodeID = "chat.mute"
-	// ChatKickNodeID 是聊天踢出子节点的标识
-	//
-	// ChatKickNodeID identifies the chat kick child node
-	ChatKickNodeID = "chat.kick"
-
 	storeNamespace = "permission"
 	grantsStoreKey = "grants_json"
 )
@@ -60,7 +55,6 @@ var builtinNodes = []Node{
 	{ID: RootNodeID, Name: "Authorized administrator", Parent: "", Builtin: true},
 	{ID: ChatNodeID, Name: "Chat console", Parent: RootNodeID, Builtin: true},
 	{ID: ChatMuteNodeID, Name: "Chat mute", Parent: ChatNodeID, Builtin: true},
-	{ID: ChatKickNodeID, Name: "Chat kick", Parent: ChatNodeID, Builtin: true},
 }
 
 // Manager 持有节点定义与统一存储接口，读写锁保护节点注册以及同一进程内的授予撤销串行化

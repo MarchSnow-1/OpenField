@@ -194,6 +194,41 @@ func TestConsolePermissionCompletion(t *testing.T) {
 			t.Fatalf("help topic %q not completed: %v", want, comp.Matches)
 		}
 	}
+	if comp := console.CompleteAt("perm gr", len([]rune("perm gr"))); !containsMatch(comp.Matches, "grant") {
+		t.Fatalf("perm subcommand grant not completed: %v", comp.Matches)
+	}
+	if comp := console.CompleteAt("perm grant 100001 chat.m", len([]rune("perm grant 100001 chat.m"))); !containsMatch(comp.Matches, "chat.mute") {
+		t.Fatalf("permission node not completed: %v", comp.Matches)
+	}
+}
+
+// TestConsolePermissionNodeGrantRevoke 验证 perm grant/revoke 能授予与撤销细粒度节点
+//
+// TestConsolePermissionNodeGrantRevoke verifies perm grant/revoke grants and revokes a fine-grained node
+func TestConsolePermissionNodeGrantRevoke(t *testing.T) {
+	c, m := permissionConsole(t)
+	ctx := context.Background()
+	const uid = uint32(100001)
+	out, quit := c.Execute("perm grant 100001 chat.mute")
+	if quit || !strings.Contains(out, "chat.mute") {
+		t.Fatalf("unexpected perm grant output: %q quit=%v", out, quit)
+	}
+	has, err := m.Has(ctx, uid, permission.ChatMuteNodeID)
+	if err != nil || !has {
+		t.Fatalf("chat.mute after grant: has=%v err=%v", has, err)
+	}
+	out, quit = c.Execute("perm revoke 100001 chat.mute")
+	if quit || !strings.Contains(out, "chat.mute") {
+		t.Fatalf("unexpected perm revoke output: %q quit=%v", out, quit)
+	}
+	has, err = m.Has(ctx, uid, permission.ChatMuteNodeID)
+	if err != nil || has {
+		t.Fatalf("chat.mute after revoke: has=%v err=%v", has, err)
+	}
+	out, quit = c.Execute("perm grant 100001 unknown.node")
+	if quit || !strings.Contains(out, "unknown.node") {
+		t.Fatalf("unknown node should be reported: %q quit=%v", out, quit)
+	}
 }
 
 // containsMatch 判断补全候选是否包含指定取值

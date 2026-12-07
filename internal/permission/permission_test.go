@@ -55,13 +55,12 @@ func TestPermissionInheritanceChain(t *testing.T) {
 	}
 	requireHas(t, m, uid, permission.ChatNodeID, true)
 	requireHas(t, m, uid, permission.ChatMuteNodeID, true)
-	requireHas(t, m, uid, permission.ChatKickNodeID, true)
 	requireHas(t, m, uid, permission.RootNodeID, false)
 
 	if err := m.Grant(ctx, uid, permission.RootNodeID); err != nil {
 		t.Fatalf("grant root: %v", err)
 	}
-	for _, node := range []string{permission.RootNodeID, permission.ChatNodeID, permission.ChatMuteNodeID, permission.ChatKickNodeID} {
+	for _, node := range []string{permission.RootNodeID, permission.ChatNodeID, permission.ChatMuteNodeID} {
 		requireHas(t, m, uid, node, true)
 	}
 
@@ -69,7 +68,6 @@ func TestPermissionInheritanceChain(t *testing.T) {
 		t.Fatalf("revoke middle: %v", err)
 	}
 	requireHas(t, m, uid, permission.ChatMuteNodeID, true)
-	requireHas(t, m, uid, permission.ChatKickNodeID, true)
 }
 
 func TestPermissionUnauthorizedFailSafe(t *testing.T) {
@@ -128,15 +126,15 @@ func TestPermissionGrantRevokeRoundtrip(t *testing.T) {
 	if err := m.Grant(ctx, uid, permission.RootNodeID); err != nil {
 		t.Fatalf("duplicate grant: %v", err)
 	}
-	if err := m.Grant(ctx, uid, permission.ChatKickNodeID); err != nil {
+	if err := m.Grant(ctx, uid, permission.ChatMuteNodeID); err != nil {
 		t.Fatalf("grant leaf: %v", err)
 	}
 	list, err := m.ListGrants(ctx, uid)
 	if err != nil {
 		t.Fatalf("list grants: %v", err)
 	}
-	if len(list) != 2 || list[0].ID != permission.RootNodeID || list[1].ID != permission.ChatKickNodeID {
-		t.Fatalf("granted nodes = %+v, want root then chat.kick", list)
+	if len(list) != 2 || list[0].ID != permission.RootNodeID || list[1].ID != permission.ChatMuteNodeID {
+		t.Fatalf("granted nodes = %+v, want root then chat.mute", list)
 	}
 
 	if err := m.Revoke(ctx, uid, permission.RootNodeID); err != nil {
@@ -146,8 +144,8 @@ func TestPermissionGrantRevokeRoundtrip(t *testing.T) {
 		t.Fatalf("duplicate revoke: %v", err)
 	}
 	requireHas(t, m, uid, permission.RootNodeID, false)
-	requireHas(t, m, uid, permission.ChatKickNodeID, true)
-	if err := m.Revoke(ctx, uid, permission.ChatKickNodeID); err != nil {
+	requireHas(t, m, uid, permission.ChatMuteNodeID, true)
+	if err := m.Revoke(ctx, uid, permission.ChatMuteNodeID); err != nil {
 		t.Fatalf("revoke leaf: %v", err)
 	}
 	list, err = m.ListGrants(ctx, uid)
@@ -189,5 +187,22 @@ func TestPermissionPersistenceReload(t *testing.T) {
 	list, err := reloaded.ListGrants(ctx, uid)
 	if err != nil || len(list) != 1 || list[0].ID != permission.ChatNodeID {
 		t.Fatalf("reloaded grants = %+v err=%v", list, err)
+	}
+}
+
+// TestBuiltinPermissionTree 验证内置权限树只保留 admin、chat 与 chat.mute
+//
+// TestBuiltinPermissionTree verifies the built-in permission tree keeps only admin, chat, and chat.mute
+func TestBuiltinPermissionTree(t *testing.T) {
+	m := permission.New(nil)
+	nodes := m.Nodes()
+	if len(nodes) != 3 {
+		t.Fatalf("built-in nodes = %+v, want 3 nodes", nodes)
+	}
+	want := []string{permission.RootNodeID, permission.ChatNodeID, permission.ChatMuteNodeID}
+	for i, node := range nodes {
+		if node.ID != want[i] {
+			t.Fatalf("node[%d] = %q, want %q", i, node.ID, want[i])
+		}
 	}
 }

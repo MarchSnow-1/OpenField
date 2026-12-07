@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"openfield/internal/game"
 	"openfield/internal/netx"
@@ -45,6 +46,8 @@ type Target interface {
 	GrantCharacters(uid uint32, charIDs []uint32) (game.CharacterGrantResult, error)
 	ServerStats() game.ServerStats
 	ResetPhotoQuota(playerID uint32) error
+	MutePlayer(ctx context.Context, playerID uint32, duration time.Duration, forever bool) (game.MuteRecord, error)
+	UnmutePlayer(ctx context.Context, playerID uint32) (bool, error)
 }
 
 // Console 封装命令分派器与帮助文档
@@ -192,6 +195,10 @@ func (c *Console) Execute(line string) (string, bool) {
 		return c.cmdDeop(args), false
 	case "perm", "perms", "permissions":
 		return c.cmdPerm(args), false
+	case "mute":
+		return c.cmdMute(args), false
+	case "unmute":
+		return c.cmdUnmute(args), false
 	case "photoreset":
 		return c.cmdPhoto(append([]string{"reset"}, args...)), false
 	case "tps", "status":
@@ -287,6 +294,12 @@ func (c *Console) cmdHelp(args []string) string {
 				c.t("help_language_save"), c.t("help_language_priority"),
 			}, "\n")
 
+		case "mute":
+			return strings.Join([]string{c.t("help_mute_usage"), c.t("help_mute_desc")}, "\n")
+
+		case "unmute":
+			return strings.Join([]string{c.t("help_unmute_usage"), c.t("help_unmute_desc")}, "\n")
+
 		default:
 			return c.t("help_unknown", args[0])
 		}
@@ -298,6 +311,7 @@ func (c *Console) cmdHelp(args []string) string {
 		c.t("help_root_tp_world"), c.t("help_root_tp_channel"), c.t("help_root_tp_short"),
 		c.t("help_account"), c.t("help_photo"), c.t("help_tps"),
 		c.t("help_op"), c.t("help_deop"), c.t("help_perm"),
+		c.t("help_mute"), c.t("help_unmute"),
 		c.t("help_debug"), c.t("help_language"), c.t("help_quit"),
 	}, "\n")
 }

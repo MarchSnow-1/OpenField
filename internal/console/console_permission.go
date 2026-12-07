@@ -1,9 +1,9 @@
-// 本文件实现服务端控制台的权限管理命令，提供 op、deop 与 perm 三个入口
+// 本文件实现服务端控制台的权限管理命令，提供 op、deop 与 perm（含 grant/revoke 子命令）入口
 // 服务端控制台本身视为最高权限，命令不校验调用者权限，避免没有管理员时无法授予管理员
 // 判定的消费方是后续游戏内聊天控制台，本文件不引入 netx 会话或协议处理
 // 命令文案复用 i18n.go 的查表渲染，输出语言与主命令一致
 //
-// This file implements the server console permission commands: op, deop, and perm
+// This file implements the server console permission commands: op, deop, and perm with its grant and revoke subcommands
 // The server console is treated as privileged, so these commands do not check the caller, avoiding a deadlock when no admin exists
 // The checks are consumed by the future in-game chat console, so this file pulls in no netx session or protocol handling
 // Command messages reuse the lookup tables in i18n.go, so the output language matches the main commands
@@ -87,6 +87,14 @@ func (c *Console) cmdDeop(args []string) string {
 // cmdPerm lists the tree definition without a uid and the nodes directly granted to a player with a uid
 // The server console has no player identity, so the future in-game chat console passes its own uid for self lookup
 func (c *Console) cmdPerm(args []string) string {
+	if len(args) > 0 {
+		switch strings.ToLower(args[0]) {
+		case "grant":
+			return c.cmdPermNode("grant", args[1:])
+		case "revoke":
+			return c.cmdPermNode("revoke", args[1:])
+		}
+	}
 	if len(args) > 1 {
 		return c.t("perm_usage_self")
 	}
@@ -128,6 +136,37 @@ func (c *Console) cmdPerm(args []string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// cmdPermNode 处理 perm grant/revoke 的 uid 与节点参数，节点不存在或存储失败时返回错误提示
+//
+// cmdPermNode handles uid and node arguments for perm grant/revoke and reports unknown nodes or storage failures
+func (c *Console) cmdPermNode(action string, args []string) string {
+	if len(args) != 2 {
+		return c.t("perm_usage_" + action)
+	}
+	rawUID, err := strconv.ParseUint(args[0], 10, 32)
+	if err != nil || rawUID == 0 {
+		return c.t("perm_invalid_uid", args[0])
+	}
+	nodeID := strings.TrimSpace(args[1])
+	if nodeID == "" {
+		return c.t("perm_usage_" + action)
+	}
+	if c.permissions == nil {
+		return c.t("perm_disabled")
+	}
+	uid := uint32(rawUID)
+	if action == "grant" {
+		if err := c.permissions.Grant(context.Background(), uid, nodeID); err != nil {
+			return c.t("perm_node_grant_failed", nodeID, err)
+		}
+		return c.t("perm_node_grant_ok", uid, nodeID)
+	}
+	if err := c.permissions.Revoke(context.Background(), uid, nodeID); err != nil {
+		return c.t("perm_node_revoke_failed", nodeID, err)
+	}
+	return c.t("perm_node_revoke_ok", uid, nodeID)
+}
+
 // permissionHelp 返回新增权限命令的帮助条目，参数不属于这些命令时返回 ok=false
 //
 // permissionHelp returns help entries for the new permission commands and ok=false for other topics
@@ -141,7 +180,10 @@ func (c *Console) permissionHelp(args []string) (string, bool) {
 	case "deop":
 		return strings.Join([]string{c.t("help_deop_usage"), c.t("help_deop_desc")}, "\n"), true
 	case "perm", "perms", "permissions":
-		return strings.Join([]string{c.t("help_perm_usage"), c.t("help_perm_desc")}, "\n"), true
+		return strings.Join([]string{
+			c.t("help_perm_usage"), c.t("help_perm_desc"),
+			c.t("help_perm_grant_usage"), c.t("help_perm_revoke_usage"),
+		}, "\n"), true
 	default:
 		return "", false
 	}

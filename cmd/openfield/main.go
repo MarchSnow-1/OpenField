@@ -136,6 +136,7 @@ func main() {
 
 	tokens := dispatch.NewTokenStore(st)
 	engine := game.NewEngine(cfg, reg, tokens, st)
+	engine.SetPermissionChecker(permManager)
 	engine.SetTables(tables)
 
 	readTimeout := time.Duration(cfg.Gateway.ReadTimeoutSeconds) * time.Second

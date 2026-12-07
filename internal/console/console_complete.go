@@ -8,6 +8,8 @@ package console
 import (
 	"sort"
 	"strings"
+
+	"openfield/internal/permission"
 )
 
 // completionMaxCandidates 限制补全提示一次展示的候选数量
@@ -49,12 +51,22 @@ var completionCatalog = map[string][]string{
 	"photoreset": {"all"},
 	"op":         {},
 	"deop":       {},
-	"perm":       {},
+	"perm":       {"grant", "revoke"},
+	"mute":       {},
+	"unmute":     {},
 	"tps":        {},
 	"debug":      {"on", "off", "true", "false", "enable", "disable"},
 	"language":   {string(LangZhHans), string(LangEnUS)},
 	"quit":       {},
 }
+
+var permissionNodeCandidates = []string{
+	permission.RootNodeID,
+	permission.ChatNodeID,
+	permission.ChatMuteNodeID,
+}
+
+var muteDurationCandidates = []string{"10m", "1h", "1d", "forever"}
 
 // giveTypeCandidates 返回 give 目标 UID 之后的类型候选，all 目标只支持道具形式
 //
@@ -165,6 +177,10 @@ func completeAt(line string, caret int, giveItemIDs []string) Completion {
 		candidates = giveTypeCandidates(tokens[1])
 	case len(tokens) == 3 && strings.EqualFold(tokens[0], "give") && strings.EqualFold(tokens[2], "item"):
 		candidates = append([]string{"all"}, giveItemIDs...)
+	case len(tokens) == 2 && strings.EqualFold(tokens[0], "mute"):
+		candidates = muteDurationCandidates
+	case len(tokens) == 3 && strings.EqualFold(tokens[0], "perm") && (strings.EqualFold(tokens[1], "grant") || strings.EqualFold(tokens[1], "revoke")):
+		candidates = permissionNodeCandidates
 	}
 
 	result := Completion{Word: word, Start: start}
