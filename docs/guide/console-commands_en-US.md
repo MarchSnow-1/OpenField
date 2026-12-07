@@ -39,6 +39,9 @@ In line-editing mode, press `Tab` to complete commands, subcommands, and argumen
 | `tps` | `status` | Show TPS, tick time, packet rates, and memory | `tps` |
 | `debug [on\|off]` | none | Toggle full packet logging | `debug on` |
 | `language [zh-Hans\|en-US]` | `lang` | Show or switch the console language | `language zh-Hans` |
+| `op <uid>` | none | Grant the built-in administrator node | `op 100001` |
+| `deop <uid>` | none | Revoke the built-in administrator node | `deop 100001` |
+| `perm [uid]` | `perms`, `permissions` | List the permission tree or direct grants for one account | `perm 100001` |
 | `quit` | `exit`, `stop` | Gracefully shut down the server | `quit` |
 
 ## Account Management
@@ -320,6 +323,42 @@ Language switched to zh-Hans, but saving to the config file failed: <reason>; th
 
 Common causes are a read-only file, a directory without write permission, or broken YAML
 See [FAQ and Troubleshooting](faq-troubleshooting_en-US.md) for handling
+
+## Permission Management
+
+The permission tree uses the built-in `admin` node as its root, and the future chat console can attach child nodes
+The server console itself needs no permission check; checks target in-game callers
+
+### Granting an Administrator
+
+```text
+op <uid>
+op 100001
+```
+
+Granting the same account again does not perform an extra write
+
+### Revoking an Administrator
+
+```text
+deop <uid>
+deop 100001
+```
+
+Revoking `admin` does not delete child nodes granted separately
+
+### Viewing Permissions
+
+```text
+perm
+perm 100001
+perms 100001
+permissions 100001
+```
+
+Without a uid, it lists nodes, parent nodes, and names
+With a uid, it lists only nodes directly granted to that account
+`perms` and `permissions` are aliases of `perm`
 
 ## Shutting Down the Server
 

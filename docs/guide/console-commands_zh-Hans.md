@@ -39,6 +39,9 @@ openfield>
 | `tps` | `status` | 查看 TPS、tick 耗时、包速率和内存 | `tps` |
 | `debug [on\|off]` | 无 | 开关全量报文日志 | `debug on` |
 | `language [zh-Hans\|en-US]` | `lang` | 查看或切换控制台语言 | `language zh-Hans` |
+| `op <uid>` | 无 | 授予内置管理员节点 | `op 100001` |
+| `deop <uid>` | 无 | 撤销内置管理员节点 | `deop 100001` |
+| `perm [uid]` | `perms`、`permissions` | 列出权限树或指定账号的直接授予 | `perm 100001` |
 | `quit` | `exit`、`stop` | 优雅关闭服务端 | `quit` |
 
 ## 账号管理
@@ -320,6 +323,42 @@ lang zh-Hans
 
 常见原因是文件只读、目录无写权限或 YAML 损坏
 处理方式见[常见问题与排错](faq-troubleshooting_zh-Hans.md)
+
+## 权限管理
+
+权限树以内置 `admin` 节点为根，后续聊天控制台可挂接子节点
+服务端控制台本身不需要权限校验，权限判定面向游戏内调用者
+
+### 授予管理员
+
+```text
+op <uid>
+op 100001
+```
+
+重复授予同一账号不会产生额外写入
+
+### 撤销管理员
+
+```text
+deop <uid>
+deop 100001
+```
+
+撤销 `admin` 不会删除单独授予的子节点
+
+### 查看权限
+
+```text
+perm
+perm 100001
+perms 100001
+permissions 100001
+```
+
+不带 UID 时列出节点、父节点与名称
+带 UID 时只列出该账号直接授予的节点
+`perms`、`permissions` 是 `perm` 的别名
 
 ## 关闭服务端
 

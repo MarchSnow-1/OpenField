@@ -39,6 +39,9 @@ openfield>
 | `tps` | `status` | TPS、tick 時間、パケットレート、メモリを表示 | `tps` |
 | `debug [on\|off]` | なし | 全パケットログを切り替え | `debug on` |
 | `language [zh-Hans\|en-US]` | `lang` | コンソール言語を表示または切り替え | `language zh-Hans` |
+| `op <uid>` | なし | 組み込みの管理者ノードを付与 | `op 100001` |
+| `deop <uid>` | なし | 組み込みの管理者ノードを剥奪 | `deop 100001` |
+| `perm [uid]` | `perms`、`permissions` | 権限ツリーまたは指定アカウントへの直接付与を表示 | `perm 100001` |
 | `quit` | `exit`、`stop` | サーバーを正常終了 | `quit` |
 
 ## アカウント管理
@@ -320,6 +323,42 @@ Language switched to zh-Hans, but saving to the config file failed: <reason>; th
 
 一般的な原因は、ファイルが読み取り専用、ディレクトリに書き込み権限がない、YAML が壊れている、などです
 対処方法は [よくある問題とトラブルシューティング](faq-troubleshooting_ja-JP.md) を参照してください
+
+## 権限管理
+
+権限ツリーは組み込みの `admin` ノードをルートとし、今後のチャットコンソールから子ノードを追加できます
+サーバーコンソール自体は権限チェックを行わず、判定はゲーム内の呼び出し元を対象にします
+
+### 管理者を付与する
+
+```text
+op <uid>
+op 100001
+```
+
+同じアカウントへ重複して付与しても追加の書き込みは発生しません
+
+### 管理者を剥奪する
+
+```text
+deop <uid>
+deop 100001
+```
+
+`admin` を剥奪しても、個別に付与した子ノードは削除されません
+
+### 権限を表示する
+
+```text
+perm
+perm 100001
+perms 100001
+permissions 100001
+```
+
+UID を省略するとノード、親ノード、名前を一覧表示します
+UID を指定すると、そのアカウントへ直接付与したノードだけを表示します
+`perms` と `permissions` は `perm` の別名です
 
 ## サーバーを終了する
 
