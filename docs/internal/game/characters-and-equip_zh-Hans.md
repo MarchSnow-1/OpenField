@@ -108,7 +108,7 @@
 | 1036 | CharacterSkillLevelUpRsp | 服务端→客户端 | 无（由 `handleCharacterSkillLevelUp` 发送，`characters.go:1113`） | `status`、`char_id:uint32`、`skill:message`（`skillId` / `skillLevel`）、`items:message[]` |
 | 1037 | CharacterStarUpReq | 客户端→服务端 | `handleCharacterStarUp`（`characters.go:877`） | `charId:uint32` |
 | 1038 | CharacterStarUpRsp | 服务端→客户端 | 无（由 `handleCharacterStarUp` 发送，`characters.go:939`） | `status`、`charId:uint32`、`star:uint32`、`items:message[]` |
-| 1039 | CharacterLevelUpReq | 客户端→服务端 | `handleCharacterLevelUp`（`characters.go:536`） | `charId:uint32`、`nums`（`float64` / `string` / `int64` 累加，为 0 时按 1） |
+| 1039 | CharacterLevelUpReq | 客户端→服务端 | `handleCharacterLevelUp`（`characters.go:672`） | `charId:uint32`、`nums`（下标 i 对应第 i 档经验书的本数，全 0 时按 1 本） |
 | 1040 | CharacterLevelUpRsp | 服务端→客户端 | 无（由 `handleCharacterLevelUp` 发送，`characters.go:642`） | `status`、`charId:uint32`、`level:uint32`、`exp:uint32` |
 | 1041 | CharacterLevelBreakReq | 客户端→服务端 | `handleCharacterLevelBreak`（`characters.go:719`） | `charId:uint32` |
 | 1042 | CharacterLevelBreakRsp | 服务端→客户端 | 无（由 `handleCharacterLevelBreak` 发送，`characters.go:808`） | `status`、`charId:uint32`、`level:uint32`、`exp:uint32`、`maxLevel:uint32` |
@@ -176,13 +176,13 @@
 
 | 表名 | 主键 | 用途 | 缺失时行为 |
 | --- | --- | --- | --- |
-| `Character.Level` | `LevelInfo.Level` | 按当前等级取 `NeedExp` 作为每本经验书经验，`characters.go:598-612` | `bookExp` 保持 `defaultCharBookExp = 1000`，`characters.go:34-37`、`characters.go:598` |
+| `Character.Level` | 行键 `GrowthLevelID`，子行 `LevelInfo.Level` | 取 `NeedExp` 作为单级升级所需经验、`ExpToCoin` 作为金币换算比例，`gamedata/gamedata.go:2142-2155`、`characters.go:919-950` | 缺行时停止升级并把经验留在当前级，`characters.go:919-950` |
 | `Character.CharacterStar` | `StarInfo.Star`，行键 `StarEffectID`（缺时取 `charID`） | `charStarCost` 读 `ItemNum` 与最大 `Star`，`characters.go:824-858` | 回退 `count = 1`、`maxStar = 6`，`characters.go:824-832` |
 | `Character.Character` | `ID` | 默认服装/发型/帽子/饰品/技能、`StarEffectID`、`RepeatItemID`、`DefaultWeaponID`，`characters.go:194-207`、`characters.go:833-840`、`characters.go:863-874`、`equipment.go:364-371` | 外观回退 `DefaultStarterClothesID` / `DefaultStarterHairID`；`charRepeatItemID` 返回 0 使升星回 `StatusCode_CFG_NOT_FOUND`，`characters.go:911-915` |
 | `Character.LevelRule` | `Characters.RuleID` → `LevelRules`；档位字段 `TopLevel` / `TopMaxLevel` / `Needs` | `InitialMaxLevel` 与 `BreakTiers`，`gamedata/gamedata.go:1911-1936` | 初始上限回退 20，`characters.go:227-232`；1041 无匹配档位时回 OK 且不改上限，`characters.go:760-767` |
 | `Spell.SpellInfo` | `skillID`，子行 `SpellConfigureItems.Level` | `charSkillMaterials` 按当前等级取 `CostID`，`characters.go:956-982` | 等级未命中返回 nil，1036 回 `StatusCode_CFG_NOT_FOUND`，`characters.go:977-979`、`characters.go:1078-1082` |
 | `Spell.SpellLevelUpInfo` | `CostID`，子行 `SpellLevelUpInfoItem` 的 `ItemID` / `Num` 并行数组 | 解析技能升级材料与金币，`characters.go:983-1005` | 表或行缺失返回 nil，1036 回 `StatusCode_CFG_NOT_FOUND` |
-| `Item.Item` | `ID`，筛选 `NewBagItemTag == 19` | 取最小编号经验书作为升级材料，`characters.go:690-706` | 未找到时 `charLevelUpMaterials` 返回 nil，升级不扣材料 |
+| `Item.Item` | `ID`，筛选 `NewBagItemTag == 19` | 经验书档位按 `CharacterLevelUpNeedItem` 顺序取 `RelateID` 作为单本经验，`gamedata/gamedata.go:2222-2249`、`characters.go:842-880` | 档位缺失时按道具编号升序兜底，单本经验回退 `defaultCharBookExp = 1000`，`characters.go:41`、`characters.go:805-840` |
 | `Weapon.WeaponStrengthen` | `cfgID`，子行 `Level`，材料字段 `WeaponStrengthNeedItem.NeedItemID` / `NeedItemCount` | `weaponStrengthCost` 按目标等级取消耗，`equipment.go:730-755`、`equipment.go:706-725` | 配置缺失时 `ok = false`，1962 回 `StatusCode_CFG_NOT_FOUND`，`equipment.go:861-869` |
 | `Armor.ArmorStrengthen` | `cfgID`，子行 `Level`，材料字段 `ArmorStrengthNeedItem.NeedItemID` / `NeedItemCount` | `armorStrengthCost` 按目标等级取消耗，`equipment.go:760-785` | 配置缺失时 `ok = false`，1964 回 `StatusCode_CFG_NOT_FOUND`，`equipment.go:923-931` |
 | `Weapon.Weapon` / `Armor.Armor` | `ID` | `RollSpellGroupID` / `ArmorPropertyID`、`Durability`、`WeaponType`，`equipment.go:790-823`、`equipment.go:253-257`、`equipment.go:384-386` | 强化组 ID 不可用（为 0）时强化回 `StatusCode_CFG_NOT_FOUND` |
@@ -204,8 +204,8 @@
 | 1 | 1039 / 1041 经 `OnPacket` 分派到 `handleCharacterLevelUp` / `handleCharacterLevelBreak` | `engine.go:454`、`engine.go:456` |
 | 2 | 角色编号非 0 且已在存档中，否则回 `StatusCode_CFG_NOT_FOUND` | `characters.go:569-583`、`characters.go:728-742` |
 | 3 | 升级在 `level >= maxLevel` 时回当前值与 OK；突破要求 `tier.TopLevel == ch.MaxLevel` 且 `ch.Level >= ch.MaxLevel`，无档位时回当前值与 OK | `characters.go:587-592`、`characters.go:749-767` |
-| 4 | 升级按 `Character.Level` 的 `NeedExp` 取 `bookExp`，`expAdd = bookExp * totalCount` 并做 `uint32` 饱和；等级用 `minUint64(level+totalCount, maxLevel)` 截断 | `characters.go:598-612`、`characters.go:627-633` |
-| 5 | 材料经 `consumeCharMaterials` 聚合后核对余额，再逐项 `ConsumeItem`，不足回 `StatusCode_ITEM_NOT_ENOUGH` | `characters.go:116-139`、`characters.go:613-617`、`characters.go:773-776` |
+| 4 | 升级把 `nums[i]` 映射到第 i 档经验书，按各档 `RelateID` 单本经验累加总经验；随后按 `NeedExp` 逐级结算，达到 `MaxLevel` 或经验表最高等级后停止 | `characters.go:805-840`、`characters.go:919-950` |
+| 5 | 材料经 `consumeCharMaterials` 聚合后核对余额，再逐项 `ConsumeItem`，不足回 `StatusCode_ITEM_NOT_ENOUGH`；材料含各档经验书本数与按 `ExpToCoin` 换算的金币 | `characters.go:130-153`、`characters.go:881-917` |
 | 6 | 重新读取角色存档，突破时用 `stillValid` 二次校验档位，写入后 `saveCharacters` 并回 1040 / 1042 | `characters.go:619-636`、`characters.go:777-814` |
 | 7 | 升级成功另发 1044，载荷只带变化角色且 `level` / `exp` 为绝对值 | `characters.go:648`、`characters.go:656-670` |
 
@@ -325,8 +325,8 @@ sequenceDiagram
 | 不变量 | 实现方式 |
 | --- | --- |
 | 请求中的角色编号不凭空创建角色 | 四条养成入口先查 `roster[charID]`，未命中回 `StatusCode_CFG_NOT_FOUND`，`characters.go:578-583`、`characters.go:737-742`、`characters.go:895-900`、`characters.go:1057-1062` |
-| 升级后等级不超过 `MaxLevel` | `minUint64(level+totalCount, maxLevel)`，`characters.go:633`、`characters.go:712-717` |
-| 经验累加不越过 `uint32` 上界 | 溢出时置 `^uint32(0)`，`characters.go:627-632` |
+| 升级后等级不超过 `MaxLevel` 与经验表最高等级 | 循环条件同时校验 `maxLevel` 与 `charMaxSheetLevel`，`characters.go:919-950`、`characters.go:965-970` |
+| 当前级余量经验不越过 `uint32` 上界 | 结算后按 `^uint32(0)` 截断，`characters.go:919-950` |
 | 星级不超过配置上限 | `star >= cap` 时回当前值与 OK；表缺失时 cap 回退 6，`characters.go:824-825`、`characters.go:904-910` |
 | 并发突破不二次抬升上限 | 扣料后重新读档，`stillValid` 命中同档位才写 `MaxLevel`，`characters.go:785-799` |
 | 强化等级只在扣料成功后增加 | 扣费失败提前返回，`StrengthLevel++` 仅在随后重读的背包上执行，`equipment.go:871-891` |
@@ -345,7 +345,11 @@ sequenceDiagram
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
 | `TestCharacterProgressionRejectsUnowned` | 1039/1041/1037/1035 对编号 0 与未知角色回 `StatusCode_CFG_NOT_FOUND`，且未知角色不写入存档 | `go test ./internal/game -run TestCharacterProgressionRejectsUnowned -count=1` |
-| `TestCharacterLevelUpIncreasesExpAndLevel` | 1039 的 `nums=2` 使等级加 2 且经验为正，落库值与 1040 一致 | `go test ./internal/game -run TestCharacterLevelUpIncreasesExpAndLevel -count=1` |
+| `TestCharacterLevelUpIncreasesExpAndLevel` | 1039 按真实经验表结算等级与当前级余量，落库值与 1040 一致 | `go test ./internal/game -run TestCharacterLevelUpIncreasesExpAndLevel -count=1` |
+| `TestCharacterLevelUpHighTierBookGainsMultipleLevels` | 1 本高阶经验书一次连升多级，覆盖 Issue #34 | `go test ./internal/game -run TestCharacterLevelUpHighTierBookGainsMultipleLevels -count=1` |
+| `TestCharacterLevelUpMixedBookTiers` | 混合多档经验书按真实经验表精确升级并逐档扣道具 | `go test ./internal/game -run TestCharacterLevelUpMixedBookTiers -count=1` |
+| `TestCharacterLevelUpStopsAtMaxLevel` | 已达 `MaxLevel` 时等级被截断不越界 | `go test ./internal/game -run TestCharacterLevelUpStopsAtMaxLevel -count=1` |
+| `TestCharacterLevelUpStopsAtSheetTop` | 升到经验表最高等级后停止，不越界读取等级行 | `go test ./internal/game -run TestCharacterLevelUpStopsAtSheetTop -count=1` |
 | `TestCharacterBreakRejectsWhenMaterialsShort` | 材料不足时 1042 回 `StatusCode_ITEM_NOT_ENOUGH` 且 `MaxLevel` 不变 | `go test ./internal/game -run TestCharacterBreakRejectsWhenMaterialsShort -count=1` |
 | `TestCharacterBreakSucceedsAndPersists` | 材料充足时 1042 回 `tier.TopMaxLevel`，存档上限更新且材料归零 | `go test ./internal/game -run TestCharacterBreakSucceedsAndPersists -count=1` |
 | `TestCharacterStarUpChecksMaterials` | 1037 材料不足拒绝且星级不变，充足时星级加一并扣碎片 | `go test ./internal/game -run TestCharacterStarUpChecksMaterials -count=1` |

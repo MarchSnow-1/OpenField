@@ -125,10 +125,16 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 	readUntil(1016)
 
 	// 1. Character level up & outfit preset update
-	sendReq(1039, 4, map[string]any{"charId": game.DefaultStarterCharID, "nums": []int64{3}})
+	// 一本最低档经验书只够升到 2 级，等级是否上升取决于真实经验表而非书本数
+	//
+	// One lowest-tier book only covers level 2, so the level gain follows the real experience sheet rather than the book count
+	sendReq(1039, 4, map[string]any{"charId": game.DefaultStarterCharID, "nums": []int64{1}})
 	lvRsp := readUntil(1040)
-	if lv, _ := lvRsp["level"].(float64); lv < 4 {
-		t.Fatalf("expected level >= 4 after level up, got %v", lvRsp)
+	if lvRsp["status"] != "StatusCode_OK" {
+		t.Fatalf("expected StatusCode_OK from CharacterLevelUpRsp, got %v", lvRsp)
+	}
+	if lv, _ := lvRsp["level"].(float64); lv < 2 {
+		t.Fatalf("expected level >= 2 after level up, got %v", lvRsp)
 	}
 
 	sendReq(1657, 5, map[string]any{

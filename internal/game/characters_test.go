@@ -8,6 +8,7 @@ package game_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -124,6 +125,42 @@ func charFindBreakTier(t *testing.T, env *charTestEnv, charID uint32) gamedata.B
 	return tiers[0]
 }
 
+// charExpectLevelUp 按真实经验表推导一次升级后的等级与当前级余量，作为用例的期望值
+// 结算规则与客户端自动选书一致：先补满当前级，再逐级消耗整段 NeedExp，达到上限后停止
+//
+// charExpectLevelUp derives the level and current-level remainder after one level up from the real experience sheet
+// The rule matches the client auto selection: fill the current level first, then consume whole NeedExp steps, stopping at the cap
+func charExpectLevelUp(t *testing.T, env *charTestEnv, charID, level, exp uint32, nums []int64) (uint32, uint32) {
+	t.Helper()
+	var totalExp uint64
+	for i, count := range nums {
+		if count <= 0 {
+			continue
+		}
+		if i >= len(env.tables.CharacterExpBooks) {
+			t.Fatalf("nums index %d has no configured experience book tier", i)
+		}
+		tier := env.tables.CharacterExpBooks[i]
+		if tier.Exp == 0 {
+			t.Fatalf("experience book tier %d has no per-book experience", i)
+		}
+		totalExp += uint64(tier.Exp) * uint64(count)
+	}
+	remaining := uint64(exp) + totalExp
+	for {
+		info, ok := env.tables.CharacterLevelInfo(charID, level)
+		if !ok || info.NeedExp == 0 {
+			break
+		}
+		if remaining < uint64(info.NeedExp) {
+			break
+		}
+		remaining -= uint64(info.NeedExp)
+		level++
+	}
+	return level, uint32(remaining)
+}
+
 // TestCharacterProgressionRejectsUnowned 验证四条养成链路拒绝未拥有或零值角色且不凭空创建角色
 //
 // TestCharacterProgressionRejectsUnowned verifies all four progression routes reject unowned or zero characters without creating them
@@ -161,9 +198,9 @@ func TestCharacterProgressionRejectsUnowned(t *testing.T) {
 	}
 }
 
-// TestCharacterLevelUpIncreasesExpAndLevel 验证升级真实递增经验与等级并落库
+// TestCharacterLevelUpIncreasesExpAndLevel 验证升级按真实经验表结算等级与当前级余量并落库
 //
-// TestCharacterLevelUpIncreasesExpAndLevel verifies level ups increase experience and level and persist the result
+// TestCharacterLevelUpIncreasesExpAndLevel verifies level ups settle level and current-level remainder from the real experience sheet and persist the result
 func TestCharacterLevelUpIncreasesExpAndLevel(t *testing.T) {
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1002, 10002)
@@ -171,9 +208,16 @@ func TestCharacterLevelUpIncreasesExpAndLevel(t *testing.T) {
 	if !ok {
 		t.Fatalf("starter character %d not persisted", game.DefaultStarterCharID)
 	}
+	tiers := env.tables.CharacterExpBooks
+	if len(tiers) < 2 {
+		t.Skip("experience book tiers are not configured")
+	}
+	nums := make([]int64, len(tiers))
+	nums[1] = 2
+	wantLevel, wantExp := charExpectLevelUp(t, env, game.DefaultStarterCharID, before.Level, before.Exp, nums)
 
 	env.e.OnPacket(c.sess, c.packet(1039, map[string]any{
-		"charId": game.DefaultStarterCharID, "nums": []int64{2},
+		"charId": game.DefaultStarterCharID, "nums": nums,
 	}))
 	frame := c.readUntil(1040)
 	if statusOf(frame) != "StatusCode_OK" {
@@ -181,19 +225,235 @@ func TestCharacterLevelUpIncreasesExpAndLevel(t *testing.T) {
 	}
 	level, _ := frame.body["level"].(float64)
 	exp, _ := frame.body["exp"].(float64)
-	if uint32(level) != before.Level+2 {
-		t.Fatalf("level = %v, want %d", level, before.Level+2)
-	}
-	if exp <= 0 {
-		t.Fatalf("exp = %v, want positive value", exp)
+	if uint32(level) != wantLevel || uint32(exp) != wantExp {
+		t.Fatalf("level=%v exp=%v, want level=%d exp=%d", level, exp, wantLevel, wantExp)
 	}
 
 	after, ok := charStateFromStore(t, env, 10002, game.DefaultStarterCharID)
 	if !ok {
 		t.Fatal("character missing after level up")
 	}
-	if after.Level != before.Level+2 || after.Exp != uint32(exp) {
-		t.Fatalf("persisted level=%d exp=%d, want level=%d exp=%v", after.Level, after.Exp, before.Level+2, exp)
+	if after.Level != wantLevel || after.Exp != wantExp {
+		t.Fatalf("persisted level=%d exp=%d, want level=%d exp=%d", after.Level, after.Exp, wantLevel, wantExp)
+	}
+}
+
+// TestCharacterLevelUpHighTierBookGainsMultipleLevels 验证 autoselect 选 1 本高阶经验书时一次连升多级
+// 用例取最后一档经验书并只在其下标放 1 本，其余下标保持 0，覆盖 Issue #34 报告的单本高阶书只升 1 级
+//
+// TestCharacterLevelUpHighTierBookGainsMultipleLevels verifies one high-tier book from auto selection grants multiple levels at once
+// The case puts a single book on the last tier index with the other indexes at 0, covering the reported issue where one high-tier book gained only one level
+func TestCharacterLevelUpHighTierBookGainsMultipleLevels(t *testing.T) {
+	env := newCharTestEnv(t)
+	c := charTestClient(t, env, 1009, 10009)
+	tiers := env.tables.CharacterExpBooks
+	if len(tiers) < 3 {
+		t.Skip("fewer than three experience book tiers are configured")
+	}
+	top := tiers[len(tiers)-1]
+	if top.Exp == 0 {
+		t.Skip("the highest experience book tier has no per-book experience")
+	}
+	before, ok := charStateFromStore(t, env, 10009, game.DefaultStarterCharID)
+	if !ok {
+		t.Fatalf("starter character %d not persisted", game.DefaultStarterCharID)
+	}
+	nums := make([]int64, len(tiers))
+	nums[len(tiers)-1] = 1
+	wantLevel, wantExp := charExpectLevelUp(t, env, game.DefaultStarterCharID, before.Level, before.Exp, nums)
+	if wantLevel < before.Level+2 {
+		t.Fatalf("one high-tier book only reaches level %d, the case needs at least %d", wantLevel, before.Level+2)
+	}
+
+	env.e.OnPacket(c.sess, c.packet(1039, map[string]any{
+		"charId": game.DefaultStarterCharID, "nums": nums,
+	}))
+	frame := c.readUntil(1040)
+	if statusOf(frame) != "StatusCode_OK" {
+		t.Fatalf("level up status = %q: %+v", statusOf(frame), frame.body)
+	}
+	level, _ := frame.body["level"].(float64)
+	exp, _ := frame.body["exp"].(float64)
+	if uint32(level) != wantLevel || uint32(exp) != wantExp {
+		t.Fatalf("level=%v exp=%v, want level=%d exp=%d", level, exp, wantLevel, wantExp)
+	}
+	after, ok := charStateFromStore(t, env, 10009, game.DefaultStarterCharID)
+	if !ok {
+		t.Fatal("character missing after level up")
+	}
+	if after.Level != wantLevel || after.Exp != wantExp {
+		t.Fatalf("persisted level=%d exp=%d, want level=%d exp=%d", after.Level, after.Exp, wantLevel, wantExp)
+	}
+}
+
+// TestCharacterLevelUpMixedBookTiers 验证混合多档经验书按真实经验表精确升级并逐档扣道具
+// 纪念模式免扣费，因此用例关闭纪念模式后先发放各档经验书，再核对每档本数被扣到 0
+//
+// TestCharacterLevelUpMixedBookTiers verifies mixed experience book tiers settle the level exactly and deduct each tier
+// Memorial mode is fee free, so the case disables it, seeds the books, and then checks each tier is deducted to 0
+func TestCharacterLevelUpMixedBookTiers(t *testing.T) {
+	env := newCharTestEnv(t)
+	env.e.SetMemorialModeForTest(false)
+	c := charTestClient(t, env, 1010, 10010)
+	tiers := env.tables.CharacterExpBooks
+	if len(tiers) < 2 {
+		t.Skip("fewer than two experience book tiers are configured")
+	}
+	nums := make([]int64, len(tiers))
+	nums[0] = 2
+	nums[len(tiers)-1] = 1
+	before, ok := charStateFromStore(t, env, 10010, game.DefaultStarterCharID)
+	if !ok {
+		t.Fatalf("starter character %d not persisted", game.DefaultStarterCharID)
+	}
+	for i, count := range nums {
+		if count <= 0 {
+			continue
+		}
+		if _, _, err := env.e.GrantItem(10010, tiers[i].ItemID, count); err != nil {
+			t.Fatalf("seed experience book %d: %v", tiers[i].ItemID, err)
+		}
+	}
+	// 关闭纪念模式后升级同时按经验换算消耗金币，这里按当前等级的 ExpToCoin 预置足额金币
+	//
+	// With memorial mode off the level up also consumes coins converted from experience, so seed enough coins for the current level ratio
+	var totalExp uint64
+	for i, count := range nums {
+		totalExp += uint64(tiers[i].Exp) * uint64(count)
+	}
+	info, _ := env.tables.CharacterLevelInfo(game.DefaultStarterCharID, before.Level)
+	coin := int64(math.Round(float64(totalExp) * info.ExpToCoin))
+	if coin > 0 {
+		if _, _, err := env.e.GrantItem(10010, 101, coin); err != nil {
+			t.Fatalf("seed coins: %v", err)
+		}
+	}
+	wantLevel, wantExp := charExpectLevelUp(t, env, game.DefaultStarterCharID, before.Level, before.Exp, nums)
+
+	env.e.OnPacket(c.sess, c.packet(1039, map[string]any{
+		"charId": game.DefaultStarterCharID, "nums": nums,
+	}))
+	frame := c.readUntil(1040)
+	if statusOf(frame) != "StatusCode_OK" {
+		t.Fatalf("level up status = %q: %+v", statusOf(frame), frame.body)
+	}
+	level, _ := frame.body["level"].(float64)
+	exp, _ := frame.body["exp"].(float64)
+	if uint32(level) != wantLevel || uint32(exp) != wantExp {
+		t.Fatalf("level=%v exp=%v, want level=%d exp=%d", level, exp, wantLevel, wantExp)
+	}
+	for i, count := range nums {
+		if count <= 0 {
+			continue
+		}
+		if got := charItemBalance(t, env, 10010, tiers[i].ItemID); got != 0 {
+			t.Fatalf("experience book %d balance = %d, want 0 after deduction", tiers[i].ItemID, got)
+		}
+	}
+}
+
+// TestCharacterLevelUpStopsAtMaxLevel 验证经验足够越过等级上限时等级被截断且不越界
+//
+// TestCharacterLevelUpStopsAtMaxLevel verifies a level up that overflows the cap stops at the cap without going past it
+func TestCharacterLevelUpStopsAtMaxLevel(t *testing.T) {
+	env := newCharTestEnv(t)
+	c := charTestClient(t, env, 1011, 10011)
+	tiers := env.tables.CharacterExpBooks
+	if len(tiers) == 0 {
+		t.Skip("no experience book tiers are configured")
+	}
+	roster := charRosterFromStore(t, env, 10011)
+	for i := range roster {
+		if roster[i].CharacterID == game.DefaultStarterCharID {
+			roster[i].Level = roster[i].MaxLevel
+			roster[i].Exp = 0
+		}
+	}
+	saveCharRoster(t, env, 10011, roster)
+	capped, ok := charStateFromStore(t, env, 10011, game.DefaultStarterCharID)
+	if !ok {
+		t.Fatal("character missing after capping")
+	}
+
+	nums := make([]int64, len(tiers))
+	nums[len(tiers)-1] = 5
+	env.e.OnPacket(c.sess, c.packet(1039, map[string]any{
+		"charId": game.DefaultStarterCharID, "nums": nums,
+	}))
+	frame := c.readUntil(1040)
+	if statusOf(frame) != "StatusCode_OK" {
+		t.Fatalf("level up status = %q: %+v", statusOf(frame), frame.body)
+	}
+	level, _ := frame.body["level"].(float64)
+	if uint32(level) != capped.MaxLevel {
+		t.Fatalf("level = %v, want capped at %d", level, capped.MaxLevel)
+	}
+	after, ok := charStateFromStore(t, env, 10011, game.DefaultStarterCharID)
+	if !ok {
+		t.Fatal("character missing after capped level up")
+	}
+	if after.Level != capped.MaxLevel {
+		t.Fatalf("persisted level = %d, want capped at %d", after.Level, capped.MaxLevel)
+	}
+}
+
+// TestCharacterLevelUpStopsAtSheetTop 验证等级升到经验表最高等级时停止，不会越界读取等级行
+//
+// TestCharacterLevelUpStopsAtSheetTop verifies leveling stops at the highest level of the experience sheet without reading past it
+func TestCharacterLevelUpStopsAtSheetTop(t *testing.T) {
+	env := newCharTestEnv(t)
+	c := charTestClient(t, env, 1012, 10012)
+	tiers := env.tables.CharacterExpBooks
+	if len(tiers) == 0 {
+		t.Skip("no experience book tiers are configured")
+	}
+	sheetTop := env.tables.CharacterMaxLevel(game.DefaultStarterCharID)
+	if sheetTop == 0 {
+		t.Skip("character level sheet is not configured")
+	}
+	roster := charRosterFromStore(t, env, 10012)
+	for i := range roster {
+		if roster[i].CharacterID == game.DefaultStarterCharID {
+			// 把上限抬到经验表最高等级之上，使结算只能因缺行而停止
+			//
+			// Raise the cap above the sheet top so settlement can only stop because the level row is missing
+			roster[i].Level = sheetTop - 1
+			roster[i].MaxLevel = sheetTop + 10
+			roster[i].Exp = 0
+		}
+	}
+	saveCharRoster(t, env, 10012, roster)
+
+	// 按最后一行（99 -> 100）所需经验反推本数，验证升到 100 后因缺少 100 行而自然停止，不会停在 99 或越界到 101
+	//
+	// Derive the book count from the final row (99 -> 100) so leveling reaches 100 and stops cleanly once row 100 is absent
+	lastInfo, ok := env.tables.CharacterLevelInfo(game.DefaultStarterCharID, sheetTop)
+	if !ok || lastInfo.NeedExp == 0 || tiers[len(tiers)-1].Exp == 0 {
+		t.Skip("the top level row or the highest book tier is not configured")
+	}
+	roster = charRosterFromStore(t, env, 10012)
+	for i := range roster {
+		if roster[i].CharacterID == game.DefaultStarterCharID {
+			roster[i].Level = sheetTop
+			roster[i].MaxLevel = sheetTop + 10
+			roster[i].Exp = 0
+		}
+	}
+	saveCharRoster(t, env, 10012, roster)
+	books := int64(lastInfo.NeedExp)/int64(tiers[len(tiers)-1].Exp) + 2
+	nums := make([]int64, len(tiers))
+	nums[len(tiers)-1] = books
+	env.e.OnPacket(c.sess, c.packet(1039, map[string]any{
+		"charId": game.DefaultStarterCharID, "nums": nums,
+	}))
+	frame := c.readUntil(1040)
+	if statusOf(frame) != "StatusCode_OK" {
+		t.Fatalf("level up status = %q: %+v", statusOf(frame), frame.body)
+	}
+	level, _ := frame.body["level"].(float64)
+	wantTop := sheetTop + 1
+	if uint32(level) != wantTop {
+		t.Fatalf("level = %v, want reachable top %d (sheet last row %d -> %d)", level, wantTop, sheetTop, wantTop)
 	}
 }
 

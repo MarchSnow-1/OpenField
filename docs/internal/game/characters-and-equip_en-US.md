@@ -108,7 +108,7 @@ Message names come from the `FileDescriptorSet` of the external OFPD container (
 | 1036 | CharacterSkillLevelUpRsp | Server → Client | None (sent by `handleCharacterSkillLevelUp`, `characters.go:1113`) | `status`, `char_id:uint32`, `skill:message` (`skillId` / `skillLevel`), `items:message[]` |
 | 1037 | CharacterStarUpReq | Client → Server | `handleCharacterStarUp` (`characters.go:877`) | `charId:uint32` |
 | 1038 | CharacterStarUpRsp | Server → Client | None (sent by `handleCharacterStarUp`, `characters.go:939`) | `status`, `charId:uint32`, `star:uint32`, `items:message[]` |
-| 1039 | CharacterLevelUpReq | Client → Server | `handleCharacterLevelUp` (`characters.go:536`) | `charId:uint32`, `nums` (accumulated as `float64` / `string` / `int64`, treated as 1 when 0) |
+| 1039 | CharacterLevelUpReq | Client → Server | `handleCharacterLevelUp` (`characters.go:672`) | `charId:uint32`, `nums` (index i holds the count of tier i experience books, treated as one book when all are 0) |
 | 1040 | CharacterLevelUpRsp | Server → Client | None (sent by `handleCharacterLevelUp`, `characters.go:642`) | `status`, `charId:uint32`, `level:uint32`, `exp:uint32` |
 | 1041 | CharacterLevelBreakReq | Client → Server | `handleCharacterLevelBreak` (`characters.go:719`) | `charId:uint32` |
 | 1042 | CharacterLevelBreakRsp | Server → Client | None (sent by `handleCharacterLevelBreak`, `characters.go:808`) | `status`, `charId:uint32`, `level:uint32`, `exp:uint32`, `maxLevel:uint32` |
@@ -176,13 +176,13 @@ The handlers for 1701 / 1702 / 1703 / 1704 (inscription) and 1957 / 1958 (disass
 
 | Table name | Primary key | Purpose | Behavior when missing |
 | --- | --- | --- | --- |
-| `Character.Level` | `LevelInfo.Level` | Take `NeedExp` by current level as the experience granted per book, `characters.go:598-612` | `bookExp` stays at `defaultCharBookExp = 1000`, `characters.go:34-37`, `characters.go:598` |
+| `Character.Level` | Row key `GrowthLevelID`, subrow `LevelInfo.Level` | Take `NeedExp` as the single-level requirement and `ExpToCoin` as the coin ratio, `gamedata/gamedata.go:2142-2155`, `characters.go:919-950` | A missing row stops leveling and keeps the experience on the current level, `characters.go:919-950` |
 | `Character.CharacterStar` | `StarInfo.Star`, row key `StarEffectID` (falling back to `charID` when absent) | `charStarCost` reads `ItemNum` and the maximum `Star`, `characters.go:824-858` | Fall back to `count = 1` and `maxStar = 6`, `characters.go:824-832` |
 | `Character.Character` | `ID` | Default clothing / hairstyle / hat / accessory / skills, `StarEffectID`, `RepeatItemID`, `DefaultWeaponID`, `characters.go:194-207`, `characters.go:833-840`, `characters.go:863-874`, `equipment.go:364-371` | Appearance falls back to `DefaultStarterClothesID` / `DefaultStarterHairID`; `charRepeatItemID` returns 0, making star up return `StatusCode_CFG_NOT_FOUND`, `characters.go:911-915` |
 | `Character.LevelRule` | `Characters.RuleID` → `LevelRules`; tier fields `TopLevel` / `TopMaxLevel` / `Needs` | `InitialMaxLevel` and `BreakTiers`, `gamedata/gamedata.go:1911-1936` | Initial cap falls back to 20, `characters.go:227-232`; for 1041 with no matching tier, return OK without changing the cap, `characters.go:760-767` |
 | `Spell.SpellInfo` | `skillID`, subrow `SpellConfigureItems.Level` | `charSkillMaterials` takes `CostID` by current level, `characters.go:956-982` | Returns nil when the level does not match; 1036 returns `StatusCode_CFG_NOT_FOUND`, `characters.go:977-979`, `characters.go:1078-1082` |
 | `Spell.SpellLevelUpInfo` | `CostID`, with parallel arrays of `ItemID` / `Num` in subrows `SpellLevelUpInfoItem` | Resolve skill level up materials and coins, `characters.go:983-1005` | Returns nil when the table or row is missing; 1036 returns `StatusCode_CFG_NOT_FOUND` |
-| `Item.Item` | `ID`, filtered by `NewBagItemTag == 19` | Take the lowest-ID experience book as the level up material, `characters.go:690-706` | When none is found, `charLevelUpMaterials` returns nil and the level up deducts no materials |
+| `Item.Item` | `ID`, filtered by `NewBagItemTag == 19` | Experience book tiers take `RelateID` as the per-book experience in `CharacterLevelUpNeedItem` order, `gamedata/gamedata.go:2222-2249`, `characters.go:842-880` | Missing tiers fall back to ascending item IDs and per-book experience falls back to `defaultCharBookExp = 1000`, `characters.go:41`, `characters.go:805-840` |
 | `Weapon.WeaponStrengthen` | `cfgID`, subrow `Level`, material fields `WeaponStrengthNeedItem.NeedItemID` / `NeedItemCount` | `weaponStrengthCost` takes the cost by target level, `equipment.go:730-755`, `equipment.go:706-725` | When the config is missing, `ok = false` and 1962 returns `StatusCode_CFG_NOT_FOUND`, `equipment.go:861-869` |
 | `Armor.ArmorStrengthen` | `cfgID`, subrow `Level`, material fields `ArmorStrengthNeedItem.NeedItemID` / `NeedItemCount` | `armorStrengthCost` takes the cost by target level, `equipment.go:760-785` | When the config is missing, `ok = false` and 1964 returns `StatusCode_CFG_NOT_FOUND`, `equipment.go:923-931` |
 | `Weapon.Weapon` / `Armor.Armor` | `ID` | `RollSpellGroupID` / `ArmorPropertyID`, `Durability`, `WeaponType`, `equipment.go:790-823`, `equipment.go:253-257`, `equipment.go:384-386` | When the strengthen group ID is unavailable (0), strengthen returns `StatusCode_CFG_NOT_FOUND` |
@@ -204,8 +204,8 @@ All of the following chains are entered through `switch msgID` in `engine.go` (`
 | 1 | 1039 / 1041 are dispatched via `OnPacket` to `handleCharacterLevelUp` / `handleCharacterLevelBreak` | `engine.go:454`, `engine.go:456` |
 | 2 | Character ID must be non-zero and present in the save; otherwise return `StatusCode_CFG_NOT_FOUND` | `characters.go:569-583`, `characters.go:728-742` |
 | 3 | For level up, when `level >= maxLevel`, return current values with OK; breakthrough requires `tier.TopLevel == ch.MaxLevel` and `ch.Level >= ch.MaxLevel`, and returns current values with OK when no tier matches | `characters.go:587-592`, `characters.go:749-767` |
-| 4 | Level up takes `bookExp` from `NeedExp` of `Character.Level`, computes `expAdd = bookExp * totalCount` with `uint32` saturation, and caps the level with `minUint64(level+totalCount, maxLevel)` | `characters.go:598-612`, `characters.go:627-633` |
-| 5 | Materials are aggregated by `consumeCharMaterials`, balances are checked, then `ConsumeItem` is called item by item; insufficient balance returns `StatusCode_ITEM_NOT_ENOUGH` | `characters.go:116-139`, `characters.go:613-617`, `characters.go:773-776` |
+| 4 | Level up maps `nums[i]` onto tier i, accumulates total experience from each tier `RelateID`, then settles level by level against `NeedExp` and stops at `MaxLevel` or the sheet top | `characters.go:805-840`, `characters.go:919-950` |
+| 5 | Materials are aggregated by `consumeCharMaterials`, balances are checked, then `ConsumeItem` is called item by item; insufficient balance returns `StatusCode_ITEM_NOT_ENOUGH`, and the cost covers per-tier book counts plus coins converted through `ExpToCoin` | `characters.go:130-153`, `characters.go:881-917` |
 | 6 | Re-read the character save; for breakthrough, re-check the tier with `stillValid`; after writing, call `saveCharacters` and return 1040 / 1042 | `characters.go:619-636`, `characters.go:777-814` |
 | 7 | On a successful level up, 1044 is sent separately; its payload carries only the changed characters, with `level` / `exp` as absolute values | `characters.go:648`, `characters.go:656-670` |
 
@@ -325,8 +325,8 @@ Character level up, breakthrough, star up, and skill level up hold `lockPlayer(p
 | Invariant | Implementation |
 | --- | --- |
 | A character ID in a request does not create a character out of thin air | The four progression entry points first check `roster[charID]`; on a miss they return `StatusCode_CFG_NOT_FOUND`, `characters.go:578-583`, `characters.go:737-742`, `characters.go:895-900`, `characters.go:1057-1062` |
-| Level after level up does not exceed `MaxLevel` | `minUint64(level+totalCount, maxLevel)`, `characters.go:633`, `characters.go:712-717` |
-| Experience accumulation does not cross the `uint32` upper bound | On overflow, set to `^uint32(0)`, `characters.go:627-632` |
+| Level after level up does not exceed `MaxLevel` or the sheet top | The loop checks both `maxLevel` and `charMaxSheetLevel`, `characters.go:919-950`, `characters.go:965-970` |
+| Current-level remainder does not cross the `uint32` upper bound | Clamped to `^uint32(0)` after settlement, `characters.go:919-950` |
 | Star level does not exceed the configured cap | When `star >= cap`, return current values with OK; when the table is missing, cap falls back to 6, `characters.go:824-825`, `characters.go:904-910` |
 | Concurrent breakthroughs do not raise the cap twice | Re-read the save after deducting materials; `MaxLevel` is written only when `stillValid` matches the same tier, `characters.go:785-799` |
 | Strengthen level increases only after materials are successfully deducted | A deduction failure returns early; `StrengthLevel++` is applied only on the subsequently re-read bag, `equipment.go:871-891` |
@@ -345,7 +345,11 @@ The test files are `internal/game/characters_test.go` (package `game_test`, `cha
 | Test function | Verification | Command |
 | --- | --- | --- |
 | `TestCharacterProgressionRejectsUnowned` | 1039/1041/1037/1035 return `StatusCode_CFG_NOT_FOUND` for ID 0 and unknown characters, and unknown characters are not written to the save | `go test ./internal/game -run TestCharacterProgressionRejectsUnowned -count=1` |
-| `TestCharacterLevelUpIncreasesExpAndLevel` | With `nums=2`, 1039 raises the level by 2 and yields positive experience, with persisted values matching 1040 | `go test ./internal/game -run TestCharacterLevelUpIncreasesExpAndLevel -count=1` |
+| `TestCharacterLevelUpIncreasesExpAndLevel` | 1039 settles level and current-level remainder from the real sheet, with persisted values matching 1040 | `go test ./internal/game -run TestCharacterLevelUpIncreasesExpAndLevel -count=1` |
+| `TestCharacterLevelUpHighTierBookGainsMultipleLevels` | One high-tier book gains multiple levels at once, covering Issue #34 | `go test ./internal/game -run TestCharacterLevelUpHighTierBookGainsMultipleLevels -count=1` |
+| `TestCharacterLevelUpMixedBookTiers` | Mixed tiers settle the level exactly and deduct each tier | `go test ./internal/game -run TestCharacterLevelUpMixedBookTiers -count=1` |
+| `TestCharacterLevelUpStopsAtMaxLevel` | A request at `MaxLevel` is capped without going past it | `go test ./internal/game -run TestCharacterLevelUpStopsAtMaxLevel -count=1` |
+| `TestCharacterLevelUpStopsAtSheetTop` | Leveling stops at the sheet top without reading past it | `go test ./internal/game -run TestCharacterLevelUpStopsAtSheetTop -count=1` |
 | `TestCharacterBreakRejectsWhenMaterialsShort` | With insufficient materials, 1042 returns `StatusCode_ITEM_NOT_ENOUGH` and `MaxLevel` stays unchanged | `go test ./internal/game -run TestCharacterBreakRejectsWhenMaterialsShort -count=1` |
 | `TestCharacterBreakSucceedsAndPersists` | With sufficient materials, 1042 returns `tier.TopMaxLevel`, the save cap is updated, and materials are reduced to zero | `go test ./internal/game -run TestCharacterBreakSucceedsAndPersists -count=1` |
 | `TestCharacterStarUpChecksMaterials` | 1037 rejects when materials are insufficient and the star level stays unchanged; with sufficient materials, the star level increases by one and shards are deducted | `go test ./internal/game -run TestCharacterStarUpChecksMaterials -count=1` |

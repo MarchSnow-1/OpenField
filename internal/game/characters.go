@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -38,6 +39,16 @@ const (
 	//
 	// Fallback experience per book when the level table is unavailable, keeping local play usable in memorial mode
 	defaultCharBookExp uint32 = 1000
+
+	// 经验书档位不可用时按背包中已拥有的经验书兜底，档位顺序取 Item 表中 NewBagItemTag 为 19 的道具编号升序
+	//
+	// When the tier config is unavailable, owned experience books in the bag are used as a fallback ordered by ascending NewBagItemTag 19 item IDs
+	charExpBookTag int32 = 19
+
+	// 角色升级按经验换算消耗的游戏币道具编号，与买游戏币发放的通用游戏币一致
+	//
+	// The game-coin item consumed by experience-based level ups, matching the generic game coin granted by the buy request
+	charLevelUpCoinItemID uint32 = 101
 
 	// 技能等级上限在没有 SpellInfo 配置时使用的保底值
 	//
@@ -662,29 +673,7 @@ func (e *Engine) handleCharacterLevelUp(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	charID := readUint32Field(req, "charId")
-
-	var totalCount uint32
-	if nums, ok := req["nums"].([]any); ok {
-		for _, v := range nums {
-			switch n := v.(type) {
-			case float64:
-				if n > 0 {
-					totalCount += uint32(n)
-				}
-			case string:
-				if parsed, err := strconv.ParseInt(n, 10, 64); err == nil && parsed > 0 {
-					totalCount += uint32(parsed)
-				}
-			case int64:
-				if n > 0 {
-					totalCount += uint32(n)
-				}
-			}
-		}
-	}
-	if totalCount == 0 {
-		totalCount = 1
-	}
+	nums := charLevelUpNums(req)
 
 	reject := func(status string, level uint32, exp uint32) {
 		_ = sess.SendJSON(1040, pkt.Head.PacketID, map[string]any{
@@ -716,26 +705,13 @@ func (e *Engine) handleCharacterLevelUp(sess *netx.Session, pkt netx.Packet) {
 		return
 	}
 
-	// 升级按 Character.Level 的 NeedExp 累加经验，每本经验书提供当前等级对应的经验
-	// 请求未带道具 ID 且在纪念模式下免扣费，保证本地体验仍可升级
-	// Level ups add NeedExp from Character.Level for each experience book consumed
-	// Requests without an explicit item ID are free in memorial mode so local play stays usable
-	bookExp := defaultCharBookExp
-	if e.tables != nil {
-		if rows, err := e.tables.LoadSheet("Character", "Level"); err == nil {
-			for _, row := range rows {
-				for _, info := range charDynamicRows(row, "LevelInfo") {
-					if int32(level) == charDynamicInt32(info, "Level") {
-						if need := charDynamicInt32(info, "NeedExp"); need > 0 {
-							bookExp = uint32(need)
-						}
-						break
-					}
-				}
-			}
-		}
-	}
-	needs := e.charLevelUpMaterials(req, totalCount)
+	// 按 nums 下标映射到各档经验书，统计总经验与各档本数后再统一扣除
+	// 映射与单本经验都取自真实配置，配置缺失时才退回到保底经验
+	//
+	// Map each nums index onto its experience book tier, accumulate total experience and per-tier counts, then deduct once
+	// Both the mapping and per-book experience come from real configuration, falling back to the default only when it is absent
+	books, totalExp := e.charLevelUpBooks(charID, nums)
+	needs := e.charLevelUpMaterials(charID, level, books, totalExp)
 	if len(needs) > 0 && !e.consumeCharMaterials(pid, needs) {
 		reject(charStatusItemShort, level, exp)
 		return
@@ -749,13 +725,10 @@ func (e *Engine) handleCharacterLevelUp(sess *netx.Session, pkt netx.Packet) {
 		reject(charStatusNotFound, 0, 0)
 		return
 	}
-	expAdd := uint64(bookExp) * uint64(totalCount)
-	if expAdd > uint64(^uint32(0))-uint64(ch.Exp) {
-		ch.Exp = ^uint32(0)
-	} else {
-		ch.Exp += uint32(expAdd)
-	}
-	ch.Level = uint32(minUint64(uint64(ch.Level)+uint64(totalCount), uint64(ch.MaxLevel)))
+	// 经验按当前等级余量逐级结算，达到等级上限后停止升级并保留当前级已有经验
+	//
+	// Experience settles level by level from the current level remainder, and the current-level experience is kept once the cap is reached
+	ch.Level, ch.Exp = e.applyCharacterExp(charID, ch.Level, ch.MaxLevel, ch.Exp, totalExp)
 	roster[charID] = ch
 	saveErr := e.saveCharacters(pid, roster)
 	e.invMu.Unlock()
@@ -794,51 +767,202 @@ func (e *Engine) notifyCharacterLevelExp(sess *netx.Session, ch CharacterState) 
 	})
 }
 
-// charLevelUpMaterials 决定升级消耗的材料
-// 请求带明确道具 ID 时按其扣除，纪念模式且未带道具 ID 时免扣费，其余情况从 Item 表取经验书道具
+// charLevelUpNums 读取 1039 请求中的 nums，返回与下标一一对应的本数
+// 下标缺失或非正数的位置记 0，保持后续档位映射不受前面空洞影响
 //
-// charLevelUpMaterials resolves the materials consumed by a level up
-// An explicit item ID in the request is deducted, memorial mode without an item ID is free, and otherwise the first ExpBook item from the Item table is used
-func (e *Engine) charLevelUpMaterials(req map[string]any, count uint32) []gamedata.RewardItem {
-	if count == 0 {
+// charLevelUpNums reads nums from the 1039 request and returns per-index book counts
+// A missing or non-positive entry becomes 0 so a gap never shifts the tiers that follow it
+func charLevelUpNums(req map[string]any) []int64 {
+	raw, ok := req["nums"].([]any)
+	if !ok {
 		return nil
 	}
-	if itemID := readUint32Field(req, "itemId"); itemID != 0 {
-		return []gamedata.RewardItem{{ItemID: itemID, Count: count}}
+	nums := make([]int64, len(raw))
+	for i, v := range raw {
+		switch n := v.(type) {
+		case float64:
+			if n > 0 {
+				nums[i] = int64(n)
+			}
+		case string:
+			if parsed, err := strconv.ParseInt(n, 10, 64); err == nil && parsed > 0 {
+				nums[i] = parsed
+			}
+		case int64:
+			if n > 0 {
+				nums[i] = n
+			}
+		}
 	}
-	if e.cfg == nil || e.cfg.Server.MemorialMode {
-		return nil
+	return nums
+}
+
+// charLevelUpBooks 把 nums 下标映射到经验书档位，返回各档道具与本数以及总经验
+// 档位顺序与单本经验来自 CharacterExpBooks，配置缺失时按请求自带道具与保底经验兜底
+//
+// charLevelUpBooks maps nums indexes onto experience book tiers and returns per-tier items with counts plus the total experience
+// Tier order and per-book experience come from CharacterExpBooks, falling back to the request item and default experience when absent
+func (e *Engine) charLevelUpBooks(charID uint32, nums []int64) ([]gamedata.RewardItem, uint64) {
+	total := int64(0)
+	for _, n := range nums {
+		total += n
 	}
+	// 未带任何本数时按一本处理，保持无容器单测与旧客户端请求仍能升级
+	//
+	// A request without any book counts as one book, keeping container-less tests and older clients able to level up
+	if total <= 0 {
+		nums = []int64{1}
+	}
+
+	tiers := e.charExpBookTiers(charID)
+	var books []gamedata.RewardItem
+	var totalExp uint64
+	for i, count := range nums {
+		if count <= 0 {
+			continue
+		}
+		tier := gamedata.CharacterExpBook{Exp: defaultCharBookExp}
+		if i < len(tiers) {
+			tier = tiers[i]
+		}
+		if tier.Exp == 0 {
+			tier.Exp = defaultCharBookExp
+		}
+		if tier.ItemID != 0 {
+			books = append(books, gamedata.RewardItem{ItemID: tier.ItemID, Count: uint32(count)})
+		}
+		totalExp += uint64(tier.Exp) * uint64(count)
+	}
+	return books, totalExp
+}
+
+// charExpBookTiers 返回角色经验书档位，配置缺失时按 Item 表中的经验书编号升序兜底
+//
+// charExpBookTiers returns the character experience book tiers, falling back to ascending experience book IDs from the Item table when unconfigured
+func (e *Engine) charExpBookTiers(charID uint32) []gamedata.CharacterExpBook {
 	if e.tables == nil {
 		return nil
 	}
+	if len(e.tables.CharacterExpBooks) > 0 {
+		return e.tables.CharacterExpBooks
+	}
+	// 缺少 CharacterLevelUpNeedItem 时按道具表兜底，单本经验仍取 Item.RelateID
+	//
+	// Without CharacterLevelUpNeedItem the item table is the fallback, still taking per-book experience from Item.RelateID
 	rows, err := e.tables.LoadSheet("Item", "Item")
 	if err != nil {
 		return nil
 	}
-	var bookID uint32
+	ids := make([]int32, 0, len(rows))
 	for id, row := range rows {
-		if id <= 0 || charDynamicInt32(row, "NewBagItemTag") != 19 {
-			continue
-		}
-		if bookID == 0 || uint32(id) < bookID {
-			bookID = uint32(id)
+		if id > 0 && charDynamicInt32(row, "NewBagItemTag") == charExpBookTag {
+			ids = append(ids, id)
 		}
 	}
-	if bookID == 0 {
-		return nil
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	tiers := make([]gamedata.CharacterExpBook, 0, len(ids))
+	for _, id := range ids {
+		tier := gamedata.CharacterExpBook{ItemID: uint32(id)}
+		if exp := charDynamicInt32(rows[id], "RelateID"); exp > 0 {
+			tier.Exp = uint32(exp)
+		}
+		tiers = append(tiers, tier)
 	}
-	return []gamedata.RewardItem{{ItemID: bookID, Count: count}}
+	return tiers
 }
 
-// minUint64 返回两个 uint64 中较小的一个，用于升级时截断等级与经验上界
+// charLevelUpMaterials 汇总升级消耗：各档经验书本数加上按经验换算的金币
+// 金币按当前等级行的 ExpToCoin 换算，与客户端自动选书时的预算口径一致
+// 纪念模式沿用免扣费约定，保证本地体验与无容器单测仍可升级
 //
-// minUint64 returns the smaller of two uint64 values, used to clamp level and experience bounds on upgrades
-func minUint64(a, b uint64) uint64 {
-	if a < b {
-		return a
+// charLevelUpMaterials aggregates the level-up cost: the book counts per tier plus the coins converted from experience
+// Coins use ExpToCoin from the current level row, matching the budget the client applies when auto selecting books
+// Memorial mode keeps its fee-free convention so local play and container-less tests can still level up
+func (e *Engine) charLevelUpMaterials(charID, level uint32, books []gamedata.RewardItem, totalExp uint64) []gamedata.RewardItem {
+	if e.cfg == nil || e.cfg.Server.MemorialMode {
+		return nil
 	}
-	return b
+	needs := make([]gamedata.RewardItem, 0, len(books)+1)
+	needs = append(needs, books...)
+	if coin := e.charLevelUpCoin(charID, level, totalExp); coin > 0 {
+		needs = append(needs, gamedata.RewardItem{ItemID: charLevelUpCoinItemID, Count: coin})
+	}
+	return needs
+}
+
+// charLevelUpCoin 按当前等级行的 ExpToCoin 把经验换算成金币，比例缺失时返回 0
+//
+// charLevelUpCoin converts experience into coins with ExpToCoin from the current level row, returning 0 when the ratio is absent
+func (e *Engine) charLevelUpCoin(charID, level uint32, totalExp uint64) uint32 {
+	if totalExp == 0 || e.tables == nil {
+		return 0
+	}
+	info, ok := e.tables.CharacterLevelInfo(charID, level)
+	if !ok || info.ExpToCoin <= 0 {
+		return 0
+	}
+	coin := math.Round(float64(totalExp) * info.ExpToCoin)
+	if coin <= 0 {
+		return 0
+	}
+	if coin > float64(^uint32(0)) {
+		return ^uint32(0)
+	}
+	return uint32(coin)
+}
+
+// applyCharacterExp 按 Character.Level 的单级 NeedExp 循环升级，返回新等级与当前级余量经验
+// 达到 MaxLevel 或等级表缺失时停止升级，未消耗完的经验留在当前级
+//
+// applyCharacterExp advances levels against the single-level NeedExp from Character.Level and returns the new level with the current-level remainder
+// It stops at MaxLevel or when the level sheet is absent, leaving unused experience on the current level
+func (e *Engine) applyCharacterExp(charID, level, maxLevel, exp uint32, addExp uint64) (uint32, uint32) {
+	if maxLevel == 0 {
+		maxLevel = level
+	}
+	// Character.Level 的每一行表示从 level 升到 level+1 所需经验（例如 99 行用于 99->100）；达到最高级（100）后无对应行，charNeedExp 返回 false 自然停止
+	//
+	// Each row in Character.Level defines the EXP needed to advance from level to level+1 (e.g. row 99 advances 99->100); once at the top level (100), charNeedExp returns false and stops naturally
+	remaining := uint64(exp) + addExp
+	for level < maxLevel {
+		need, ok := e.charNeedExp(charID, level)
+		if !ok || need == 0 {
+			break
+		}
+		if remaining < uint64(need) {
+			break
+		}
+		remaining -= uint64(need)
+		level++
+	}
+	if remaining > uint64(^uint32(0)) {
+		remaining = uint64(^uint32(0))
+	}
+	return level, uint32(remaining)
+}
+
+// charNeedExp 返回角色升到下一级所需的单级经验，等级表缺失时返回 false
+//
+// charNeedExp returns the single-level experience a character needs to advance one level, reporting false when the level sheet is absent
+func (e *Engine) charNeedExp(charID, level uint32) (uint32, bool) {
+	if e.tables == nil {
+		return 0, false
+	}
+	info, ok := e.tables.CharacterLevelInfo(charID, level)
+	if !ok || info.NeedExp == 0 {
+		return 0, false
+	}
+	return info.NeedExp, true
+}
+
+// charMaxSheetLevel 返回角色经验表的最高等级，等级表缺失时返回 0
+//
+// charMaxSheetLevel returns the highest level of the character experience sheet, or 0 when the sheet is absent
+func (e *Engine) charMaxSheetLevel(charID uint32) uint32 {
+	if e.tables == nil {
+		return 0
+	}
+	return e.tables.CharacterMaxLevel(charID)
 }
 
 func (e *Engine) handleCharacterLevelBreak(sess *netx.Session, pkt netx.Packet) {

@@ -37,6 +37,16 @@ func (e *Engine) SetShopClockForTest(now time.Time) {
 	e.shopNow = func() time.Time { return now }
 }
 
+// SetMemorialModeForTest 切换纪念模式，使需要真实扣费的用例不再依赖配置默认值
+//
+// SetMemorialModeForTest switches memorial mode so cases that need real deductions no longer depend on the config default
+func (e *Engine) SetMemorialModeForTest(enabled bool) {
+	if e.cfg == nil {
+		return
+	}
+	e.cfg.Server.MemorialMode = enabled
+}
+
 // TestEngineCloseStopsSceneSyncLoop 验证 Close 返回后后台同步协程已经退出
 // 子测试结束时清理函数调用 Close，因此计数比较不需要固定等待窗口
 //
