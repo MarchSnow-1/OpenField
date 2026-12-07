@@ -206,7 +206,8 @@ Passing `-redact` scrubs credential fields, so captures can be shared safely whi
 
 ## Project Documentation
 
-`docs/` mirrors the code layout as bilingual documentation, indexed at [docs/README_en-US.md](docs/README_en-US.md)
+- **User Guide** (setup, configuration, client connection, console commands, troubleshooting): [docs/guide/README_en-US.md](docs/guide/README_en-US.md)
+- **Developer Documentation** (code-mirrored architecture, protocol index, and module specs): [docs/README_en-US.md](docs/README_en-US.md)
 
 ## Feedback
 

@@ -10,6 +10,7 @@
 
 | 读者 / 场景 | 建议顺序 |
 | --- | --- |
+| 服主 / 普通用户 | [用户使用文档](guide/README_zh-Hans.md)（快速上手、配置、客户端接入、控制台命令、排错） |
 | 新人第一次读 | `00-overview/architecture.md` → `internal/netx-and-dispatch/netx.md` → `internal/game/engine-and-login.md` → 按任务需要深入对应分片 |
 | 改某个模块前 | 直接查 `docs/` 下对应分片，路径与代码目录一一对应（见第 2 节） |
 | 排查协议问题 | `00-overview/protocol-index.md` |
