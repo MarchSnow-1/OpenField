@@ -206,7 +206,8 @@ go run ./cmd/ofdecode \
 
 ### 项目文档
 
-`docs/` 下是镜像代码结构的文档, 详见 [docs/README_zh-Hans.md](docs/README_zh-Hans.md)
+- **使用文档**（快速上手、配置全指南、客户端接入与联机、控制台命令手册、常见问题与排错）：[docs/guide/README_zh-Hans.md](docs/guide/README_zh-Hans.md)
+- **开发文档**（镜像代码结构的架构、协议索引与模块文档）：[docs/README_zh-Hans.md](docs/README_zh-Hans.md)
 
 ## 反馈
 

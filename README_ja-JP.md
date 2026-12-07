@@ -206,7 +206,8 @@ go run ./cmd/ofdecode \
 
 ## プロジェクトドキュメント
 
-`docs/` はコード構成に対応したバイリンガルドキュメントで、[docs/README_en-US.md](docs/README_en-US.md) を入口としています
+- **ユーザーガイド**（クイックスタート、設定ガイド、クライアント接続、コンソールコマンド、トラブルシューティング）：[docs/guide/README_ja-JP.md](docs/guide/README_ja-JP.md)
+- **開発者ドキュメント**（コード構成に対応したアーキテクチャ・プロトコル索引・モジュール仕様）：[docs/README_en-US.md](docs/README_en-US.md)
 
 ## フィードバック
 

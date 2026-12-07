@@ -10,6 +10,7 @@ This directory holds the Chinese documentation that mirrors the code structure: 
 
 | Reader / Scenario | Suggested Order |
 | --- | --- |
+| Server admins / users | [User Guide](guide/README_en-US.md) (getting started, configuration, client connection, console commands, troubleshooting) |
 | First-time readers | `00-overview/architecture.md` → `internal/netx-and-dispatch/netx.md` → `internal/game/engine-and-login.md` → then dive into the corresponding fragment as the task requires |
 | Before changing a module | Look up the corresponding fragment under `docs/` directly; paths map one-to-one to code directories (see Section 2) |
 | Troubleshooting a protocol issue | `00-overview/protocol-index.md` |
