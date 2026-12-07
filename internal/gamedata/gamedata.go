@@ -46,6 +46,16 @@ type ItemDef struct {
 	UITag      int32
 }
 
+// GlobalBuffDef 描述来自 GlobalBuff.GlobalBuff 的全局 Buff 静态定义
+//
+// GlobalBuffDef describes a global buff definition loaded from GlobalBuff.GlobalBuff
+type GlobalBuffDef struct {
+	ID         uint32
+	NameID     uint32
+	IconID     uint32
+	DefineType int32
+}
+
 // CharacterDef 描述来自 Character.bytes 的角色静态模板
 //
 // CharacterDef describes a static character template loaded from Character.bytes
@@ -348,6 +358,7 @@ type Tables struct {
 	loadWarnings atomic.Int64
 
 	Items                   map[uint32]ItemDef
+	GlobalBuffs             map[uint32]GlobalBuffDef
 	Characters              map[uint32]CharacterDef
 	CharacterOrder          []uint32
 	CharacterAchieveRewards map[uint32]CharacterAchieveRewardDef
@@ -568,6 +579,7 @@ func Empty() *Tables {
 		localizedCharacterNames:  make(map[string]map[uint32]string),
 		localizedSceneNames:      make(map[string]map[uint32]string),
 		Items:                    make(map[uint32]ItemDef),
+		GlobalBuffs:              make(map[uint32]GlobalBuffDef),
 		Characters:               make(map[uint32]CharacterDef),
 		CharacterAchieveRewards:  make(map[uint32]CharacterAchieveRewardDef),
 		AchieveQuests:            make(map[uint32]AchieveQuestDef),
@@ -673,6 +685,7 @@ func (t *Tables) warmWithWarnings() {
 // warm pre-indexes every static table from the containerd protocol data in a fixed order
 func (t *Tables) warm() {
 	t.loadItems()
+	t.loadGlobalBuffs()
 	t.loadCharacters()
 	t.loadCharacterAchieveRewards()
 	t.loadWeapons()
@@ -840,6 +853,30 @@ func (t *Tables) loadItems() {
 			BagItemTag: getInt32(row, "NewBagItemTag"),
 			UITag:      getInt32(row, "NewUITag"),
 		}
+	}
+}
+
+// loadGlobalBuffs 预热 GlobalBuff.GlobalBuff，供跨性别药水按 define type 查找真实 Buff 编号
+// 容器缺少该表时保持空索引，不影响其他静态表使用
+//
+// loadGlobalBuffs warms GlobalBuff.GlobalBuff so cross-gender phials can resolve real buff IDs by define type
+// A container without this sheet keeps an empty index and does not affect other static tables
+func (t *Tables) loadGlobalBuffs() {
+	rows, err := t.LoadSheet("GlobalBuff", "GlobalBuff")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def := GlobalBuffDef{
+			ID:         uint32(id),
+			NameID:     uint32(getInt32(row, "NameID")),
+			IconID:     uint32(getInt32(row, "IconID")),
+			DefineType: getInt32(row, "NewGlobalBuffDefineType"),
+		}
+		t.GlobalBuffs[def.ID] = def
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"log"
 	"sort"
 	"strconv"
+	"time"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -1257,6 +1258,15 @@ func (e *Engine) handleOutfitPresetUpdate(sess *netx.Session, pkt netx.Packet) {
 		preset = map[string]any{"presetIndex": uint32(0)}
 	}
 	presetIdx := readUint32Field(preset, "presetIndex")
+	// 只有对应方向的跨性别药水生效时才放行该目标性别的服装与发型
+	//
+	// Permit clothes and hair of a target sex only while a phial for that direction is active
+	if !e.fashionPresetAllowed(pid, charID, preset, time.Now()) {
+		_ = sess.SendJSON(1658, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_CFG_NOT_FOUND",
+		})
+		return
+	}
 
 	e.invMu.Lock()
 	roster := e.loadCharacters(pid)

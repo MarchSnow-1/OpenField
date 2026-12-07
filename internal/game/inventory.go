@@ -898,6 +898,7 @@ func (e *Engine) handleItemUse(sess *netx.Session, pkt netx.Packet) {
 		num = 1
 	}
 	chooseItemID := readUint32Field(req, "chooseItemId")
+	_, isFashionPhial := e.tables.FashionPhial(itemID)
 
 	// 自选奖励只允许从所使用道具的候选池中挑选，拒绝客户端传入的任意道具 ID
 	//
@@ -934,11 +935,19 @@ func (e *Engine) handleItemUse(sess *netx.Session, pkt netx.Packet) {
 			gained = append(gained, e.buildSinglePackItem(r.ItemID, qty))
 		}
 	}
+	if isFashionPhial {
+		if _, ok, err := e.activateFashionPhial(pid, itemID, int64(num), time.Now()); !ok || err != nil {
+			log.Printf("[game] ItemUse pid=%d item=%d activate fashion phial failed: ok=%v err=%v", pid, itemID, ok, err)
+		}
+	}
 	log.Printf("[game] ItemUse pid=%d item=%d num=%d gift=%v rewards=%d", pid, itemID, num, isGift, len(gained))
 	_ = sess.SendJSON(1960, pkt.Head.PacketID, map[string]any{
 		"status": "StatusCode_OK",
 		"items":  gained,
 	})
+	if isFashionPhial {
+		e.notifyFashionPhialUpdate(sess, pid, time.Now())
+	}
 }
 
 // itemUseChoiceCandidates 汇总指定道具可作为自选奖励的候选 ID 集合与是否属于合法自选箱

@@ -93,7 +93,7 @@ Keys in the `texts` section may carry a BCP-47 language prefix such as `zh-Hans.
 
 | Version | Meaning |
 | --- | --- |
-| `ContainerFormat` | The target version this build writes and requires, which is 1.2.0 |
+| `ContainerFormat` | The target version this build writes and requires, which is 1.3.0 |
 | `MinSupportedFormat` | The floor this build accepts, compatible only at or above it within the same major |
 | Semantic version | A different major is incompatible, a higher minor adds capability and a higher patch fixes behaviour |
 

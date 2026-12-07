@@ -50,6 +50,7 @@
 | Shop purchase counts | `shop` | `buy_counts_json` | `map[string]uint32` JSON; permanent grids use `shop:grid`, while periodic grids append a `d`/`w`/`m` cycle marker | `loadShopBuyCounts` / `saveShopBuyCounts` | `shop.go:21-24`, `shop.go:66-150` |
 | Banner progress | `gacha` | `state_v2_json` | `[]GachaBannerState` JSON, indexed by `GachaID` after loading | `loadGachaStates` / `saveGachaStates` | `gacha.go:21-22`, `gacha.go:109-142` |
 | Gacha history | `gacha` | `history_json` | `[]GachaRecordEntry` JSON, truncated to the last 500 entries on save | `loadGachaHistory` / `saveGachaHistory` | `gacha.go:23`, `gacha.go:144-169` |
+| Cross-gender fashion phial | `buffs` | `cross_gender_fashion_json` | `fashionPhialState` JSON whose `Buffs[]` carries `itemId`, `buffId`, `targetSex`, and an `expiresAt` millisecond timestamp | `loadFashionPhialBuffs` / `saveFashionPhialBuffsLocked` | `fashion_phial.go:20-39` |
 
 `shopCountKey(shopID, gridID, period)` returns `fmt.Sprintf("%d:%d", shopID, gridID)` for a permanent grid and appends the server-calendar key from `shopPeriodKey` for a periodic grid; reading a legacy count with no cycle migrates it into the current cycle and persists immediately, so the next cycle no longer matches the old count (`shop.go:26-54`, `shop.go:66-115`)
 
@@ -87,6 +88,7 @@
 | 1400 | PackNotice | Server → Client | `pushPackNoticeItems` / `GrantItem` / `ConsumeItem` (`inventory.go:764-777`, `inventory.go:691-696`, `inventory.go:635-642`) | `items:ItemDetail[]`, at most 250 items per frame, with `tempPackMaxSize` fixed at `50` |
 | 1959 | ItemUseReq | Client → Server | `e.handleItemUse(sess, pkt)` (`engine.go:760`) | `itemId:uint32`, `num:uint32`; `num == 0` is treated as 1; `chooseItemId:uint32` (`inventory.go:895-900`) |
 | 1960 | ItemUseRsp | Server → Client | `handleItemUse` (`inventory.go:909-941`) | `status:enum`, `items:ItemDetail[]` |
+| 1880 | PlayerBuffNotice | Server → Client | `notifyFashionPhialUpdate` / `expireFashionPhials` (`fashion_phial.go:257-279`, `fashion_phial.go:434-446`) | `status:enum`, `player_buffs:PlayerBuff[]`; the `GLOBAL` entry's `buffLst[]` carries `buffId:uint32` and `endTime:int64` as Unix seconds |
 | 1010 | PlayerOfflineRsp | Server → Client | `kickSession` (`inventory.go:82-85`) | `status:StatusCode_OK`, `reason:string` |
 | 1202 | ChangeSceneChannelRsp | Server → Client | `TeleportPlayer` (`inventory.go:1187-1192`) | `scene_id:uint32`, `channel_id:uint32`, `channel_label:uint32` |
 | 1208 | ServerSceneSyncDataNotice | Server → Client | `scenes.BroadcastSceneAction` (`scene.go:648`, called by `inventory.go:79-81`, `inventory.go:1175-1177`) | `data[].serverData[].action_type` is `SceneActionType_LEAVE` |
@@ -145,6 +147,7 @@
 | `Shop.Pool` | row `ID`, subfield `Items[].Index` | `ShopPools[poolID]`; `shopPoolIndex` and `FindShopPoolItem` get `ItemID`, `Price`, `CurrencyID`, `AddItemID`, and `Price == 0` means free (`shop.go:189-205`, `shop.go:313`, `shop.go:358-365`) | when the pool or index has no match, 1678 returns `StatusCode_SHOP_GRID_BUY_NUM_LIMIT` (`shop.go:290-294`, `shop.go:358-363`) |
 | `GlobalConfig.Config` | field `Key` | `GlobalInts(key)` reads additional rewards such as `Gacha_Poster_Quality{q}_Reward` (`gamedata/gamedata.go:1217-1227`, `gamedata/gamedata.go:1199-1215`, `gacha.go:267-276`) | when the key is missing, the value is not exactly 2 positive integers, or it exceeds the `uint32` range, fall back to the built-in default (`gacha.go:267-275`, `gacha_bonus_test.go:125-153`) |
 | `Item.Item` | item `ID` | `ItemTagForID` determines the oneof branch of 1400 and the login push filter (`inventory.go:313`, `inventory.go:544`, `inventory.go:819`, `gacha.go:498`, `gamedata/gamedata.go:783`) | when `e.tables == nil`, an empty tag takes the `baseItem` branch (`inventory.go:311-315`, `inventory.go:389-394`), and `itemDetailPushSafe` returns false (`inventory.go:816-818`) |
+| `GlobalBuff.GlobalBuff` | global buff `ID` | resolves the fashion buff by `NewGlobalBuffDefineType`: `FashionBecomeFemale(1)` is 481 and `FashionBecomeMale(2)` is 491 (`gamedata/fashion_phial.go:131-152`, `gamedata/fashion_phial.go:74-129`) | when the sheet is absent, the client-confirmed 481/491 IDs are used as fallback; when both definitions are absent the phial takes no effect (`gamedata/fashion_phial.go:39-43`, `gamedata/fashion_phial.go:104-114`) |
 | `Character.Character` | character `ID` | `Characters` is used for character unlocks, the selective whitelist, and full-star determination (`inventory.go:468`, `inventory.go:676`, `gacha.go:299-306`, `gacha.go:345-351`) | when the character key has no match, `gachaLegalItems` uses `charID` directly as the item ID (`gacha.go:349-351`), and `gachaCharacterIsFullStar` returns false (`gacha.go:305-307`) |
 | `Character.LevelRule` | character `ID` | `charStarCost` reads the star-level cap (`characters.go:824`, `gamedata/gamedata.go:1940-1960`) | when `maxStar == 0`, `gachaCharacterIsFullStar` returns false (`gacha.go:312-314`) |
 | `Weapon.Weapon`, `Armor.Armor`, `Poster.Poster`, `Inscription.Inscription`, `Treasure.Treasure`, `Pet.Pet` | config primary key or `ItemID` | `itemDetailWeaponID` and similar resolve details; `itemDetailPushSafe` filters instance-dependent tags (`inventory.go:407-529`, `inventory.go:815-825`) | on resolution failure, log and return only `mainItem` (`inventory.go:336-388`) |
@@ -240,6 +243,14 @@ When `items` is empty, `pushPackNoticeItems` sends no frames; callers that need 
 
 The full-pick whitelist uses `OptionalPoolID`, falling back to `BigGuaranteePoolID` and the items corresponding to `CharacterID1/2/3` when unconfigured; UP selection uses only the latter (`gacha.go:316-354`)
 
+### 5.5 Cross-Gender Fashion Phials
+
+Cross-gender phials are recognized generically by `Item.Item.NewBagItemTag == 29` plus the name family, the family determines the target sex, and the duration comes from the day count in the localized parenthesized suffix, so the 1/3/7/15/30-day tiers share one path (`gamedata/fashion_phial.go:74-129`)
+
+After 1959 deducts the item, the target sex selects `491` (FashionBecomeMale) or `481` (FashionBecomeFemale) from the `GlobalBuff` table, and `itemId`, `buffId`, `targetSex`, and the millisecond `expiresAt` are written to `buffs/cross_gender_fashion_json` before 1880 is pushed; login 1006 rebuilds `player_buffs` from the same state and 1016 mirrors it through `globalBuffIds`; loading an older save re-resolves the real `buffId` from `ItemID`, migrating historical 495 entries to 491 (`inventory.go:939-951`, `engine.go:1415`, `engine.go:1623-1625`, `fashion_phial.go:75-93`)
+
+While a phial for the target direction is effective, `fashionPresetAllowed` permits clothes and hair of that sex; without one, a 1657 save returns `StatusCode_CFG_NOT_FOUND`; the expiry scan removes the stored entry and restores no-longer-allowed opposite-gender clothes and hair to character defaults (`characters.go:1264-1272`, `fashion_phial.go:208-317`)
+
 ## 6. Concurrency, Lock Order, and Invariants
 
 | Lock Object | Protected Content | Acquisition Site | Notes |
@@ -271,6 +282,9 @@ Test files: `inventory_test.go` (package `game`), `shop_buy_reply_test.go` (pack
 | --- | --- | --- |
 | `TestItemUseRejectsIllegalChooseItem` | a `chooseItemId` outside the candidate pool is rejected by 1960; the box and the illegal reward balance remain unchanged (`inventory_test.go:203-239`) | `go test ./internal/game/ -run TestItemUseRejectsIllegalChooseItem -count=1` |
 | `TestItemUseInsufficientBalanceRejected` | with insufficient balance, 1959 delivers nothing and returns `StatusCode_ITEM_NOT_ENOUGH` (`inventory_test.go:244-261`) | `go test ./internal/game/ -run TestItemUseInsufficientBalanceRejected -count=1` |
+| `TestFashionPhialUsePersistsAndRestoresOnLogin` | Roseheart use deducts the item, persists phial state, pushes 1880 and 1016 `globalBuffIds`, and restores the effective state through 1006 after relogin (`fashion_phial_test.go:61-136`) | `go test ./internal/game/ -run TestFashionPhialUsePersistsAndRestoresOnLogin -count=1` |
+| `TestFashionPhialExpiryRestoresDefaultOutfit` | expiry removes the phial, clears `player_buffs`, and restores opposite-gender clothes and hair to character defaults (`fashion_phial_test.go:158-220`) | `go test ./internal/game/ -run TestFashionPhialExpiryRestoresDefaultOutfit -count=1` |
+| `TestFashionPhialDirectionRestrictsPreset` | a phial for the opposite direction does not permit cross-gender clothes or hair (`fashion_phial_test.go:222-250`) | `go test ./internal/game/ -run TestFashionPhialDirectionRestrictsPreset -count=1` |
 | `TestKickSessionReleasesWorldInteractions` | `kickSession` releases the seat, broadcasts `SceneActionType_LEAVE`, sends 1010, and then closes the session (`inventory_test.go:298-350`) | `go test ./internal/game/ -run TestKickSessionReleasesWorldInteractions -count=1` |
 | `TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh` | for a weapon purchase, 1678 carries a real `instanceId`, and 1678 precedes 1680 (`shop_buy_reply_test.go:68-122`) | `go test ./internal/game/ -run TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh -count=1` |
 | `TestShopBuyReplyUsesFirstBuyPool` | the first-purchase reply's `poolId` matches the first-buy pool that actually delivered the items (`shop_buy_reply_test.go:127-160`) | `go test ./internal/game/ -run TestShopBuyReplyUsesFirstBuyPool -count=1` |

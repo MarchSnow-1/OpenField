@@ -42,7 +42,7 @@ go run ./cmd/ofpack -descriptors ./net_descriptors.bin -rows ./rows -source-vers
 
 ```
 magic           4 bytes    fixed to "OFPD"
-format version   varbytes   semantic version, this build writes 1.2.0
+format version   varbytes   semantic version, this build writes 1.3.0
 source version   varbytes   data source version
 producer version varbytes   the producing tool version
 section count    uint16     number of following section entries
@@ -60,7 +60,7 @@ Conventions:
 - A `JSON row set` payload is an object of name to row array, where each row maps field name to value
 - The `tables` section keys look like `Table.Sheet`, for example `Item.Item`
 - The reader skips unknown section names and unknown section types, and unknown row fields are ignored as well
-- The reader accepts versions at or above 1.2.0 within the same major, and rejects another major
+- The reader accepts versions at or above 1.3.0 within the same major, and rejects another major
 
 ## Version policy
 

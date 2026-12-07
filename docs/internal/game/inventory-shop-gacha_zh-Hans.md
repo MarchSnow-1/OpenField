@@ -50,6 +50,7 @@
 | 商店已购次数 | `shop` | `buy_counts_json` | `map[string]uint32` JSON，永久货架键为 `shop:grid`，周期货架键追加 `d`/`w`/`m` 周期标识 | `loadShopBuyCounts` / `saveShopBuyCounts` | `shop.go:21-24`、`shop.go:66-150` |
 | 卡池进度 | `gacha` | `state_v2_json` | `[]GachaBannerState` JSON，读入后按 `GachaID` 建索引 | `loadGachaStates` / `saveGachaStates` | `gacha.go:21-22`、`gacha.go:109-142` |
 | 抽卡历史 | `gacha` | `history_json` | `[]GachaRecordEntry` JSON，保存时截断到末尾 500 条 | `loadGachaHistory` / `saveGachaHistory` | `gacha.go:23`、`gacha.go:144-169` |
+| 跨性别时装药水 | `buffs` | `cross_gender_fashion_json` | `fashionPhialState` JSON，`Buffs[]` 含 `itemId`、`buffId`、`targetSex`、`expiresAt` 毫秒时间戳 | `loadFashionPhialBuffs` / `saveFashionPhialBuffsLocked` | `fashion_phial.go:20-39` |
 
 `shopCountKey(shopID, gridID, period)` 对永久货架返回 `fmt.Sprintf("%d:%d", shopID, gridID)`，周期货架追加 `shopPeriodKey` 生成的服务端日历键；读取旧版无周期键时迁入当前周期并立即落库，下一个周期不再命中旧计数（`shop.go:26-54`、`shop.go:66-115`）
 
@@ -87,6 +88,7 @@
 | 1400 | PackNotice | 服务端→客户端 | `pushPackNoticeItems` / `GrantItem` / `ConsumeItem`（`inventory.go:764-777`、`inventory.go:691-696`、`inventory.go:635-642`） | `items:ItemDetail[]` 每帧最多 250 件，`tempPackMaxSize` 固定为 `50` |
 | 1959 | ItemUseReq | 客户端→服务端 | `e.handleItemUse(sess, pkt)`（`engine.go:760`） | `itemId:uint32`、`num:uint32`，`num == 0` 按 1 处理；`chooseItemId:uint32`（`inventory.go:895-900`） |
 | 1960 | ItemUseRsp | 服务端→客户端 | `handleItemUse`（`inventory.go:909-941`） | `status:enum`、`items:ItemDetail[]` |
+| 1880 | PlayerBuffNotice | 服务端→客户端 | `notifyFashionPhialUpdate` / `expireFashionPhials`（`fashion_phial.go:257-279`、`fashion_phial.go:434-446`） | `status:enum`、`player_buffs:PlayerBuff[]`，`GLOBAL` 条目的 `buffLst[]` 含 `buffId:uint32` 与 `endTime:int64` Unix 秒 |
 | 1010 | PlayerOfflineRsp | 服务端→客户端 | `kickSession`（`inventory.go:82-85`） | `status:StatusCode_OK`、`reason:string` |
 | 1202 | ChangeSceneChannelRsp | 服务端→客户端 | `TeleportPlayer`（`inventory.go:1187-1192`） | `scene_id:uint32`、`channel_id:uint32`、`channel_label:uint32` |
 | 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | `scenes.BroadcastSceneAction`（`scene.go:648`，由 `inventory.go:79-81`、`inventory.go:1175-1177` 调用） | `data[].serverData[].action_type` 为 `SceneActionType_LEAVE` |
@@ -145,6 +147,7 @@
 | `Shop.Pool` | 行 `ID`，子字段 `Items[].Index` | `ShopPools[poolID]`，由 `shopPoolIndex` 与 `FindShopPoolItem` 取 `ItemID`、`Price`、`CurrencyID`、`AddItemID`，`Price == 0` 视为免费（`shop.go:189-205`、`shop.go:313`、`shop.go:358-365`） | 池或序号无匹配时 1678 回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`shop.go:290-294`、`shop.go:358-363`） |
 | `GlobalConfig.Config` | 字段 `Key` | `GlobalInts(key)` 读 `Gacha_Poster_Quality{q}_Reward` 等附加奖励（`gamedata/gamedata.go:1217-1227`、`gamedata/gamedata.go:1199-1215`、`gacha.go:267-276`） | 键缺失、值不是恰好 2 个正整数或超 `uint32` 范围时回退内置默认值（`gacha.go:267-275`、`gacha_bonus_test.go:125-153`） |
 | `Item.Item` | 道具 `ID` | `ItemTagForID` 决定 1400 的 oneof 分支和登录推送过滤（`inventory.go:313`、`inventory.go:544`、`inventory.go:819`、`gacha.go:498`、`gamedata/gamedata.go:783`） | `e.tables == nil` 时 tag 为空走 `baseItem` 分支（`inventory.go:311-315`、`inventory.go:389-394`），`itemDetailPushSafe` 返回 false（`inventory.go:816-818`） |
+| `GlobalBuff.GlobalBuff` | 全局 Buff `ID` | 按 `NewGlobalBuffDefineType` 定位换装 Buff：`FashionBecomeFemale(1)` 为 481、`FashionBecomeMale(2)` 为 491（`gamedata/fashion_phial.go:131-152`、`gamedata/fashion_phial.go:74-129`） | 表缺失时按客户端真实编号 481/491 兜底；两个定义都缺失时该药水不生效（`gamedata/fashion_phial.go:39-43`、`gamedata/fashion_phial.go:104-114`） |
 | `Character.Character` | 角色 `ID` | `Characters` 用于角色解锁、自选白名单与满星判定（`inventory.go:468`、`inventory.go:676`、`gacha.go:299-306`、`gacha.go:345-351`） | 角色键未命中时 `gachaLegalItems` 直接使用 `charID` 作为道具 ID（`gacha.go:349-351`），`gachaCharacterIsFullStar` 返回 false（`gacha.go:305-307`） |
 | `Character.LevelRule` | 角色 `ID` | `charStarCost` 取星级上限（`characters.go:824`、`gamedata/gamedata.go:1940-1960`） | `maxStar == 0` 时 `gachaCharacterIsFullStar` 返回 false（`gacha.go:312-314`） |
 | `Weapon.Weapon`、`Armor.Armor`、`Poster.Poster`、`Inscription.Inscription`、`Treasure.Treasure`、`Pet.Pet` | 配置主键或 `ItemID` | `itemDetailWeaponID` 等解析详情，`itemDetailPushSafe` 过滤依赖实例的标签（`inventory.go:407-529`、`inventory.go:815-825`） | 解析失败时记录日志并只回 `mainItem`（`inventory.go:336-388`） |
@@ -240,6 +243,14 @@ graph TD
 
 满额自选的白名单取 `OptionalPoolID`，未配置时退化为 `BigGuaranteePoolID` 与 `CharacterID1/2/3` 对应道具；UP 选择只取后者（`gacha.go:316-354`）
 
+### 5.5 跨性别时装药水
+
+跨性别药水按 `Item.Item.NewBagItemTag == 29` 与名称族通用识别，名称族给出目标性别，时长从本地化名称括号中的天数解析，1/3/7/15/30 天档位共用同一套逻辑（`gamedata/fashion_phial.go:74-129`）
+
+1959 扣道具后按目标性别从 `GlobalBuff` 表取 `491`（FashionBecomeMale）或 `481`（FashionBecomeFemale），把 `itemId`、`buffId`、`targetSex` 与毫秒 `expiresAt` 写入 `buffs/cross_gender_fashion_json`，随后推送 1880；登录 1006 从同一状态重建 `player_buffs`，1016 通过 `globalBuffIds` 同步；加载旧存档时按 `ItemID` 重新解析真实 `buffId`，把历史 495 迁移为 491（`inventory.go:939-951`、`engine.go:1415`、`engine.go:1623-1625`、`fashion_phial.go:75-93`）
+
+对应方向的药水生效期间 `fashionPresetAllowed` 放行该目标性别的服装与发型，未生效时 1657 保存请求返回 `StatusCode_CFG_NOT_FOUND`；到期扫描移除存档条目，并把预设中不再允许的异性服装与发型恢复为角色默认值（`characters.go:1264-1272`、`fashion_phial.go:208-317`）
+
 ## 6. 并发、锁顺序与不变量
 
 | 锁对象 | 保护内容 | 获取位置 | 说明 |
@@ -271,6 +282,9 @@ graph TD
 | --- | --- | --- |
 | `TestItemUseRejectsIllegalChooseItem` | 非候选池的 `chooseItemId` 被 1960 拒绝，箱子与非法奖励余额均不变（`inventory_test.go:203-239`） | `go test ./internal/game/ -run TestItemUseRejectsIllegalChooseItem -count=1` |
 | `TestItemUseInsufficientBalanceRejected` | 余额不足时 1959 不发货并返回 `StatusCode_ITEM_NOT_ENOUGH`（`inventory_test.go:244-261`） | `go test ./internal/game/ -run TestItemUseInsufficientBalanceRejected -count=1` |
+| `TestFashionPhialUsePersistsAndRestoresOnLogin` | 使用 Roseheart 后扣道具、写药水状态、推 1880、1016 带 `globalBuffIds`，并在重登 1006 恢复生效状态（`fashion_phial_test.go:61-136`） | `go test ./internal/game/ -run TestFashionPhialUsePersistsAndRestoresOnLogin -count=1` |
+| `TestFashionPhialExpiryRestoresDefaultOutfit` | 到期后移除药水、清空 `player_buffs` 并把异性服装与发型恢复为角色默认值（`fashion_phial_test.go:158-220`） | `go test ./internal/game/ -run TestFashionPhialExpiryRestoresDefaultOutfit -count=1` |
+| `TestFashionPhialDirectionRestrictsPreset` | 相反方向药水不会放行异性服装与发型（`fashion_phial_test.go:222-250`） | `go test ./internal/game/ -run TestFashionPhialDirectionRestrictsPreset -count=1` |
 | `TestKickSessionReleasesWorldInteractions` | `kickSession` 释放座位、广播 `SceneActionType_LEAVE`、下发 1010 后关闭会话（`inventory_test.go:298-350`） | `go test ./internal/game/ -run TestKickSessionReleasesWorldInteractions -count=1` |
 | `TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh` | 武器购买的 1678 带真实 `instanceId`，且 1678 先于 1680（`shop_buy_reply_test.go:68-122`） | `go test ./internal/game/ -run TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh -count=1` |
 | `TestShopBuyReplyUsesFirstBuyPool` | 首购回包的 `poolId` 与真正发货的首购池一致（`shop_buy_reply_test.go:127-160`） | `go test ./internal/game/ -run TestShopBuyReplyUsesFirstBuyPool -count=1` |

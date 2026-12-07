@@ -42,7 +42,7 @@ go run ./cmd/ofpack -descriptors ./net_descriptors.bin -rows ./rows -source-vers
 
 ```
 魔数           4 字节      固定为 "OFPD"
-格式版本       变长字符串   语义化版本，本构建写入 1.2.0
+格式版本       变长字符串   语义化版本，本构建写入 1.3.0
 来源版本       变长字符串   数据来源版本
 生产者版本     变长字符串   生成容器的工具版本
 段数量         uint16      后续段条目个数
@@ -60,7 +60,7 @@ go run ./cmd/ofpack -descriptors ./net_descriptors.bin -rows ./rows -source-vers
 - `JSON 行集`载荷是「名字 → 行数组」的对象，每行是「字段名 → 值」的对象
 - `tables` 段的键是 `表名.子表名`，例如 `Item.Item`
 - 读取端跳过未知段名与未知段类型，行内未知字段同样忽略
-- 读取端接受同主版本内不低于 1.2.0 的版本，主版本不同则拒绝
+- 读取端接受同主版本内不低于 1.3.0 的版本，主版本不同则拒绝
 
 ## 版本策略
 
