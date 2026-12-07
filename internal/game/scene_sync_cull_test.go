@@ -352,3 +352,32 @@ func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
 		t.Fatalf("unexpected English startup message: %q", en)
 	}
 }
+
+// TestSceneLeaveIgnoresForeignSessionWithSameID 验证同编号的外部或未认证会话（如 log-tcp 超时断开）不会误踢在线玩家或清空其 live 状态
+//
+// TestSceneLeaveIgnoresForeignSessionWithSameID verifies that a foreign or unauthenticated session (such as a timed-out log-tcp connection) sharing the same ID never evicts an active player or clears its live state
+func TestSceneLeaveIgnoresForeignSessionWithSameID(t *testing.T) {
+	sm := NewSceneManager()
+	gameSess := newSceneCullTestSession(t, 1, 1000001)
+	peerSess := newSceneCullTestSession(t, 2, 1000002)
+
+	sm.Join(gameSess, 9999, 1)
+	sm.Join(peerSess, 9999, 1)
+	sm.UpdateLiveState(gameSess.ID(), ScenePos{X: 2450, Z: 930}, true, SceneRot{}, false, 101001, nil)
+	sm.UpdateLiveState(peerSess.ID(), ScenePos{X: 2460, Z: 1000}, true, SceneRot{}, false, 101001, nil)
+
+	// 模拟同编号的 log-tcp 未认证会话（默认 Location 为 9999/1，pid=0）触发 Leave
+	// Simulate an unauthenticated log-tcp session with the same ID (default location 9999/1, pid=0) calling Leave
+	foreignSess := newSceneCullTestSession(t, 1, 0)
+	if peers := sm.Leave(foreignSess); len(peers) != 0 {
+		t.Fatalf("foreign Leave returned %d peers, want 0", len(peers))
+	}
+
+	if peers := sm.Peers(9999, 1, 0); len(peers) != 2 {
+		t.Fatalf("channel peers = %d after foreign Leave, want 2", len(peers))
+	}
+	st, ok := sm.GetLiveState(gameSess.ID())
+	if !ok || !st.HasPos || st.Pos.X != 2450 || st.Pos.Z != 930 {
+		t.Fatalf("active session live state was corrupted by foreign Leave: ok=%v st=%+v", ok, st)
+	}
+}

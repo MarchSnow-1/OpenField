@@ -472,7 +472,7 @@ func (e *Engine) OnDisconnect(sess *netx.Session) {
 	if isCurrent && !rejected {
 		e.worldInteract.ReleasePlayer(e, sceneID, channelID, pid)
 	}
-	if !rejected {
+	if !rejected && pid != 0 {
 		peers := e.scenes.Leave(sess)
 		e.scenes.BroadcastSceneAction(peers, pid, []map[string]any{
 			{"action_type": "SceneActionType_LEAVE"},

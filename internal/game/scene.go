@@ -207,12 +207,25 @@ func (m *SceneManager) Join(sess *netx.Session, sceneID, channelID uint32) []*ne
 //
 // Leave removes sess from its current scene channel, clears its cached transform, and returns the remaining peer sessions
 func (m *SceneManager) Leave(sess *netx.Session) []*netx.Session {
+	if sess == nil {
+		return nil
+	}
 	sceneID, channelID := sess.Location()
 	pid, _ := sess.PlayerInfo()
 	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	bucket, ok := m.channels[key]
+	if !ok {
+		return nil
+	}
+	// 仅当频道桶内登记的正是当前会话实例时才执行移出与清理，防止未入频或外部会话误踢在线玩家
+	//
+	// Only remove and clean up when the bucket holds this exact session instance, preventing unjoined or foreign sessions from evicting an active player
+	if existing, exists := bucket[sess.ID()]; !exists || existing != sess {
+		return nil
+	}
 	delete(m.live, sess.ID())
 	if pid != 0 {
 		if chQueue, ok := m.pendingSync[key]; ok {
@@ -221,10 +234,6 @@ func (m *SceneManager) Leave(sess *netx.Session) []*netx.Session {
 				delete(m.pendingSync, key)
 			}
 		}
-	}
-	bucket, ok := m.channels[key]
-	if !ok {
-		return nil
 	}
 	delete(bucket, sess.ID())
 	m.clearKeptActionStatusLocked(key, pid)
