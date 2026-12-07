@@ -80,7 +80,9 @@ OpenField does not bundle protocol data and refuses to start without an external
 3. Place `tables.ofpd` in the OpenField working directory, or specify a custom path; lookup priority is `-tables` > `server.tables_path` (`configs/config.yaml`) > `./tables.ofpd`
 
 > [!NOTE]
-> This build is based on OFPD `v1.2.0` and supports all container versions `>= v1.2.0` and `< v2.0.0`; see [protocoldata/README_en-US.md](protocoldata/README_en-US.md) for format details and generic packing with `cmd/ofpack`
+> Check the corresponding [Release](https://github.com/MarchSnow-1/OpenField/releases) notes for the required OFPD version
+>
+> If building from source, see `ContainerFormat` in [protocoldata/protocoldata.go](protocoldata/protocoldata.go#L51); format details and `cmd/ofpack` usage are in [protocoldata/README_en-US.md](protocoldata/README_en-US.md)
 
 ### 1. Launch
 
