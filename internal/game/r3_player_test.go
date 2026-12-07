@@ -140,7 +140,10 @@ func TestR3CharacterAndAbilityNoticesReachClient(t *testing.T) {
 		t.Fatalf("1044 charLevels missing: %v", charExp)
 	}
 	info, ok := levels[0].(map[string]any)
-	if !ok || info["characterId"] == nil || info["level"] == nil || info["exp"] == nil {
+	// proto3 省略零值，升级后余量经验为 0 时 exp 字段不会出现，因此只要求等级与角色编号存在
+	//
+	// proto3 omits zero values, so a zero remainder leaves no exp field; only the character ID and level must be present
+	if !ok || info["characterId"] == nil || info["level"] == nil {
 		t.Fatalf("1044 CharacterLevelInfo fields missing: %v", levels[0])
 	}
 

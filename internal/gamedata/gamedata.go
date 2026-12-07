@@ -64,6 +64,7 @@ type CharacterDef struct {
 	Name               string
 	ItemID             uint32
 	RuleID             uint32
+	GrowthLevelID      uint32
 	HatID              uint32
 	HairID             uint32
 	ClothID            uint32
@@ -418,6 +419,20 @@ type Tables struct {
 	// Astral Key node rewards are indexed by a composite page and box key, with RewardItem describing each entry
 	LaplaceTreeNodes map[LaplaceTreeNode][]RewardItem
 
+	// 角色等级经验表按 GrowthLevelID 与等级两级索引，值来自 Character.Level 的 LevelInfo 子行
+	// NeedExp 是升到下一级所需的单级经验，ExpToCoin 是客户端自动选书时换算金币消耗的比例
+	//
+	// The character level table is indexed by GrowthLevelID and then by level, from the LevelInfo subrows of Character.Level
+	// NeedExp is the experience needed to advance one level, and ExpToCoin is the ratio the client uses to budget auto book selection against coins
+	CharacterLevels map[uint32]map[uint32]CharacterLevelInfo
+
+	// 角色经验书档位按 nums 下标顺序保存，顺序与单本经验都取自 GlobalConfig 与 Item.Item
+	// 下标 i 对应请求 nums[i]，Exp 是该档经验书单本提供的经验
+	//
+	// Character experience book tiers follow the nums index order, with both order and per-book experience from GlobalConfig and Item.Item
+	// Index i corresponds to request nums[i], and Exp is the experience one book of that tier provides
+	CharacterExpBooks []CharacterExpBook
+
 	GlobalConfig             map[string]string
 	BattlePasses             map[uint32]*BattlePassDef
 	TeamModes                map[uint32]*TeamModeDef
@@ -552,6 +567,27 @@ type AchieveQuestGroupInfoEntry struct {
 	RewardID           uint32
 }
 
+// CharacterLevelInfo 描述 Character.Level 中单个等级的经验需求与金币换算比例
+// NeedExp 是升到下一级所需的单级经验，ExpToCoin 是每点经验换算的金币消耗比例
+//
+// CharacterLevelInfo describes the experience requirement and coin ratio of one level row in Character.Level
+// NeedExp is the experience needed to advance one level, and ExpToCoin is the coin cost ratio per experience point
+type CharacterLevelInfo struct {
+	Level    uint32
+	NeedExp  uint32
+	ExpToCoin float64
+}
+
+// CharacterExpBook 描述一档角色经验书：ItemID 是道具编号，Exp 是单本提供的经验
+// 档位顺序来自 GlobalConfig 的 CharacterLevelUpNeedItem，单本经验来自 Item.Item 的 RelateID
+//
+// CharacterExpBook describes one experience book tier: ItemID is the item number and Exp is the experience one book provides
+// The tier order comes from CharacterLevelUpNeedItem in GlobalConfig, and the per-book experience comes from RelateID in Item.Item
+type CharacterExpBook struct {
+	ItemID uint32
+	Exp    uint32
+}
+
 // AchieveQuestGroupDef 描述 AchieveQuest.AchieveQuestGroup 中的一组成就条目
 //
 // AchieveQuestGroupDef describes one achievement group row from AchieveQuest.AchieveQuestGroup
@@ -614,6 +650,7 @@ func Empty() *Tables {
 		BadgeNodes:               make(map[uint32]map[uint32]BadgeNodeDef),
 		BadgeAchieveItem:         make(map[uint32]uint32),
 		AbilityLevels:            make(map[uint32]map[uint32]AbilityLevelDef),
+		CharacterLevels:          make(map[uint32]map[uint32]CharacterLevelInfo),
 		GlobalConfig:             make(map[string]string),
 		BattlePasses:             make(map[uint32]*BattlePassDef),
 		TeamModes:                make(map[uint32]*TeamModeDef),
@@ -703,6 +740,11 @@ func (t *Tables) warm() {
 	t.loadAreas()
 	t.buildLaplaceTreeNodes()
 	t.loadGlobalConfig()
+	// 等级表与经验书档位依赖 Item 索引与 GlobalConfig，放在两者加载之后
+	//
+	// The level sheet and experience book tiers depend on the Item index and GlobalConfig, so they load after both
+	t.loadCharacterLevels()
+	t.loadCharacterExpBooks()
 	t.loadBattlePasses()
 	t.loadTeamModes()
 	t.loadTreasureBoxes()
@@ -893,6 +935,7 @@ func (t *Tables) loadCharacters() {
 			ID:                 uint32(id),
 			ItemID:             uint32(getInt32(row, "ItemID")),
 			RuleID:             uint32(getInt32(row, "RuleID")),
+			GrowthLevelID:      uint32(getInt32(row, "GrowthLevelID")),
 			HatID:              uint32(getInt32(row, "HatID")),
 			HairID:             uint32(getInt32(row, "HairID")),
 			ClothID:            uint32(getInt32(row, "ClothID")),
@@ -2089,6 +2132,117 @@ func (t *Tables) InitialMaxLevel(charID uint32) uint32 {
 		return 0
 	}
 	return tiers[0].TopLevel
+}
+
+// CharacterLevelInfo 返回角色在指定等级的经验配置，等级行缺失时返回 false
+// 角色的等级表由 Character.Character 的 GrowthLevelID 决定，与客户端 GetCharacterLevelInfo 的取表方式一致
+//
+// CharacterLevelInfo returns the experience configuration of a character at one level, reporting false when the level row is missing
+// A character's level sheet comes from GrowthLevelID in Character.Character, matching how the client GetCharacterLevelInfo picks the sheet
+func (t *Tables) CharacterLevelInfo(charID, level uint32) (CharacterLevelInfo, bool) {
+	if t == nil || level == 0 {
+		return CharacterLevelInfo{}, false
+	}
+	growthLevelID := t.characterGrowthLevelID(charID)
+	if growthLevelID == 0 {
+		return CharacterLevelInfo{}, false
+	}
+	info, ok := t.CharacterLevels[growthLevelID][level]
+	return info, ok
+}
+
+// CharacterMaxLevel 返回角色等级表中的最高等级，无等级表时返回 0
+//
+// CharacterMaxLevel returns the highest level in the character's level sheet, or 0 when the sheet is absent
+func (t *Tables) CharacterMaxLevel(charID uint32) uint32 {
+	if t == nil {
+		return 0
+	}
+	growthLevelID := t.characterGrowthLevelID(charID)
+	if growthLevelID == 0 {
+		return 0
+	}
+	var top uint32
+	for level := range t.CharacterLevels[growthLevelID] {
+		if level > top {
+			top = level
+		}
+	}
+	return top
+}
+
+// characterGrowthLevelID 返回角色使用的等级表编号，角色行缺失时回退到 1 号表
+//
+// characterGrowthLevelID returns the level sheet a character uses, falling back to sheet 1 when the character row is absent
+func (t *Tables) characterGrowthLevelID(charID uint32) uint32 {
+	if def, ok := t.Characters[charID]; ok && def.GrowthLevelID != 0 {
+		return def.GrowthLevelID
+	}
+	// 角色行缺失时按 1 号表兜底，客户端对未知角色也不会取到空表
+	//
+	// Fall back to sheet 1 when the character row is absent, so an unknown character still resolves a sheet like the client does
+	if _, ok := t.CharacterLevels[1]; ok {
+		return 1
+	}
+	return 0
+}
+
+func (t *Tables) loadCharacterLevels() {
+	rows, err := t.LoadSheet("Character", "Level")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		levels := make(map[uint32]CharacterLevelInfo)
+		for _, sub := range t.listField(row, "LevelInfo") {
+			level := uint32(getInt32(sub, "Level"))
+			if level == 0 {
+				continue
+			}
+			levels[level] = CharacterLevelInfo{
+				Level:     level,
+				NeedExp:   uint32(getInt32(sub, "NeedExp")),
+				ExpToCoin: getFloat(sub, "ExpToCoin"),
+			}
+		}
+		if len(levels) > 0 {
+			t.CharacterLevels[uint32(id)] = levels
+		}
+	}
+}
+
+// loadCharacterExpBooks 按 CharacterLevelUpNeedItem 的顺序建立经验书档位索引
+// 每档的单本经验取自 Item.Item 的 RelateID，缺少该配置或道具行时跳过该档，保持下标顺序稳定
+//
+// loadCharacterExpBooks builds the experience book tier index in CharacterLevelUpNeedItem order
+// Each tier takes its per-book experience from RelateID in Item.Item, and a tier is skipped when that config or item row is missing while the index order stays stable
+func (t *Tables) loadCharacterExpBooks() {
+	ids := t.GlobalInts("CharacterLevelUpNeedItem")
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := t.LoadSheet("Item", "Item")
+	if err != nil {
+		return
+	}
+	books := make([]CharacterExpBook, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			books = append(books, CharacterExpBook{})
+			continue
+		}
+		book := CharacterExpBook{ItemID: uint32(id)}
+		if row, ok := rows[int32(id)]; ok {
+			if exp := getInt32(row, "RelateID"); exp > 0 {
+				book.Exp = uint32(exp)
+			}
+		}
+		books = append(books, book)
+	}
+	t.CharacterExpBooks = books
 }
 
 func (t *Tables) loadLevelRules() {
