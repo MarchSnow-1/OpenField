@@ -29,6 +29,11 @@ const (
 	//
 	// The voice playback mutex window is three seconds
 	voicePlaybackDurationMillis int64 = 3000
+
+	// challengeStarMigrationVersion 是挑战星级迁移的规则版本，重算口径变化时递增即可在下次登录重跑
+	//
+	// challengeStarMigrationVersion is the rule version of the challenge star migration, and a bump re-runs it on the next login after the rule changes
+	challengeStarMigrationVersion uint32 = 1
 )
 
 // riddleConfigRewards 按谜题 ID 从 Riddle 表读取奖励池 ID
@@ -123,6 +128,10 @@ type WorldExtState struct {
 	DungeonTaskClaimed      map[uint32]bool   `json:"dungeon_task_claimed"`
 	DungeonStarClaimed      map[uint32]bool   `json:"dungeon_star_claimed"`
 	ChallengeRewarded       map[uint32]bool   `json:"challenge_rewarded"`
+	// ChallengeStarVersion 记录已执行的挑战星级迁移版本，低于常量时在登录读档时重算
+	//
+	// ChallengeStarVersion records the applied challenge star migration version and is recomputed on login while it stays below the constant
+	ChallengeStarVersion uint32 `json:"challenge_star_version"`
 }
 
 func (e *Engine) loadWorldExt(pid uint32) WorldExtState {
@@ -287,10 +296,10 @@ func (e *Engine) configStarTimers(pkg, sheet string, id uint32, source string) (
 	return uint32(t1), uint32(t2), uint32(t3), true
 }
 
-// starFromTimers 按用时与三档秒级阈值计算一星到三星，慢于最宽松阈值仍保留一星
+// starFromTimers 按用时与三档阈值计算一星到三星，用时与阈值必须使用同一单位，慢于最宽松阈值仍保留一星
 // 没有用时或阈值不可用时回退三星，让缺少配置的存档保持旧结果
 //
-// starFromTimers maps elapsed seconds against three descending thresholds to one through three stars, keeping one star beyond the loosest threshold
+// starFromTimers maps elapsed time against three descending thresholds to one through three stars, requiring the same unit on both sides, and keeps one star beyond the loosest threshold
 // Missing elapsed time or unusable thresholds fall back to three stars so archives without config keep the previous result
 func starFromTimers(useTime uint32, t1, t2, t3 uint32) uint32 {
 	if useTime == 0 || t1 == 0 || t2 == 0 || t3 == 0 {
@@ -306,26 +315,54 @@ func starFromTimers(useTime uint32, t1, t2, t3 uint32) uint32 {
 	}
 }
 
-// challengeStar 按 Challenge 表的三星用时门槛和本次请求用时计算挑战星级
-// 表、行或用时缺失时回退三星，与旧行为保持一致
+// secondsToMillis 把秒级阈值换算为毫秒，超出 uint32 表示范围时饱和到最大值
+// 饱和只发生在阈值大于约 49 天时，此时任何毫秒用时都低于最宽松档，星级仍为三星
 //
-// challengeStar derives the challenge star from the three time thresholds in the Challenge table and the request elapsed time
-// Missing table, row, or elapsed time falls back to three stars to keep the previous result
-func (e *Engine) challengeStar(cid, useTime uint32) uint32 {
-	if e.tables == nil || cid == 0 {
-		return 3
+// secondsToMillis converts a second-based threshold to milliseconds and saturates at the uint32 maximum
+// Saturation only happens for thresholds beyond roughly 49 days, where every millisecond elapsed time stays under the loosest tier and the star remains three
+func secondsToMillis(seconds uint32) uint32 {
+	if uint64(seconds)*1000 > uint64(^uint32(0)) {
+		return ^uint32(0)
+	}
+	return seconds * 1000
+}
+
+// challengeStarFromBest 按毫秒最佳用时与 Challenge 表阈值重算挑战星级，第二个返回值报告配置是否可用
+// 用时为零、表或行缺失、阈值非法时返回 false，调用方据此保留原值而不是套用三星回退
+//
+// challengeStarFromBest recomputes the challenge star from the millisecond best time and Challenge thresholds, reporting whether config was usable
+// Zero elapsed time, a missing table or row, or invalid thresholds return false so callers keep the stored value instead of applying the three-star fallback
+func (e *Engine) challengeStarFromBest(cid, useTime uint32) (uint32, bool) {
+	if e.tables == nil || cid == 0 || useTime == 0 {
+		return 0, false
 	}
 	t1, t2, t3, ok := e.configStarTimers("Challenge", "Challenge", cid, "challenge")
 	if !ok {
-		return 3
+		return 0, false
 	}
-	return starFromTimers(useTime, t1, t2, t3)
+	return starFromTimers(useTime, secondsToMillis(t1), secondsToMillis(t2), secondsToMillis(t3)), true
+}
+
+// challengeStar 按 Challenge 表的三星用时门槛和本次请求用时计算挑战星级
+// 客户端上报的 useTime 为毫秒而表中 StarTimer1/2/3 为秒，因此先把阈值换算成毫秒再比较，与客户端 get_Star 的判定一致
+// 表、行或用时缺失时回退三星，与旧行为保持一致
+//
+// challengeStar derives the challenge star from the three time thresholds in the Challenge table and the request elapsed time
+// The client reports useTime in milliseconds while StarTimer1/2/3 are seconds, so the thresholds are converted to milliseconds first, matching the client get_Star rule
+// Missing table, row, or elapsed time falls back to three stars to keep the previous result
+func (e *Engine) challengeStar(cid, useTime uint32) uint32 {
+	if star, ok := e.challengeStarFromBest(cid, useTime); ok {
+		return star
+	}
+	return 3
 }
 
 // dungeonStar 按 Dungeon 表的三星用时门槛和副本实际耗时计算星级
+// 调用方传入的 consumeTime 为整数秒，与表中的秒级阈值同单位，因此这里不换算
 // 超过 uint32 表示范围的耗时按最慢一星处理，无有效配置时回退三星
 //
 // dungeonStar derives the dungeon star from the three time thresholds in the Dungeon table and the measured elapsed time
+// The caller passes consumeTime as whole seconds, matching the second-based thresholds in the table, so no conversion happens here
 // Elapsed time beyond the uint32 range is treated as the slowest one-star result, while unusable config falls back to three stars
 func (e *Engine) dungeonStar(did uint32, consumeTime uint64) uint32 {
 	if e.tables == nil || did == 0 {
@@ -339,6 +376,49 @@ func (e *Engine) dungeonStar(did uint32, consumeTime uint64) uint32 {
 		return 1
 	}
 	return starFromTimers(uint32(consumeTime), t1, t2, t3)
+}
+
+// migrateChallengeStarsOnLogin 在登录读档时按毫秒最佳用时重算挑战星级，只提升不降低
+// 旧版本把毫秒用时与秒级阈值比较，存档星级可能偏低；同一字段在用时为零或阈值缺失时也写入过三星回退，因此不能用覆盖
+// 版本号达到常量后直接跳过，重复登录或存档回滚都只会再执行同一确定性计算，阈值口径变化时递增常量即可重跑
+//
+// migrateChallengeStarsOnLogin recomputes challenge stars from millisecond best times on login and only raises them
+// Older builds compared millisecond elapsed time with second thresholds, so stored stars may be too low; the same field also received the three-star fallback for zero time or missing config, so overwriting is unsafe
+// It skips once the stored version reaches the constant, and repeated logins or archive rollbacks only re-run the same deterministic computation, while a constant bump re-runs it after threshold changes
+func (e *Engine) migrateChallengeStarsOnLogin(pid uint32) {
+	if pid == 0 || e.store == nil {
+		return
+	}
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	st := e.loadWorldExt(pid)
+	if st.ChallengeStarVersion >= challengeStarMigrationVersion {
+		return
+	}
+	ids := make([]uint32, 0, len(st.ChallengeBestTimes))
+	for cid, useTime := range st.ChallengeBestTimes {
+		if useTime > 0 {
+			ids = append(ids, cid)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	raised := 0
+	for _, cid := range ids {
+		star, ok := e.challengeStarFromBest(cid, st.ChallengeBestTimes[cid])
+		if !ok {
+			continue
+		}
+		prev := st.ChallengeStars[cid]
+		if prev >= star {
+			continue
+		}
+		st.ChallengeStars[cid] = star
+		raised++
+		log.Printf("[game] migrate challenge star pid=%d id=%d use_ms=%d star=%d -> %d", pid, cid, st.ChallengeBestTimes[cid], prev, star)
+	}
+	st.ChallengeStarVersion = challengeStarMigrationVersion
+	e.saveWorldExt(pid, st)
+	log.Printf("[game] migrate challenge stars pid=%d version=%d raised=%d", pid, challengeStarMigrationVersion, raised)
 }
 
 // inscriptionConfigLevels 从 Inscription.Inscription.InscriptionGroupInfo 读取铭文配置的全部等级并升序返回

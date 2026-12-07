@@ -16,7 +16,7 @@ The header comment of `engine.go` defines this module as the v0.1.0 game busines
 | Heartbeat, voluntary logout, and log authentication | 1007/1008, 1009/1010, 2201/2202 | `engine.go:1708`, `engine.go:1721`, `engine.go:2409` |
 | Scene sync cadence | `runSceneSyncLoop` merges 1203 records into 1206; 1208/1352 perform periodic time alignment | `engine.go:171-255`, `engine.go:2593`, `engine.go:2660` |
 | Fallback for unrouted requests | Replies with a minimal `StatusCode_OK` only for messages whose names end in `Req` and whose adjacent `Rsp` exists | `engine.go:1039-1050`, `protocol/registry.go:340-352` |
-| Login self-check and automatic repair | `repairPlayerDataOnLogin` corrects abnormal channels, weapon preset references, and world_ext residue before 1006 assembly | `engine.go:1338`, `player_selfheal.go:41` |
+| Login self-check and automatic repair | `repairPlayerDataOnLogin` corrects abnormal channels, weapon preset references, world_ext residue, and legacy challenge stars before 1006 assembly | `engine.go:1529`, `player_selfheal.go:41` |
 
 What this module explicitly does not handle:
 
@@ -545,15 +545,16 @@ Key chain for 1201 `ChangeSceneChannelReq`: parse `scene_id` / `channel_label` /
 
 ### 5.5 Login Self-Check and Automatic Repair
 
-Before assembling main data, 1005 calls `repairPlayerDataOnLogin`, which handles abnormal channels, detached weapon presets, and world_ext residue, with all three branches persisting only on an actual change (`engine.go:1338`, `player_selfheal.go:41`, `player_selfheal.go:180-192`):
+Before assembling main data, 1005 calls `repairPlayerDataOnLogin`, which handles abnormal channels, detached weapon presets, world_ext residue, and legacy challenge stars, with all four branches persisting only on an actual change (`engine.go:1529`, `player_selfheal.go:41`, `player_selfheal.go:180-183`):
 
 | Check | Trigger | Repair action | Persistence and log |
 | --- | --- | --- | --- |
 | Abnormal channel outside home scenes | `SceneID` is neither 100 nor 9999, and `ChannelID == pid` or `ChannelID > 1000` | `ChannelID` is reset to 1 | `SavePlayer` only on an actual change, logging `[game] repair login channel ...` (`player_selfheal.go:45-54`) |
 | Weapon preset detached from `wearer_id` | The active preset's `weapon` instance is missing, or that instance's `wearer_id` is not this character | The character's worn weapon instance is written into the preset first; without a worn weapon, an unclaimed instance no other character references is assigned to this character | The character roster or equipment bag is saved only on an actual change, logging `[game] repair login weapon ...` (`player_selfheal.go:120-173`) |
-| world_ext residue | Riddle or flag IDs absent from config, or a `gather_weapons` entry with value 0 | Drops missing riddle and flag IDs with their flag times and removes zero-valued gather weapons; with tables missing, only zero-valued gather weapons are cleaned | `saveWorldExt` only on an actual change, logging `[game] repair login world_ext ...` (`player_selfheal.go:192-231`, `world_combat_scene.go:43`) |
+| world_ext residue | Riddle or flag IDs absent from config, or a `gather_weapons` entry with value 0 | Drops missing riddle and flag IDs with their flag times and removes zero-valued gather weapons; with tables missing, only zero-valued gather weapons are cleaned | `saveWorldExt` only on an actual change, logging `[game] repair login world_ext ...` (`player_selfheal.go:193-233`, `world_combat_scene.go:43`) |
+| Legacy challenge stars | A positive millisecond best time in `ChallengeBestTimes`, and a stored `challenge_star_version` below `challengeStarMigrationVersion` | Recomputes the star from the `Challenge.Challenge` second thresholds converted to milliseconds, raising only and matching the max merge on Finish; entries with missing config or zero time are skipped | The version is written back with `saveWorldExt`, each raise logs `[game] migrate challenge star ...`, and the summary logs `[game] migrate challenge stars ...` (`combat_world_ext.go:388-422`, `player_selfheal.go:180-183`) |
 
-Guide scene 100 and Rota Plaza 9999 use the owner UID as the channel ID, so the channel check is skipped there (`player_selfheal.go:30-32`). The weapon check creates no equipment instances, and instances claimed by another character stay untouched (`player_selfheal.go:157-165`). The world_ext check keeps legally configured progress from other scenes, because filtering happens at 1016 assembly and the player can revisit that scene (`world_interact.go:1599`, `world_combat_scene.go:43`).
+Guide scene 100 and Rota Plaza 9999 use the owner UID as the channel ID, so the channel check is skipped there (`player_selfheal.go:30-32`). The weapon check creates no equipment instances, and instances claimed by another character stay untouched (`player_selfheal.go:157-165`). The world_ext check keeps legally configured progress from other scenes, because filtering happens at 1016 assembly and the player can revisit that scene (`world_interact.go:1599`, `world_combat_scene.go:43`). The legacy challenge star migration reads and writes under `invMu` and stops recomputing once the stored version reaches the constant (`combat_world_ext.go:392-393`).
 
 ## 6. Concurrency, Lock Ordering, and Invariants
 
@@ -619,6 +620,9 @@ Key tests in `engine_test.go`:
 | `TestChangeSceneChannelAppliesTeleport` | 1201's `pos` / `rot` take effect in 1016 after the channel switch | `engine_test.go:995-1025` |
 | `TestRepairPlayerDataOnLoginResetsAbnormalChannel` | Outside home scenes `channel_id == pid` or `> 1000` falls back to 1 and is persisted, while home scenes 100 / 9999 keep the owner channel | `player_selfheal_test.go:18-59` |
 | `TestRepairWorldExtSceneStateKeepsCrossSceneProgress` | Login repair keeps a scene 1001 riddle and a scene 4 flag, drops IDs absent from config and zero-valued gather weapons, and skips config-based cleanup with empty tables | `player_selfheal_test.go:223-290` |
+| `TestMigrateChallengeStarsOnLogin` | The login migration raises legacy stars from millisecond best times, keeps higher stale values and star-only entries, and never applies the three-star fallback for missing config | `combat_world_ext_test.go:1047` |
+| `TestMigrateChallengeStarsOnLoginIdempotent` | The login entry migrates once, and a version rollback followed by a recompute changes nothing because it takes the max | `combat_world_ext_test.go:1097` |
+| `TestMigrateChallengeStarsOnLoginConcurrent` | Concurrent migrations serialize on the same `invMu` and end with one consistent star and version | `combat_world_ext_test.go:1138` |
 
 Acceptance commands (run from the repository root):
 

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -282,11 +283,11 @@ func TestWorldExtChallengeRspFieldsSurviveStrictDecode(t *testing.T) {
 	}
 }
 
-// TestWorldExtChallengeStarFromConfig 验证 1322 按 Challenge.Challenge 的 StarTimer1/2/3 与本次用时计算星级
-// 挑战 205001 的三档门槛为 120/80/40 秒，慢于最宽松阈值仍保留一星，缺配置或缺用时回退三星
+// TestWorldExtChallengeStarFromConfig 验证 1322 按 Challenge.Challenge 的 StarTimer1/2/3 与毫秒用时计算星级
+// 挑战 205001 的三档门槛为 120/80/40 秒，用例用时按毫秒给出，慢于最宽松阈值仍保留一星，缺配置或缺用时回退三星
 //
-// TestWorldExtChallengeStarFromConfig verifies 1322 derives the star from Challenge.Challenge StarTimer1/2/3 and the reported elapsed time
-// Challenge 205001 uses 120/80/40 second thresholds, slower than the loosest keeps one star, and missing config or time falls back to three
+// TestWorldExtChallengeStarFromConfig verifies 1322 derives the star from Challenge.Challenge StarTimer1/2/3 and the millisecond elapsed time
+// Challenge 205001 uses 120/80/40 second thresholds while cases report milliseconds, slower than the loosest keeps one star, and missing config or time falls back to three
 func TestWorldExtChallengeStarFromConfig(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -294,12 +295,12 @@ func TestWorldExtChallengeStarFromConfig(t *testing.T) {
 		useTime  uint32
 		wantStar float64
 	}{
-		{"fast", 205001, 30, 3},
-		{"middle", 205001, 60, 2},
-		{"slow", 205001, 100, 1},
-		{"over-time", 205001, 400, 1},
+		{"fast", 205001, 30000, 3},
+		{"middle", 205001, 60000, 2},
+		{"slow", 205001, 100000, 1},
+		{"over-time", 205001, 400000, 1},
 		{"no-time", 205001, 0, 3},
-		{"no-config", 11, 30, 3},
+		{"no-config", 11, 30000, 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1001,5 +1002,164 @@ func TestWorldExtChallengeFriendRankCarriesChallengeInfos(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWorldExtChallengeStarMillisecondBoundaries 验证毫秒用时在秒级阈值的 1000 倍边界上按客户端规则取档
+// 挑战 205001 的 40/80 秒对应 40000/80000 毫秒，边界值保留高档，超出 1 毫秒即降档，挑战 1105001 的实测 32647 毫秒为二星
+//
+// TestWorldExtChallengeStarMillisecondBoundaries verifies millisecond elapsed time is tiered at the 1000x boundaries of the second thresholds, following the client rule
+// Challenge 205001 maps 40/80 seconds to 40000/80000 milliseconds, where the boundary keeps the higher star and one more millisecond drops it, and challenge 1105001 at the measured 32647 milliseconds is two stars
+func TestWorldExtChallengeStarMillisecondBoundaries(t *testing.T) {
+	cases := []struct {
+		name     string
+		cid      uint32
+		useTime  uint32
+		wantStar float64
+	}{
+		{"three-star edge", 205001, 40000, 3},
+		{"two-star after edge", 205001, 40001, 2},
+		{"two-star edge", 205001, 80000, 2},
+		{"one-star after edge", 205001, 80001, 1},
+		{"reported challenge", 1105001, 32647, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.SetTables(sharedClientTables(t))
+			env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
+				"challenge_id": tc.cid, "battle_state": "Finish", "use_time": tc.useTime,
+			}))
+			rsp := worldExtStrictResponse(t, env, 1322)
+			cdata, ok := rsp["challenge_data"].(map[string]any)
+			if !ok || cdata["star"] != tc.wantStar {
+				t.Fatalf("1322 star = %v, want %v: %v", cdata["star"], tc.wantStar, rsp)
+			}
+		})
+	}
+}
+
+// TestMigrateChallengeStarsOnLogin 验证登录迁移按毫秒最佳用时提升旧星级，并覆盖不降级、仅星级、仅用时、缺配置与零用时分支
+// 挑战 205001 的三档门槛为 120/80/40 秒，旧值偏高时保留原值，配置缺失时不套用三星回退
+//
+// TestMigrateChallengeStarsOnLogin verifies the login migration raises legacy stars from millisecond best times and covers no-downgrade, star-only, time-only, missing config, and zero time
+// Challenge 205001 uses 120/80/40 second thresholds, a higher stale value is kept, and missing config never applies the three-star fallback
+func TestMigrateChallengeStarsOnLogin(t *testing.T) {
+	cases := []struct {
+		name     string
+		cid      uint32
+		best     uint32
+		hasBest  bool
+		star     uint32
+		wantStar uint32
+	}{
+		{"raise low star", 205001, 30000, true, 1, 3},
+		{"keep correct star", 205001, 30000, true, 3, 3},
+		{"keep higher star", 205001, 100000, true, 3, 3},
+		{"add missing star", 205001, 30000, true, 0, 3},
+		{"keep star without time", 7, 0, false, 2, 2},
+		{"skip missing config", 11, 30000, true, 1, 1},
+		{"keep zero time", 205001, 0, true, 2, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.SetTables(sharedClientTables(t))
+			env.engine.invMu.Lock()
+			st := env.engine.loadWorldExt(worldExtTestPID)
+			if tc.hasBest {
+				st.ChallengeBestTimes[tc.cid] = tc.best
+			}
+			if tc.star != 0 {
+				st.ChallengeStars[tc.cid] = tc.star
+			}
+			env.engine.saveWorldExt(worldExtTestPID, st)
+			env.engine.invMu.Unlock()
+
+			env.engine.migrateChallengeStarsOnLogin(worldExtTestPID)
+
+			env.engine.invMu.Lock()
+			st = env.engine.loadWorldExt(worldExtTestPID)
+			env.engine.invMu.Unlock()
+			if got := st.ChallengeStars[tc.cid]; got != tc.wantStar {
+				t.Fatalf("challenge %d star = %d want %d", tc.cid, got, tc.wantStar)
+			}
+			if st.ChallengeStarVersion != challengeStarMigrationVersion {
+				t.Fatalf("migration version = %d want %d", st.ChallengeStarVersion, challengeStarMigrationVersion)
+			}
+		})
+	}
+}
+
+// TestMigrateChallengeStarsOnLoginIdempotent 验证登录入口执行一次后重复执行不再改动，版本回退后重算也保持同一结果
+//
+// TestMigrateChallengeStarsOnLoginIdempotent verifies one login entry migrates once and a repeated run, even after a version rollback, keeps the same result
+func TestMigrateChallengeStarsOnLoginIdempotent(t *testing.T) {
+	env := newWorldExtTestEnv(t)
+	env.engine.SetTables(sharedClientTables(t))
+	env.engine.invMu.Lock()
+	st := env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeBestTimes[205001] = 30000
+	st.ChallengeStars[205001] = 1
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	env.engine.repairLoginStateOnLoad(worldExtTestPID)
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeStars[205001] != 3 || st.ChallengeStarVersion != challengeStarMigrationVersion {
+		t.Fatalf("first migration = star %d version %d, want 3/%d",
+			st.ChallengeStars[205001], st.ChallengeStarVersion, challengeStarMigrationVersion)
+	}
+
+	// 回退版本号模拟存档回滚，第二次重算应因取 max 而不产生任何改动
+	//
+	// Roll the version back to simulate an archive rollback, and the second recompute must change nothing because it takes the max
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeStarVersion = 0
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	env.engine.migrateChallengeStarsOnLogin(worldExtTestPID)
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeStars[205001] != 3 || st.ChallengeStarVersion != challengeStarMigrationVersion {
+		t.Fatalf("second migration = star %d version %d, want 3/%d",
+			st.ChallengeStars[205001], st.ChallengeStarVersion, challengeStarMigrationVersion)
+	}
+}
+
+// TestMigrateChallengeStarsOnLoginConcurrent 验证多个并发迁移在同一把 invMu 下串行完成且结果一致
+//
+// TestMigrateChallengeStarsOnLoginConcurrent verifies concurrent migrations serialize on the same invMu and end with one consistent result
+func TestMigrateChallengeStarsOnLoginConcurrent(t *testing.T) {
+	env := newWorldExtTestEnv(t)
+	env.engine.SetTables(sharedClientTables(t))
+	env.engine.invMu.Lock()
+	st := env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeBestTimes[1105001] = 32647
+	st.ChallengeStars[1105001] = 1
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			env.engine.migrateChallengeStarsOnLogin(worldExtTestPID)
+		}()
+	}
+	wg.Wait()
+
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeStars[1105001] != 2 || st.ChallengeStarVersion != challengeStarMigrationVersion {
+		t.Fatalf("concurrent migration = star %d version %d, want 2/%d",
+			st.ChallengeStars[1105001], st.ChallengeStarVersion, challengeStarMigrationVersion)
 	}
 }
