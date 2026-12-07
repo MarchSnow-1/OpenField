@@ -1,5 +1,7 @@
 # protocoldata/ — OFPD コンテナ形式とパッケージングツール
 
+[English](README_en-US.md) | [简体中文](README_zh-Hans.md) | [繁體中文](README_zh-Hant.md) | [日本語](README_ja-JP.md)
+
 本ディレクトリは OFPD コンテナ形式、読み取り専用アクセサ、汎用パッカー `ofpack` を定義しており、リポジトリにはデータファイルを同梱していません
 
 ## このディレクトリが提供するもの

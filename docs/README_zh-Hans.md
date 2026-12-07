@@ -1,5 +1,7 @@
 # OpenField 文档总入口
 
+[English](README_en-US.md) | [简体中文](README_zh-Hans.md) | [繁體中文](README_zh-Hant.md)
+
 > 覆盖源码：全仓文档索引（覆盖 `cmd/`、`pkg/`、`protocoldata/`、`internal/`）
 > 核对基线：`b1de720`
 > 最后核对：2026-12-07

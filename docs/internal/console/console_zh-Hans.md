@@ -39,7 +39,7 @@
 | `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:158-159` |
 | `tps` | `status` | 无参数 | 输出同步 TPS、tick 耗时、包速率与运行时指标 | `console.go:313-324` |
 | `debug` | 无 | `debug [on\|off]` | 无参切换全量报文调试日志 | `console.go:292-311` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | 查看或切换控制台语言，运行时值优先于配置 | `console.go:769-787` |
+| `language` | `lang` | `language [zh-Hans\|zh-Hant\|en-US]` | 查看或切换控制台语言，运行时值优先于配置 | `console.go:824-842` |
 | `quit` | `exit`、`stop` | 无参数 | 返回退出标志并由 `Run` 调用 `onQuit` | `console.go:166-167` |
 
 ### 3.1 `give` 类型化形式

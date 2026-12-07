@@ -199,11 +199,11 @@ commerce:
 
 | 配置键 | 默认值 | 说明与建议 |
 | --- | --- | --- |
-| `language` | `"en-US"` | 控制台语言，只支持 `zh-Hans` 与 `en-US` |
+| `language` | `"en-US"` | 控制台语言，支持 `zh-Hans`、`zh-Hant` 与 `en-US` |
 
-`zh-Hans` 输出简体中文，`en-US` 输出英文；留空或填写其他值时回落到 `en-US`
+`zh-Hans` 输出简体中文，`zh-Hant` 输出繁体中文，`en-US` 输出英文；留空或填写其他值时回落到 `en-US`
 
-优先级为：运行时 `language` 命令 > `console.language` > 默认值 `en-US`；执行 `language zh-Hans` 或 `language en-US` 后立即切换，并写回本次启动使用的配置文件
+优先级为：运行时 `language` 命令 > `console.language` > 默认值 `en-US`；执行 `language zh-Hans`、`language zh-Hant` 或 `language en-US` 后立即切换，并写回本次启动使用的配置文件
 
 > [!NOTE]
 > 自动写回只改 `console.language`，不会打乱字段顺序和注释，也不会重置其他配置项<br>

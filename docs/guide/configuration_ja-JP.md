@@ -199,11 +199,11 @@ commerce:
 
 | 設定キー | 既定値 | 説明と推奨事項 |
 | --- | --- | --- |
-| `language` | `"en-US"` | コンソール言語。`zh-Hans` と `en-US` だけをサポートします |
+| `language` | `"en-US"` | コンソール言語。`zh-Hans`、`zh-Hant`、`en-US` をサポートします |
 
-`zh-Hans` は簡体字中国語、`en-US` は英語を出力します。空またはほかの値を書いた場合は `en-US` にフォールバックします
+`zh-Hans` は簡体字中国語、`zh-Hant` は繁体字中国語、`en-US` は英語を出力します。空またはほかの値を書いた場合は `en-US` にフォールバックします
 
-優先順位は、実行時の `language` コマンド > `console.language` > 既定値 `en-US` です。`language zh-Hans` または `language en-US` を実行すると直ちに切り替わり、今回の起動で使用している設定ファイルへ書き戻されます
+優先順位は、実行時の `language` コマンド > `console.language` > 既定値 `en-US` です。`language zh-Hans`、`language zh-Hant`、`language en-US` を実行すると直ちに切り替わり、今回の起動で使用している設定ファイルへ書き戻されます
 
 > [!NOTE]
 > 自動書き戻しは `console.language` だけを変更し、フィールドの順序やコメントを乱さず、ほかの設定項目もリセットしません<br>

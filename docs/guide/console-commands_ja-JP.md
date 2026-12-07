@@ -17,7 +17,7 @@ openfield>
 ```
 
 まず `help` で一覧を表示します。`?` は別名で、`help <コマンド>` は個別のヘルプを表示します
-起動後も英語のままの場合は、`language zh-Hans` を実行して言語を切り替えてください
+起動後も英語のままの場合は、`language zh-Hans` または `language zh-Hant` を実行して言語を切り替えてください
 
 行編集モードでは `Tab` でコマンド、サブコマンド、引数を補完し、`↑` / `↓` で直近 128 件の履歴を参照できます
 
@@ -38,7 +38,7 @@ openfield>
 | `photo reset <uid\|all>` | `photoreset` | フォトウォールの 1 日あたりのアップロード上限をリセット | `photo reset all` |
 | `tps` | `status` | TPS、tick 時間、パケットレート、メモリを表示 | `tps` |
 | `debug [on\|off]` | なし | 全パケットログを切り替え | `debug on` |
-| `language [zh-Hans\|en-US]` | `lang` | コンソール言語を表示または切り替え | `language zh-Hans` |
+| `language [zh-Hans\|zh-Hant\|en-US]` | `lang` | コンソール言語を表示または切り替え | `language zh-Hant` |
 | `op <uid>` | なし | 組み込みの管理者ノードを付与 | `op 100001` |
 | `deop <uid>` | なし | 組み込みの管理者ノードを剥奪 | `deop 100001` |
 | `perm [uid]` | `perms`、`permissions` | 権限ツリーまたは指定アカウントへの直接付与を表示 | `perm 100001` |
@@ -305,6 +305,7 @@ debug off
 ```text
 language
 language zh-Hans
+language zh-Hant
 language en-US
 lang zh-Hans
 ```
@@ -316,7 +317,7 @@ lang zh-Hans
 Language switched to zh-Hans and saved to the config file
 ```
 
-サポートするのは `zh-Hans` と `en-US` だけです
+`zh-Hans`、`zh-Hant`、`en-US` をサポートします
 設定値が空または認識できない場合は `en-US` にフォールバックし、実行時の切り替えは `console.language` より優先されます
 
 書き戻しに失敗した場合は、今回のセッションでは新しい言語を維持し、警告を表示します：

@@ -227,7 +227,7 @@ The culling radius approximates the character LODGroup last-stage distance on th
 
 `update_check` has only the switch field; both check endpoints are built into `internal/updatecheck` and are not configurable; an unknown version always prints a prompt regardless of the switch, and a known version with the switch off stays silent
 
-`console.language` accepts only `zh-Hans` and `en-US`, and every console message renders in one of those languages
+`console.language` accepts `zh-Hans`, `zh-Hant`, and `en-US`, and every console message renders in one of those languages; `zh-Hant` is recognized only in hyphenated form, and other Traditional Chinese spellings fall back to `en-US` as unsupported values
 
 `main` passes the value to the console through `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` (`cmd/openfield/main.go:164`)
 
@@ -311,7 +311,7 @@ Configuration items can change where static data is loaded from and continue to 
 | `Server.MemorialMode` | Memorial-server determination | When `e.cfg == nil || e.cfg.Server.MemorialMode` is true, the memorial-server branch is taken | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | Code-type rewards do not come from client configuration tables (comment at `config.go:41-47`) | `commerceCodeRewards` selects the configuration by code type, skips entries with `ItemID == 0` or `Count <= 0`, and rejects redemption when there are no valid entries | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | All-items supply mail on first entry | When `false`, this mail is not sent | `internal/game/mail_energy.go:284` |
-| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguageAndPermissions` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:164`, `internal/console/console.go:810` |
+| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguageAndPermissions` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:164`, `internal/console/console.go:824-842` |
 | `Permission.BootstrapAdminUIDs` | Bootstrap administrators at startup | Grants `permission.RootNodeID` per entry and only logs a single failure | `cmd/openfield/main.go:113-118` |
 | `Gateway.SceneSyncTPS` | Scene-sync loop rate | `<= 0` takes `5`; `> 60` is clamped to `60` | `internal/game/engine.go:139-145` |
 | `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | Per-packet 1206 culling | Disabled sends every mover per 1206; enabled culls by radius and the per-packet peer cap | `internal/game/engine.go:133-152`, `internal/game/scene.go:611-714` |
@@ -388,14 +388,14 @@ There are no locked objects or lock ordering; no lock protection or atomic repla
 | Empty path and missing file follow the same default configuration | Both branches return `Default()` without an error | `config.go:270-272`, `config.go:273-279` |
 | `CurrentVersion()` does not produce a trailing underscore for an empty `PatchVersion` | The empty-value branch returns `ProgramVersion` directly | `config.go:290-293` |
 | The three code-reward types share the same default values | All three default elements have `ItemID: 101` and `Count: 100` | `config.go:245-247` |
-| A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:256`, `internal/console/i18n.go:43` |
+| A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:286`, `internal/console/i18n.go:40` |
 | A failed write-back does not lose the current session language | `cmdLanguage` calls `lang.set` first and then the saver, so the error affects only the receipt | `internal/console/console.go:578-587` |
 | `update_check` is on by default | `UpdateCheckConfig` defaults to `Enabled: true`, and only an explicit `false` calls `Check` with empty URLs to stay silent; an unknown version still prints a prompt | `config.go:257-259`, `cmd/openfield/main.go:124-128` |
 | API failure falls back to the release page | When the built-in API fails, `internal/updatecheck` takes the tag directly from the `Location` path of a 3xx response without requesting the target HTML page; the API and fallback each have a 5-second timeout and write one result log line | `internal/updatecheck/check.go`, `internal/updatecheck/fetch.go` |
 
 ## 7. Associated Tests and Acceptance Commands
 
-The `internal/config/` directory contains `config.go`, `config_save.go`, `messages.go`, and their tests, covering defaults, YAML loading, language write-back, bilingual message keys, and culling validation for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
+The `internal/config/` directory contains `config.go`, `config_save.go`, `messages.go`, and their tests, covering defaults, YAML loading, language write-back, trilingual message keys, and culling validation for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
 
 | Test Function | What It Verifies | Command |
 | --- | --- | --- |
