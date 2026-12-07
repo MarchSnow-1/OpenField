@@ -94,12 +94,12 @@
 | --- | --- | --- | --- | --- |
 | 1007 | PlayerPingReq | 客户端→服务端 | `e.handlePlayerPing`（`engine.go:1701`） | `client_time_ms`：毫秒时间戳，JSON 中按字符串读取（`engine.go:1704-1706`） |
 | 1008 | PlayerPingRsp | 服务端→客户端 | `e.handlePlayerPing`（`engine.go:1707`） | `client_time_ms` / `server_time_ms`：毫秒时间戳，均取 `time.Now().UnixMilli()`（`engine.go:1703-1710`） |
-| 1016 | SceneDataNotice | 服务端→客户端 | `e.enterSceneAndBroadcastAt`（`engine.go:1647`） | `status`、`data`；`BuildScenePlayerAt` 提供 `Pos` / `Rot` 定点坐标（`scene.go:686-741`） |
+| 1016 | SceneDataNotice | 服务端→客户端 | `e.enterSceneAndBroadcastAt`（`engine.go:1668`） | `status`、`data`；`BuildScenePlayerAt` 提供 `char1.weaponId` / `weaponStar`、`Pos` / `Rot`，武器参数由 `sceneWeaponForCharacter` 解析（`scene.go:688-749`、`equipment.go:1157`） |
 | 1201 | ChangeSceneChannelReq | 客户端→服务端 | `e.handleChangeSceneChannel`（`engine.go:466`、`engine.go:1774`） | `scene_id`、`channel_label` / `channel_id`、`pos` / `rot`（定点坐标，单位 1/100 米）、`target_player_label`（`engine.go:1778-1787`、`engine.go:1868-1887`） |
 | 1202 | ChangeSceneChannelRsp | 服务端→客户端 | `e.handleChangeSceneChannel`（`engine.go:1794`、`engine.go:1807`、`engine.go:1899`） | `status`、`scene_id`、`channel_id`、`channel_label`，跟随失败时带 `target_player_id` |
 | 1203 | PlayerSceneRecordReq | 客户端→服务端 | `e.handlePlayerSceneRecord`（`engine.go:468`、`engine.go:2070`） | `data` 为 `PlayerRecorderData`；`ping` 为毫秒值，超过 `100` 写回 `100`（`engine.go:2088-2108`） |
 | 1206 | PlayerSceneSyncDataNotice | 服务端→客户端 | `e.buildSceneSyncNoticeBatch`（`engine.go:2023`）/ `e.buildSceneSyncNoticeBytes`（`engine.go:1990`） | `status`、`data[].player_id`、`data[].data[]`（PlayerRecorderData，含钳制后的 `ping`）；批量发送排除接收者本人（`engine.go:2042`） |
-| 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | `(*SceneManager).BroadcastSceneAction`（`scene.go:648`）/ `e.broadcastScenePlayerUpdate`（`characters.go:1356`）/ `e.broadcastSceneTimeSync`（`engine.go:2615`） | `data[].player_id`、`serverData[].action_type`；`SceneActionType_ENTER` / `SceneActionType_LEAVE` / `SceneActionType_TOD_UPDATE`；`tod_time` 为 UTC+8 当日秒数（`world_interact.go:998-1000`） |
+| 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | `(*SceneManager).BroadcastSceneAction`（`scene.go:648`）/ `e.broadcastScenePlayerUpdate`（`characters.go:1480`）/ `e.broadcastScenePlayerUpdateIfCharacter`（`characters.go:1492`）/ `e.broadcastSceneTimeSync`（`engine.go:2615`） | `data[].player_id`、`serverData[].action_type`；`SceneActionType_ENTER` / `SceneActionType_LEAVE` / `SceneActionType_UPDATE_EQUIP` / `SceneActionType_TOD_UPDATE`；`tod_time` 为 UTC+8 当日秒数（`world_interact.go:998-1000`） |
 | 1213 | GetArchiveInfoReq | 客户端→服务端 | `e.handleGetArchiveInfo`（`engine.go:472`、`engine.go:2430`） | `key`：字符串，KV 存档键（`engine.go:2433`） |
 | 1214 | GetArchiveInfoRsp | 服务端→客户端 | `e.handleGetArchiveInfo`（`engine.go:2451`） | `status`、`key`、`value`；教学类键在空值时默认回填（`engine.go:2443-2449`） |
 | 1352 | PlayerTimeOffsetNotice | 服务端→客户端 | `e.broadcastTimeSync`（`engine.go:2660`）/ `e.notifyPlayerTimeOffset`（`engine.go:2680`） | `server_real_time`：Unix 毫秒时间戳；`player_time_offset`：秒级偏差，取 `0`（`engine.go:2667-2670`） |
@@ -126,7 +126,7 @@
 | `GetLiveState` / `PeerSnapshots` / `Peers` / `ActiveChannels` | `scene.go:540` / `scene.go:553` / `scene.go:592` / `scene.go:583` | 读取缓存、快照、会话列表与活跃频道数 |
 | `ResolveDefaultSpawn` | `scene.go:616` | 按场景编号返回内置出生点 |
 | `BroadcastSceneAction` | `scene.go:648` | 向 peers 广播 1208 |
-| `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:686` / `scene.go:746` | 构造 1016 / 1208 玩家快照与 1006 初始角色 |
+| `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:688` / `scene.go:754` | 构造 1016 / 1208 玩家快照与 1006 初始角色；`BuildScenePlayerAt` 显式接收武器配置 ID 与星级，避免底层回退覆盖调用方解析结果 |
 
 ## 4. 配置表依赖
 
@@ -246,6 +246,7 @@ tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之�
 | 保护窗口内的在途旧帧不入队 | `EnqueueSyncRecord` 在锁内检查 `SuppressSyncUntil`（`scene.go:398-399`），`handlePlayerSceneRecord` 在入队前再查一次（`engine.go:2110-2112`） |
 | 1206 不回送玩家自己的移动记录 | `buildSceneSyncNoticeBatch` 跳过 `pid == excludePID`（`engine.go:2042`），`excludePID` 取接收者 `PlayerInfo()`（`engine.go:198`、`engine.go:199`） |
 | 1208 动作通知不发给动作发起者 | `BroadcastSceneAction` 跳过 `peerPID == actorPID`（`scene.go:665-668`） |
+| 装备外观更新只针对当前场景角色 | `broadcastScenePlayerUpdateIfCharacter` 构造实时快照后比对 `char1.char_id` 与变更角色，不一致时不发送 1208（`characters.go:1492-1509`） |
 | 放下乐器时清空演奏音符 | `SetMusicalItem` 在 `instID == 0` 时把 `MusicalItemSource`、`PlayingNoteID`、`PlayingNoteStartMs` 归零（`scene.go:360-363`） |
 
 ## 7. 关联测试与验收命令
@@ -261,10 +262,12 @@ tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之�
 | `TestDungeonEnterTimesUnaffectedBySceneProgress` | 副本编号不进 1872 列表，`DungeonEnterCounts` 仍为 1（`scene_process_test.go:67-97`） | `go test ./internal/game -run TestDungeonEnterTimesUnaffectedBySceneProgress -count=1` |
 | `TestBroadcastSceneActionSkipsActor` | `BroadcastSceneAction` 不向 `player_id` 等于发起者的会话发 1208，其他会话收到一条（`world_interact_test.go:522-548`） | `go test ./internal/game -run TestBroadcastSceneActionSkipsActor -count=1` |
 | `TestSceneSnapshotAndEnterBroadcast` | 1016 全量快照中晚入场玩家可见同频道玩家，ENTER 1208 只发给他人（`engine_test.go:598-710`） | `go test ./internal/game -run TestSceneSnapshotAndEnterBroadcast -count=1` |
+| `TestSceneWeaponSnapshotUsesEquippedConfig` | 1016 与 1208 ENTER 的 `char1.weaponId` / `weaponStar` 使用真实穿戴武器配置与星级（`scene_weapon_sync_test.go:107-144`） | `go test ./internal/game -run TestSceneWeaponSnapshotUsesEquippedConfig -count=1` |
+| `TestEquipUpdateBroadcastsEquippedWeapon` | 1417 换武器后同频道他人收到 `SceneActionType_UPDATE_EQUIP` 与新的武器配置 ID、星级（`scene_weapon_sync_test.go:146-187`） | `go test ./internal/game -run TestEquipUpdateBroadcastsEquippedWeapon -count=1` |
 
 ### 7.2 验收记录
 
-上述 7 个测试以 `go test ./internal/game -run 'TestSceneSyncPingClamp|TestSceneTimeSyncNoticeShape|TestSceneProcessListMemorialBackfillsBigWorldScenes|TestSceneProcessListNonMemorialDoesNotForge|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast' -count=1` 合并执行，结果为 `ok openfield/internal/game`
+上述 9 个测试以 `go test ./internal/game -run 'TestSceneSyncPingClamp|TestSceneTimeSyncNoticeShape|TestSceneProcessListMemorialBackfillsBigWorldScenes|TestSceneProcessListNonMemorialDoesNotForge|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1` 合并执行，结果为 `ok openfield/internal/game`
 
 包级命令
 

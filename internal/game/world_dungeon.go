@@ -2448,15 +2448,16 @@ func (e *Engine) handleSelfIntervalInit(sess *netx.Session, pkt netx.Packet) {
 }
 
 // buildDungeonSceneTeam 构造副本响应所需的完整 SceneTeam
-// 复用 BuildScenePlayerAt 产出的 SceneCharacter，再补齐等级、星级与时装预设，保证三个槽位都不会是空对象
+// 复用 BuildScenePlayerAt 产出的 SceneCharacter，再补齐等级、星级、时装预设与实际武器配置，保证三个槽位都不会是空对象
 //
 // buildDungeonSceneTeam builds the full SceneTeam required by dungeon responses
-// It reuses SceneCharacter from BuildScenePlayerAt and enriches level, star, and outfit so no slot is left empty
+// It reuses SceneCharacter from BuildScenePlayerAt and enriches level, star, outfit, and the actual weapon config so no slot is left empty
 func (e *Engine) buildDungeonSceneTeam(pid uint32, team TeamState, pos ScenePos, rot SceneRot) map[string]any {
 	if team.Char1 == 0 {
 		team.Char1 = DefaultStarterCharID
 	}
 	roster := e.loadCharacters(pid)
+	bag := e.loadEquipBag(pid)
 	out := map[string]any{}
 	for slot, charID := range map[string]uint32{"char1": team.Char1, "char2": team.Char2, "char3": team.Char3} {
 		if charID == 0 {
@@ -2466,7 +2467,8 @@ func (e *Engine) buildDungeonSceneTeam(pid uint32, team TeamState, pos ScenePos,
 		if !ok {
 			ch = e.defaultCharacterState(charID)
 		}
-		sp := BuildScenePlayerAt(pid, "example", charID, pos, true, rot, true)
+		weaponID, weaponStar := e.sceneWeaponForCharacter(bag, ch)
+		sp := BuildScenePlayerAt(pid, "example", charID, weaponID, weaponStar, pos, true, rot, true)
 		teamMap, ok := sp["team"].(map[string]any)
 		if !ok {
 			continue

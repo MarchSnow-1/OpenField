@@ -677,15 +677,23 @@ func (m *SceneManager) BroadcastSceneAction(peers []*netx.Session, actorPID uint
 // The default position uses hub 9999 spawn so the client renders the player model in Rota Plaza
 func BuildScenePlayer(playerID uint32, playerName string) map[string]any {
 	pos, rot := ResolveDefaultSpawn(DefaultHubSceneID)
-	return BuildScenePlayerAt(playerID, playerName, DefaultStarterCharID, pos, true, rot, true)
+	return BuildScenePlayerAt(playerID, playerName, DefaultStarterCharID, DefaultStarterWeaponID, 1, pos, true, rot, true)
 }
 
-// BuildScenePlayerAt 使用指定角色、实时坐标与朝向构造 ScenePlayer 快照
+// BuildScenePlayerAt 使用指定角色、武器配置 ID、武器星级、实时坐标与朝向构造 ScenePlayer 快照
+// 武器参数由调用方按玩家实际装备解析，char1.weaponId 写入的是武器配置 ID 而不是装备实例号
 //
-// BuildScenePlayerAt builds a ScenePlayer payload using the given character ID and live position/rotation
-func BuildScenePlayerAt(playerID uint32, playerName string, charID uint32, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool) map[string]any {
+// BuildScenePlayerAt builds a ScenePlayer payload using the given character, weapon config ID, weapon star, and live position/rotation
+// The caller resolves the weapon from the player's actual equipment, and char1.weaponId carries the weapon config ID rather than the equipment instance ID
+func BuildScenePlayerAt(playerID uint32, playerName string, charID, weaponID, weaponStar uint32, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool) map[string]any {
 	if charID == 0 {
 		charID = DefaultStarterCharID
+	}
+	if weaponID == 0 {
+		weaponID = DefaultStarterWeaponID
+	}
+	if weaponStar == 0 {
+		weaponStar = 1
 	}
 	if !hasPos || !hasRot {
 		defaultPos, defaultRot := ResolveDefaultSpawn(DefaultHubSceneID)
@@ -708,8 +716,8 @@ func BuildScenePlayerAt(playerID uint32, playerName string, charID uint32, pos S
 				"charLv":      1,
 				"charStar":    1,
 				"charBreakLv": 1,
-				"weaponId":    DefaultStarterWeaponID,
-				"weaponStar":  1,
+				"weaponId":    weaponID,
+				"weaponStar":  weaponStar,
 				"characterAppearance": map[string]any{
 					"badge":      5000,
 					"umbrellaId": 4050,

@@ -13,10 +13,10 @@
 | 角色状态与编队的读写、默认值补齐 | `loadCharacters` / `saveCharacters` / `loadTeam` / `saveTeam` / `defaultCharacterState` | `characters.go:343-381`、`characters.go:496-518`、`characters.go:181-244` |
 | 角色升级、突破、升星、技能升级 | `handleCharacterLevelUp` / `handleCharacterLevelBreak` / `handleCharacterStarUp` / `handleCharacterSkillLevelUp` | `characters.go:536`、`characters.go:719`、`characters.go:877`、`characters.go:1036` |
 | 时装预设更新、切换、隐藏开关与 1650 快照 | `handleOutfitPresetUpdate` / `handleOutfitPresetSwitch` / `handleOutfitHideSwitch` / `notifyOutfitPresetUpdate` | `characters.go:1124`、`characters.go:1167`、`characters.go:1196`、`characters.go:1239` |
-| 装备实例生成、分页查询、穿戴、锁定与升星 | `grantEquipmentInstancesIfApplicable` / `handleGetWeapon` / `handleGetArmor` / `handleGetPoster` / `handleGetAllCharacterEquip` / `handleLockEquip` / `handlePosterStarUp` / `handleCharacterEquipUpdate` / `handleCharacterEquipPresetSwitch` | `equipment.go:455`、`equipment.go:562`、`equipment.go:587`、`equipment.go:610`、`equipment.go:633`、`equipment.go:661`、`equipment.go:962`、`equipment.go:1011`、`equipment.go:1107` |
+| 装备实例生成、分页查询、穿戴、锁定与升星 | `grantEquipmentInstancesIfApplicable` / `handleGetWeapon` / `handleGetArmor` / `handleGetPoster` / `handleGetAllCharacterEquip` / `handleLockEquip` / `handlePosterStarUp` / `handleCharacterEquipUpdate` / `handleCharacterEquipPresetSwitch` | `equipment.go:455`、`equipment.go:562`、`equipment.go:587`、`equipment.go:610`、`equipment.go:633`、`equipment.go:661`、`equipment.go:962`、`equipment.go:1011`、`equipment.go:1108` |
 | 武器与护甲强化 | `handleWeaponStrength` / `handleArmorStrength` 与各自的 `*StrengthCost` / `*StrengthConfigID` | `equipment.go:838`、`equipment.go:900`、`equipment.go:730`、`equipment.go:760`、`equipment.go:790`、`equipment.go:809` |
 | 染色解锁、选染剂、随机取色、染色、保存 | `handleOutfitDyeUnlockIndex` / `handleOutfitColorantSelect` / `handleOutfitRandomColor` / `handleOutfitDye` / `handleOutFitDyeSave` | `outfit_dye.go:269`、`outfit_dye.go:331`、`outfit_dye.go:357`、`outfit_dye.go:387`、`outfit_dye.go:450` |
-| 角色与装备、外观的协作 | `ensureDefaultEquipment` 在读取装备或角色快照时补齐默认武器与生活工具；`buildSceneOutfitPreset` 把生效预设与已保存色板转成场景同步结构 | `equipment.go:317`、`characters.go:1266` |
+| 角色与装备、外观的协作 | `ensureDefaultEquipment` 在读取装备或角色快照时补齐默认武器与生活工具；`buildSceneOutfitPreset` 把生效预设与已保存色板转成场景同步结构；`sceneWeaponForCharacter` 按在用预设、穿戴实例与静态默认解析场景武器配置 ID 和星级；`broadcastScenePlayerUpdateIfCharacter` 只在装备变化属于当前场景角色时广播 1208 | `equipment.go:317`、`characters.go:1390`、`equipment.go:1157`、`characters.go:1492` |
 | 登录读档的武器预设对齐 | `repairLoginWeaponReferences` 在 1005 前把在用预设与 `wearer_id` 对齐，不新增装备实例 | `player_selfheal.go:120-173` |
 
 不负责的范围：
@@ -113,8 +113,8 @@
 | 1041 | CharacterLevelBreakReq | 客户端→服务端 | `handleCharacterLevelBreak`（`characters.go:719`） | `charId:uint32` |
 | 1042 | CharacterLevelBreakRsp | 服务端→客户端 | 无（由 `handleCharacterLevelBreak` 发送，`characters.go:808`） | `status`、`charId:uint32`、`level:uint32`、`exp:uint32`、`maxLevel:uint32` |
 | 1044 | TeamCharExpUpdateNotice | 服务端→客户端 | 无（由 `notifyCharacterLevelExp` 发送，`characters.go:656`） | `charLevels:message[]`（`characterId` / `level` / `exp`，均为绝对值） |
-| 1016 | SceneDataNotice | 服务端→客户端 | 无（`buildSceneOutfitPreset` 提供 `outfitPreset`，`characters.go:1266`） | `outfitPreset:message` |
-| 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | 无（由 `broadcastScenePlayerUpdate` 发送，`characters.go:1356`） | `data:message[]`（`action_type`、`player`） |
+| 1016 | SceneDataNotice | 服务端→客户端 | 无（`buildSceneOutfitPreset` 提供 `outfitPreset`，`characters.go:1390`） | `outfitPreset:message`；`char1.weaponId` / `weaponStar` 由 `sceneWeaponForCharacter` 解析（`equipment.go:1157`） |
+| 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | 无（由 `broadcastScenePlayerUpdate` 发送，`characters.go:1480`；装备变化由 `broadcastScenePlayerUpdateIfCharacter` 发送，`characters.go:1492`） | `data:message[]`（`action_type`、`player`）；装备变化使用 `SceneActionType_UPDATE_EQUIP` |
 | 1529 | UnlockHeadListReq | 客户端→服务端 | `handleUnlockHeadList`（`characters.go:1386`） | — |
 | 1530 | UnlockHeadListRsp | 服务端→客户端 | 无（由 `handleUnlockHeadList` 发送，`characters.go:1391`） | `status`、`heads:uint32[]` |
 | 1641 | UpdateTeamReq | 客户端→服务端 | `handleUpdateTeam`（`characters.go:520`） | `char1` / `char2` / `char3`：`uint32` |
@@ -140,10 +140,10 @@
 | 1406 | GetPosterRsp | 服务端→客户端 | 无（由 `handleGetPoster` 发送，`equipment.go:625`） | `status`、`posters:message[]`、`totalNum:uint32`、`endIndex:uint32` |
 | 1415 | GetAllCharacterEquipReq | 客户端→服务端 | `handleGetAllCharacterEquip`（`equipment.go:633`） | — |
 | 1416 | GetAllCharacterEquipRsp | 服务端→客户端 | 无（由 `handleGetAllCharacterEquip` 发送，`equipment.go:655`） | `status`、`items:message[]` |
-| 1417 | CharacterEquipUpdateReq | 客户端→服务端 | `handleCharacterEquipUpdate`（`equipment.go:1011`） | `charId:uint32`、`equipmentPreset:message` |
+| 1417 | CharacterEquipUpdateReq | 客户端→服务端 | `handleCharacterEquipUpdate`（`equipment.go:1011`） | `charId:uint32`、`equipmentPreset:message`；当前场景角色的变更随后广播 `SceneActionType_UPDATE_EQUIP`（`equipment.go:1141`） |
 | 1418 | CharacterEquipUpdateRsp | 服务端→客户端 | 无（由 `handleCharacterEquipUpdate` 发送，`equipment.go:1100`） | `status`、`character:message[]`、`items:message[]` |
-| 1419 | CharacterEquipPresetSwitchReq | 客户端→服务端 | `handleCharacterEquipPresetSwitch`（`equipment.go:1107`） | `charId:uint32`、`presetIndex:uint32` |
-| 1420 | CharacterEquipPresetSwitchRsp | 服务端→客户端 | 无（由 `handleCharacterEquipPresetSwitch` 发送，`equipment.go:1127`） | `status`、`presetIndex:uint32`、`items:message[]` |
+| 1419 | CharacterEquipPresetSwitchReq | 客户端→服务端 | `handleCharacterEquipPresetSwitch`（`equipment.go:1108`） | `charId:uint32`、`presetIndex:uint32`；切换后同步新预设武器的 `wearer_id` 并广播 `SceneActionType_UPDATE_EQUIP`（`equipment.go:1147`） |
+| 1420 | CharacterEquipPresetSwitchRsp | 服务端→客户端 | 无（由 `handleCharacterEquipPresetSwitch` 发送，`equipment.go:1142`） | `status`、`presetIndex:uint32`、`items:message[]` |
 | 1421 | PosterStarUpReq | 客户端→服务端 | `handlePosterStarUp`（`equipment.go:962`） | `posterInstanceId:uint32`、`costPosterInstanceId:uint32[]` |
 | 1422 | PosterStarUpRsp | 服务端→客户端 | 无（由 `handlePosterStarUp` 发送，`equipment.go:1002`） | `status`、`posterInstanceId:uint32`、`costPosterInstanceId:uint32[]`、`star:uint32`、`character:message[]` |
 | 1427 | LockEquipReq | 客户端→服务端 | `handleLockEquip`（`equipment.go:661`） | `instanceId:uint32`；`equipType:enum` 在请求中存在但 handler 未读取 |
@@ -334,6 +334,7 @@ sequenceDiagram
 | 未解锁方案不能保存色板 | `saveFlag && (outfitID == 0 || !st.UnlockedSchemes[outfitID][schemeIdx])` 时回 `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`，`outfit_dye.go:463-465` |
 | 实例号只增不复用旧号 | `NextID` 加载时拉齐到最大实例号，新增实例前置递增，`equipment.go:104-137`、`equipment.go:486-488` |
 | 登录自检不改动被他人引用的实例 | 空闲实例才补 `wearer_id`，被其他角色预设引用的实例保持原状，`player_selfheal.go:157-165` |
+| 场景武器字段只写配置 ID | `sceneWeaponForCharacter` 从在用预设实例读取 `WeaponState.WeaponID`，实例缺失才回退静态默认；实例号不进入 `char1.weaponId`，`equipment.go:1157-1184` |
 
 装备与染色 handler 未使用 `lockPlayer`（对比 `characters.go:574-575` 与 `outfit_dye.go:269-312`）
 
@@ -376,3 +377,7 @@ sequenceDiagram
 | `TestEquipDisassembleWornWeaponDoesNotResurrect` | 分解穿戴中武器后角色预设与外观引用不复活 | `go test ./internal/game -run TestEquipDisassembleWornWeaponDoesNotResurrect -count=1` |
 | `TestEquipDisassembleRejectsLockedInstanceWithTables` | 加载真实表时锁定实例仍使分解被拒 | `go test ./internal/game -run TestEquipDisassembleRejectsLockedInstanceWithTables -count=1` |
 | `TestRepairPlayerDataOnLoginAlignsWeaponReferences` | 预设指向缺失或他人实例时改写为本角色穿戴中武器，预设指向空闲实例时补 `wearer_id`，被他人占用的实例不动 | `go test ./internal/game -run TestRepairPlayerDataOnLoginAlignsWeaponReferences -count=1` |
+| `TestSceneWeaponSnapshotUsesEquippedConfig` | 1016 与 1208 ENTER 的 `char1.weaponId` / `weaponStar` 反映真实穿戴武器，而不是初始武器（`scene_weapon_sync_test.go:107-144`） | `go test ./internal/game -run TestSceneWeaponSnapshotUsesEquippedConfig -count=1` |
+| `TestEquipUpdateBroadcastsEquippedWeapon` | 1417 更换武器后同频道他人收到新配置 ID、星级与 `SceneActionType_UPDATE_EQUIP`，穿戴关系落库（`scene_weapon_sync_test.go:146-187`） | `go test ./internal/game -run TestEquipUpdateBroadcastsEquippedWeapon -count=1` |
+| `TestEquipPresetSwitchBroadcastsEquippedWeapon` | 1419 切换预设后广播新武器，并把 `wearer_id` 切到新预设实例（`scene_weapon_sync_test.go:189-229`） | `go test ./internal/game -run TestEquipPresetSwitchBroadcastsEquippedWeapon -count=1` |
+| `TestEquipUpdateSkipsNonActiveCharacterBroadcast` | 修改非出战角色只回 1418，不向同频道他人广播场景外观（`scene_weapon_sync_test.go:231-249`） | `go test ./internal/game -run TestEquipUpdateSkipsNonActiveCharacterBroadcast -count=1` |
