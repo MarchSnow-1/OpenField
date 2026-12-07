@@ -104,7 +104,7 @@ Message naming: `Req` denotes a request sent from the client to the server, `Rsp
 | 1213 | GetArchiveInfoReq | Client → Server | e.handleGetArchiveInfo(sess, pkt)(engine.go:472) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/scene-and-sync_en-US.md` |
 | 1214 | GetArchiveInfoRsp | Server → Client | e.handleGetArchiveInfo(engine.go:2614) | `docs/internal/game/scene-and-sync_en-US.md` |
 | 1301 | ChallengeFriendRankReq | Client → Server | e.handleChallengeFriendRank(sess, pkt)(engine.go:474) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/world-dungeon-explore_en-US.md` |
-| 1302 | ChallengeFriendRankRsp | Server → Client | handleChallengeFriendRank(combat_world_ext.go:383) | `docs/internal/game/world-dungeon-explore_en-US.md` |
+| 1302 | ChallengeFriendRankRsp | Server → Client | handleChallengeFriendRank(combat_world_ext.go:453) | `docs/internal/game/world-dungeon-explore_en-US.md` |
 | 1321 | ChallengeStateUpdateReq | Client → Server | e.handleChallengeStateUpdate(sess, pkt)(engine.go:476) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/world-dungeon-explore_en-US.md` |
 | 1322 | ChallengeStateUpdateRsp | Server → Client | handleChallengeStateUpdate(combat_world_ext.go:467) | `docs/internal/game/world-dungeon-explore_en-US.md` |
 | 1323 | RiddleStateUpdateReq | Client → Server | e.handleRiddleStateUpdate(sess, pkt)(engine.go:478) | `docs/internal/game/engine-and-login_en-US.md`, `docs/internal/game/world-dungeon-explore_en-US.md` |

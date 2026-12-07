@@ -443,15 +443,47 @@ func dungeonOperateType(req map[string]any) (uint32, bool) {
 	return 0, false
 }
 
+// handleChallengeFriendRank 回 1302 好友挑战排行，selfChallenge 带回本玩家各挑战的最佳用时
+// 客户端启动时用 StarTimer1×1000 填充占位用时，收到 challengeInfos 后按其中的 useTime 覆盖，两者同为毫秒
+// rankInfo 目前没有好友挑战数据源，保持空数组；条目形状为 ChallengeFriendRankInfo{playerInfo, challenge}，将来填充时复用 buildPlayerChallengeCache
+//
+// handleChallengeFriendRank answers the 1302 friend challenge rank and fills selfChallenge with this player's best times
+// The client seeds placeholder times from StarTimer1×1000 and overwrites them with the useTime values in challengeInfos, which are milliseconds as well
+// rankInfo stays empty because no friend challenge source exists yet; an entry is ChallengeFriendRankInfo{playerInfo, challenge}, reusing buildPlayerChallengeCache once one exists
 func (e *Engine) handleChallengeFriendRank(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
+	st := e.loadWorldExt(pid)
 	_ = sess.SendJSON(1302, pkt.Head.PacketID, map[string]any{
-		"status":   "StatusCode_OK",
-		"rankInfo": []map[string]any{},
-		"selfChallenge": map[string]any{
-			"player_id": pid,
-		},
+		"status":        "StatusCode_OK",
+		"rankInfo":      []map[string]any{},
+		"selfChallenge": buildPlayerChallengeCache(pid, st.ChallengeBestTimes),
 	})
+}
+
+// buildPlayerChallengeCache 构造 PlayerChallengeCache，challengeInfos 按挑战编号升序且只收录正数最佳用时
+// useTime 保持存档中的毫秒原值，客户端自行除以 1000 显示；没有最佳用时的挑战不写入，让客户端保留自己的占位值
+//
+// buildPlayerChallengeCache builds a PlayerChallengeCache whose challengeInfos are sorted by challenge ID and hold positive best times only
+// useTime keeps the stored millisecond value because the client divides it by 1000 for display, and challenges without a best time are omitted so the client keeps its placeholder
+func buildPlayerChallengeCache(pid uint32, bestTimes map[uint32]uint32) map[string]any {
+	ids := make([]uint32, 0, len(bestTimes))
+	for cid, useTime := range bestTimes {
+		if useTime > 0 {
+			ids = append(ids, cid)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	infos := make([]map[string]any, 0, len(ids))
+	for _, cid := range ids {
+		infos = append(infos, map[string]any{
+			"challenge_id": cid,
+			"use_time":     bestTimes[cid],
+		})
+	}
+	return map[string]any{
+		"player_id":       pid,
+		"challenge_infos": infos,
+	}
 }
 
 func (e *Engine) handleChallengeStateUpdate(sess *netx.Session, pkt netx.Packet) {

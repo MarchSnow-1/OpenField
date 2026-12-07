@@ -941,3 +941,65 @@ func TestWorldExtRiddle1551003Scene1001RewardAndReentry(t *testing.T) {
 		t.Fatalf("non-exploration scene 9999 should not carry riddles")
 	}
 }
+
+// TestWorldExtChallengeFriendRankCarriesChallengeInfos 验证 1302 的 selfChallenge 带回按编号升序的最佳用时且保持毫秒原值
+// 只有星级没有最佳用时的挑战不出现在 challenge_infos 中，没有好友数据源时 rankInfo 保持空数组
+//
+// TestWorldExtChallengeFriendRankCarriesChallengeInfos verifies 1302 selfChallenge carries best times sorted by challenge ID in milliseconds
+// A challenge with only a star and no best time is absent from challenge_infos, and rankInfo stays an empty array without a friend source
+func TestWorldExtChallengeFriendRankCarriesChallengeInfos(t *testing.T) {
+	cases := []struct {
+		name    string
+		best    map[uint32]uint32
+		stars   map[uint32]uint32
+		wantIDs []float64
+		wantUse []float64
+	}{
+		{"sorted millis", map[uint32]uint32{1105001: 32647, 205001: 90000, 7: 0}, map[uint32]uint32{7: 3}, []float64{205001, 1105001}, []float64{90000, 32647}},
+		{"empty archive", nil, nil, nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.invMu.Lock()
+			st := env.engine.loadWorldExt(worldExtTestPID)
+			for cid, useTime := range tc.best {
+				st.ChallengeBestTimes[cid] = useTime
+			}
+			for cid, star := range tc.stars {
+				st.ChallengeStars[cid] = star
+			}
+			env.engine.saveWorldExt(worldExtTestPID, st)
+			env.engine.invMu.Unlock()
+
+			env.engine.handleChallengeFriendRank(env.srv, worldExtRequest(t, env, 1301, map[string]any{}))
+			rsp := worldExtStrictResponse(t, env, 1302)
+			if rsp["status"] != "StatusCode_OK" {
+				t.Fatalf("1302 status = %v want StatusCode_OK", rsp["status"])
+			}
+			if rankInfo, ok := rsp["rankInfo"].([]any); ok && len(rankInfo) != 0 {
+				t.Fatalf("1302 rankInfo must stay empty without a friend source: %v", rankInfo)
+			}
+			self, ok := rsp["selfChallenge"].(map[string]any)
+			if !ok {
+				t.Fatalf("1302 selfChallenge missing: %v", rsp)
+			}
+			if self["player_id"] != float64(worldExtTestPID) {
+				t.Fatalf("1302 selfChallenge player_id = %v want %d", self["player_id"], worldExtTestPID)
+			}
+			infos, _ := self["challenge_infos"].([]any)
+			if len(infos) != len(tc.wantIDs) {
+				t.Fatalf("1302 challenge_infos = %v want %d entries", self["challenge_infos"], len(tc.wantIDs))
+			}
+			for i, raw := range infos {
+				info, ok := raw.(map[string]any)
+				if !ok {
+					t.Fatalf("1302 challenge_infos[%d] is not an object: %v", i, raw)
+				}
+				if info["challenge_id"] != tc.wantIDs[i] || info["use_time"] != tc.wantUse[i] {
+					t.Fatalf("1302 challenge_infos[%d] = %v want id %v use_time %v", i, info, tc.wantIDs[i], tc.wantUse[i])
+				}
+			}
+		})
+	}
+}

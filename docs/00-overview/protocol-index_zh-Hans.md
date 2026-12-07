@@ -104,7 +104,7 @@
 | 1213 | GetArchiveInfoReq | 客户端→服务端 | e.handleGetArchiveInfo(sess, pkt)（engine.go:472） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/scene-and-sync_zh-Hans.md` |
 | 1214 | GetArchiveInfoRsp | 服务端→客户端 | e.handleGetArchiveInfo（engine.go:2614） | `docs/internal/game/scene-and-sync_zh-Hans.md` |
 | 1301 | ChallengeFriendRankReq | 客户端→服务端 | e.handleChallengeFriendRank(sess, pkt)（engine.go:474） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
-| 1302 | ChallengeFriendRankRsp | 服务端→客户端 | handleChallengeFriendRank（combat_world_ext.go:383） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
+| 1302 | ChallengeFriendRankRsp | 服务端→客户端 | handleChallengeFriendRank（combat_world_ext.go:453） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1321 | ChallengeStateUpdateReq | 客户端→服务端 | e.handleChallengeStateUpdate(sess, pkt)（engine.go:476） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1322 | ChallengeStateUpdateRsp | 服务端→客户端 | handleChallengeStateUpdate（combat_world_ext.go:467） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1323 | RiddleStateUpdateReq | 客户端→服务端 | e.handleRiddleStateUpdate(sess, pkt)（engine.go:478） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |

@@ -210,7 +210,7 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 | 4523 | TreasureIllustrationInfoReq | Client → Server | `handleTreasureIllustrationInfo` (engine.go:932) | No request fields |
 | 4525 | TreasureIllustrationRewardReq | Client → Server | `handleTreasureIllustrationReward` (engine.go:934) | `archaeology_type`:enum, `id`:uint32 |
 | 4527 | GetTreasureAchieveRewardReq | Client → Server | `handleGetTreasureAchieveReward` (engine.go:936) | `achieve_id`:uint32, `archaeology_type`:enum |
-| 1302 | ChallengeFriendRankRsp | Server → Client | `handleChallengeFriendRank` (combat_world_ext.go:383) | `status`, `rankInfo`, `selfChallenge{player_id}` |
+| 1302 | ChallengeFriendRankRsp | Server → Client | `handleChallengeFriendRank` (combat_world_ext.go:453) | `status`, `rankInfo`, `selfChallenge{player_id,challenge_infos}` |
 | 1322 | ChallengeStateUpdateRsp | Server → Client | `handleChallengeStateUpdate` (combat_world_ext.go:467) | `challenge_data{challengeId,useTime,state,star}`, `dynamicTreasureBoxBaseInfo` |
 | 1324 | RiddleStateUpdateRsp | Server → Client | `handleRiddleStateUpdate` (combat_world_ext.go:523) | `riddle_data{riddleId,isWin,state}`, `dynamicTreasureBoxBaseInfo` |
 | 1326 | FlagBattleStateUpdateRsp | Server → Client | `handleFlagBattleStateUpdate` (combat_world_ext.go:592) | `battle_data{battleId,finishTimes,state,type}`, `dynamicTreasureBoxBaseInfo` |
@@ -404,7 +404,7 @@ All four test files use `package game`, built-in static tables, and in-memory `n
 | `TestExploreStartTimeSurvivesProtocolRoundTrip` | The `startTime` in 1820/1822 remains a millisecond value after strict decoding (`internal/game/abyss_dungeon_test.go:228`) | `go test ./internal/game -run TestExploreStartTimeSurvivesProtocolRoundTrip -count=1` |
 | `TestBossRushResponsesCarryFullDescriptorFields` | Fields of 2702/2704/2706/2708/2710 are preserved under strict decoding (`internal/game/abyss_dungeon_test.go:281`) | `go test ./internal/game -run TestBossRushResponsesCarryFullDescriptorFields -count=1` |
 
-### 7.3 `combat_world_ext_test.go` (943 lines)
+### 7.3 `combat_world_ext_test.go` (1005 lines)
 
 | Test Function | Verification | Command |
 | --- | --- | --- |
@@ -419,6 +419,7 @@ All four test files use `package game`, built-in static tables, and in-memory `n
 | `TestEquipDisassembleGrantsConfiguredArmorRewards` | 1958 grants configured rewards through the `Armor.*` disassembly chain (`internal/game/combat_world_ext_test.go:696`) | `go test ./internal/game -run TestEquipDisassembleGrantsConfiguredArmorRewards -count=1` |
 | `TestEquipDisassembleClearsInscription` | Disassembly also clears inscriptions and levels (`internal/game/combat_world_ext_test.go:726`) | `go test ./internal/game -run TestEquipDisassembleClearsInscription -count=1` |
 | `TestWorldExtRiddle1551003Scene1001RewardAndReentry` | Puzzle 1551003 grants rewards in scene 1001 and 1016 carries `riddles` after re-entry (`internal/game/combat_world_ext_test.go:879`) | `go test ./internal/game -run TestWorldExtRiddle1551003Scene1001RewardAndReentry -count=1` |
+| `TestWorldExtChallengeFriendRankCarriesChallengeInfos` | 1302 `selfChallenge` carries millisecond best times sorted by challenge ID, while challenges without a result and the empty `rankInfo` stay as they are (`internal/game/combat_world_ext_test.go:950`) | `go test ./internal/game -run TestWorldExtChallengeFriendRankCarriesChallengeInfos -count=1` |
 
 ### 7.4 `r2_world_test.go` (810 lines)
 

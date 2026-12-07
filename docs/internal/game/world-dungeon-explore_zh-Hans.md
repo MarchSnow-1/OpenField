@@ -210,7 +210,7 @@
 | 4523 | TreasureIllustrationInfoReq | 客户端→服务端 | `handleTreasureIllustrationInfo`（engine.go:932） | 无请求字段 |
 | 4525 | TreasureIllustrationRewardReq | 客户端→服务端 | `handleTreasureIllustrationReward`（engine.go:934） | `archaeology_type`:enum、`id`:uint32 |
 | 4527 | GetTreasureAchieveRewardReq | 客户端→服务端 | `handleGetTreasureAchieveReward`（engine.go:936） | `achieve_id`:uint32、`archaeology_type`:enum |
-| 1302 | ChallengeFriendRankRsp | 服务端→客户端 | `handleChallengeFriendRank`（combat_world_ext.go:383） | `status`、`rankInfo`、`selfChallenge{player_id}` |
+| 1302 | ChallengeFriendRankRsp | 服务端→客户端 | `handleChallengeFriendRank`（combat_world_ext.go:453） | `status`、`rankInfo`、`selfChallenge{player_id,challenge_infos}` |
 | 1322 | ChallengeStateUpdateRsp | 服务端→客户端 | `handleChallengeStateUpdate`（combat_world_ext.go:467） | `challenge_data{challengeId,useTime,state,star}`、`dynamicTreasureBoxBaseInfo` |
 | 1324 | RiddleStateUpdateRsp | 服务端→客户端 | `handleRiddleStateUpdate`（combat_world_ext.go:523） | `riddle_data{riddleId,isWin,state}`、`dynamicTreasureBoxBaseInfo` |
 | 1326 | FlagBattleStateUpdateRsp | 服务端→客户端 | `handleFlagBattleStateUpdate`（combat_world_ext.go:592） | `battle_data{battleId,finishTimes,state,type}`、`dynamicTreasureBoxBaseInfo` |
@@ -404,7 +404,7 @@ graph TD
 | `TestExploreStartTimeSurvivesProtocolRoundTrip` | 1820/1822 的 `startTime` 经严格解码仍为毫秒值（`internal/game/abyss_dungeon_test.go:228`） | `go test ./internal/game -run TestExploreStartTimeSurvivesProtocolRoundTrip -count=1` |
 | `TestBossRushResponsesCarryFullDescriptorFields` | 2702/2704/2706/2708/2710 字段在严格解码下保留（`internal/game/abyss_dungeon_test.go:281`） | `go test ./internal/game -run TestBossRushResponsesCarryFullDescriptorFields -count=1` |
 
-### 7.3 `combat_world_ext_test.go`（943 行）
+### 7.3 `combat_world_ext_test.go`（1005 行）
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
@@ -419,6 +419,7 @@ graph TD
 | `TestEquipDisassembleGrantsConfiguredArmorRewards` | 1958 按 `Armor.*` 分解链发配置奖励（`internal/game/combat_world_ext_test.go:696`） | `go test ./internal/game -run TestEquipDisassembleGrantsConfiguredArmorRewards -count=1` |
 | `TestEquipDisassembleClearsInscription` | 分解同步清除铭文与等级（`internal/game/combat_world_ext_test.go:726`） | `go test ./internal/game -run TestEquipDisassembleClearsInscription -count=1` |
 | `TestWorldExtRiddle1551003Scene1001RewardAndReentry` | 谜题 1551003 在场景 1001 发奖且重进后 1016 带 `riddles`（`internal/game/combat_world_ext_test.go:879`） | `go test ./internal/game -run TestWorldExtRiddle1551003Scene1001RewardAndReentry -count=1` |
+| `TestWorldExtChallengeFriendRankCarriesChallengeInfos` | 1302 的 `selfChallenge` 带回按编号升序的毫秒最佳用时，无成绩的挑战与空 `rankInfo` 保持原样（`internal/game/combat_world_ext_test.go:950`） | `go test ./internal/game -run TestWorldExtChallengeFriendRankCarriesChallengeInfos -count=1` |
 
 ### 7.4 `r2_world_test.go`（810 行）
 
