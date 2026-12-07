@@ -16,8 +16,8 @@
 | 1400 分片推送 | `inventory.go:764-777` | `pushPackNoticeItems` 每帧最多 250 件 |
 | 自选箱、扫荡与传送 | `inventory.go:833-974`、`inventory.go:1118-1195` | `handleItemSweep`、`handleItemUse`、`itemUseChoiceCandidates`、`TeleportWorld` / `TeleportChannel` / `TeleportPlayer` |
 | 在线会话与账号摘要 | `inventory.go:50-209` | `registerOnlineSession`、`kickSession`、`KickPlayer`、`OnlinePlayers`、`ListAccounts` |
-| 商店初始化与货架查询 | `shop.go:53-142` | `buildShopGridsProto`、`buildShopInitNoticePayload`、`handleShopInfo` |
-| 商店购买 | `shop.go:144-322` | `handleShopBuy` 在玩家锁内完成限购校验、扣货币、发货、回包与刷新通知 |
+| 商店初始化与货架查询 | `shop.go:152-246` | `buildShopGridsProto`、`buildShopInitNoticePayload`、`handleShopInfo` |
+| 商店购买 | `shop.go:248-424` | `handleShopBuy` 在玩家锁内完成限购校验、扣货币、发货、回包与刷新通知 |
 | 抽卡列表、抽取与自选 | `gacha.go:221-252`、`gacha.go:427-490`、`gacha.go:586-644`、`gacha.go:690-767` | `handleGachaList`、`handleGacha`、`handleGachaFullPick`、`handleOptionalUpPoolItem`、`handleChooseGacha` |
 | 抽卡历史分页 | `gacha.go:646-688` | `handleGachaRecord` 倒序过滤后按每页 5 条切片 |
 
@@ -35,10 +35,10 @@
 
 | 相邻模块 | 边界 | 源码依据 |
 | --- | --- | --- |
-| `internal/netx` | 通过 `*netx.Session` 发通知，不感知帧头与序列号 | `inventory.go:635`、`inventory.go:691`、`inventory.go:771`、`shop.go:137`、`gacha.go:248` |
-| `internal/gamedata` | 读取 `Tables` 的 `Gachas`、`Shops`、`ShopGrids`、`ShopPools`、`Items`、`Characters` 等索引 | `shop.go:57-65`、`shop.go:90`、`gacha.go:444`、`gacha.go:329` |
-| `internal/store` | 通过 `store.Store` 的 `GetArchiveKV` / `SetArchiveKV` 持久化，`e.store == nil` 时不落库 | `inventory.go:216`、`inventory.go:246`、`shop.go:34`、`shop.go:50`、`gacha.go:114`、`gacha.go:168` |
-| `internal/game` 的 `characters.go`、`progression.go`、`equipment.go` | 角色解锁、付费标记与装备实例由这些文件提供，三文件只调用 | `inventory.go:678`、`inventory.go:685`、`shop.go:235-236`、`shop.go:250`、`gacha.go:312` |
+| `internal/netx` | 通过 `*netx.Session` 发通知，不感知帧头与序列号 | `inventory.go:635`、`inventory.go:691`、`inventory.go:771`、`shop.go:243`、`gacha.go:248` |
+| `internal/gamedata` | 读取 `Tables` 的 `Gachas`、`Shops`、`ShopGrids`、`ShopPools`、`Items`、`Characters` 等索引 | `shop.go:153-164`、`shop.go:197`、`gacha.go:444`、`gacha.go:329` |
+| `internal/store` | 通过 `store.Store` 的 `GetArchiveKV` / `SetArchiveKV` 持久化，`e.store == nil` 时不落库 | `inventory.go:216`、`inventory.go:246`、`shop.go:71`、`shop.go:149`、`gacha.go:114`、`gacha.go:168` |
+| `internal/game` 的 `characters.go`、`progression.go`、`equipment.go` | 角色解锁、付费标记与装备实例由这些文件提供，三文件只调用 | `inventory.go:678`、`inventory.go:685`、`shop.go:337-338`、`shop.go:352`、`gacha.go:312` |
 
 ## 2. 核心数据结构与持久化
 
@@ -47,11 +47,11 @@
 | 数据 | namespace | key | 值形态 | 读写函数 | 依据 |
 | --- | --- | --- | --- | --- | --- |
 | 背包余额 | `inventory` | `items_json` | `map[string]int64` JSON，键为十进制道具 ID；内存转为 `map[uint32]int64`，仅 `num > 0` 写入 | `loadInventory` / `saveInventory` | `inventory.go:23-26`、`inventory.go:211-247` |
-| 商店已购次数 | `shop` | `buy_counts_json` | `map[string]uint32` JSON，键由 `shopCountKey` 生成 | `loadShopBuyCounts` / `saveShopBuyCounts` | `shop.go:20-22`、`shop.go:29-51` |
+| 商店已购次数 | `shop` | `buy_counts_json` | `map[string]uint32` JSON，永久货架键为 `shop:grid`，周期货架键追加 `d`/`w`/`m` 周期标识 | `loadShopBuyCounts` / `saveShopBuyCounts` | `shop.go:21-24`、`shop.go:66-150` |
 | 卡池进度 | `gacha` | `state_v2_json` | `[]GachaBannerState` JSON，读入后按 `GachaID` 建索引 | `loadGachaStates` / `saveGachaStates` | `gacha.go:21-22`、`gacha.go:109-142` |
 | 抽卡历史 | `gacha` | `history_json` | `[]GachaRecordEntry` JSON，保存时截断到末尾 500 条 | `loadGachaHistory` / `saveGachaHistory` | `gacha.go:23`、`gacha.go:144-169` |
 
-`shopCountKey(shopID, gridID uint32)` 返回 `fmt.Sprintf("%d:%d", shopID, gridID)`（`shop.go:25-27`），同一玩家不同商店与货架各占一个计数项
+`shopCountKey(shopID, gridID, period)` 对永久货架返回 `fmt.Sprintf("%d:%d", shopID, gridID)`，周期货架追加 `shopPeriodKey` 生成的服务端日历键；读取旧版无周期键时迁入当前周期并立即落库，下一个周期不再命中旧计数（`shop.go:26-54`、`shop.go:66-115`）
 
 ### 2.2 关键字段
 
@@ -61,8 +61,8 @@
 | `GachaRecordEntry` | `GachaID`、`ItemID`、`GachaTime`（`time.Now().Unix()` 的 10 位 Unix 秒） | `history_json`，最多 500 条 | `gacha.go:65-69`、`gacha.go:467-477`、`gacha.go:161-163` |
 | `GachaDef` | `MaxTimes`、`Method1ID`、`Method1Count`、`ConsumeItem1ID/Num`、`Method2Count`、`ConsumeItem2ID/Num`、`OpeningTime`、`ClosingTime`、`OptionalNum`、`OptionalPoolID`、`BigGuaranteePoolID`、`CharacterID1/2/3` | 静态表，不写 `player_kv` | `gamedata/gamedata.go:124-145`、`gamedata/gamedata.go:951-981` |
 | `ShopDef` | `ID`、`GridID`、`ShopType`，其中 `ShopType` 由 `NewShopType` 装入 | 静态表，不写 `player_kv` | `gamedata/gamedata.go:158-162`、`gamedata/gamedata.go:1044-1048` |
-| `ShopGridDef` | `GridID`、`Index`、`FirstBuyShopPool`、`ShopPoolID`、`BuyMaxCount`（负数不限购） | 静态表，不写 `player_kv` | `gamedata/gamedata.go:167-179`、`shop.go:180-185` |
-| `ShopPoolItemDef` | `ItemID`、`ItemNum`、`Index`、`AddItemID`、`AddItemNum`、`CurrencyID`、`Price` | 静态表，不写 `player_kv` | `gamedata/gamedata.go:184-192`、`shop.go:256-298` |
+| `ShopGridDef` | `GridID`、`Index`、`FirstBuyShopPool`、`ShopPoolID`、`BuyMaxCount`（负数不限购）、`RefreshType`（2 日、3 周、4 月） | 静态表，不写 `player_kv` | `gamedata/gamedata.go:167-179`、`shop.go:282-286` |
+| `ShopPoolItemDef` | `ItemID`、`ItemNum`、`Index`、`AddItemID`、`AddItemNum`、`CurrencyID`、`Price`（0 为免费） | 静态表，不写 `player_kv` | `gamedata/gamedata.go:184-192`、`shop.go:365-404` |
 | `OnlinePlayerInfo` | `SessionID`、`PlayerID`、`PlayerName`、`SceneID`、`ChannelID`、`RemoteAddr` | 不持久化，取自在线会话 | `inventory.go:31-38`、`inventory.go:191-209` |
 | `AccountSummary` | `UID`、`Username`、`HasPassword`、`Online` | 不持久化，在线态由 `onlineByPID` 查得 | `inventory.go:43-48`、`inventory.go:150-168` |
 | `SceneSummary` / `ItemSummary` | `ID`、`SceneName`、`DisplayName`、`AreaID` / `ID`、`Name`、`Tag`、`Quality` | 不持久化，来自静态表或内置兜底 | `inventory.go:979-994`、`inventory.go:999-1116` |
@@ -72,7 +72,7 @@
 | 条件 | 行为 | 依据 |
 | --- | --- | --- |
 | `e.store == nil` 或 `pid == 0` | 背包返回空 map、商店计数返回空 map、卡池进度返回空 map、历史返回 nil，写入函数返回 nil | `inventory.go:213-215`、`inventory.go:233-235`、`shop.go:31-33`、`shop.go:43-45`、`gacha.go:111-113`、`gacha.go:130-132`、`gacha.go:145-147`、`gacha.go:158-160` |
-| `json.Unmarshal` 失败 | 背包与卡池进度返回空集合，商店计数忽略错误后返回空 map | `inventory.go:221-223`、`shop.go:38`、`gacha.go:119-126` |
+| `json.Unmarshal` 失败 | 背包与卡池进度返回空集合，商店计数丢弃损坏 JSON 并返回空 map，下一次购买写回合法格式 | `inventory.go:221-223`、`shop.go:77-80`、`gacha.go:119-126` |
 | `GrantItem` 的 `playerID == 0`、`itemID == 0`、`count <= 0` | 返回错误，不落库 | `inventory.go:650-658` |
 | `ConsumeItem` 的 `count > cur` | 返回 `false`，背包 map 不变 | `inventory.go:619-622` |
 
@@ -95,13 +95,13 @@
 
 | MsgID | 消息名 | 方向 | Handler | 核心字段与单位 |
 | --- | --- | --- | --- | --- |
-| 1675 | ShopInfoReq | 客户端→服务端 | `e.handleShopInfo(sess, pkt)`（`engine.go:636`） | `shopId:uint32`（`shop.go:133`） |
-| 1676 | ShopInfoRsp | 服务端→客户端 | `handleShopInfo`（`shop.go:137-141`） | `status:enum`、`shopId:uint32`、`grids:ShopGrid[]` |
-| 1677 | ShopBuyReq | 客户端→服务端 | `e.handleShopBuy(sess, pkt)`（`engine.go:638`） | `shopId:uint32`、`gridId:uint32`、`buyTimes:uint32`，`buyTimes == 0` 按 1 处理（`shop.go:147-152`） |
-| 1678 | ShopBuyRsp | 服务端→客户端 | `handleShopBuy`（`shop.go:238-249`、`shop.go:306-317`） | `status:enum`、`shopId:uint32`、`grids:ShopGrid`、`items:ItemDetail[]` |
-| 1680 | ShopRefreshNotice | 服务端→客户端 | `handleShopBuy`（`shop.go:251`、`shop.go:321`） | `status:StatusCode_OK`、`shopId:uint32[]` |
-| 1706 | ShopInitNotice | 服务端→客户端 | `buildShopInitNoticePayload`（`shop.go:107-128`，由登录 burst 调用） | `status:enum`、`playerShop:Shop[]`，表为空时省略该字段（`shop.go:109-111`） |
-| 2128 | CharacterBpBuyNotice | 服务端→客户端 | `notifyCharacterUnlockPayment`（`characters.go:333`，由 `shop.go:250` 调用） | `characterId:uint32`，仅 `ShopType == 7` 分支发出 |
+| 1675 | ShopInfoReq | 客户端→服务端 | `e.handleShopInfo(sess, pkt)`（`engine.go:823`） | `shopId:uint32`（`shop.go:235`） |
+| 1676 | ShopInfoRsp | 服务端→客户端 | `handleShopInfo`（`shop.go:241-245`） | `status:enum`、`shopId:uint32`、`grids:ShopGrid[]` |
+| 1677 | ShopBuyReq | 客户端→服务端 | `e.handleShopBuy(sess, pkt)`（`engine.go:825`） | `shopId:uint32`、`gridId:uint32`、`buyTimes:uint32`，`buyTimes == 0` 按 1 处理（`shop.go:255-260`） |
+| 1678 | ShopBuyRsp | 服务端→客户端 | `handleShopBuy`（`shop.go:340-352`、`shop.go:408-421`） | `status:enum`、`shopId:uint32`、`grids:ShopGrid`、`items:ItemDetail[]` |
+| 1680 | ShopRefreshNotice | 服务端→客户端 | `handleShopBuy`（`shop.go:353`、`shop.go:423`） | `status:StatusCode_OK`、`shopId:uint32[]` |
+| 1706 | ShopInitNotice | 服务端→客户端 | `buildShopInitNoticePayload`（`shop.go:207-230`，由登录 burst 调用） | `status:enum`、`playerShop:Shop[]`，表为空时省略该字段（`shop.go:209-211`） |
+| 2128 | CharacterBpBuyNotice | 服务端→客户端 | `notifyCharacterUnlockPayment`（`characters.go:333`，由 `shop.go:352` 调用） | `characterId:uint32`，仅 `ShopType == 7` 分支发出 |
 
 2301-2308 为下列 4 组请求/响应，由 `engine.go:812-819` 的 `HandleGeneric` 处理，源码位置为 `commerce_generic.go`，不属于三文件的商店购买链路
 
@@ -140,9 +140,9 @@
 | `Gacha.Info` | 行 `ID` | 装入 `GachaDef`，`handleGacha` 据此取 `MaxTimes`、`Method1ID`、`ConsumeItem1ID/Num`、`Method2Count`、`ConsumeItem2ID/Num`（`gamedata/gamedata.go:951-981`、`gacha.go:444-456`） | `e.tables == nil` 或 `Gachas[gachaID]` 不存在时 1446 回 `StatusCode_GACHA_TYPE_NOT_EXIST`，不扣费（`gacha.go:440-448`） |
 | `Gacha.Pool` | 行 `ID`，子字段 `Items[].FreeGachaPoolID` | `GachaPoolLinks[Method1ID]`，供 `pickGachaItem` 取候选与 2207 校验 `poo_id`（`gamedata/gamedata.go:984-1005`、`gacha.go:408`、`gacha.go:715`） | 链接池为空时 `pickGachaItem` 返回常量 `107`、品质 `3`（`gacha.go:424`）；`poo_id` 不在链接集合内时 2208 回 `StatusCode_GACHA_TYPE_NOT_EXIST`（`gacha.go:721-724`） |
 | `Gacha.RewardPool` | 行 `ID`，子字段 `Items[].ItemID` | `GachaRewardPools`，供 SSR 大保底池与非 SSR 候选及自选白名单（`gamedata/gamedata.go:1008-1034`、`gacha.go:329-340`、`gacha.go:394`、`gacha.go:411`） | 大保底池为空时回退 `CharacterID1` 的角色道具（`gacha.go:398-404`）；自选白名单未命中时 1448 回 `StatusCode_GACHA_ITEM_NOT_EXIST`（`gacha.go:618-623`） |
-| `Shop.Info` | 行 `ID` | `Shops[shopID]` 提供 `GridID`、`ShopType`；`shopCurrencyID` 读 `ItemIDs` 列表首项（`gamedata/gamedata.go:1039-1052`、`shop.go:57`、`shop.go:205`、`shop.go:327-348`） | `Shops[shopID]` 不存在时 `buildShopGridsProto` 返回 nil（`shop.go:57-60`），`shopCurrencyID` 返回 0（`shop.go:328-330`） |
-| `Shop.Grid` | 行 `ID`，子字段 `Items[].GridID` | `ShopGrids[shop.GridID]` 提供 `Index`、`FirstBuyShopPool`、`ShopPoolID`、`BuyMaxCount`（`gamedata/gamedata.go:1055-1092`、`shop.go:61-65`、`shop.go:167-173`） | `gridID` 未命中时 1678 回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`shop.go:176-179`） |
-| `Shop.Pool` | 行 `ID`，子字段 `Items[].Index` | `ShopPools[poolID]`，由 `shopPoolIndex` 与 `FindShopPoolItem` 取 `ItemID`、`Price`、`CurrencyID`、`AddItemID`（`shop.go:89-105`、`shop.go:211`、`shop.go:256`） | 池或序号无匹配时 1678 回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`shop.go:191-196`、`shop.go:256-262`） |
+| `Shop.Info` | 行 `ID` | `Shops[shopID]` 提供 `GridID`、`ShopType`；`shopCurrencyID` 读 `ItemIDs` 列表首项（`gamedata/gamedata.go:1039-1052`、`shop.go:153`、`shop.go:297`、`shop.go:429-450`） | `Shops[shopID]` 不存在时 `buildShopGridsProto` 返回 nil（`shop.go:153-156`），`shopCurrencyID` 返回 0（`shop.go:430-432`） |
+| `Shop.Grid` | 行 `ID`，子字段 `Items[].GridID` | `ShopGrids[shop.GridID]` 提供 `Index`、`FirstBuyShopPool`、`ShopPoolID`、`BuyMaxCount`、`RefreshType`（`gamedata/gamedata.go:1055-1092`、`shop.go:157-161`、`shop.go:269-275`） | `gridID` 未命中时 1678 回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`shop.go:278-281`） |
+| `Shop.Pool` | 行 `ID`，子字段 `Items[].Index` | `ShopPools[poolID]`，由 `shopPoolIndex` 与 `FindShopPoolItem` 取 `ItemID`、`Price`、`CurrencyID`、`AddItemID`，`Price == 0` 视为免费（`shop.go:189-205`、`shop.go:313`、`shop.go:358-365`） | 池或序号无匹配时 1678 回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`shop.go:290-294`、`shop.go:358-363`） |
 | `GlobalConfig.Config` | 字段 `Key` | `GlobalInts(key)` 读 `Gacha_Poster_Quality{q}_Reward` 等附加奖励（`gamedata/gamedata.go:1217-1227`、`gamedata/gamedata.go:1199-1215`、`gacha.go:267-276`） | 键缺失、值不是恰好 2 个正整数或超 `uint32` 范围时回退内置默认值（`gacha.go:267-275`、`gacha_bonus_test.go:125-153`） |
 | `Item.Item` | 道具 `ID` | `ItemTagForID` 决定 1400 的 oneof 分支和登录推送过滤（`inventory.go:313`、`inventory.go:544`、`inventory.go:819`、`gacha.go:498`、`gamedata/gamedata.go:783`） | `e.tables == nil` 时 tag 为空走 `baseItem` 分支（`inventory.go:311-315`、`inventory.go:389-394`），`itemDetailPushSafe` 返回 false（`inventory.go:816-818`） |
 | `Character.Character` | 角色 `ID` | `Characters` 用于角色解锁、自选白名单与满星判定（`inventory.go:468`、`inventory.go:676`、`gacha.go:299-306`、`gacha.go:345-351`） | 角色键未命中时 `gachaLegalItems` 直接使用 `charID` 作为道具 ID（`gacha.go:349-351`），`gachaCharacterIsFullStar` 返回 false（`gacha.go:305-307`） |
@@ -155,7 +155,7 @@
 
 ### 5.1 商店购买：校验限购 → 扣货币 → 发货 → 回包与通知
 
-`handleShopBuy` 在 `lockPlayer` 内读已购次数，按 `shopCountKey` 定位计数项；`BuyMaxCount >= 0` 时检查 `prevBought + buyTimes` 是否超过上限（`shop.go:156-185`）。`shopPoolIndex` 优先匹配 `grid.Index`，其次取池内第一条非 0 序号（`shop.go:89-105`）。`GrantItem` 内部发出 1400，因此 1400 早于 1678；1678 早于 1680，使客户端先关闭确认弹窗再刷新货架（`shop.go:304-305`）
+`handleShopBuy` 在 `lockPlayer` 内读已购次数，按 `shopCountKey` 定位当前周期计数项；`BuyMaxCount >= 0` 时检查 `prevBought + buyTimes` 是否超过上限（`shop.go:263-286`）。`shopPoolIndex` 优先匹配 `grid.Index`，其次取池内第一条非 0 序号（`shop.go:189-205`）。`Price == 0` 的商品跳过扣货币但仍发货并累计限购，`GrantItem` 内部发出 1400，因此 1400 早于 1678；1678 早于 1680，使客户端先关闭确认弹窗再刷新货架（`shop.go:365-421`）
 
 ```mermaid
 sequenceDiagram
@@ -175,14 +175,14 @@ sequenceDiagram
 
 | 步骤 | 动作 | 源码位置 |
 | --- | --- | --- |
-| 1 | `engine.go:638` 按 opcode 分发到 `handleShopBuy` | `engine.go:638-639` |
-| 2 | `lockPlayer(pid)` 与 `defer unlockPlayer(pid)` | `shop.go:156-157` |
-| 3 | `loadShopBuyCounts` 读 JSON，`shopCountKey(shopID, gridID)` 取 `prevBought` | `shop.go:159-161` |
-| 4 | 查找 `gridDef`，校验 `BuyMaxCount` 与 `shopPoolIndex`，失败回 `shopStatusBuyLimit` | `shop.go:163-196` |
-| 5 | `ShopType == 7` 时走纪念章解锁分支，否则 `FindShopPoolItem` 取商品 | `shop.go:205-262` |
-| 6 | `ConsumeItem` 扣货币，失败回 `statusItemNotEnough` 且不发货、不改计数 | `shop.go:220-229`、`shop.go:263-284` |
-| 7 | `GrantItem` 发货，`buildPackItemForPlayer` 按玩家实例构造 1678 的 `items` | `shop.go:285-298`、`inventory.go:540-607` |
-| 8 | `saveShopBuyCounts` 后先回 1678，再回 1680 | `shop.go:300-321` |
+| 1 | `engine.go:825` 按 opcode 分发到 `handleShopBuy` | `engine.go:825-826` |
+| 2 | `lockPlayer(pid)` 与 `defer unlockPlayer(pid)` | `shop.go:264-265` |
+| 3 | `loadShopBuyCounts` 读 JSON 并迁移旧周期键，`shopBuyState` 取 `prevBought` | `shop.go:66-139`、`shop.go:280-281` |
+| 4 | 查找 `gridDef`，校验 `BuyMaxCount` 与 `shopPoolIndex`，失败回 `shopStatusBuyLimit` | `shop.go:267-294` |
+| 5 | `ShopType == 7` 时走纪念章解锁分支，否则 `FindShopPoolItem` 取商品 | `shop.go:296-358` |
+| 6 | `Price > 0` 时 `ConsumeItem` 扣货币，失败回 `statusItemNotEnough` 且不发货、不改计数 | `shop.go:311-330`、`shop.go:365-386` |
+| 7 | `GrantItem` 发货，`buildPackItemForPlayer` 按玩家实例构造 1678 的 `items` | `shop.go:387-404`、`inventory.go:540-607` |
+| 8 | `saveShopBuyCounts` 后先回 1678，再回 1680 | `shop.go:404-423` |
 
 ### 5.2 抽卡：扣费、保底推进、发奖与历史落库
 
@@ -265,7 +265,7 @@ graph TD
 
 ## 7. 关联测试与验收命令
 
-测试文件：`inventory_test.go`（包 `game`）、`shop_buy_reply_test.go`（包 `game_test`）、`shop_memorial_unlock_test.go`（包 `game_test`）、`gacha_bonus_test.go`（包 `game`）、`gacha_shop_test.go`（包 `game_test`）
+测试文件：`inventory_test.go`（包 `game`）、`shop_buy_reply_test.go`（包 `game_test`）、`shop_memorial_unlock_test.go`（包 `game_test`）、`shop_free_gift_test.go`（包 `game_test`）、`gacha_bonus_test.go`（包 `game`）、`gacha_shop_test.go`（包 `game_test`）
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
@@ -281,10 +281,13 @@ graph TD
 | `TestGachaSingleDrawFreeBannerAndInsufficientPaidBanner` | 付费单抽余额不足被拒，零消耗道具 ID 的免费单抽成功（`gacha_shop_test.go:159-206`） | `go test ./internal/game/ -run TestGachaSingleDrawFreeBannerAndInsufficientPaidBanner -count=1` |
 | `TestShopInsufficientBalanceRejectsPurchase` | 1677 余额不足回 1678 `StatusCode_ITEM_NOT_ENOUGH`，不发货也不写 `buy_counts_json`（`gacha_shop_test.go:208-282`） | `go test ./internal/game/ -run TestShopInsufficientBalanceRejectsPurchase -count=1` |
 | `TestShopBuyMaxCountLimit` | `BuyMaxCount == 1` 的货架第二次购买回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`gacha_shop_test.go:284-311`） | `go test ./internal/game/ -run TestShopBuyMaxCountLimit -count=1` |
+| `TestDailyFreeGiftPurchaseAndCrossDayReset` | 每日免费礼包首次购买发礼包、同周期第二次拦截、跨日计数归零并可再次购买，礼包可开出配置内容（`shop_free_gift_test.go:95-160`） | `go test ./internal/game/ -run TestDailyFreeGiftPurchaseAndCrossDayReset -count=1` |
+| `TestShopLegacyBuyCountsMigrateAndSelfHeal` | 旧版 `400:1` 周期计数迁入当前周期并保留合法当日记录，损坏 JSON 在购买后重写为合法计数（`shop_free_gift_test.go:165-252`） | `go test ./internal/game/ -run TestShopLegacyBuyCountsMigrateAndSelfHeal -count=1` |
+| `TestShopWeeklyAndMonthlyLimitsReset` | 周与月限购分别按 ISO 周和自然月拦截与重置，不误伤其他周期类型（`shop_free_gift_test.go:270-315`） | `go test ./internal/game/ -run TestShopWeeklyAndMonthlyLimitsReset -count=1` |
 | `TestGachaFullPickRejectsDuplicateAndInvalidItem` | 白名单外道具被拒，首次成功后再领回 `StatusCode_GACHA_ALREADY_FULL_PICK`（`gacha_shop_test.go:313-350`） | `go test ./internal/game/ -run TestGachaFullPickRejectsDuplicateAndInvalidItem -count=1` |
 | `TestOptionalUpRejectsInvalidItem` | 2207 白名单外 `item_id` 被拒，白名单内成功（`gacha_shop_test.go:352-384`） | `go test ./internal/game/ -run TestOptionalUpRejectsInvalidItem -count=1` |
 
-共 14 个顶层测试函数
+共 17 个顶层测试函数
 
 | 命令 | 用途 |
 | --- | --- |

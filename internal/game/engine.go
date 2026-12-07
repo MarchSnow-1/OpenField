@@ -133,6 +133,7 @@ type Engine struct {
 	sceneCullOn    bool
 	sceneCullR     int32
 	sceneCullMax   int
+	shopNow        func() time.Time
 }
 
 // NewEngine 创建绑定配置、协议注册表、令牌存储与统一持久化接口的游戏引擎实例
@@ -188,6 +189,7 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 		sceneCullOn:    cullEnabled,
 		sceneCullR:     cullRadius,
 		sceneCullMax:   cullMaxPeers,
+		shopNow:        time.Now,
 	}
 	lang := i18n.LangEnUS
 	if cfg != nil {
