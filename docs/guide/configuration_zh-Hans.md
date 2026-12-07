@@ -1,6 +1,6 @@
 # 配置全指南
 
-OpenField 的配置集中在一个 YAML 文件里，共 `server`、`dispatch`、`gateway`、`storage`、`gameplay`、`commerce`、`log`、`console`、`update_check` 九个区块
+OpenField 的配置集中在一个 YAML 文件里，共 `server`、`dispatch`、`gateway`、`storage`、`gameplay`、`commerce`、`log`、`console`、`update_check`、`permission` 十个区块
 
 默认值可以跑通本机体验；联机部署前，重点核对监听地址、对外地址、证书与回调白名单
 
@@ -209,7 +209,20 @@ commerce:
 > 自动写回只改 `console.language`，不会打乱字段顺序和注释，也不会重置其他配置项<br>
 > 完整说明见 [控制台命令手册](console-commands_zh-Hans.md)
 
-## 10. `update_check`：启动时检查更新
+## 10. `permission`：预置管理员
+
+| 配置键 | 默认值 | 说明与建议 |
+| --- | --- | --- |
+| `bootstrap_admin_uids` | 空列表 | 启动时预置为授权管理员的 UID 列表 |
+
+服务端打开存储后会逐项授予内置管理员节点，重复启动不会重复写入
+列表留空时不预置管理员，启动后可用控制台 `op <uid>` 授予
+预置失败只记录日志，不阻断服务端启动
+
+> [!NOTE]
+> `op`、`deop` 与 `perm` 的完整用法见 [控制台命令手册](console-commands_zh-Hans.md)
+
+## 11. `update_check`：启动时检查更新
 
 | 配置键 | 默认值 | 说明与建议 |
 | --- | --- | --- |
@@ -219,7 +232,7 @@ commerce:
 
 服务器不能访问外网时，保持开启只会在日志里产生一条检查失败信息，不会阻止启动
 
-## 11. 常见配置问题速查
+## 12. 常见配置问题速查
 
 | 现象 | 优先检查 |
 | --- | --- |
@@ -231,7 +244,7 @@ commerce:
 | 公网能打开登录页但资源加载失败 | `resource_base_urls` 是否是客户端能访问的地址，公网端口是否放行 |
 | MySQL 启动失败 | 数据库是否已创建、账号权限是否足够、`dsn` 的地址、密码和库名是否正确 |
 
-## 12. 相关文档
+## 13. 相关文档
 
 - [快速上手](getting-started_zh-Hans.md)
 - [客户端接入与联机](client-connection_zh-Hans.md)

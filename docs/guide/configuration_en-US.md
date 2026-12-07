@@ -1,6 +1,6 @@
 # Complete Configuration Guide
 
-OpenField's configuration lives in a single YAML file with nine sections: `server`, `dispatch`, `gateway`, `storage`, `gameplay`, `commerce`, `log`, `console`, and `update_check`
+OpenField's configuration lives in a single YAML file with ten sections: `server`, `dispatch`, `gateway`, `storage`, `gameplay`, `commerce`, `log`, `console`, `update_check`, and `permission`
 
 The defaults are enough for a local experience; before deploying online, check the listen addresses, public addresses, certificates, and callback allowlist
 
@@ -209,7 +209,20 @@ Priority is: runtime `language` command > `console.language` > default `en-US`; 
 > Automatic write-back only changes `console.language`, without disturbing field order or comments or resetting other keys<br>
 > See the [Console Commands Guide](console-commands_en-US.md) for details
 
-## 10. `update_check`: Check for Updates at Startup
+## 10. `permission`: Bootstrap Administrators
+
+| Key | Default | Description and advice |
+| --- | --- | --- |
+| `bootstrap_admin_uids` | Empty list | UIDs to grant the built-in administrator node at startup |
+
+After opening storage, the server grants the built-in administrator node to each uid, and repeated startups do not write duplicates
+When the list is empty, no administrator is granted, and the console `op <uid>` command can grant one after startup
+A failed bootstrap only writes a log message and does not block startup
+
+> [!NOTE]
+> See the [Console Commands Guide](console-commands_en-US.md) for the full `op`, `deop`, and `perm` usage
+
+## 11. `update_check`: Check for Updates at Startup
 
 | Key | Default | Description and advice |
 | --- | --- | --- |
@@ -219,7 +232,7 @@ When set to `true`, the server checks for a new version once after startup; when
 
 When the server cannot reach the internet, leaving it on only writes one check-failure message to the log and does not block startup
 
-## 11. Common Configuration Issues
+## 12. Common Configuration Issues
 
 | Symptom | Check first |
 | --- | --- |
@@ -231,7 +244,7 @@ When the server cannot reach the internet, leaving it on only writes one check-f
 | The login page opens publicly but resources fail to load | Whether `resource_base_urls` is reachable by clients and whether public ports are allowed |
 | MySQL fails to start | Whether the database exists, the account has enough permission, and the address, password, and database name in `dsn` are correct |
 
-## 12. Related Documents
+## 13. Related Documents
 
 - [Getting Started](getting-started_en-US.md)
 - [Client Connection and Multiplayer](client-connection_en-US.md)

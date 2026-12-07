@@ -39,6 +39,13 @@ openfield>
 | `tps` | `status` | 查看 TPS、tick 耗时、包速率和内存 | `tps` |
 | `debug [on\|off]` | 无 | 开关全量报文日志 | `debug on` |
 | `language [zh-Hans\|en-US]` | `lang` | 查看或切换控制台语言 | `language zh-Hans` |
+| `op <uid>` | 无 | 授予内置管理员节点 | `op 100001` |
+| `deop <uid>` | 无 | 撤销内置管理员节点 | `deop 100001` |
+| `perm [uid]` | `perms`、`permissions` | 列出权限树或指定账号的直接授予 | `perm 100001` |
+| `perm grant <uid> <node>` | 无 | 授予指定权限节点 | `perm grant 100001 chat.mute` |
+| `perm revoke <uid> <node>` | 无 | 撤销指定权限节点 | `perm revoke 100001 chat.mute` |
+| `mute <uid> [time]` | 无 | 禁言玩家，省略时长为 1h | `mute 100001 1h` |
+| `unmute <uid>` | 无 | 解除玩家禁言 | `unmute 100001` |
 | `quit` | `exit`、`stop` | 优雅关闭服务端 | `quit` |
 
 ## 账号管理
@@ -320,6 +327,68 @@ lang zh-Hans
 
 常见原因是文件只读、目录无写权限或 YAML 损坏
 处理方式见[常见问题与排错](faq-troubleshooting_zh-Hans.md)
+
+## 权限管理
+
+权限树以内置 `admin` 节点为根，后续聊天控制台可挂接子节点
+服务端控制台本身不需要权限校验，权限判定面向游戏内调用者
+
+### 授予管理员
+
+```text
+op <uid>
+op 100001
+```
+
+重复授予同一账号不会产生额外写入
+
+### 撤销管理员
+
+```text
+deop <uid>
+deop 100001
+```
+
+撤销 `admin` 不会删除单独授予的子节点
+
+### 查看权限
+
+```text
+perm
+perm 100001
+perms 100001
+permissions 100001
+```
+
+不带 UID 时列出节点、父节点与名称
+带 UID 时只列出该账号直接授予的节点
+`perms`、`permissions` 是 `perm` 的别名
+
+### 细粒度授权
+
+```text
+perm grant 100001 chat.mute
+perm revoke 100001 chat.mute
+```
+
+`node` 取 `perm` 列出的节点标识
+授权与撤销只影响指定节点
+
+### 禁言与解除
+
+```text
+mute 100001
+mute 100001 10m
+mute 100001 2d12h30m
+mute 100001 forever
+unmute 100001
+```
+
+`mute` 省略时长时默认 1h
+时长支持 s、m、h、d 任意顺序组合，`forever` 表示永久
+禁言期间发送聊天会返回失败状态，且不会写入历史或广播
+被禁言的账号重新登录后仍然生效，到期自动恢复
+`unmute` 解除后可立即恢复聊天
 
 ## 关闭服务端
 

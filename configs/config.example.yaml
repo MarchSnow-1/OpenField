@@ -109,3 +109,9 @@ console:
 # Check for newer releases on startup, enabled by default, set to false to turn it off
 update_check:
   enabled: true
+
+# 权限系统：可选预置的游戏内管理员 UID，留空时不预置，由服务端控制台 op <uid> 授予
+#
+# Permission system: optional bootstrap in-game administrator uids, leave empty to preset none and grant with console op <uid>
+permission:
+  bootstrap_admin_uids: []

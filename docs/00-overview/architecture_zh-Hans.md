@@ -1,8 +1,8 @@
 # OpenField 全局架构
 
 > 覆盖源码：全仓（`cmd/`、`pkg/`、`protocoldata/`、`internal/`）
-> 核对基线：`cfe74e9`
-> 最后核对：2026-12-06
+> 核对基线：`4295a17`
+> 最后核对：2026-12-07
 
 ## 1. 设计目标
 
@@ -22,6 +22,7 @@
 | 协议注册 | `internal/protocol/registry.go` | `ByMsgID` 描述符映射、`DecodePacketHead`/`DecodeBody`、`EncodeJSON`/`EncodeStatusOK` 系列（`dispatch-and-http_zh-Hans.md:218-231`） | 业务状态机；`switch msgID` 在 `engine.go:562-1173` |
 | 游戏业务 | `internal/game/engine.go` 及各域处理器 | 登录握手、心跳、场景同步与各业务域状态机；`Engine` 实现 `netx.Handler` 三个回调（`engine.go:391`、`:488`、`:202`） | 帧编解码、SQL 方言、静态表加载 |
 | 持久化 | `internal/store` | `Store` 接口与 SQLite/MySQL 方言、4 张 SQL 表；上层只依赖接口（`store_zh-Hans.md:11`、`:34-40`） | 业务时序、密码哈希、静态表、玩家状态（`store_zh-Hans.md:24-32`） |
+| 权限 | `internal/permission`、`internal/console` | 树节点、父链继承判定、授予撤销与 `op` / `deop` / `perm` 控制台命令（`permission_zh-Hans.md:9-20`） | 登录认证、聊天协议、数据库建表 |
 | 静态数据 | `protocoldata`、`internal/gamedata` | 外部容器只读解码、`Tables` 内存索引与 `warm` 预热；`game` 经查询函数读索引（`gamedata-core_zh-Hans.md:34`、`gamedata-world-life_zh-Hans.md:36`） | 运行期写回容器或索引文件（`protocoldata_zh-Hans.md:83`、`:101`） |
 
 ```mermaid
@@ -40,15 +41,15 @@ graph TD
 
 ## 3. 进程启动链路
 
-`openfield` 的完整 19 步见 `cmd/entrypoints.md:223-245`。按阶段归并为：
+`openfield` 的主干链路见 `cmd/entrypoints_zh-Hans.md` 第 2 节。按阶段归并为：
 
 | 阶段 | 动作与源码位置 | 依据 |
 | --- | --- | --- |
-| 配置加载（步骤 1–4） | `flag.Parse()` → `config.Load(*cfgPath)` → `netx.SetDebug(true)`（条件）→ `log.SetOutput(io.MultiWriter(...))` | `entrypoints_zh-Hans.md:227-230`；`main.go:36-65` |
-| 静态表预热（步骤 5） | `loadStaticData()`：`protocoldata.LoadFrom(path)` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)`；启动期只解码，容器由使用者自备并通过 `-tables` 或 `server.tables_path` 指定 | `entrypoints_zh-Hans.md`、`protocoldata_zh-Hans.md` |
-| Engine 构造（步骤 6–10） | `signal.NotifyContext` → `store.Open` → 打印版本与计数 → `dispatch.NewTokenStore(st)` → `game.NewEngine(cfg, reg, tokens, st)` → `engine.SetTables(tables)` | `entrypoints_zh-Hans.md:232-236`；`main.go:69-90` |
-| 监听启动（步骤 11–18） | 计算 `readTimeout`；构造 `dispatchSrv`、`gameTCP`、`logTCP`；`startService` 启动 dispatch / game-tcp，日志 TCP 在地址非空且不同于游戏地址时启动；`console.NewWithLanguage(engine, cfg.Console.Language)` 启动控制台 | `entrypoints_zh-Hans.md:237-244`；`main.go:92-116` |
-| 退出（步骤 19） | `<-ctx.Done()` → 关闭日志 → `wg.Wait()` → 完成日志；`defer st.Close()` 先于 `defer stop()` | `entrypoints_zh-Hans.md:245`、`:264-272`；`main.go:118-121` |
+| 配置与日志装载 | `flag.Parse()` → `config.Load(*cfgPath)` → `netx.SetDebug(true)`（条件）→ 组装标准输出与异步日志 | `entrypoints_zh-Hans.md:35-37`；`main.go:43-80` |
+| 静态表预热 | `loadStaticData()`：`protocoldata.LoadFrom(path)` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)`；容器由使用者自备并通过 `-tables` 或 `server.tables_path` 指定 | `entrypoints_zh-Hans.md:38-42`；`main.go:82-92` |
+| 存储与权限初始化 | `signal.NotifyContext` → `store.Open` → `permission.New(st)` → 遍历 `cfg.Permission.BootstrapAdminUIDs` 授予 `admin` | `entrypoints_zh-Hans.md:37`；`main.go:94-118`；`permission_zh-Hans.md:105-115` |
+| Engine 构造与监听启动 | 打印版本与计数 → 异步更新检查 → `dispatch.NewTokenStore(st)` → `game.NewEngine(cfg, reg, tokens, st)` → `engine.SetTables(tables)` → 构造并启动 dispatch / game-tcp / 条件 log-tcp | `entrypoints_zh-Hans.md:43`；`main.go:120-162` |
+| 控制台与退出 | `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` → `<-ctx.Done()` → 关闭日志 → `wg.Wait()`；`defer st.Close()` 先于 `defer stop()` | `entrypoints_zh-Hans.md:44`；`main.go:164-175` |
 
 ## 4. 端口与配置总览
 
@@ -108,7 +109,7 @@ sequenceDiagram
 
 | 模块 | 依赖 | 调用方 / 被依赖 | 依据 |
 | --- | --- | --- | --- |
-| `cmd/openfield` | `config`、`console`、`dispatch`、`game`、`gamedata`、`netx`、`protocol`、`store`、`protocoldata` | 命令行启动 | `main.go:22-30`；`entrypoints_zh-Hans.md:37-50` |
+| `cmd/openfield` | `config`、`console`、`dispatch`、`game`、`gamedata`、`netx`、`permission`、`protocol`、`store`、`protocoldata` | 命令行启动 | `main.go:22-37`；`entrypoints_zh-Hans.md:31-44` |
 | `cmd/ofdecode` / `cmd/ofpack` | `pcapreader`、`protocol`、`protocoldata` | 抓包解码与容器打包 | `entrypoints_zh-Hans.md`；`pkg_zh-Hans.md` |
 | `internal/config` | `gopkg.in/yaml.v3` | 注入 `dispatch`、`game`、`netx`、`store` | `config_zh-Hans.md:11`、`:34-43` |
 | `internal/store` | `config.StorageConfig`；驱动以空白导入注册 | `dispatch`、`game` 只依赖 `Store` 接口 | `store_zh-Hans.md:11`、`:34-40` |
@@ -116,6 +117,7 @@ sequenceDiagram
 | `internal/netx` | `internal/protocol` | `game.Engine` 作为 `Handler` 注入；不反向依赖 `game` 包 | `netx_zh-Hans.md:33-38`；`engine.go:391`、`engine.go:488`、`engine.go:202` |
 | `internal/dispatch` | `config`、`store.AccountStore` | 由 `main.go` 的 `startService` 启动；控制台调用 `Engine` 的 15 方法接口 | `dispatch-and-http_zh-Hans.md:33-41`；`main.go:109` |
 | `internal/game` | `config`、`dispatch`、`gamedata`、`netx`、`protocol`、`store` | `netx.NewServer` 以 `Handler` 持有 `Engine` | `engine.go:27-32`、`:71-97` |
+| `internal/permission` | `internal/store.ArchiveKVStore` | `cmd/openfield` 在启动时预置管理员，`internal/console` 经 `PermissionService` 分派 `op` / `deop` / `perm` | `permission_zh-Hans.md:9-20`；`main.go:113-118`；`console_permission.go:21-29` |
 | `internal/gamedata` / `protocoldata` | `protocoldata` 容器 → `gamedata.Tables` → `game` 查询 | `game` 不直接读配置表 | `gamedata-core_zh-Hans.md:34`；`gamedata-world-life_zh-Hans.md:36` |
 
 ## 7. 阅读索引
@@ -123,7 +125,7 @@ sequenceDiagram
 | 架构层 | 分片文档 |
 | --- | --- |
 | 命令行入口与工具链 | `cmd/entrypoints.md`、`pkg/pkg.md` |
-| 配置与持久化 | `internal/config-and-store/config.md`、`internal/config-and-store/store.md` |
+| 配置与持久化 | `internal/config-and-store/config.md`、`internal/config-and-store/store.md`、`internal/permission/permission.md` |
 | 传输与 HTTP | `internal/netx-and-dispatch/netx.md`、`internal/netx-and-dispatch/dispatch-and-http.md` |
 | 静态数据 | `internal/gamedata-and-protocoldata/protocoldata.md`、`gamedata-core_zh-Hans.md`、`gamedata-world-life_zh-Hans.md` |
 | 引擎、场景与世界 | `internal/game/engine-and-login.md`、`scene-and-sync_zh-Hans.md`、`world-interact_zh-Hans.md`、`world-dungeon-explore_zh-Hans.md` |

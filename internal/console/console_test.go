@@ -6,9 +6,11 @@
 package console_test
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"openfield/internal/console"
 	"openfield/internal/game"
@@ -32,6 +34,18 @@ type stubTarget struct {
 	charResult  game.CharacterGrantResult
 	charErr     error
 	charCalls   []grantCharCall
+	muteCalls   []muteCall
+	muteRecord  game.MuteRecord
+	muteErr     error
+	unmuteCalls []uint32
+	unmuteOK    bool
+	unmuteErr   error
+}
+
+type muteCall struct {
+	uid      uint32
+	duration time.Duration
+	forever  bool
 }
 
 // grantCharCall 记录一次添加角色的控制台目标调用
@@ -187,6 +201,16 @@ func (s *stubTarget) ResetPhotoQuota(playerID uint32) error {
 	}
 	s.photoResets = append(s.photoResets, playerID)
 	return nil
+}
+
+func (s *stubTarget) MutePlayer(_ context.Context, playerID uint32, duration time.Duration, forever bool) (game.MuteRecord, error) {
+	s.muteCalls = append(s.muteCalls, muteCall{uid: playerID, duration: duration, forever: forever})
+	return s.muteRecord, s.muteErr
+}
+
+func (s *stubTarget) UnmutePlayer(_ context.Context, playerID uint32) (bool, error) {
+	s.unmuteCalls = append(s.unmuteCalls, playerID)
+	return s.unmuteOK, s.unmuteErr
 }
 
 func TestConsoleHelpGiveAndQuit(t *testing.T) {

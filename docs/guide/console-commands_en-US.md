@@ -39,6 +39,13 @@ In line-editing mode, press `Tab` to complete commands, subcommands, and argumen
 | `tps` | `status` | Show TPS, tick time, packet rates, and memory | `tps` |
 | `debug [on\|off]` | none | Toggle full packet logging | `debug on` |
 | `language [zh-Hans\|en-US]` | `lang` | Show or switch the console language | `language zh-Hans` |
+| `op <uid>` | none | Grant the built-in administrator node | `op 100001` |
+| `deop <uid>` | none | Revoke the built-in administrator node | `deop 100001` |
+| `perm [uid]` | `perms`, `permissions` | List the permission tree or direct grants for one account | `perm 100001` |
+| `perm grant <uid> <node>` | none | Grant one permission node | `perm grant 100001 chat.mute` |
+| `perm revoke <uid> <node>` | none | Revoke one permission node | `perm revoke 100001 chat.mute` |
+| `mute <uid> [time]` | none | Mute a player, defaulting to 1h | `mute 100001 1h` |
+| `unmute <uid>` | none | Lift a player's mute | `unmute 100001` |
 | `quit` | `exit`, `stop` | Gracefully shut down the server | `quit` |
 
 ## Account Management
@@ -320,6 +327,68 @@ Language switched to zh-Hans, but saving to the config file failed: <reason>; th
 
 Common causes are a read-only file, a directory without write permission, or broken YAML
 See [FAQ and Troubleshooting](faq-troubleshooting_en-US.md) for handling
+
+## Permission Management
+
+The permission tree uses the built-in `admin` node as its root, and the future chat console can attach child nodes
+The server console itself needs no permission check; checks target in-game callers
+
+### Granting an Administrator
+
+```text
+op <uid>
+op 100001
+```
+
+Granting the same account again does not perform an extra write
+
+### Revoking an Administrator
+
+```text
+deop <uid>
+deop 100001
+```
+
+Revoking `admin` does not delete child nodes granted separately
+
+### Viewing Permissions
+
+```text
+perm
+perm 100001
+perms 100001
+permissions 100001
+```
+
+Without a uid, it lists nodes, parent nodes, and names
+With a uid, it lists only nodes directly granted to that account
+`perms` and `permissions` are aliases of `perm`
+
+### Fine-Grained Grants
+
+```text
+perm grant 100001 chat.mute
+perm revoke 100001 chat.mute
+```
+
+`node` is a node ID listed by `perm`
+Granting and revoking only affect the specified node
+
+### Mute and Unmute
+
+```text
+mute 100001
+mute 100001 10m
+mute 100001 2d12h30m
+mute 100001 forever
+unmute 100001
+```
+
+`mute` defaults to 1h when time is omitted
+Time accepts s, m, h, and d combinations in any order, and `forever` is permanent
+Chat sent during a mute returns a failure status without writing history or broadcasting
+A muted account stays muted after relogin and recovers automatically on expiry
+`unmute` restores chat immediately
 
 ## Shutting Down the Server
 

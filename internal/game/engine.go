@@ -102,6 +102,7 @@ type Engine struct {
 	reg            *protocol.Registry
 	tokens         *dispatch.TokenStore
 	store          store.Store
+	permissions    PermissionChecker
 	tables         *gamedata.Tables
 	scenes         *SceneManager
 	playerLocks    *PlayerLockTable
@@ -2459,13 +2460,22 @@ func (e *Engine) handleSendChatMsg(sess *netx.Session, pkt netx.Packet) {
 		chType = "ChatChannel_Default"
 	}
 	targetPID := readUint32Field(req, "playerId")
+	pid, name := sess.PlayerInfo()
+	if muted, _, err := e.IsMuted(context.Background(), pid); err == nil && muted {
+		_ = sess.SendJSON(1934, pkt.Head.PacketID, map[string]any{
+			"status": mutedChatFailStatus,
+			"text":   text,
+		})
+		return
+	} else if err != nil {
+		log.Printf("[game] mute check uid=%d: %v", pid, err)
+	}
 
 	_ = sess.SendJSON(1934, pkt.Head.PacketID, map[string]any{
 		"status": "StatusCode_OK",
 		"text":   text,
 	})
 
-	pid, name := sess.PlayerInfo()
 	prof := e.loadOrCreateProfile(pid, name)
 	msgData := map[string]any{
 		"playerId":    pid,

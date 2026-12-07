@@ -1,7 +1,7 @@
 # Console Internationalization
 
-> Source files: `internal/console/console.go`, `internal/console/i18n.go`, `internal/config/config_save.go`
-> Baseline commit: `741a235`
+> Source files: `internal/console/console.go`, `internal/console/i18n.go`, `internal/console/console_permission.go`, `internal/config/config_save.go`
+> Baseline commit: `b1de720`
 > Last verified: 2026-12-07
 
 ## 1. Module Positioning
@@ -16,12 +16,12 @@ Lookup decouples message text from command implementations, so command functions
 
 | Fact | Source Evidence |
 | --- | --- |
-| The Chinese table `zhHansMessages` and the English table `enUSMessages` hold 167 entries each | `internal/console/i18n.go:99`, `internal/console/i18n.go:294` |
+| The Chinese table `zhHansMessages` and the English table `enUSMessages` hold 218 entries each | `internal/console/i18n.go:99`, `internal/console/i18n.go:346` |
 | Both tables share one key set, and a missing key fails a test | `internal/console/i18n_internal_test.go:22` |
 | Format-verb sequences are compared entry by entry, so machine-parseable fields such as `uid=` are rendered per language | `internal/console/i18n_internal_test.go:16`, `internal/console/console_language_test.go:123` |
-| `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:99`, `internal/console/i18n.go:60` |
-| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, and success receipts all come from the tables | `internal/console/console.go:108`, `internal/console/console.go:175-813` |
-| Successful and failed persistence use separate keys, and both keys keep identical placeholders across the two tables | `internal/console/i18n.go:107-108`, `internal/console/i18n.go:302-303` |
+| `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:102`, `internal/console/i18n.go:60` |
+| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, permission and mute receipts, and node names all come from the tables | `internal/console/console.go:108`, `internal/console/console.go:210-920`, `internal/console/console_permission.go:197-207`, `internal/console/console_moderation.go:21-67` |
+| Successful and failed persistence use separate keys, and both keys keep identical placeholders across the two tables | `internal/console/i18n.go:107-108`, `internal/console/i18n.go:331-332` |
 
 Adding or removing a message requires edits to both tables with matching keys and placeholders
 
@@ -38,13 +38,13 @@ Adding or removing a message requires edits to both tables with matching keys an
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
-`NewWithLanguage` constructs the console from the configured value, and the server entry point passes `cfg.Console.Language` at `cmd/openfield/main.go:157`
+`NewWithLanguage` constructs the console from the configured value, while the server entry point calls `NewWithLanguageAndPermissions` with `cfg.Console.Language` and the permission manager at `cmd/openfield/main.go:164`
 
 `New` constructs the console with the `en-US` default for tests and callers that do not read configuration (`internal/console/console.go:68`)
 
 Runtime language state is guarded by a read/write lock, so switching and concurrent command calls do not overwrite each other (`internal/console/i18n.go:79`)
 
-The server entry point then injects a write-back function through `SetLanguageSaver`, targeting the `-config` file actually used for this start (`cmd/openfield/main.go:158-160`)
+The server entry point then injects a write-back function through `SetLanguageSaver`, targeting the `-config` file actually used for this start (`cmd/openfield/main.go:164-167`)
 
 A successful write applies the new language to both the current session and the next start, while a failed write keeps the new language in the current session and prints a warning with the cause
 

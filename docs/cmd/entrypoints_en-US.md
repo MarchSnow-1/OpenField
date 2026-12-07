@@ -1,8 +1,8 @@
 # Command-Line Entry Points
 
-> Sources covered: `cmd/openfield/main.go`, `cmd/ofdecode/main.go`, `cmd/ofpack/main.go`, `cmd/ofbench/main.go`
-> Verified against: `fbe8751`
-> Last verified: 2026-12-06
+> Sources covered: `cmd/openfield/main.go`, `cmd/ofdecode/main.go`, `cmd/ofpack/main.go`, `cmd/ofbench/main.go`, `internal/permission/permission.go`, `internal/console/console_permission.go`
+> Verified against: `b1de720`
+> Last verified: 2026-12-07
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -34,7 +34,7 @@ None of them implements game business rules, which live under `internal/`
 | --- | --- | --- |
 | 1 | Parse `-config`, `-debug` and `-tables` | `main.go` |
 | 2 | Load and validate the YAML configuration | `internal/config` |
-| 3 | Open storage and initialize logging and the async logger | `internal/store`, `internal/asynclog` |
+| 3 | Open storage, initialize the permission manager, and start logging and the async logger | `internal/store`, `internal/permission`, `internal/asynclog` |
 | 4 | Resolve the container source: `-tables` then `server.tables_path` | `main.go` |
 | 5 | Decode the container with `protocoldata.LoadFrom(path)` | `protocoldata` |
 | 6 | Check the container format against `MinSupportedFormat` | `main.go` |
@@ -42,6 +42,8 @@ None of them implements game business rules, which live under `internal/`
 | 8 | Record the shared protocol data for paths without an engine context | `internal/game` |
 | 9 | Start Dispatch HTTP, OAuth HTTPS, game TCP and log TCP | `internal/dispatch`, `internal/netx` |
 | 10 | Start the console and wait for a shutdown signal | `internal/console` |
+
+After storage opens, `permission.New(st)` runs and grants `admin` for each `cfg.Permission.BootstrapAdminUIDs`; a single failure is logged only (`main.go:113-118`), and the console receives the manager through `NewWithLanguageAndPermissions` (`main.go:164-168`)
 
 ### 2.1 Startup Failure Behavior
 
@@ -88,7 +90,7 @@ Startup errors go straight to standard error and exit, because the asynchronous 
 | Container source | Always provided by the user, and the repository ships no data |
 | Version information | A container records its format, producer and source versions |
 | Exit code | 1 for startup failure and 0 for a normal exit |
-| Temporary files | Under `.dev/`, never committed |
+| Temporary files | Under `.dev/`, not tracked by git |
 
 ## 7. Acceptance Commands
 

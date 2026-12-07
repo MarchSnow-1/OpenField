@@ -1,7 +1,7 @@
-// 本文件验证 console.language 与 update_check 配置的默认值和 YAML 加载结果
+// 本文件验证 console.language、update_check 与 permission 配置的默认值和 YAML 加载结果
 // 测试使用 example 通用占位值与 t.TempDir 临时文件，不依赖仓库中的本地配置
 //
-// This file verifies the default values and YAML loading results of console.language and update_check
+// This file verifies the default values and YAML loading results of console.language, update_check, and permission
 // Tests use generic example fixtures and temporary files from t.TempDir, without relying on the local repository configuration
 package config_test
 
@@ -108,5 +108,28 @@ func TestUpdateCheckFromYAML(t *testing.T) {
 				t.Errorf("UpdateCheck.Enabled = %t, want %t", cfg.UpdateCheck.Enabled, tc.wantEnabled)
 			}
 		})
+	}
+}
+
+// TestPermissionBootstrapAdmins 验证预置管理员默认留空且 YAML 中的 UID 按顺序加载
+//
+// TestPermissionBootstrapAdmins verifies bootstrap administrators default to empty and YAML uids load in order
+func TestPermissionBootstrapAdmins(t *testing.T) {
+	if got := config.Default().Permission.BootstrapAdminUIDs; len(got) != 0 {
+		t.Errorf("Default().Permission.BootstrapAdminUIDs = %v, want empty", got)
+	}
+
+	path := filepath.Join(t.TempDir(), "example.yaml")
+	raw := "permission:\n  bootstrap_admin_uids: [100001, 100002]\n"
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatalf("write example config: %v", err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatalf("Load(%s): %v", path, err)
+	}
+	got := cfg.Permission.BootstrapAdminUIDs
+	if len(got) != 2 || got[0] != 100001 || got[1] != 100002 {
+		t.Errorf("Permission.BootstrapAdminUIDs = %v, want [100001 100002]", got)
 	}
 }

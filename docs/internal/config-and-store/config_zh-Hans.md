@@ -1,7 +1,7 @@
 # 配置加载
 
 > 覆盖源码：`internal/config/config.go`、`internal/config/config_save.go`、`internal/config/messages.go`
-> 核对基线：`cfe74e9`
+> 核对基线：`4295a17`
 > 最后核对：2026-12-07
 
 ## 1. 模块定位与职责边界
@@ -48,9 +48,9 @@
 
 `Config` 的默认值由 `Default()`（`config.go:215-275`）赋值，未在该函数中赋值的字段取 Go 零值
 
-字段合计 84 个：顶层 9 + `ServerConfig` 7 + `DispatchConfig` 17 + `GatewayConfig` 8 + `StorageConfig` 5 + `GameplayConfig` 1 + `CommerceConfig` 3 + `RewardGrant` 2 + `LogConfig` 6 + `NoticeEntry` 22 + `NoticeContentItem` 2 + `LoginURLEntry` 2 + `ConsoleConfig` 1 + `UpdateCheckConfig` 1
+字段合计 88 个：顶层 10 + `ServerConfig` 7 + `DispatchConfig` 17 + `GatewayConfig` 8 + `StorageConfig` 5 + `GameplayConfig` 1 + `CommerceConfig` 3 + `RewardGrant` 2 + `LogConfig` 6 + `PermissionConfig` 1 + `NoticeEntry` 22 + `NoticeContentItem` 2 + `LoginURLEntry` 2 + `ConsoleConfig` 1 + `UpdateCheckConfig` 1
 
-### 2.1 `Config` 顶层段（`config.go:21-27`，9 个字段）
+### 2.1 `Config` 顶层段（`config.go:19-31`，10 个字段）
 
 | YAML 键 | Go 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -63,6 +63,7 @@
 | `log` | `Log` | `LogConfig` | `LogConfig{...}`（`config.go:244-250`） | 定义 `config.go:28` |
 | `console` | `Console` | `ConsoleConfig` | `ConsoleConfig{Language: "en-US"}`（`config.go:256`） | 定义 `config.go:29`，结构定义 `config.go:303-305` |
 | `update_check` | `UpdateCheck` | `UpdateCheckConfig` | `UpdateCheckConfig{Enabled: true}`（`config.go:252-254`） | 定义 `config.go:30`，结构定义 `config.go:36-40` |
+| `permission` | `Permission` | `PermissionConfig` | `PermissionConfig{BootstrapAdminUIDs: nil}`（`config.go:270`） | 定义 `config.go:29`，结构定义 `config.go:48-50` |
 
 ### 2.2 `ServerConfig`（`config.go:89-100`，7 个字段）
 
@@ -209,7 +210,7 @@
 | 目标文件不存在或为空时创建最小 `console` 配置，缺少段或键时自动补齐 | `config_save.go:65-112`、`config_save.go:115-156` |
 | 落盘使用同目录临时文件、`Sync` 与 `Rename`，目标存在时沿用原权限位 | `config_save.go:203-237` |
 | 读取、解析、编码或落盘失败都返回错误，调用方保留当前会话语言 | `config_save.go:30-56`、`config_save.go:184-237` |
-| `main` 把实际使用的 `*cfgPath` 注册为控制台语言 saver | `cmd/openfield/main.go:157-160` |
+| `main` 把实际使用的 `*cfgPath` 注册为控制台语言 saver | `cmd/openfield/main.go:164-167` |
 | 进程重启时重新执行 `Load`，先构造新的 `Default()` 再按 YAML 覆盖 | `config.go:268-284` |
 
 ### 2.14 `ConsoleConfig`（`config.go:297-299`，1 个字段）
@@ -228,7 +229,7 @@
 
 `console.language` 只支持 `zh-Hans` 与 `en-US` 两种取值，控制台任意一条消息只输出其中一种语言
 
-`main` 通过 `console.NewWithLanguage(engine, cfg.Console.Language)` 把该值传给控制台（`cmd/openfield/main.go:157`）
+`main` 通过 `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` 把该值传给控制台（`cmd/openfield/main.go:164`）
 
 语言选择优先级为运行时 `language` 命令 > `console.language` 配置 > 默认值 `en-US`
 
@@ -238,7 +239,15 @@
 
 写回成功时新语言同时用于当前会话和下次启动，写回失败时当前会话继续使用新语言并输出含错误原因的警告
 
-写回路径由 `cmd/openfield/main.go:158-160` 注册，文件处理由 `internal/config/config_save.go` 完成，控制台包不直接访问文件系统
+写回路径由 `cmd/openfield/main.go:164-167` 注册，文件处理由 `internal/config/config_save.go` 完成，控制台包不直接访问文件系统
+
+### 2.16 `PermissionConfig`（`config.go:43-50`，1 个字段）
+
+| YAML 键 | Go 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `permission.bootstrap_admin_uids` | `BootstrapAdminUIDs` | `[]uint32` | `nil` | 定义 `config.go:49`，默认 `config.go:270`；列表为空时不预置管理员，控制台 `op <uid>` 仍可授予 |
+
+`permission` 只有预置列表字段，`cmd/openfield` 在存储打开后为每个 UID 授予 `permission.RootNodeID`，失败只记日志（`cmd/openfield/main.go:113-118`）
 
 ## 3. 协议与入口清单
 
@@ -251,7 +260,7 @@
 | `-config` 命令行 flag | `cmd/openfield/main.go:43` | 默认路径 `./configs/config.yaml` | `cmd/openfield/main.go:43` |
 | `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:48` | 加载配置；出错时 `log.Fatalf` 终止启动 | `cmd/openfield/main.go:48-51`、`config.go:268-284` |
 | `config.Default() *Config` | `config.go:198` | 构造本地默认配置；`Load` 内与测试中直接调用 | `config.go:198-261`、`config.go:269` |
-| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:158-160` | 供控制台 saver 调用，只写回 `console.language` | `config_save.go:30-56` |
+| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:164-167` | 供控制台 saver 调用，只写回 `console.language` | `config_save.go:30-56` |
 | `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | 拼接客户端热更校验版本字符串 | `config.go:289-294`、`internal/dispatch/server.go:531` |
 
 ### 3.2 `Load` 分支（`config.go:307-325`）
@@ -279,7 +288,7 @@
 
 | 文件 | 覆盖的 YAML 段 | 与源码默认值的差异 |
 | --- | --- | --- |
-| `configs/config.example.yaml` | `server`（含 `tables_path`）、`dispatch`、`gateway`、`storage`（仅 `driver` 与 `dsn`）、`gameplay`、`log`、`console`、`update_check` | `server.tables_path: ""`，`gateway.read_timeout_seconds: 60`、同步与裁剪参数（`configs/config.example.yaml:57-79`），`console.language: "en-US"`，`update_check.enabled: true` |
+| `configs/config.example.yaml` | `server`（含 `tables_path`）、`dispatch`、`gateway`、`storage`（仅 `driver` 与 `dsn`）、`gameplay`、`log`、`console`、`update_check`、`permission` | `server.tables_path: ""`，`gateway.read_timeout_seconds: 60`、同步与裁剪参数（`configs/config.example.yaml:57-79`），`console.language: "en-US"`，`update_check.enabled: true`，`bootstrap_admin_uids: []` 与默认值一致 |
 | `configs/config.yaml` | `server`、`dispatch`、`gateway`；文件头注明为本地部署配置且被版本控制排除（`configs/config.yaml:1-2`） | `gateway.read_timeout_seconds: 60`（`configs/config.yaml:44`） |
 | 两份文件共同未列的键 | `commerce` 段、`storage` 连接池字段、`dispatch.photo_share_cdn_url`、`dispatch.resources_dir`、`dispatch.mobile_default_account`、`log.debug` | 见 `config.go:231-255` 中对应的默认值 |
 
@@ -302,7 +311,8 @@
 | `Server.MemorialMode` | 纪念服判定 | `e.cfg == nil || e.cfg.Server.MemorialMode` 为真时走纪念服分支 | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | 码类奖励不来自客户端配置表（`config.go:41-47` 注释） | `commerceCodeRewards` 按码类型取配置，跳过 `ItemID == 0` 或 `Count <= 0` 的条目，无有效条目时拒绝兑换 | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | 首次进入的全物品补给邮件 | 为 `false` 时不发该邮件 | `internal/game/mail_energy.go:284` |
-| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguage`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:157`、`internal/console/console.go:570` |
+| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguageAndPermissions`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:164`、`internal/console/console.go:810` |
+| `Permission.BootstrapAdminUIDs` | 启动期预置管理员 | 逐项授予 `permission.RootNodeID`，单项失败只记录日志 | `cmd/openfield/main.go:113-118` |
 | `Gateway.SceneSyncTPS` | 场景同步循环速率 | `<= 0` 取 `5`，`> 60` 钳到 `60` | `internal/game/engine.go:139-145` |
 | `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | 1206 单包裁剪 | 关闭后每次 1206 携带该 tick 全部移动玩家；开启时按半径与单包人数上限裁剪 | `internal/game/engine.go:133-152`、`internal/game/scene.go:611-714` |
 | `Dispatch.ResourcesDir` / `PhotoDir` | 静态文件目录，非游戏静态表 | 非空时分别挂载资源目录与照片目录 | `internal/dispatch/server.go:449-455` |

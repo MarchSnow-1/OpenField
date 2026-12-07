@@ -1,8 +1,10 @@
 // 本文件实现 OpenField 的交互式服务端命令行控制台，支持 help、give、online、tp（切世界/切频道）、ls（分页查询静态表）、photo（重置照片墙每日上传限额）与 quit 等管理指令
+// 权限管理命令 op、deop、perm 在独立文件中实现，由 Execute 直接分派到对应方法
 // 指令解析与标准输入循环解耦，便于单元测试直接调用 Execute 验证全部命令行为
 // 全部输出文案经 i18n.go 的查表渲染，语言由构造参数或运行时 language 命令决定
 //
 // This file implements the OpenField interactive server console supporting help, give, online, tp (world/channel), ls (paginated static table queries), photo (photo wall daily upload quota reset), and quit commands
+// Permission commands op, deop, and perm live in a separate file and are dispatched by Execute directly
 // Command execution is decoupled from stdin reading so unit tests can exercise all commands directly via Execute
 // All output text is rendered through the lookup tables in i18n.go, with the language chosen at construction or by the runtime language command
 package console
@@ -16,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"openfield/internal/game"
 	"openfield/internal/netx"
@@ -43,16 +46,19 @@ type Target interface {
 	GrantCharacters(uid uint32, charIDs []uint32) (game.CharacterGrantResult, error)
 	ServerStats() game.ServerStats
 	ResetPhotoQuota(playerID uint32) error
+	MutePlayer(ctx context.Context, playerID uint32, duration time.Duration, forever bool) (game.MuteRecord, error)
+	UnmutePlayer(ctx context.Context, playerID uint32) (bool, error)
 }
 
 // Console 封装命令分派器与帮助文档
 //
 // Console encapsulates the command dispatcher and built-in help descriptions
 type Console struct {
-	target    Target
-	lang      languageState
-	saverMu   sync.RWMutex
-	saverFunc func(string) error
+	target      Target
+	lang        languageState
+	permissions PermissionService
+	saverMu     sync.RWMutex
+	saverFunc   func(string) error
 }
 
 // New 创建绑定目标游戏引擎的控制台实例
@@ -165,6 +171,11 @@ func (c *Console) Execute(line string) (string, bool) {
 
 	switch cmd {
 	case "help", "?":
+		if len(args) > 0 {
+			if text, ok := c.permissionHelp(args); ok {
+				return text, false
+			}
+		}
 		return c.cmdHelp(args), false
 	case "online", "list":
 		return c.cmdOnline(), false
@@ -178,6 +189,16 @@ func (c *Console) Execute(line string) (string, bool) {
 		return c.cmdAccount(args), false
 	case "photo":
 		return c.cmdPhoto(args), false
+	case "op":
+		return c.cmdOp(args), false
+	case "deop":
+		return c.cmdDeop(args), false
+	case "perm", "perms", "permissions":
+		return c.cmdPerm(args), false
+	case "mute":
+		return c.cmdMute(args), false
+	case "unmute":
+		return c.cmdUnmute(args), false
 	case "photoreset":
 		return c.cmdPhoto(append([]string{"reset"}, args...)), false
 	case "tps", "status":
@@ -273,6 +294,12 @@ func (c *Console) cmdHelp(args []string) string {
 				c.t("help_language_save"), c.t("help_language_priority"),
 			}, "\n")
 
+		case "mute":
+			return strings.Join([]string{c.t("help_mute_usage"), c.t("help_mute_desc")}, "\n")
+
+		case "unmute":
+			return strings.Join([]string{c.t("help_unmute_usage"), c.t("help_unmute_desc")}, "\n")
+
 		default:
 			return c.t("help_unknown", args[0])
 		}
@@ -283,6 +310,8 @@ func (c *Console) cmdHelp(args []string) string {
 		c.t("help_help"), c.t("help_online"), c.t("help_give"), c.t("help_ls"),
 		c.t("help_root_tp_world"), c.t("help_root_tp_channel"), c.t("help_root_tp_short"),
 		c.t("help_account"), c.t("help_photo"), c.t("help_tps"),
+		c.t("help_op"), c.t("help_deop"), c.t("help_perm"),
+		c.t("help_mute"), c.t("help_unmute"),
 		c.t("help_debug"), c.t("help_language"), c.t("help_quit"),
 	}, "\n")
 }

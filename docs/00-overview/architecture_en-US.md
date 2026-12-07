@@ -1,8 +1,8 @@
 # OpenField Global Architecture
 
 > Source files: Entire repository (`cmd/`, `pkg/`, `protocoldata/`, `internal/`)
-> Baseline commit: `cfe74e9`
-> Last verified: 2026-12-06
+> Baseline commit: `4295a17`
+> Last verified: 2026-12-07
 
 ## 1. Design Goals
 
@@ -22,6 +22,7 @@
 | Protocol registry | `internal/protocol/registry.go` | `ByMsgID` descriptor mapping, `DecodePacketHead`/`DecodeBody`, the `EncodeJSON`/`EncodeStatusOK` family (`dispatch-and-http_en-US.md:218-231`) | Business state machines; `switch msgID` is in `engine.go:562-1173` |
 | Game business logic | `internal/game/engine.go` and per-domain handlers | Login handshake, heartbeat, scene synchronization, and business-domain state machines; `Engine` implements the three `netx.Handler` callbacks (`engine.go:391`, `:488`, `:202`) | Frame encoding/decoding, SQL dialects, static table loading |
 | Persistence | `internal/store` | The `Store` interface with SQLite/MySQL dialects and 4 SQL tables; upper layers depend only on the interface (`store_en-US.md:11`, `:34-40`) | Business sequencing, password hashing, static tables, player state (`store_en-US.md:24-32`) |
+| Permissions | `internal/permission`, `internal/console` | Tree nodes, parent-chain checks, grant and revoke, and the `op` / `deop` / `perm` console commands (`permission_en-US.md:9-20`) | Login authentication, chat protocols, database tables |
 | Static data | `protocoldata`, `internal/gamedata` | Read-only decoding of the external OFPD container, the `Tables` in-memory index, and `warm` warm-up; `game` reads the index through query functions (`gamedata-core_en-US.md:34`, `gamedata-world-life_en-US.md:36`) | Writing back to the container or index files at runtime (`protocoldata_en-US.md:83`, `:101`) |
 
 ```mermaid
@@ -40,15 +41,15 @@ graph TD
 
 ## 3. Process Startup Chain
 
-The full 19 steps of `openfield` are in `cmd/entrypoints.md:223-245`. Grouped by stage:
+The main startup chain of `openfield` is in Section 2 of `cmd/entrypoints_en-US.md`. Grouped by stage:
 
 | Stage | Actions and Source Locations | Reference |
 | --- | --- | --- |
-| Configuration loading (steps 1–4) | `flag.Parse()` → `config.Load(*cfgPath)` → `netx.SetDebug(true)` (conditional) → `log.SetOutput(io.MultiWriter(...))` | `entrypoints_en-US.md:227-230`; `main.go:36-65` |
-| Static table warm-up (step 5) | `loadStaticData()`: `protocoldata.LoadFrom(path)` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)`; decode only at startup, with the container provided by the user through `-tables` or `server.tables_path` | `entrypoints_en-US.md`, `protocoldata_en-US.md` |
-| Engine construction (steps 6–10) | `signal.NotifyContext` → `store.Open` → print version and counts → `dispatch.NewTokenStore(st)` → `game.NewEngine(cfg, reg, tokens, st)` → `engine.SetTables(tables)` | `entrypoints_en-US.md:232-236`; `main.go:69-90` |
-| Listener startup (steps 11–18) | Compute `readTimeout`; construct `dispatchSrv`, `gameTCP`, `logTCP`; `startService` starts dispatch / game-tcp, and the log TCP starts when its address is non-empty and differs from the game address; `console.NewWithLanguage(engine, cfg.Console.Language)` starts the console | `entrypoints_en-US.md:237-244`; `main.go:92-116` |
-| Exit (step 19) | `<-ctx.Done()` → close logs → `wg.Wait()` → finish logs; `defer st.Close()` precedes `defer stop()` | `entrypoints_en-US.md:245`, `:264-272`; `main.go:118-121` |
+| Configuration and logging | `flag.Parse()` → `config.Load(*cfgPath)` → `netx.SetDebug(true)` (conditional) → assemble standard output and asynchronous logging | `entrypoints_en-US.md:35-37`; `main.go:43-80` |
+| Static table warm-up | `loadStaticData()`: `protocoldata.LoadFrom(path)` → `protocol.LoadRegistryBytes(data.NetDescriptors())` → `gamedata.LoadProtocolData(data)`; the user supplies the container through `-tables` or `server.tables_path` | `entrypoints_en-US.md:38-42`; `main.go:82-92` |
+| Storage and permission bootstrap | `signal.NotifyContext` → `store.Open` → `permission.New(st)` → grant `admin` for each `cfg.Permission.BootstrapAdminUIDs` | `entrypoints_en-US.md:37`; `main.go:94-118`; `permission_en-US.md:105-115` |
+| Engine construction and listener startup | Print version and counts → asynchronous update check → `dispatch.NewTokenStore(st)` → `game.NewEngine(cfg, reg, tokens, st)` → `engine.SetTables(tables)` → construct and start dispatch / game-tcp / conditional log-tcp | `entrypoints_en-US.md:43`; `main.go:120-162` |
+| Console and exit | `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` → `<-ctx.Done()` → close logs → `wg.Wait()`; `defer st.Close()` precedes `defer stop()` | `entrypoints_en-US.md:44`; `main.go:164-175` |
 
 ## 4. Ports and Configuration Overview
 
@@ -108,7 +109,7 @@ sequenceDiagram
 
 | Module | Dependencies | Callers / Depended On By | Reference |
 | --- | --- | --- | --- |
-| `cmd/openfield` | `config`, `console`, `dispatch`, `game`, `gamedata`, `netx`, `protocol`, `store`, `protocoldata` | Command-line startup | `main.go:22-30`; `entrypoints_en-US.md:37-50` |
+| `cmd/openfield` | `config`, `console`, `dispatch`, `game`, `gamedata`, `netx`, `permission`, `protocol`, `store`, `protocoldata` | Command-line startup | `main.go:22-37`; `entrypoints_en-US.md:31-44` |
 | `cmd/ofdecode` / `cmd/ofpack` | `pcapreader`, `protocol`, `protocoldata` | Capture decoding and container packing | `entrypoints_en-US.md`; `pkg_en-US.md` |
 | `internal/config` | `gopkg.in/yaml.v3` | injected into `dispatch`, `game`, `netx`, `store` | `config_en-US.md:11`, `:34-43` |
 | `internal/store` | `config.StorageConfig`; drivers registered via blank imports | `dispatch` and `game` depend only on the `Store` interface | `store_en-US.md:11`, `:34-40` |
@@ -116,6 +117,7 @@ sequenceDiagram
 | `internal/netx` | `internal/protocol` | `game.Engine` is injected as the `Handler`; no reverse dependency on the `game` package | `netx_en-US.md:33-38`; `engine.go:391`, `engine.go:488`, `engine.go:202` |
 | `internal/dispatch` | `config`, `store.AccountStore` | started by `startService` in `main.go`; the console calls the 15-method interface of `Engine` | `dispatch-and-http_en-US.md:33-41`; `main.go:109` |
 | `internal/game` | `config`, `dispatch`, `gamedata`, `netx`, `protocol`, `store` | `netx.NewServer` holds `Engine` as the `Handler` | `engine.go:27-32`, `:71-97` |
+| `internal/permission` | `internal/store.ArchiveKVStore` | `cmd/openfield` bootstraps administrators at startup, and `internal/console` dispatches `op` / `deop` / `perm` through `PermissionService` | `permission_en-US.md:9-20`; `main.go:113-118`; `console_permission.go:21-29` |
 | `internal/gamedata` / `protocoldata` | `protocoldata` container → `gamedata.Tables` → `game` queries | `game` does not read configuration tables directly | `gamedata-core_en-US.md:34`; `gamedata-world-life_en-US.md:36` |
 
 ## 7. Reading Index
@@ -123,7 +125,7 @@ sequenceDiagram
 | Architecture Layer | Shard Document |
 | --- | --- |
 | Command-line entry points and toolchain | `cmd/entrypoints.md`, `pkg/pkg.md` |
-| Configuration and persistence | `internal/config-and-store/config.md`, `internal/config-and-store/store.md` |
+| Configuration and persistence | `internal/config-and-store/config.md`, `internal/config-and-store/store.md`, `internal/permission/permission.md` |
 | Transport and HTTP | `internal/netx-and-dispatch/netx.md`, `internal/netx-and-dispatch/dispatch-and-http.md` |
 | Static data | `internal/gamedata-and-protocoldata/protocoldata.md`, `gamedata-core_en-US.md`, `gamedata-world-life_en-US.md` |
 | Engine, scene, and world | `internal/game/engine-and-login.md`, `scene-and-sync_en-US.md`, `world-interact_en-US.md`, `world-dungeon-explore_en-US.md` |

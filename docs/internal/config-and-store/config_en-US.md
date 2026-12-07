@@ -1,7 +1,7 @@
 # Configuration Loading
 
 > Source files: `internal/config/config.go`, `internal/config/config_save.go`, `internal/config/messages.go`
-> Baseline commit: `cfe74e9`
+> Baseline commit: `4295a17`
 > Last verified: 2026-12-07
 
 ## 1. Module Positioning and Scope of Responsibilities
@@ -48,9 +48,9 @@
 
 `Config` defaults are assigned by `Default()` (`config.go:215-275`), and fields not assigned in that function take their Go zero values
 
-There are 84 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `DispatchConfig` + 8 in `GatewayConfig` + 5 in `StorageConfig` + 1 in `GameplayConfig` + 3 in `CommerceConfig` + 2 in `RewardGrant` + 6 in `LogConfig` + 22 in `NoticeEntry` + 2 in `NoticeContentItem` + 2 in `LoginURLEntry` + 1 in `ConsoleConfig` + 1 in `UpdateCheckConfig`
+There are 88 fields in total: 10 top-level + 7 in `ServerConfig` + 17 in `DispatchConfig` + 8 in `GatewayConfig` + 5 in `StorageConfig` + 1 in `GameplayConfig` + 3 in `CommerceConfig` + 2 in `RewardGrant` + 6 in `LogConfig` + 1 in `PermissionConfig` + 22 in `NoticeEntry` + 2 in `NoticeContentItem` + 2 in `LoginURLEntry` + 1 in `ConsoleConfig` + 1 in `UpdateCheckConfig`
 
-### 2.1 `Config` Top-Level Sections (`config.go:21-27`, 9 fields)
+### 2.1 `Config` Top-Level Sections (`config.go:19-31`, 10 fields)
 
 | YAML Key | Go Field | Type | Default Value | Notes |
 | --- | --- | --- | --- | --- |
@@ -63,6 +63,7 @@ There are 84 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 | `log` | `Log` | `LogConfig` | `LogConfig{...}` (`config.go:244-250`) | Defined at `config.go:28` |
 | `console` | `Console` | `ConsoleConfig` | `ConsoleConfig{Language: "en-US"}` (`config.go:256`) | Defined at `config.go:29`, structure at `config.go:303-305` |
 | `update_check` | `UpdateCheck` | `UpdateCheckConfig` | `UpdateCheckConfig{Enabled: true}` (`config.go:252-254`) | Defined at `config.go:30`, structure at `config.go:36-40` |
+| `permission` | `Permission` | `PermissionConfig` | `PermissionConfig{BootstrapAdminUIDs: nil}` (`config.go:270`) | Defined at `config.go:29`, structure at `config.go:48-50` |
 
 ### 2.2 `ServerConfig` (`config.go:89-100`, 7 fields)
 
@@ -209,7 +210,7 @@ The culling radius approximates the character LODGroup last-stage distance on th
 | A missing or empty target creates a minimal `console` configuration, and a missing section or key is filled in | `config_save.go:65-112`, `config_save.go:115-156` |
 | Writing uses a temporary file in the same directory, `Sync`, and `Rename`, keeping the target permission bits when it exists | `config_save.go:203-237` |
 | Read, parse, encode, or write failures return an error, and the caller keeps the current session language | `config_save.go:30-56`, `config_save.go:184-237` |
-| `main` registers the actual `*cfgPath` as the console language saver | `cmd/openfield/main.go:157-160` |
+| `main` registers the actual `*cfgPath` as the console language saver | `cmd/openfield/main.go:164-167` |
 | On process restart, `Load` runs again: a new `Default()` is constructed first and then overridden by the YAML | `config.go:268-284` |
 
 ### 2.14 `ConsoleConfig` (`config.go:297-299`, 1 field)
@@ -218,7 +219,7 @@ The culling radius approximates the character LODGroup last-stage distance on th
 | --- | --- | --- | --- | --- |
 | `console.language` | `Language` | `string` | `"en-US"` | Defined at `config.go:304`, default at `config.go:256` |
 
-### 2.14 `UpdateCheckConfig` (`config.go:36-40`, 1 field)
+### 2.15 `UpdateCheckConfig` (`config.go:36-40`, 1 field)
 
 | YAML Key | Go Field | Type | Default Value | Notes |
 | --- | --- | --- | --- | --- |
@@ -228,7 +229,7 @@ The culling radius approximates the character LODGroup last-stage distance on th
 
 `console.language` accepts only `zh-Hans` and `en-US`, and every console message renders in one of those languages
 
-`main` passes the value to the console through `console.NewWithLanguage(engine, cfg.Console.Language)` (`cmd/openfield/main.go:157`)
+`main` passes the value to the console through `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` (`cmd/openfield/main.go:164`)
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
@@ -238,7 +239,15 @@ The `language` command updates the current session language first, then calls th
 
 A successful write applies the new language to both the current session and the next start, while a failed write keeps the new language in the current session and prints a warning with the cause
 
-The write-back path is registered at `cmd/openfield/main.go:158-160` and file handling lives in `internal/config/config_save.go`, so the console package does not access the file system directly
+The write-back path is registered at `cmd/openfield/main.go:164-167` and file handling lives in `internal/config/config_save.go`, so the console package does not access the file system directly
+
+### 2.16 `PermissionConfig` (`config.go:43-50`, 1 field)
+
+| YAML Key | Go Field | Type | Default Value | Notes |
+| --- | --- | --- | --- | --- |
+| `permission.bootstrap_admin_uids` | `BootstrapAdminUIDs` | `[]uint32` | `nil` | Defined at `config.go:49`, default at `config.go:270`; an empty list presets no administrator and the console `op <uid>` still grants one |
+
+`permission` has only the bootstrap list; after storage opens, `cmd/openfield` grants `permission.RootNodeID` to each listed uid and only logs on failure (`cmd/openfield/main.go:113-118`)
 
 ## 3. Protocol and Entry-Point Inventory
 
@@ -251,7 +260,7 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 | `-config` command-line flag | `cmd/openfield/main.go:43` | Default path `./configs/config.yaml` | `cmd/openfield/main.go:43` |
 | `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:48` | Loads the configuration; on error, `log.Fatalf` terminates startup | `cmd/openfield/main.go:48-51`, `config.go:268-284` |
 | `config.Default() *Config` | `config.go:198` | Constructs the local default configuration; called directly inside `Load` and in tests | `config.go:198-261`, `config.go:269` |
-| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:158-160` | Called by the console saver and writes back only `console.language` | `config_save.go:30-56` |
+| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:164-167` | Called by the console saver and writes back only `console.language` | `config_save.go:30-56` |
 | `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | Assembles the version string used for client hot-update validation | `config.go:289-294`, `internal/dispatch/server.go:531` |
 
 ### 3.2 `Load` Branches (`config.go:307-325`)
@@ -279,7 +288,7 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 
 | File | YAML Sections Covered | Difference from Source Default Values |
 | --- | --- | --- |
-| `configs/config.example.yaml` | `server` (including `tables_path`), `dispatch`, `gateway`, `storage` (`driver` and `dsn` only), `gameplay`, `log`, `console`, `update_check` | `server.tables_path: ""`, `gateway.read_timeout_seconds: 60` and the sync/culling keys (`configs/config.example.yaml:57-79`), `console.language: "en-US"`, `update_check.enabled: true` |
+| `configs/config.example.yaml` | `server` (including `tables_path`), `dispatch`, `gateway`, `storage` (`driver` and `dsn` only), `gameplay`, `log`, `console`, `update_check`, `permission` | `server.tables_path: ""`, `gateway.read_timeout_seconds: 60` and the sync/culling keys (`configs/config.example.yaml:57-79`), `console.language: "en-US"`, `update_check.enabled: true`, and `bootstrap_admin_uids: []` matching the default |
 | `configs/config.yaml` | `server`, `dispatch`, `gateway`; the file header states that it is a local deployment configuration excluded from version control (`configs/config.yaml:1-2`) | `gateway.read_timeout_seconds: 60` (`configs/config.yaml:44`) |
 | Keys omitted by both files | The `commerce` section, `storage` connection-pool fields, `dispatch.photo_share_cdn_url`, `dispatch.resources_dir`, `dispatch.mobile_default_account`, and `log.debug` | See the corresponding default values in `config.go:231-255` |
 
@@ -290,7 +299,7 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 | Fact | Basis |
 | --- | --- |
 | Configuration is loaded at startup, then `tablesPath` is resolved by `-tables` > `server.tables_path` and passed to `loadStaticData` | `cmd/openfield/main.go:47`, `cmd/openfield/main.go:82-86` |
-| `loadStaticData(tablesPath)` receives a resolved path; an empty path exits with an error, while a non-empty path reads only that file and never falls back on failure | `cmd/openfield/main.go:174-198` |
+| `loadStaticData(tablesPath)` receives a resolved path; an empty path exits with an error, while a non-empty path reads only that file and does not fall back on failure | `cmd/openfield/main.go:174-198` |
 | No static-table reading code appears in `internal/config`; the package imports only `errors`, `fmt`, `os`, and `gopkg.in/yaml.v3` | `internal/config/config.go:10-16` |
 
 Configuration items can change where static data is loaded from and continue to affect how it is used
@@ -302,7 +311,8 @@ Configuration items can change where static data is loaded from and continue to 
 | `Server.MemorialMode` | Memorial-server determination | When `e.cfg == nil || e.cfg.Server.MemorialMode` is true, the memorial-server branch is taken | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | Code-type rewards do not come from client configuration tables (comment at `config.go:41-47`) | `commerceCodeRewards` selects the configuration by code type, skips entries with `ItemID == 0` or `Count <= 0`, and rejects redemption when there are no valid entries | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | All-items supply mail on first entry | When `false`, this mail is not sent | `internal/game/mail_energy.go:284` |
-| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguage` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:157`, `internal/console/console.go:570` |
+| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguageAndPermissions` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:164`, `internal/console/console.go:810` |
+| `Permission.BootstrapAdminUIDs` | Bootstrap administrators at startup | Grants `permission.RootNodeID` per entry and only logs a single failure | `cmd/openfield/main.go:113-118` |
 | `Gateway.SceneSyncTPS` | Scene-sync loop rate | `<= 0` takes `5`; `> 60` is clamped to `60` | `internal/game/engine.go:139-145` |
 | `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | Per-packet 1206 culling | Disabled sends every mover per 1206; enabled culls by radius and the per-packet peer cap | `internal/game/engine.go:133-152`, `internal/game/scene.go:611-714` |
 | `Dispatch.ResourcesDir` / `PhotoDir` | Static file directories, not game static tables | When non-empty, the resource directory and photo directory are mounted respectively | `internal/dispatch/server.go:449-455` |

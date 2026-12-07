@@ -26,6 +26,7 @@ type Config struct {
 	Log         LogConfig         `yaml:"log"`
 	Console     ConsoleConfig     `yaml:"console"`
 	UpdateCheck UpdateCheckConfig `yaml:"update_check"`
+	Permission  PermissionConfig  `yaml:"permission"`
 }
 
 // UpdateCheckConfig 描述启动期服务端版本更新检查的开关
@@ -37,6 +38,15 @@ type Config struct {
 // The check endpoints are built into the updatecheck package and are not configurable
 type UpdateCheckConfig struct {
 	Enabled bool `yaml:"enabled"`
+}
+
+// PermissionConfig 描述权限系统的可选预置管理员
+// BootstrapAdminUIDs 留空时不预置任何游戏内管理员，管理员由服务端控制台 op 命令授予
+//
+// PermissionConfig describes optional bootstrap administrators for the permission system
+// An empty BootstrapAdminUIDs presets no in-game administrator, and administrators are granted by the server console op command
+type PermissionConfig struct {
+	BootstrapAdminUIDs []uint32 `yaml:"bootstrap_admin_uids"`
 }
 
 // CommerceConfig 描述运营侧码类奖励的物品清单
@@ -277,6 +287,7 @@ func Default() *Config {
 		UpdateCheck: UpdateCheckConfig{
 			Enabled: true,
 		},
+		Permission: PermissionConfig{BootstrapAdminUIDs: nil},
 	}
 }
 
