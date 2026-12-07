@@ -80,9 +80,9 @@ OpenField 不内置协议数据, 未提供外部 OFPD 容器时服务端会拒�
 3. 将 `tables.ofpd` 放在 OpenField 运行根目录即可自动读取, 也可自定义路径; 读取优先级为 `-tables` > `server.tables_path`（`configs/config.yaml`）> `./tables.ofpd`
 
 > [!NOTE]
-> 所需 OFPD 版本请见对应 [Release](https://github.com/MarchSnow-1/OpenField/releases) 说明
->
-> 自行构建可查看 [protocoldata/protocoldata.go](protocoldata/protocoldata.go#L51) 中的 `ContainerFormat`, 容器格式与 `cmd/ofpack` 用法见 [protocoldata/README_zh-Hans.md](protocoldata/README_zh-Hans.md)
+> 所需 OFPD 版本请见对应 [Release](https://github.com/MarchSnow-1/OpenField/releases) 说明<br>
+> 自行构建可查看 [protocoldata/protocoldata.go](protocoldata/protocoldata.go#L51) 中的 `ContainerFormat`<br>
+> 容器格式与 `cmd/ofpack` 用法见 [protocoldata/README_zh-Hans.md](protocoldata/README_zh-Hans.md)
 
 ### 1. 启动
 

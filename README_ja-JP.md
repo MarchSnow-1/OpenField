@@ -80,9 +80,9 @@ OpenField はプロトコルデータを同梱しておらず、外部の OFPD �
 3. `tables.ofpd` を OpenField の作業ディレクトリに配置するか、カスタムパスを指定します。参照の優先順位は `-tables` > `server.tables_path`（`configs/config.yaml`）> `./tables.ofpd` です
 
 > [!NOTE]
-> 必要な OFPD バージョンは対応する [Release](https://github.com/MarchSnow-1/OpenField/releases) ノートを確認してください
->
-> ソースからビルドする場合は [protocoldata/protocoldata.go](protocoldata/protocoldata.go#L51) の `ContainerFormat` を参照してください。形式の詳細と `cmd/ofpack` は [protocoldata/README_ja-JP.md](protocoldata/README_ja-JP.md) にあります
+> 必要な OFPD バージョンは対応する [Release](https://github.com/MarchSnow-1/OpenField/releases) ノートを確認してください<br>
+> ソースからビルドする場合は [protocoldata/protocoldata.go](protocoldata/protocoldata.go#L51) の `ContainerFormat` を参照してください<br>
+> 形式の詳細と `cmd/ofpack` は [protocoldata/README_ja-JP.md](protocoldata/README_ja-JP.md) を参照してください
 
 ### 1. 起動
 
