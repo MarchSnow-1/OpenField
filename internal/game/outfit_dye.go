@@ -460,7 +460,10 @@ func (e *Engine) handleOutFitDyeSave(sess *netx.Session, pkt netx.Packet) {
 	color := st.PendingColor
 	color.Pos = pos
 	status := "StatusCode_OK"
-	if saveFlag && (outfitID == 0 || !st.UnlockedSchemes[outfitID][schemeIdx]) {
+	// 0 号方案在登录背包中默认已解锁，无需先经过 1645 解锁；非 0 号方案仍需已解锁才能保存
+	//
+	// Scheme 0 is unlocked by default in the login bag and needs no prior 1645 unlock, while non-zero schemes still require unlocking before saving
+	if saveFlag && (outfitID == 0 || (schemeIdx != 0 && !st.UnlockedSchemes[outfitID][schemeIdx])) {
 		status = "StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK"
 	}
 	if status == "StatusCode_OK" && saveFlag {

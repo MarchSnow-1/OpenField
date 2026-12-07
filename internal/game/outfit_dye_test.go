@@ -447,3 +447,37 @@ func TestOutfitDyeUnlockFallbackOnMissingKeys(t *testing.T) {
 		t.Fatalf("fallback-with-table out-of-range status = %q", got)
 	}
 }
+
+// TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock 验证默认 0 号方案无需先发 1645 即可直接保存染色，同时未解锁的非 0 号方案仍会被拒绝
+//
+// TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock verifies default scheme 0 saves dye results without a prior 1645 unlock while locked non-zero schemes are still rejected
+func TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock(t *testing.T) {
+	o := newOutfitDyeHarness(t, 70209)
+
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0,
+		"addRateColorIndex": 0, "specifyColor": map[string]any{"pos": 0, "red": 105, "green": 59, "blue": 43},
+	})
+	if got := statusOf(o.c.readUntil(1648)); got != "StatusCode_OK" {
+		t.Fatalf("scheme 0 dye status = %q", got)
+	}
+
+	gameDispatch(o.h.e, o.c, 1655, map[string]any{
+		"outfitId": 5001, "schemeIndex": 0, "pos": 0, "isSaveDyeResult": true,
+	})
+	if got := statusOf(o.c.readUntil(1656)); got != "StatusCode_OK" {
+		t.Fatalf("scheme 0 save status = %q, want StatusCode_OK", got)
+	}
+	st := o.dyeKV(t)
+	colors := st.Schemes[5001][0]
+	if len(colors) != 1 || colors[0].Pos != 0 || colors[0].Red != 105 || colors[0].Green != 59 || colors[0].Blue != 43 {
+		t.Fatalf("saved scheme 0 colors = %+v", colors)
+	}
+
+	gameDispatch(o.h.e, o.c, 1655, map[string]any{
+		"outfitId": 5001, "schemeIndex": 1, "pos": 0, "isSaveDyeResult": true,
+	})
+	if got := statusOf(o.c.readUntil(1656)); got != "StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK" {
+		t.Fatalf("locked scheme 1 save status = %q, want StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK", got)
+	}
+}
