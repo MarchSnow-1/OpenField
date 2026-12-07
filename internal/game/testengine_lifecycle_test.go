@@ -30,6 +30,13 @@ func NewTestEngine(t *testing.T, cfg *config.Config, reg *protocol.Registry, tok
 	return e
 }
 
+// SetShopClockForTest 把商店周期判定固定到指定时刻，使跨日、跨周与跨月用例不依赖机器真实日期
+//
+// SetShopClockForTest pins shop cycle checks to a fixed instant so daily, weekly, and monthly cases do not depend on the machine date
+func (e *Engine) SetShopClockForTest(now time.Time) {
+	e.shopNow = func() time.Time { return now }
+}
+
 // TestEngineCloseStopsSceneSyncLoop 验证 Close 返回后后台同步协程已经退出
 // 子测试结束时清理函数调用 Close，因此计数比较不需要固定等待窗口
 //

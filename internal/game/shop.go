@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"time"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"openfield/internal/gamedata"
@@ -22,8 +23,44 @@ const (
 	shopCountsKey = "buy_counts_json"
 )
 
-func shopCountKey(shopID, gridID uint32) string {
-	return fmt.Sprintf("%d:%d", shopID, gridID)
+// shopCountKey 生成商店货架已购次数键，周期货架把周期标识写入键中，跨周期自然从不读取旧计数
+// 永久货架沿用商店号与货架号组成的稳定键，使既有存档在升级后继续生效
+//
+// shopCountKey builds the purchase-count key for a shop grid, embedding the cycle for periodic grids so a new cycle never reads the old count
+// Permanent grids keep the stable shop-and-grid key so existing saves continue to apply after an upgrade
+func shopCountKey(shopID, gridID uint32, period string) string {
+	if period == "" {
+		return fmt.Sprintf("%d:%d", shopID, gridID)
+	}
+	return fmt.Sprintf("%d:%d:%s", shopID, gridID, period)
+}
+
+// shopPeriodKey 按货架刷新类型生成服务端周期键，2 为每日、3 为每周、4 为每月，其他值表示不按周期重置
+// 周期边界使用服务端本地日历，客户端无法通过修改本地日期提前重置或绕过限购
+//
+// shopPeriodKey builds the server-side cycle key from the grid refresh type, where 2 is daily, 3 weekly, and 4 monthly; other values do not reset by cycle
+// Boundaries follow the server local calendar so a client cannot reset early or bypass a limit by changing its local date
+func shopPeriodKey(refreshType int32, now time.Time) string {
+	switch refreshType {
+	case 2:
+		return "d" + now.Format("2006-01-02")
+	case 3:
+		return "w" + progressionWeekKey(now)
+	case 4:
+		return "m" + now.Format("2006-01")
+	default:
+		return ""
+	}
+}
+
+// shopTime 返回引擎当前使用的服务端时间，测试可注入固定时钟以覆盖周期边界
+//
+// shopTime returns the server time used by the engine, and tests may inject a fixed clock to cover cycle boundaries
+func (e *Engine) shopTime() time.Time {
+	if e != nil && e.shopNow != nil {
+		return e.shopNow()
+	}
+	return time.Now()
 }
 
 func (e *Engine) loadShopBuyCounts(pid uint32) map[string]uint32 {
@@ -35,8 +72,70 @@ func (e *Engine) loadShopBuyCounts(pid uint32) map[string]uint32 {
 	if err != nil || raw == "" {
 		return counts
 	}
-	_ = json.Unmarshal([]byte(raw), &counts)
+	// 旧存档损坏时按空计数自愈，避免一条坏 JSON 让玩家无法购买
+	// A corrupt legacy archive falls back to empty counts so one bad JSON value cannot block purchases
+	if err := json.Unmarshal([]byte(raw), &counts); err != nil {
+		return make(map[string]uint32)
+	}
+	if e.tables == nil {
+		return counts
+	}
+	// 旧版周期货架只有 shop:grid 键，这里迁入当前周期并立即落库，使下一次周期读取自然从零开始
+	// Legacy periodic grids only have a shop:grid key, so migrate it into the current cycle and persist now, letting the next cycle start from zero
+	now := e.shopTime()
+	dirty := false
+	for _, shopID := range e.tables.ShopOrder {
+		shop, ok := e.tables.Shops[shopID]
+		if !ok {
+			continue
+		}
+		for _, grid := range e.tables.ShopGrids[shop.GridID] {
+			period := shopPeriodKey(grid.RefreshType, now)
+			if period == "" {
+				continue
+			}
+			currentKey := shopCountKey(shopID, grid.GridID, period)
+			if _, exists := counts[currentKey]; exists {
+				continue
+			}
+			legacyKey := shopCountKey(shopID, grid.GridID, "")
+			bought, exists := counts[legacyKey]
+			if !exists {
+				continue
+			}
+			counts[currentKey] = bought
+			delete(counts, legacyKey)
+			dirty = true
+		}
+	}
+	if dirty {
+		_ = e.saveShopBuyCounts(pid, counts)
+	}
 	return counts
+}
+
+// shopBuyState 返回货架在当前周期的计数键与已购次数
+// 旧版只有 shop:grid 键，周期货架发现该键时把它迁入当前周期，保留同周期合法购买，跨周期后自然从零开始
+//
+// shopBuyState returns the current-cycle count key and purchased count for a grid
+// Legacy archives only have the shop:grid key; for periodic grids this migrates it into the current cycle, preserving a legitimate same-cycle purchase while a later cycle starts from zero
+func shopBuyState(counts map[string]uint32, shopID uint32, grid gamedata.ShopGridDef, now time.Time) (string, uint32) {
+	period := shopPeriodKey(grid.RefreshType, now)
+	currentKey := shopCountKey(shopID, grid.GridID, period)
+	if period == "" {
+		return currentKey, counts[currentKey]
+	}
+	if bought, ok := counts[currentKey]; ok {
+		return currentKey, bought
+	}
+	legacyKey := shopCountKey(shopID, grid.GridID, "")
+	bought, ok := counts[legacyKey]
+	if !ok {
+		return currentKey, 0
+	}
+	counts[currentKey] = bought
+	delete(counts, legacyKey)
+	return currentKey, bought
 }
 
 func (e *Engine) saveShopBuyCounts(pid uint32, counts map[string]uint32) error {
@@ -58,11 +157,12 @@ func (e *Engine) buildShopGridsProto(shopID uint32, counts map[string]uint32) []
 	if !ok {
 		return nil
 	}
+	now := e.shopTime()
 	gridDefs := append([]gamedata.ShopGridDef(nil), e.tables.ShopGrids[shop.GridID]...)
 	sort.SliceStable(gridDefs, func(i, j int) bool { return gridDefs[i].Index < gridDefs[j].Index })
 	out := make([]map[string]any, 0, len(gridDefs))
 	for _, g := range gridDefs {
-		bought := counts[shopCountKey(shopID, g.GridID)]
+		_, bought := shopBuyState(counts, shopID, g, now)
 		poolID := g.ShopPoolID
 		if bought == 0 && g.FirstBuyShopPool != 0 {
 			poolID = g.FirstBuyShopPool
@@ -109,6 +209,8 @@ func (e *Engine) buildShopInitNoticePayload(pid uint32) map[string]any {
 	if e.tables == nil || len(e.tables.ShopOrder) == 0 {
 		return payload
 	}
+	e.lockPlayer(pid)
+	defer e.unlockPlayer(pid)
 	counts := e.loadShopBuyCounts(pid)
 	shops := make([]map[string]any, 0, len(e.tables.ShopOrder))
 	for _, shopID := range e.tables.ShopOrder {
@@ -131,6 +233,8 @@ func (e *Engine) handleShopInfo(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	shopID := readUint32Field(req, "shopId")
+	e.lockPlayer(pid)
+	defer e.unlockPlayer(pid)
 	counts := e.loadShopBuyCounts(pid)
 	grids := e.buildShopGridsProto(shopID, counts)
 
@@ -156,10 +260,6 @@ func (e *Engine) handleShopBuy(sess *netx.Session, pkt netx.Packet) {
 	e.lockPlayer(pid)
 	defer e.unlockPlayer(pid)
 
-	counts := e.loadShopBuyCounts(pid)
-	key := shopCountKey(shopID, gridID)
-	prevBought := counts[key]
-
 	var gridDef gamedata.ShopGridDef
 	var foundGrid bool
 	if e.tables != nil {
@@ -177,6 +277,8 @@ func (e *Engine) handleShopBuy(sess *netx.Session, pkt netx.Packet) {
 		_ = sess.SendJSON(1678, pkt.Head.PacketID, shopBuyErrorResponse(shopID, gridID, shopStatusBuyLimit))
 		return
 	}
+	counts := e.loadShopBuyCounts(pid)
+	key, prevBought := shopBuyState(counts, shopID, gridDef, e.shopTime())
 	if gridDef.BuyMaxCount >= 0 && int64(prevBought)+int64(buyTimes) > int64(gridDef.BuyMaxCount) {
 		// BuyMaxCount 为负数表示不限购，非负时已购加本次不得超过上限
 		// A negative BuyMaxCount means unlimited; a non-negative value caps the total of previous and current purchases
@@ -260,15 +362,15 @@ func (e *Engine) handleShopBuy(sess *netx.Session, pkt netx.Packet) {
 		_ = sess.SendJSON(1678, pkt.Head.PacketID, shopBuyErrorResponse(shopID, gridID, shopStatusBuyLimit))
 		return
 	}
-	if entry.CurrencyID == 0 || entry.Price == 0 {
-		// 商店未配置专属货币时使用 Info.ItemIDs 的首选货币，两种货币都缺失才拒绝购买
+	if entry.Price > 0 && entry.CurrencyID == 0 {
+		// 付费商品省略专属货币时使用 Info.ItemIDs 的首选货币，免费商品的 Price 为 0 时不进入扣费分支
 		//
-		// A shop without a dedicated currency uses the first Info.ItemIDs entry, and purchases reject only when both are missing
+		// A paid item without a dedicated currency uses the first Info.ItemIDs entry, while a free item has Price 0 and skips deduction
 		currencyID := entry.CurrencyID
 		if currencyID == 0 {
 			currencyID = e.shopCurrencyID(shopID)
 		}
-		if currencyID == 0 || entry.Price == 0 {
+		if currencyID == 0 {
 			log.Printf("[shop] warn: reject shop=%d grid=%d pool=%d index=%d because the price is incomplete", shopID, gridID, poolID, poolIndex)
 			_ = sess.SendJSON(1678, pkt.Head.PacketID, shopBuyErrorResponse(shopID, gridID, shopStatusBuyLimit))
 			return
