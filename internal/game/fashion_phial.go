@@ -396,7 +396,10 @@ func (e *Engine) buildPlayerBuffsProto(pid uint32, now time.Time) []map[string]a
 		for _, buff := range active {
 			item := map[string]any{"buffId": buff.BuffID}
 			if buff.ExpiresAt > 0 {
-				item["endTime"] = buff.ExpiresAt
+				// 协议层沿用同类 endTime 的 10 位 Unix 秒，内部存档继续保留毫秒精度
+				//
+				// The protocol follows the 10-digit Unix seconds used by peer endTime fields, while storage keeps millisecond precision
+				item["endTime"] = buff.ExpiresAt / int64(time.Second/time.Millisecond)
 			}
 			list = append(list, item)
 		}
