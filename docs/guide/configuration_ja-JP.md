@@ -124,7 +124,7 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 | `read_timeout_seconds` | `300` | 読み取りタイムアウトの秒数。サンプル設定には `60` と書かれていますが、小さすぎるとアイドル切断が増えます |
 | `scene_sync_tps` | `5` | シーン同期の目標 TPS。0 より大きい場合に有効で、60 を超える値は 60 として扱います |
 | `scene_sync_cull_enabled` | `true` | 受信者ごとに 1206 のシーン同期を間引きます。無効にすると各 tick でチャネル内の全移動プレイヤーを送るため、調査向けです |
-| `scene_sync_cull_radius_m` | `125` | 水平 XZ 平面での間引き半径（メートル）。遠いプレイヤーはその受信者の 1206 に含まれません |
+| `scene_sync_cull_radius_m` | `80` | 水平 XZ 平面での間引き半径（メートル）。遠いプレイヤーはその受信者の 1206 に含まれません |
 | `scene_sync_cull_max_peers` | `30` | 受信者ごとに 1 つの 1206 へ残す最近傍プレイヤーの上限。1 から 128 の範囲です |
 
 `gateway.listen_addr` はサーバーがどこで待ち受けるかを決め、`dispatch.public_gate_ip` と `public_gate_port` はクライアントがどこへ接続するかを決めます。インターネットへ公開する構成で、ルーターがグローバル側の 11001 を内部 11001 へ転送する場合、両方とも `11001` のままにし、外部で別のポートを使う場合は `public_gate_port` を外部ポートに合わせてください

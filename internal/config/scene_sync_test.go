@@ -22,8 +22,8 @@ func TestSceneSyncGatewayDefaults(t *testing.T) {
 	if !cfg.Gateway.SceneSyncCullEnabled {
 		t.Error("Default().Gateway.SceneSyncCullEnabled = false, want true")
 	}
-	if cfg.Gateway.SceneSyncCullRadiusM != 125 {
-		t.Errorf("Default().Gateway.SceneSyncCullRadiusM = %d, want 125", cfg.Gateway.SceneSyncCullRadiusM)
+	if cfg.Gateway.SceneSyncCullRadiusM != 80 {
+		t.Errorf("Default().Gateway.SceneSyncCullRadiusM = %d, want 80", cfg.Gateway.SceneSyncCullRadiusM)
 	}
 	if cfg.Gateway.SceneSyncCullMaxPeers != 30 {
 		t.Errorf("Default().Gateway.SceneSyncCullMaxPeers = %d, want 30", cfg.Gateway.SceneSyncCullMaxPeers)

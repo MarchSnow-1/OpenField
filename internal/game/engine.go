@@ -40,13 +40,13 @@ const (
 	defaultSceneSyncTPS = 5
 
 	// defaultSceneSyncCullRadiusMeters 是未配置时按收件人裁剪的水平半径（米）
-	// 客户端角色 LODGroup 末级阈值 0.03、最大体型 2.305、世界相机 FOV 38 换算约 111.6 米，加 10% 余量后向上取整为 125 米
-	// 该距离只是 LOD 末级距离，不是客户端硬剔除；超过后角色仍以最低模显示，只是位置同步会停在最后一次
+	// 实测客户端玩家头顶名字约在 70 米处消失，默认取 80 米留出约 10 米缓冲余量
+	// 该距离并非客户端硬剔除；超过后远处角色仍以最低模显示，只是位置同步停在最后一次
 	//
 	// defaultSceneSyncCullRadiusMeters is the default horizontal culling radius around each recipient in meters
-	// A 0.03 last LOD threshold, 2.305 max body size, and FOV 38 world camera give ~111.6 m, rounded up to 125 m after 10% headroom
-	// This is a last-LOD distance rather than a hard client cull; beyond it the character stays at the lowest LOD and stops receiving position sync
-	defaultSceneSyncCullRadiusMeters = 125
+	// Client player nameplates fade out around 70 m in live testing, so 80 m provides ~10 m of visibility headroom
+	// This is not a hard client cull; beyond it the character stays at the lowest LOD and stops receiving position sync
+	defaultSceneSyncCullRadiusMeters = 80
 
 	// defaultSceneSyncCullMaxPeers 是未配置时单条 1206 保留的最近同伴数上限
 	//

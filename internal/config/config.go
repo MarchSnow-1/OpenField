@@ -245,7 +245,7 @@ func Default() *Config {
 			ReadTimeoutSeconds:    300,
 			SceneSyncTPS:          5,
 			SceneSyncCullEnabled:  true,
-			SceneSyncCullRadiusM:  125,
+			SceneSyncCullRadiusM:  80,
 			SceneSyncCullMaxPeers: 30,
 		},
 		Storage: StorageConfig{

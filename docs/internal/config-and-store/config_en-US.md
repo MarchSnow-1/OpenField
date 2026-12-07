@@ -108,7 +108,7 @@ There are 84 fields in total: 9 top-level + 7 in `ServerConfig` + 17 in `Dispatc
 | `gateway.read_timeout_seconds` | `ReadTimeoutSeconds` | `int` | `300` | Defined at `config.go:175`, default at `config.go:223` |
 | `gateway.scene_sync_tps` | `SceneSyncTPS` | `int` | `5` | Defined at `config.go:181`, default at `config.go:246` |
 | `gateway.scene_sync_cull_enabled` | `SceneSyncCullEnabled` | `bool` | `true` | Defined at `config.go:185`, default at `config.go:247` |
-| `gateway.scene_sync_cull_radius_m` | `SceneSyncCullRadiusM` | `int` | `125` | Defined at `config.go:189`, default at `config.go:248` |
+| `gateway.scene_sync_cull_radius_m` | `SceneSyncCullRadiusM` | `int` | `80` | Defined at `config.go:189`, default at `config.go:248` |
 | `gateway.scene_sync_cull_max_peers` | `SceneSyncCullMaxPeers` | `int` | `30` | Defined at `config.go:193`, default at `config.go:249`, upper bound `MaxSceneSyncCullPeers = 128` (`config.go:199`) |
 
 The culling radius approximates the character LODGroup last-stage distance on the horizontal XZ plane; disabling `scene_sync_cull_enabled` builds no grid and restores the unculled behaviour
@@ -405,5 +405,5 @@ The `internal/config/` directory contains `config.go`, `config_save.go`, `messag
 | `TestSaveConsoleLanguageHandlesMissingOrEmptyFile` | A missing or empty target creates a minimal configuration that `Load` can read | `go test ./internal/config -run TestSaveConsoleLanguageHandlesMissingOrEmptyFile -count=1` |
 | `TestUpdateCheckDefault` | `Default()` has `UpdateCheck.Enabled` set to `true` | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
 | `TestUpdateCheckFromYAML` | Loading results for explicit `update_check` false and true values, a missing section, and ignored legacy URL keys | `go test ./internal/config -run TestUpdateCheckFromYAML -count=1` |
-| `TestSceneSyncGatewayDefaults` | `scene_sync_tps` is `5`, culling is enabled by default, radius is `125`, and the cap is `30` | `go test ./internal/config -run TestSceneSyncGatewayDefaults -count=1` |
+| `TestSceneSyncGatewayDefaults` | `scene_sync_tps` is `5`, culling is enabled by default, radius is `80`, and the cap is `30` | `go test ./internal/config -run TestSceneSyncGatewayDefaults -count=1` |
 | `TestSceneSyncCullConfigValidation` | A non-positive radius, a non-positive cap, and a cap above `128` fail `Load`, while explicitly disabling culling stays valid | `go test ./internal/config -run TestSceneSyncCullConfigValidation -count=1` |

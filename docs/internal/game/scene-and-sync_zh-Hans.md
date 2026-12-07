@@ -149,10 +149,10 @@
 | --- | --- | --- |
 | `cfg.Gateway.SceneSyncTPS` | 配置字段 `scene_sync_tps`（`config.go:181`），默认值 `5`（`config.go:246`） | `NewEngine` 取 `>0` 的值，再按 `>60` 钳到 `60`（`engine.go:139-145`）；`runSceneSyncLoop` 内 `<=0` 兜底 `5`（`engine.go:244-246`）；tick 间隔为 `time.Second / targetTPS`（`engine.go:248`） |
 | `cfg.Gateway.SceneSyncCullEnabled` | 配置字段 `scene_sync_cull_enabled`（`config.go:185`），默认 `true`（`config.go:247`） | 关闭时 `sceneSyncCullPlans` 直接返回 nil，不建网格并回退遍历完整 `byPID`（`engine.go:356-359`） |
-| `cfg.Gateway.SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | `scene_sync_cull_radius_m` 默认 `125`（`config.go:248`），`scene_sync_cull_max_peers` 默认 `30`（`config.go:249`） | 半径乘 100 转定点单位；`planSceneSyncCull` 用半径作 XZ 网格边长并截断到 top-N（`engine.go:149-151`、`scene.go:611-714`）；非法值由 `Validate` 拒绝（`config.go:286-300`） |
+| `cfg.Gateway.SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | `scene_sync_cull_radius_m` 默认 `80`（`config.go:248`），`scene_sync_cull_max_peers` 默认 `30`（`config.go:249`） | 半径乘 100 转定点单位；`planSceneSyncCull` 用半径作 XZ 网格边长并截断到 top-N（`engine.go:149-151`、`scene.go:611-714`）；非法值由 `Validate` 拒绝（`config.go:286-300`） |
 | `cfg.Server.MemorialMode` | 配置项 `memorial_mode`，示例值 `true`（`configs/config.example.yaml:12`） | `handleSceneProcessList` 仅在响应列表里把 8 个探索场景的 `process` 补到 `10000`，不写回 `st.SceneProgressMap`（`world_dungeon.go:1222-1239`） |
 
-`configs/config.example.yaml` 已写入 `scene_sync_tps: 5`、`scene_sync_cull_enabled: true`、`scene_sync_cull_radius_m: 125` 与 `scene_sync_cull_max_peers: 30`（`configs/config.example.yaml:57-79`）
+`configs/config.example.yaml` 已写入 `scene_sync_tps: 5`、`scene_sync_cull_enabled: true`、`scene_sync_cull_radius_m: 80` 与 `scene_sync_cull_max_peers: 30`（`configs/config.example.yaml:57-79`）
 
 该半径是 LOD 末级距离的近似值，不是客户端硬性剔除；关闭裁剪后不建网格，行为与改动前一致
 

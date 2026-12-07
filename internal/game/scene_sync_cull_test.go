@@ -343,7 +343,7 @@ func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
 			t.Fatalf("English table is missing key %q", key)
 		}
 	}
-	zh := sceneSyncMessage(i18n.LangZhHans, "scene_sync_cull_enabled", 5, 125, 30)
+	zh := sceneSyncMessage(i18n.LangZhHans, "scene_sync_cull_enabled", 5, 80, 30)
 	if zh == "" || !strings.Contains(zh, "距离裁剪已启用") || strings.Contains(zh, "distance culling") {
 		t.Fatalf("unexpected Chinese startup message: %q", zh)
 	}

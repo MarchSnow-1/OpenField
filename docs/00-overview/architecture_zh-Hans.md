@@ -63,7 +63,7 @@ graph TD
 | --- | --- | --- |
 | `gateway.snappy_threshold_bytes` | `1024`，超过阈值时出站置 `flag=1` | `config_zh-Hans.md:102`；`entrypoints_zh-Hans.md:202` |
 | `gateway.read_timeout_seconds` | 源码默认 `300`，`configs/config.yaml:44` 与 `config.example.yaml:53` 写 `60`，YAML 覆盖默认值 | `config_zh-Hans.md:103`、`:338` |
-| `gateway.scene_sync_tps` | 默认 `5`；`NewEngine` 中 `<=0` 取 `5`、`>60` 钳到 `60`；裁剪默认开启，半径 `125` 米、单包上限 `30` | `config_zh-Hans.md:104`、`:259`、`:342` |
+| `gateway.scene_sync_tps` | 默认 `5`；`NewEngine` 中 `<=0` 取 `5`、`>60` 钳到 `60`；裁剪默认开启，半径 `80` 米、单包上限 `30` | `config_zh-Hans.md:104`、`:259`、`:342` |
 | `storage.driver` / `storage.dsn` | `sqlite` / `./data/openfield.db` | `config_zh-Hans.md:110-114`；`entrypoints_zh-Hans.md:195-199` |
 | `server.region` / `server.memorial_mode` | `jp_global_prod` / `true` | `config_zh-Hans.md:67`、`:71` |
 | `gameplay.memorial_supply_mail` | 默认 `true`，关闭时不注入全物品补给邮件 | `config_zh-Hans.md:120`、`:258` |

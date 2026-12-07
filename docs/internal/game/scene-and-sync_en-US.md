@@ -149,10 +149,10 @@
 | --- | --- | --- |
 | `cfg.Gateway.SceneSyncTPS` | Config field `scene_sync_tps` (`config.go:181`), default value `5` (`config.go:246`) | `NewEngine` takes the `>0` value and clamps it to `60` when `>60` (`engine.go:139-145`); `runSceneSyncLoop` falls back to `5` when `<=0` (`engine.go:244-246`); the tick interval is `time.Second / targetTPS` (`engine.go:248`) |
 | `cfg.Gateway.SceneSyncCullEnabled` | Config field `scene_sync_cull_enabled` (`config.go:185`), default `true` (`config.go:247`) | When disabled, `sceneSyncCullPlans` returns nil without building a grid and falls back to walking the full `byPID` (`engine.go:356-359`) |
-| `cfg.Gateway.SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | `scene_sync_cull_radius_m` defaults to `125` (`config.go:248`), `scene_sync_cull_max_peers` to `30` (`config.go:249`) | The radius is multiplied by 100 into fixed-point units; `planSceneSyncCull` uses it as the XZ cell size and truncates to top-N (`engine.go:149-151`, `scene.go:611-714`); `Validate` rejects illegal values (`config.go:286-300`) |
+| `cfg.Gateway.SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | `scene_sync_cull_radius_m` defaults to `80` (`config.go:248`), `scene_sync_cull_max_peers` to `30` (`config.go:249`) | The radius is multiplied by 100 into fixed-point units; `planSceneSyncCull` uses it as the XZ cell size and truncates to top-N (`engine.go:149-151`, `scene.go:611-714`); `Validate` rejects illegal values (`config.go:286-300`) |
 | `cfg.Server.MemorialMode` | Config item `memorial_mode`, example value `true` (`configs/config.example.yaml:12`) | `handleSceneProcessList` only backfills `process` to `10000` for the 8 exploration scenes in the response list and does not write back to `st.SceneProgressMap` (`world_dungeon.go:1222-1239`) |
 
-`configs/config.example.yaml` contains `scene_sync_tps: 5`, `scene_sync_cull_enabled: true`, `scene_sync_cull_radius_m: 125`, and `scene_sync_cull_max_peers: 30` (`configs/config.example.yaml:57-79`)
+`configs/config.example.yaml` contains `scene_sync_tps: 5`, `scene_sync_cull_enabled: true`, `scene_sync_cull_radius_m: 80`, and `scene_sync_cull_max_peers: 30` (`configs/config.example.yaml:57-79`)
 
 The radius approximates the last-LOD distance rather than a hard client cull; disabling culling builds no grid and restores the pre-change behaviour
 

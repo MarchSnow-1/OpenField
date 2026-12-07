@@ -63,7 +63,7 @@ The full 19 steps of `openfield` are in `cmd/entrypoints.md:223-245`. Grouped by
 | --- | --- | --- |
 | `gateway.snappy_threshold_bytes` | `1024`; when the threshold is exceeded, outbound packets set `flag=1` | `config_en-US.md:102`; `entrypoints_en-US.md:202` |
 | `gateway.read_timeout_seconds` | source default `300`, while `configs/config.yaml:44` and `config.example.yaml:53` set `60`; YAML overrides the default | `config_en-US.md:103`, `:338` |
-| `gateway.scene_sync_tps` | default `5`; in `NewEngine`, `<=0` resolves to `5` and `>60` is clamped to `60`; culling defaults on with a `125` m radius and a `30` peer cap | `config_en-US.md:104`, `:259`, `:342` |
+| `gateway.scene_sync_tps` | default `5`; in `NewEngine`, `<=0` resolves to `5` and `>60` is clamped to `60`; culling defaults on with a `80` m radius and a `30` peer cap | `config_en-US.md:104`, `:259`, `:342` |
 | `storage.driver` / `storage.dsn` | `sqlite` / `./data/openfield.db` | `config_en-US.md:110-114`; `entrypoints_en-US.md:195-199` |
 | `server.region` / `server.memorial_mode` | `jp_global_prod` / `true` | `config_en-US.md:67`, `:71` |
 | `gameplay.memorial_supply_mail` | default `true`; when disabled, the all-items supply mail is not injected | `config_en-US.md:120`, `:258` |

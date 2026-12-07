@@ -64,15 +64,15 @@ gateway:
   # Distance culling around each recipient, enabled by default; disable it to carry every mover in the tick for debugging
   scene_sync_cull_enabled: true
   # 裁剪半径，单位为米，按水平 XZ 平面计算
-  # 客户端角色 LODGroup 末级阈值为 0.03、最大体型 2.305、世界相机 FOV 38，换算约 111.6 米；加 10% 余量后向上取整为 125 米
-  # 该值是 LOD 末级距离近似值，不是客户端硬性剔除；更远处角色仍显示最低模，只是位置同步停在最后一次
-  # 若实测发现角色在更近处消失应下调此值；cull_enabled 关闭后行为与改动前一致
+  # 实测客户端玩家头顶名字约在 70 米处消失，默认 80 米留出约 10 米缓冲余量
+  # 该值不是客户端硬性剔除；更远处角色仍显示最低模，只是位置同步停在最后一次
+  # 若需更远或更近裁剪可按需调整；cull_enabled 关闭后行为与改动前一致
   #
   # Culling radius in meters on the horizontal XZ plane
-  # Character LODGroups use a 0.03 last threshold, max body size 2.305, and world cameras use FOV 38, giving ~111.6 m, rounded up to 125 m after 10% headroom
-  # This approximates the last-LOD distance rather than a hard client cull; farther characters keep the lowest model and stop receiving position sync
-  # Lower it if characters disappear closer in testing; disabling cull_enabled restores the pre-change behaviour
-  scene_sync_cull_radius_m: 125
+  # Client player nameplates fade out around 70 m in live testing, so 80 m provides ~10 m of visibility headroom
+  # This is not a hard client cull; farther characters keep the lowest model and stop receiving position sync
+  # Adjust as needed; disabling cull_enabled restores the pre-change behaviour
+  scene_sync_cull_radius_m: 80
   # 每个收件人单条 1206 最多保留的最近同伴数，取值 1 到 128
   #
   # Maximum nearest peers kept in one 1206 per recipient, accepted range 1 to 128

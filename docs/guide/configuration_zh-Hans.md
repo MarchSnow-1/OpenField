@@ -124,7 +124,7 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 | `read_timeout_seconds` | `300` | 读取超时秒数；示例配置写的是 `60`，过小会增加空闲断线概率 |
 | `scene_sync_tps` | `5` | 场景同步目标 TPS；大于 0 时生效，超过 60 按 60 处理 |
 | `scene_sync_cull_enabled` | `true` | 按收件人裁剪 1206 场景同步；关闭后每个 tick 携带同频道全部移动玩家，便于排障 |
-| `scene_sync_cull_radius_m` | `125` | 裁剪半径，单位为米，按水平 XZ 平面计算；更远玩家不进入该收件人的 1206 |
+| `scene_sync_cull_radius_m` | `80` | 裁剪半径，单位为米，按水平 XZ 平面计算；更远玩家不进入该收件人的 1206 |
 | `scene_sync_cull_max_peers` | `30` | 每个收件人单条 1206 最多保留的最近同伴数，取值 1 到 128 |
 
 `gateway.listen_addr` 决定服务端在哪里监听，`dispatch.public_gate_ip` 与 `public_gate_port` 决定客户端去哪里连接；公网部署时，如果路由器把公网 11001 转发到内网 11001，两边都保持 `11001`，对外使用其他端口时让 `public_gate_port` 与对外端口一致

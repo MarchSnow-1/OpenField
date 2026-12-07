@@ -108,7 +108,7 @@
 | `gateway.read_timeout_seconds` | `ReadTimeoutSeconds` | `int` | `300` | 定义 `config.go:175`，默认 `config.go:223` |
 | `gateway.scene_sync_tps` | `SceneSyncTPS` | `int` | `5` | 定义 `config.go:181`，默认 `config.go:246` |
 | `gateway.scene_sync_cull_enabled` | `SceneSyncCullEnabled` | `bool` | `true` | 定义 `config.go:185`，默认 `config.go:247` |
-| `gateway.scene_sync_cull_radius_m` | `SceneSyncCullRadiusM` | `int` | `125` | 定义 `config.go:189`，默认 `config.go:248` |
+| `gateway.scene_sync_cull_radius_m` | `SceneSyncCullRadiusM` | `int` | `80` | 定义 `config.go:189`，默认 `config.go:248` |
 | `gateway.scene_sync_cull_max_peers` | `SceneSyncCullMaxPeers` | `int` | `30` | 定义 `config.go:193`，默认 `config.go:249`，上限 `MaxSceneSyncCullPeers = 128`（`config.go:199`） |
 
 裁剪半径取角色 LODGroup 末级距离的近似值，按水平 XZ 平面计算；关闭 `scene_sync_cull_enabled` 时不建网格，恢复未裁剪行为
@@ -405,5 +405,5 @@ graph TD
 | `TestSaveConsoleLanguageHandlesMissingOrEmptyFile` | 目标文件缺失或为空时创建最小配置并可被 `Load` 读回 | `go test ./internal/config -run TestSaveConsoleLanguageHandlesMissingOrEmptyFile -count=1` |
 | `TestUpdateCheckDefault` | `Default()` 的 `UpdateCheck.Enabled` 为 `true` | `go test ./internal/config -run TestUpdateCheckDefault -count=1` |
 | `TestUpdateCheckFromYAML` | `update_check` 显式关闭、显式开启、缺省段与旧 URL 键被忽略的加载结果 | `go test ./internal/config -run TestUpdateCheckFromYAML -count=1` |
-| `TestSceneSyncGatewayDefaults` | `scene_sync_tps` 为 `5`，裁剪默认开启，半径 `125`，上限 `30` | `go test ./internal/config -run TestSceneSyncGatewayDefaults -count=1` |
+| `TestSceneSyncGatewayDefaults` | `scene_sync_tps` 为 `5`，裁剪默认开启，半径 `80`，上限 `30` | `go test ./internal/config -run TestSceneSyncGatewayDefaults -count=1` |
 | `TestSceneSyncCullConfigValidation` | 非正半径、非正上限、超 `128` 上限均在 `Load` 时报错，显式关闭裁剪仍合法 | `go test ./internal/config -run TestSceneSyncCullConfigValidation -count=1` |
