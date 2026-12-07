@@ -94,12 +94,12 @@
 | --- | --- | --- | --- | --- |
 | 1007 | PlayerPingReq | Client → Server | `e.handlePlayerPing` (`engine.go:1701`) | `client_time_ms`: millisecond timestamp, read as a string in JSON (`engine.go:1704-1706`) |
 | 1008 | PlayerPingRsp | Server → Client | `e.handlePlayerPing` (`engine.go:1707`) | `client_time_ms` / `server_time_ms`: millisecond timestamps, both taken from `time.Now().UnixMilli()` (`engine.go:1703-1710`) |
-| 1016 | SceneDataNotice | Server → Client | `e.enterSceneAndBroadcastAt` (`engine.go:1647`) | `status`, `data`; `BuildScenePlayerAt` provides fixed-point `Pos` / `Rot` coordinates (`scene.go:686-741`) |
+| 1016 | SceneDataNotice | Server → Client | `e.enterSceneAndBroadcastAt` (`engine.go:1668`) | `status`, `data`; `BuildScenePlayerAt` supplies `char1.weaponId` / `weaponStar`, `Pos` / `Rot`, and the weapon arguments come from `sceneWeaponForCharacter` (`scene.go:688-749`, `equipment.go:1157`) |
 | 1201 | ChangeSceneChannelReq | Client → Server | `e.handleChangeSceneChannel` (`engine.go:466`, `engine.go:1774`) | `scene_id`, `channel_label` / `channel_id`, `pos` / `rot` (fixed-point coordinates, unit 1/100 meter), `target_player_label` (`engine.go:1778-1787`, `engine.go:1868-1887`) |
 | 1202 | ChangeSceneChannelRsp | Server → Client | `e.handleChangeSceneChannel` (`engine.go:1794`, `engine.go:1807`, `engine.go:1899`) | `status`, `scene_id`, `channel_id`, `channel_label`; includes `target_player_id` when following fails |
 | 1203 | PlayerSceneRecordReq | Client → Server | `e.handlePlayerSceneRecord` (`engine.go:468`, `engine.go:2070`) | `data` is `PlayerRecorderData`; `ping` is a millisecond value, and values above `100` are written back as `100` (`engine.go:2088-2108`) |
 | 1206 | PlayerSceneSyncDataNotice | Server → Client | `e.buildSceneSyncNoticeBatch` (`engine.go:2023`)/ `e.buildSceneSyncNoticeBytes` (`engine.go:1990`) | `status`, `data[].player_id`, `data[].data[]` (`PlayerRecorderData`, including the clamped `ping`); batch sending excludes the recipient itself (`engine.go:2042`) |
-| 1208 | ServerSceneSyncDataNotice | Server → Client | `(*SceneManager).BroadcastSceneAction` (`scene.go:648`)/ `e.broadcastScenePlayerUpdate` (`characters.go:1356`)/ `e.broadcastSceneTimeSync` (`engine.go:2615`) | `data[].player_id`, `serverData[].action_type`; `SceneActionType_ENTER` / `SceneActionType_LEAVE` / `SceneActionType_TOD_UPDATE`; `tod_time` is the number of seconds into the current day in UTC+8 (`world_interact.go:998-1000`) |
+| 1208 | ServerSceneSyncDataNotice | Server → Client | `(*SceneManager).BroadcastSceneAction` (`scene.go:648`)/ `e.broadcastScenePlayerUpdate` (`characters.go:1480`)/ `e.broadcastScenePlayerUpdateIfCharacter` (`characters.go:1492`)/ `e.broadcastSceneTimeSync` (`engine.go:2615`) | `data[].player_id`, `serverData[].action_type`; `SceneActionType_ENTER` / `SceneActionType_LEAVE` / `SceneActionType_UPDATE_EQUIP` / `SceneActionType_TOD_UPDATE`; `tod_time` is the number of seconds into the current day in UTC+8 (`world_interact.go:998-1000`) |
 | 1213 | GetArchiveInfoReq | Client → Server | `e.handleGetArchiveInfo` (`engine.go:472`, `engine.go:2430`) | `key`: string, KV archive key (`engine.go:2433`) |
 | 1214 | GetArchiveInfoRsp | Server → Client | `e.handleGetArchiveInfo` (`engine.go:2451`) | `status`, `key`, `value`; tutorial keys are backfilled with defaults when empty (`engine.go:2443-2449`) |
 | 1352 | PlayerTimeOffsetNotice | Server → Client | `e.broadcastTimeSync` (`engine.go:2660`)/ `e.notifyPlayerTimeOffset` (`engine.go:2680`) | `server_real_time`: Unix millisecond timestamp; `player_time_offset`: offset in seconds, set to `0` (`engine.go:2667-2670`) |
@@ -126,7 +126,7 @@
 | `GetLiveState` / `PeerSnapshots` / `Peers` / `ActiveChannels` | `scene.go:540` / `scene.go:553` / `scene.go:592` / `scene.go:583` | Reads caches, snapshots, session lists, and the active channel count |
 | `ResolveDefaultSpawn` | `scene.go:616` | Returns the built-in spawn point for a given scene ID |
 | `BroadcastSceneAction` | `scene.go:648` | Broadcasts 1208 to peers |
-| `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:686` / `scene.go:746` | Constructs 1016 / 1208 player snapshots and the 1006 starting character |
+| `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:688` / `scene.go:754` | Constructs 1016 / 1208 player snapshots and the 1006 starting character; `BuildScenePlayerAt` receives the weapon config ID and star explicitly so the base payload cannot overwrite the caller's resolution |
 
 ## 4. Configuration Table Dependencies
 
@@ -246,6 +246,7 @@ On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` retur
 | In-flight old frames within the guard window are not enqueued | `EnqueueSyncRecord` checks `SuppressSyncUntil` under the lock (`scene.go:398-399`), and `handlePlayerSceneRecord` checks again before enqueueing (`engine.go:2110-2112`) |
 | 1206 does not send a player's own movement record back | `buildSceneSyncNoticeBatch` skips `pid == excludePID` (`engine.go:2042`), where `excludePID` is taken from the recipient's `PlayerInfo()` (`engine.go:198`, `engine.go:199`) |
 | 1208 action notifications are not sent to the action initiator | `BroadcastSceneAction` skips `peerPID == actorPID` (`scene.go:665-668`) |
+| Equipment appearance updates target only the character currently shown in the scene | `broadcastScenePlayerUpdateIfCharacter` builds the live snapshot, compares `char1.char_id` with the changed character, and sends no 1208 when they differ (`characters.go:1492-1509`) |
 | Putting down a musical item clears the playing note | When `instID == 0`, `SetMusicalItem` resets `MusicalItemSource`, `PlayingNoteID`, and `PlayingNoteStartMs` to zero (`scene.go:360-363`) |
 
 ## 7. Related Tests and Acceptance Commands
@@ -261,10 +262,12 @@ On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` retur
 | `TestDungeonEnterTimesUnaffectedBySceneProgress` | Dungeon IDs do not enter the 1872 list, and `DungeonEnterCounts` remains `1` (`scene_process_test.go:67-97`) | `go test ./internal/game -run TestDungeonEnterTimesUnaffectedBySceneProgress -count=1` |
 | `TestBroadcastSceneActionSkipsActor` | `BroadcastSceneAction` does not send 1208 to the session whose `player_id` equals the initiator, while other sessions receive one (`world_interact_test.go:522-548`) | `go test ./internal/game -run TestBroadcastSceneActionSkipsActor -count=1` |
 | `TestSceneSnapshotAndEnterBroadcast` | In the full 1016 snapshot, a late-joining player can see other players in the same channel, while ENTER 1208 is sent only to others (`engine_test.go:598-710`) | `go test ./internal/game -run TestSceneSnapshotAndEnterBroadcast -count=1` |
+| `TestSceneWeaponSnapshotUsesEquippedConfig` | `char1.weaponId` / `weaponStar` in 1016 and 1208 ENTER use the real equipped weapon config and star (`scene_weapon_sync_test.go:107-144`) | `go test ./internal/game -run TestSceneWeaponSnapshotUsesEquippedConfig -count=1` |
+| `TestEquipUpdateBroadcastsEquippedWeapon` | After a 1417 weapon change, channel peers receive `SceneActionType_UPDATE_EQUIP` with the new weapon config ID and star (`scene_weapon_sync_test.go:146-187`) | `go test ./internal/game -run TestEquipUpdateBroadcastsEquippedWeapon -count=1` |
 
 ### 7.2 Acceptance Record
 
-The 7 tests above were run together with `go test ./internal/game -run 'TestSceneSyncPingClamp|TestSceneTimeSyncNoticeShape|TestSceneProcessListMemorialBackfillsBigWorldScenes|TestSceneProcessListNonMemorialDoesNotForge|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast' -count=1`, and the result was `ok openfield/internal/game`
+The 9 tests above were run together with `go test ./internal/game -run 'TestSceneSyncPingClamp|TestSceneTimeSyncNoticeShape|TestSceneProcessListMemorialBackfillsBigWorldScenes|TestSceneProcessListNonMemorialDoesNotForge|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1`, and the result was `ok openfield/internal/game`
 
 Package-level commands
 

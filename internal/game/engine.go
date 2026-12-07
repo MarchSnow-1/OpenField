@@ -1607,16 +1607,22 @@ func (e *Engine) buildLiveScenePlayer(sess *netx.Session) map[string]any {
 			hasRot = true
 		}
 	}
-	sp := BuildScenePlayerAt(pid, name, charID, pos, hasPos, rot, hasRot)
+	var ch CharacterState
+	weaponID, weaponStar := DefaultStarterWeaponID, uint32(1)
+	if pid != 0 {
+		roster := e.loadCharacters(pid)
+		var ok bool
+		ch, ok = roster[charID]
+		if !ok {
+			ch = e.defaultCharacterState(charID)
+		}
+		weaponID, weaponStar = e.sceneWeaponForCharacter(e.loadEquipBag(pid), ch)
+	}
+	sp := BuildScenePlayerAt(pid, name, charID, weaponID, weaponStar, pos, hasPos, rot, hasRot)
 	if pid != 0 {
 		statusSceneID, statusChannelID := sess.Location()
 		if kept, ok := e.scenes.GetKeptActionStatus(statusSceneID, statusChannelID, pid); ok && len(kept.Status) > 0 {
 			sp["status"] = kept.Status
-		}
-		roster := e.loadCharacters(pid)
-		ch, ok := roster[charID]
-		if !ok {
-			ch = e.defaultCharacterState(charID)
 		}
 		if teamMap, ok := sp["team"].(map[string]any); ok {
 			if c1, ok := teamMap["char1"].(map[string]any); ok {

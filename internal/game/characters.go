@@ -1478,6 +1478,37 @@ func (e *Engine) buildSceneOutfitPreset(pid uint32, ch CharacterState) map[strin
 //
 // broadcastScenePlayerUpdate broadcasts the player's latest ScenePlayer snapshot to peers in the same channel
 func (e *Engine) broadcastScenePlayerUpdate(sess *netx.Session, actionType string) {
+	if sess == nil || e.scenes == nil {
+		return
+	}
+	e.sendScenePlayerUpdate(sess, actionType, e.buildLiveScenePlayer(sess))
+}
+
+// broadcastScenePlayerUpdateIfCharacter 仅在 charID 正好是当前场景展示角色时广播装备变更
+// 装备处理器可以修改编队中非出战角色，此时场景外观未变化，跳过 1208 可避免无意义的全量快照
+//
+// broadcastScenePlayerUpdateIfCharacter broadcasts an equipment change only when charID is the character currently rendered in the scene
+// An equipment handler may modify a non-active team member, whose appearance is not on screen, so skipping 1208 avoids a redundant full snapshot
+func (e *Engine) broadcastScenePlayerUpdateIfCharacter(sess *netx.Session, actionType string, charID uint32) {
+	if sess == nil || e.scenes == nil || charID == 0 {
+		return
+	}
+	sp := e.buildLiveScenePlayer(sess)
+	team, ok := sp["team"].(map[string]any)
+	if !ok {
+		return
+	}
+	char1, ok := team["char1"].(map[string]any)
+	if !ok || readUint32Field(char1, "char_id") != charID {
+		return
+	}
+	e.sendScenePlayerUpdate(sess, actionType, sp)
+}
+
+// sendScenePlayerUpdate 把已构造好的 ScenePlayer 快照封装为 1208 ServerSceneSyncDataNotice 发给同频道其他会话
+//
+// sendScenePlayerUpdate wraps an already-built ScenePlayer snapshot in a 1208 ServerSceneSyncDataNotice for other sessions in the channel
+func (e *Engine) sendScenePlayerUpdate(sess *netx.Session, actionType string, sp map[string]any) {
 	pid, _ := sess.PlayerInfo()
 	sceneID, channelID := sess.Location()
 	if pid == 0 || sceneID == 0 {
@@ -1487,7 +1518,6 @@ func (e *Engine) broadcastScenePlayerUpdate(sess *netx.Session, actionType strin
 	if len(peers) == 0 {
 		return
 	}
-	sp := e.buildLiveScenePlayer(sess)
 	notice := map[string]any{
 		"status": "StatusCode_OK",
 		"data": []map[string]any{

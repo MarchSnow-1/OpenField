@@ -1102,6 +1102,7 @@ func (e *Engine) handleCharacterEquipUpdate(sess *netx.Session, pkt netx.Packet)
 		"character": []map[string]any{ch.toProtoMap()},
 		"items":     []map[string]any{},
 	})
+	e.broadcastScenePlayerUpdateIfCharacter(sess, "SceneActionType_UPDATE_EQUIP", charID)
 }
 
 func (e *Engine) handleCharacterEquipPresetSwitch(sess *netx.Session, pkt netx.Packet) {
@@ -1122,6 +1123,20 @@ func (e *Engine) handleCharacterEquipPresetSwitch(sess *netx.Session, pkt netx.P
 	ch.InUseEquipmentPresetIndex = idx
 	roster[charID] = ch
 	_ = e.saveCharacters(pid, roster)
+
+	// 切换预设后把穿戴关系同步到新预设的武器实例，避免下次登录自修复时按旧 wearer_id 改回上一套武器
+	// After switching presets, align the wearer relation with the new preset's weapon instance so the next login repair does not restore the previous weapon from the stale wearer ID
+	bag := e.loadEquipBag(pid)
+	presetWeapon := activePresetWeapon(ch)
+	for i := range bag.Weapons {
+		if bag.Weapons[i].WearerID == charID {
+			bag.Weapons[i].WearerID = 0
+		}
+		if presetWeapon != 0 && bag.Weapons[i].InstanceID == presetWeapon {
+			bag.Weapons[i].WearerID = charID
+		}
+	}
+	e.saveEquipBag(pid, bag)
 	e.invMu.Unlock()
 
 	_ = sess.SendJSON(1420, pkt.Head.PacketID, map[string]any{
@@ -1129,4 +1144,41 @@ func (e *Engine) handleCharacterEquipPresetSwitch(sess *netx.Session, pkt netx.P
 		"presetIndex": idx,
 		"items":       []map[string]any{},
 	})
+	e.broadcastScenePlayerUpdateIfCharacter(sess, "SceneActionType_UPDATE_EQUIP", charID)
+}
+
+// sceneWeaponForCharacter 解析场景快照应展示的武器配置 ID 与星级
+// 优先读取在用装备预设指向的武器实例，再回退到该角色实际穿戴实例、角色静态默认武器，最后使用内置初始武器
+// 武器实例号只用于在 EquipBagState.Weapons 中查实例，返回的 weaponID 才是 SceneCharacter.weaponId 所需的配置 ID
+//
+// sceneWeaponForCharacter resolves the weapon config ID and star a scene snapshot should render
+// It prefers the weapon instance referenced by the active equipment preset, then the instance actually worn by the character, then the character's static default weapon, and finally the bundled starter weapon
+// The instance ID is only used to look up EquipBagState.Weapons, while the returned weaponID is the config ID required by SceneCharacter.weaponId
+func (e *Engine) sceneWeaponForCharacter(bag EquipBagState, ch CharacterState) (uint32, uint32) {
+	if instID := activePresetWeapon(ch); instID != 0 {
+		if w, ok := weaponByInstance(bag, instID); ok && w.WeaponID != 0 {
+			return w.WeaponID, sceneWeaponStar(w.Star)
+		}
+	}
+	if instID := wornWeaponForCharacter(bag, ch.CharacterID); instID != 0 {
+		if w, ok := weaponByInstance(bag, instID); ok && w.WeaponID != 0 {
+			return w.WeaponID, sceneWeaponStar(w.Star)
+		}
+	}
+	if e.tables != nil {
+		if def, ok := e.tables.Characters[ch.CharacterID]; ok && def.DefaultWeaponID != 0 {
+			return def.DefaultWeaponID, 1
+		}
+	}
+	return DefaultStarterWeaponID, 1
+}
+
+// sceneWeaponStar 把缺失的实例星级归一为 1，避免老存档的零值让客户端显示无星武器
+//
+// sceneWeaponStar normalizes a missing instance star to 1 so legacy zero values do not render a starless weapon
+func sceneWeaponStar(star uint32) uint32 {
+	if star == 0 {
+		return 1
+	}
+	return star
 }
