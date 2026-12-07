@@ -920,15 +920,11 @@ func (e *Engine) applyCharacterExp(charID, level, maxLevel, exp uint32, addExp u
 	if maxLevel == 0 {
 		maxLevel = level
 	}
-	// 经验表最高等级没有下一级行，达到该等级后不再消耗经验
+	// Character.Level 的每一行表示从 level 升到 level+1 所需经验（例如 99 行用于 99->100）；达到最高级（100）后无对应行，charNeedExp 返回 false 自然停止
 	//
-	// The highest level of the experience sheet has no next-level row, so no experience is consumed once it is reached
-	sheetTop := e.charMaxSheetLevel(charID)
+	// Each row in Character.Level defines the EXP needed to advance from level to level+1 (e.g. row 99 advances 99->100); once at the top level (100), charNeedExp returns false and stops naturally
 	remaining := uint64(exp) + addExp
 	for level < maxLevel {
-		if sheetTop != 0 && level >= sheetTop {
-			break
-		}
 		need, ok := e.charNeedExp(charID, level)
 		if !ok || need == 0 {
 			break

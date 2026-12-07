@@ -147,8 +147,7 @@ func charExpectLevelUp(t *testing.T, env *charTestEnv, charID, level, exp uint32
 		totalExp += uint64(tier.Exp) * uint64(count)
 	}
 	remaining := uint64(exp) + totalExp
-	maxLevel := env.tables.CharacterMaxLevel(charID)
-	for level < maxLevel {
+	for {
 		info, ok := env.tables.CharacterLevelInfo(charID, level)
 		if !ok || info.NeedExp == 0 {
 			break
@@ -425,14 +424,23 @@ func TestCharacterLevelUpStopsAtSheetTop(t *testing.T) {
 	}
 	saveCharRoster(t, env, 10012, roster)
 
-	// 按升到经验表最高等级所需的经验反推本数，使请求必然越过最后一级
+	// 按最后一行（99 -> 100）所需经验反推本数，验证升到 100 后因缺少 100 行而自然停止，不会停在 99 或越界到 101
 	//
-	// Derive the book count from the experience needed to reach the sheet top so the request necessarily overflows the last level
-	lastInfo, ok := env.tables.CharacterLevelInfo(game.DefaultStarterCharID, sheetTop-1)
+	// Derive the book count from the final row (99 -> 100) so leveling reaches 100 and stops cleanly once row 100 is absent
+	lastInfo, ok := env.tables.CharacterLevelInfo(game.DefaultStarterCharID, sheetTop)
 	if !ok || lastInfo.NeedExp == 0 || tiers[len(tiers)-1].Exp == 0 {
 		t.Skip("the top level row or the highest book tier is not configured")
 	}
-	books := int64(lastInfo.NeedExp)/int64(tiers[len(tiers)-1].Exp) + 1
+	roster = charRosterFromStore(t, env, 10012)
+	for i := range roster {
+		if roster[i].CharacterID == game.DefaultStarterCharID {
+			roster[i].Level = sheetTop
+			roster[i].MaxLevel = sheetTop + 10
+			roster[i].Exp = 0
+		}
+	}
+	saveCharRoster(t, env, 10012, roster)
+	books := int64(lastInfo.NeedExp)/int64(tiers[len(tiers)-1].Exp) + 2
 	nums := make([]int64, len(tiers))
 	nums[len(tiers)-1] = books
 	env.e.OnPacket(c.sess, c.packet(1039, map[string]any{
@@ -443,8 +451,9 @@ func TestCharacterLevelUpStopsAtSheetTop(t *testing.T) {
 		t.Fatalf("level up status = %q: %+v", statusOf(frame), frame.body)
 	}
 	level, _ := frame.body["level"].(float64)
-	if uint32(level) != sheetTop {
-		t.Fatalf("level = %v, want sheet top %d", level, sheetTop)
+	wantTop := sheetTop + 1
+	if uint32(level) != wantTop {
+		t.Fatalf("level = %v, want reachable top %d (sheet last row %d -> %d)", level, wantTop, sheetTop, wantTop)
 	}
 }
 
