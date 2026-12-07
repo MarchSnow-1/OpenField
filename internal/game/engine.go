@@ -41,12 +41,19 @@ const (
 
 	// defaultSceneSyncCullRadiusMeters 是未配置时按收件人裁剪的水平半径（米）
 	// 实测客户端玩家头顶名字约在 70 米处消失，默认取 80 米留出约 10 米缓冲余量
-	// 该距离并非客户端硬剔除；超过后远处角色仍以最低模显示，只是位置同步停在最后一次
+	// 超出视野的玩家会通过 1208 LEAVE 从客户端移除，重新进入视野时通过 1208 ENTER 补发完整外观与状态
 	//
-	// defaultSceneSyncCullRadiusMeters is the default horizontal culling radius around each recipient in meters
+	// defaultSceneSyncCullRadiusMeters is the default horizontal AOI visibility radius around each recipient in meters
 	// Client player nameplates fade out around 70 m in live testing, so 80 m provides ~10 m of visibility headroom
-	// This is not a hard client cull; beyond it the character stays at the lowest LOD and stops receiving position sync
+	// Peers beyond the visibility range are removed on the client via 1208 LEAVE and respawned via 1208 ENTER upon re-entry
 	defaultSceneSyncCullRadiusMeters = 80
+
+	// sceneSyncCullLeaveMarginMeters 是视野离开的防抖迟滞余量（米）
+	// 进入视野按 scene_sync_cull_radius_m（默认 80 米），离开视野按半径 + 10 米（默认 90 米），避免玩家在边界来回走动时反复触发 ENTER/LEAVE 闪烁
+	//
+	// sceneSyncCullLeaveMarginMeters is the hysteresis margin in meters added to the enter radius for AOI leave checks
+	// Peers enter at scene_sync_cull_radius_m (default 80 m) and leave beyond radius + 10 m (default 90 m) so boundary movement does not flicker ENTER/LEAVE
+	sceneSyncCullLeaveMarginMeters = 10
 
 	// defaultSceneSyncCullMaxPeers 是未配置时单条 1206 保留的最近同伴数上限
 	//
@@ -324,20 +331,72 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 func (e *Engine) flushSceneSyncBatches() {
 	batches := e.scenes.DrainPendingSync()
 	for key, byPID := range batches {
+		if e.sceneCullOn {
+			leaveRadius := e.sceneCullR + int32(sceneSyncCullLeaveMarginMeters*100)
+			diffs := e.scenes.ReconcileAOI(key.SceneID, key.ChannelID, e.sceneCullR, leaveRadius, e.sceneCullMax)
+			for _, diff := range diffs {
+				if diff.Peer == nil {
+					continue
+				}
+				peerPID, _ := diff.Peer.PlayerInfo()
+				singlePeer := []*netx.Session{diff.Peer}
+				for _, exitedPID := range diff.Exited {
+					e.scenes.BroadcastSceneAction(singlePeer, exitedPID, []map[string]any{
+						{"action_type": "SceneActionType_LEAVE"},
+					})
+				}
+				var enteredSnaps []PeerSnapshot
+				for _, enteredSess := range diff.Entered {
+					enteredPID, _ := enteredSess.PlayerInfo()
+					if enteredPID == 0 || enteredPID == peerPID {
+						continue
+					}
+					e.scenes.BroadcastSceneAction(singlePeer, enteredPID, []map[string]any{
+						{
+							"action_type": "SceneActionType_ENTER",
+							"player":      e.buildLiveScenePlayer(enteredSess),
+						},
+					})
+					if kept, ok := e.scenes.GetKeptActionStatus(key.SceneID, key.ChannelID, enteredPID); ok && len(kept.Status) > 0 {
+						_ = diff.Peer.SendJSON(1922, 0, map[string]any{
+							"status":       "StatusCode_OK",
+							"actionStatus": kept.Status,
+							"pushType":     kept.PushType,
+							"playerId":     enteredPID,
+						})
+					}
+					if len(byPID[enteredPID]) == 0 {
+						if st, ok := e.scenes.GetLiveState(enteredSess.ID()); ok && st.LastRecord != nil {
+							enteredSnaps = append(enteredSnaps, PeerSnapshot{
+								PlayerID: enteredPID,
+								Record:   st.LastRecord,
+							})
+						}
+					}
+				}
+				if len(enteredSnaps) > 0 {
+					if raw, err := e.buildSceneSyncNoticeBytes(enteredSnaps); err == nil && len(raw) > 0 {
+						if err := diff.Peer.SendRaw(1206, 0, raw); err == nil {
+							e.metrics.sent1206.Add(1)
+						}
+					}
+				}
+				if raw, ok := e.buildSceneSyncNoticeBatchOrdered(byPID, peerPID, diff.Visible); ok && len(raw) > 0 {
+					if err := diff.Peer.SendRaw(1206, 0, raw); err == nil {
+						e.metrics.sent1206.Add(1)
+					}
+				}
+			}
+			continue
+		}
+
 		peers := e.scenes.Peers(key.SceneID, key.ChannelID, 0)
 		if len(peers) == 0 {
 			continue
 		}
-		plans := e.sceneSyncCullPlans(key, byPID, peers)
 		for _, peer := range peers {
 			peerPID, _ := peer.PlayerInfo()
-			var raw []byte
-			var ok bool
-			if plan, culled := plans[peerPID]; culled {
-				raw, ok = e.buildSceneSyncNoticeBatchOrdered(byPID, peerPID, plan.PIDs)
-			} else {
-				raw, ok = e.buildSceneSyncNoticeBatch(byPID, peerPID)
-			}
+			raw, ok := e.buildSceneSyncNoticeBatch(byPID, peerPID)
 			if !ok || len(raw) == 0 {
 				continue
 			}
@@ -1769,10 +1828,17 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 	peers := e.scenes.Join(sess, sceneID, channelID)
 	e.writeSceneEntryLiveState(sess, sceneID, pos, hasPos, rot, hasRot)
 
+	visiblePeers := peers
+	notifyEnterTo := peers
+	var notifyLeaveTo []*netx.Session
+	if e.sceneCullOn {
+		visiblePeers, notifyEnterTo, notifyLeaveTo = e.scenes.InitSessionAOI(sess, sceneID, channelID, e.sceneCullR, e.sceneCullMax)
+	}
+
 	selfPlayer := e.buildLiveScenePlayer(sess)
-	players := make([]map[string]any, 0, len(peers)+1)
+	players := make([]map[string]any, 0, len(visiblePeers)+1)
 	players = append(players, selfPlayer)
-	for _, peer := range peers {
+	for _, peer := range visiblePeers {
 		ppid, _ := peer.PlayerInfo()
 		if ppid != 0 {
 			players = append(players, e.buildLiveScenePlayer(peer))
@@ -1785,10 +1851,10 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 		"data":   data,
 	})
 
-	// 晚入场玩家只能从 1016.status 看到持久姿态；按频道遍历其他玩家，把各自的 1922 仅单播给新玩家
+	// 晚入场玩家只能从 1016.status 看到持久姿态；按可见同伴遍历，把各自的 1922 仅单播给新玩家
 	//
-	// A late joiner only sees persistent poses through 1016.status, so replay one 1922 per peer to the new session alone
-	for _, peer := range peers {
+	// A late joiner only sees persistent poses through 1016.status, so replay one 1922 per visible peer to the new session alone
+	for _, peer := range visiblePeers {
 		peerPID, _ := peer.PlayerInfo()
 		if peerPID == 0 {
 			continue
@@ -1803,12 +1869,27 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 		}
 	}
 
-	// 紧随 1016 向新进频道玩家补发同频道已有玩家的最新 1206 姿态快照，避免必须等对方移动后才显示正确位置
+	// 紧随 1016 向新进频道玩家补发视野内已有玩家的最新 1206 姿态快照，避免必须等对方移动后才显示正确位置
 	//
-	// Immediately follow 1016 with a 1206 snapshot of all existing peers so their live positions and poses appear on frame 1
-	if snaps := e.cullSceneSyncSnapshots(sceneID, channelID, pid, e.scenes.PeerSnapshots(sceneID, channelID, sess.ID())); len(snaps) > 0 {
-		if raw, err := e.buildSceneSyncNoticeBytes(snaps); err == nil {
-			_ = sess.SendRaw(1206, 0, raw)
+	// Immediately follow 1016 with a 1206 snapshot of visible peers so their live positions and poses appear on frame 1
+	if len(visiblePeers) > 0 {
+		visibleSet := make(map[uint32]struct{}, len(visiblePeers))
+		for _, peer := range visiblePeers {
+			if ppid, _ := peer.PlayerInfo(); ppid != 0 {
+				visibleSet[ppid] = struct{}{}
+			}
+		}
+		allSnaps := e.scenes.PeerSnapshots(sceneID, channelID, sess.ID())
+		snaps := make([]PeerSnapshot, 0, len(allSnaps))
+		for _, snap := range allSnaps {
+			if _, ok := visibleSet[snap.PlayerID]; ok {
+				snaps = append(snaps, snap)
+			}
+		}
+		if len(snaps) > 0 {
+			if raw, err := e.buildSceneSyncNoticeBytes(snaps); err == nil {
+				_ = sess.SendRaw(1206, 0, raw)
+			}
 		}
 	}
 
@@ -1826,7 +1907,12 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 		})
 	}
 
-	e.scenes.BroadcastSceneAction(peers, pid, []map[string]any{
+	if len(notifyLeaveTo) > 0 {
+		e.scenes.BroadcastSceneAction(notifyLeaveTo, pid, []map[string]any{
+			{"action_type": "SceneActionType_LEAVE"},
+		})
+	}
+	e.scenes.BroadcastSceneAction(notifyEnterTo, pid, []map[string]any{
 		{
 			"action_type": "SceneActionType_ENTER",
 			"player":      selfPlayer,

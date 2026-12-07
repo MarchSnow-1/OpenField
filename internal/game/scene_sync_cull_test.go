@@ -381,3 +381,73 @@ func TestSceneLeaveIgnoresForeignSessionWithSameID(t *testing.T) {
 		t.Fatalf("active session live state was corrupted by foreign Leave: ok=%v st=%+v", ok, st)
 	}
 }
+
+// TestSceneAOIEnterLeaveHysteresis 验证视野进出与防抖迟滞区间：80m 进入、80~90m 保持不变、超过 90m 发出 LEAVE、回到 80m 内重新发出 ENTER
+//
+// TestSceneAOIEnterLeaveHysteresis verifies AOI enter/leave transitions with hysteresis: enter at 80m, stay stable in 80-90m, emit LEAVE past 90m, and re-enter via ENTER within 80m
+func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
+	const (
+		enterR = int32(8000) // 80 m
+		leaveR = int32(9000) // 90 m
+		topN   = 30
+	)
+	sm := NewSceneManager()
+	sessA := addSceneCullPeer(t, sm, 1, 1000001, ScenePos{X: 0, Z: 0})
+	visA, enterToA, leaveToA := sm.InitSessionAOI(sessA, DefaultHubSceneID, 1, enterR, topN)
+	if len(visA) != 0 || len(enterToA) != 0 || len(leaveToA) != 0 {
+		t.Fatalf("solo InitSessionAOI unexpected: vis=%d enter=%d leave=%d", len(visA), len(enterToA), len(leaveToA))
+	}
+
+	// B 在 50m 处加入，双方互相可见
+	sessB := addSceneCullPeer(t, sm, 2, 1000002, ScenePos{X: 5000, Z: 0})
+	visB, enterToB, _ := sm.InitSessionAOI(sessB, DefaultHubSceneID, 1, enterR, topN)
+	if len(visB) != 1 || len(enterToB) != 1 {
+		t.Fatalf("50m join expected mutual visibility, got visB=%d enterToB=%d", len(visB), len(enterToB))
+	}
+
+	diffByPID := func(diffs []sceneAOIDiff, pid uint32) sceneAOIDiff {
+		for _, d := range diffs {
+			p, _ := d.Peer.PlayerInfo()
+			if p == pid {
+				return d
+			}
+		}
+		t.Fatalf("missing AOI diff for pid %d", pid)
+		return sceneAOIDiff{}
+	}
+
+	// 移动到 85m（迟滞区间内）：保持可见，不触发 LEAVE
+	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 8500, Z: 0}, true, SceneRot{}, false, 0, nil)
+	dA := diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
+	if len(dA.Exited) != 0 || len(dA.Entered) != 0 || len(dA.Visible) != 1 {
+		t.Fatalf("85m hysteresis should stay visible without churn, got %+v", dA)
+	}
+
+	// 移动到 95m（超出 90m 离开半径）：触发 LEAVE，从视野移除
+	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 9500, Z: 0}, true, SceneRot{}, false, 0, nil)
+	dA = diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
+	if len(dA.Exited) != 1 || dA.Exited[0] != 1000002 || len(dA.Visible) != 0 {
+		t.Fatalf("95m expected Exited=[1000002] and Visible=[], got %+v", dA)
+	}
+
+	// 回到 85m（大于 80m 进入半径）：尚未重新进入，避免边界抖动
+	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 8500, Z: 0}, true, SceneRot{}, false, 0, nil)
+	dA = diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
+	if len(dA.Entered) != 0 || len(dA.Visible) != 0 {
+		t.Fatalf("85m re-approach should not re-enter before 80m, got %+v", dA)
+	}
+
+	// 走近到 75m（<= 80m 进入半径）：触发 ENTER，重新出现在视野中
+	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 7500, Z: 0}, true, SceneRot{}, false, 0, nil)
+	dA = diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
+	if len(dA.Entered) != 1 || len(dA.Visible) != 1 || dA.Visible[0] != 1000002 {
+		t.Fatalf("75m expected Entered=[B] and Visible=[1000002], got %+v", dA)
+	}
+
+	// B 再次走到 95m 离开视野后真正下线，Leave 不再向 A 重复发 LEAVE
+	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 9500, Z: 0}, true, SceneRot{}, false, 0, nil)
+	sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN)
+	if peers := sm.Leave(sessB); len(peers) != 0 {
+		t.Fatalf("Leave for already-culled peer returned %d peers, want 0", len(peers))
+	}
+}

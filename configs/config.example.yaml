@@ -63,14 +63,12 @@ gateway:
   #
   # Distance culling around each recipient, enabled by default; disable it to carry every mover in the tick for debugging
   scene_sync_cull_enabled: true
-  # 裁剪半径，单位为米，按水平 XZ 平面计算
-  # 实测客户端玩家头顶名字约在 70 米处消失，默认 80 米留出约 10 米缓冲余量
-  # 该值不是客户端硬性剔除；更远处角色仍显示最低模，只是位置同步停在最后一次
+  # 视野裁剪半径，单位为米，按水平 XZ 平面计算
+  # 实测客户端玩家头顶名字约在 70 米处消失，默认 80 米进入视野、超出 半径+10 米（90 米）通过 1208 LEAVE 彻底隐藏，走近后通过 1208 ENTER 重新出现
   # 若需更远或更近裁剪可按需调整；cull_enabled 关闭后行为与改动前一致
   #
-  # Culling radius in meters on the horizontal XZ plane
-  # Client player nameplates fade out around 70 m in live testing, so 80 m provides ~10 m of visibility headroom
-  # This is not a hard client cull; farther characters keep the lowest model and stop receiving position sync
+  # AOI visibility culling radius in meters on the horizontal XZ plane
+  # Client player nameplates fade out around 70 m in live testing; by default peers enter at 80 m and despawn via 1208 LEAVE past radius + 10 m (90 m), respawning via 1208 ENTER on re-entry
   # Adjust as needed; disabling cull_enabled restores the pre-change behaviour
   scene_sync_cull_radius_m: 80
   # 每个收件人单条 1206 最多保留的最近同伴数，取值 1 到 128
