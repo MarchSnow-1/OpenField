@@ -35,6 +35,12 @@ type FashionPhialDef struct {
 const (
 	FashionSexMale   int32 = 1
 	FashionSexFemale int32 = 2
+
+	// 客户端 GlobalBuff.GlobalBuff 中的两条跨性别定义，旧容器未打包该表时作为兜底
+	//
+	// The two cross-gender rows in the client GlobalBuff.GlobalBuff table, used as a fallback for older containers that omit it
+	fallbackFashionBecomeFemaleBuffID uint32 = 481
+	fallbackFashionBecomeMaleBuffID   uint32 = 491
 )
 
 // femaleToMalePhialMarkers 是女性角色可穿男性时装的药水名称族
@@ -83,18 +89,30 @@ func (t *Tables) FashionPhial(itemID uint32) (FashionPhialDef, bool) {
 		return FashionPhialDef{}, false
 	}
 
-	def := FashionPhialDef{ItemID: item.ID, BuffID: item.RelateID}
-	if def.BuffID == 0 {
-		def.BuffID = item.ID
-	}
+	def := FashionPhialDef{ItemID: item.ID}
+	var defineType int32
 	switch {
 	case containsAny(name, femaleToMalePhialMarkers):
 		def.TargetSex = FashionSexMale
+		defineType = 2
 	case containsAny(name, maleToFemalePhialMarkers):
 		def.TargetSex = FashionSexFemale
+		defineType = 1
 	default:
 		return FashionPhialDef{}, false
 	}
+	buff, ok := t.GlobalBuffForDefineType(defineType)
+	if !ok {
+		switch defineType {
+		case 1:
+			buff = GlobalBuffDef{ID: fallbackFashionBecomeFemaleBuffID, DefineType: 1}
+		case 2:
+			buff = GlobalBuffDef{ID: fallbackFashionBecomeMaleBuffID, DefineType: 2}
+		default:
+			return FashionPhialDef{}, false
+		}
+	}
+	def.BuffID = buff.ID
 	if containsAny(name, fashionPhialPermanentMarkers) {
 		return def, true
 	}
@@ -108,6 +126,29 @@ func (t *Tables) FashionPhial(itemID uint32) (FashionPhialDef, bool) {
 	}
 	def.Duration = time.Duration(days) * 24 * time.Hour
 	return def, true
+}
+
+// GlobalBuffForDefineType 返回指定 eGlobalBuffDefineType 的最小 GlobalBuff 行
+// 同一类型出现多行时取编号最小者，使跨性别药水的 Buff 选择不依赖表遍历顺序
+//
+// GlobalBuffForDefineType returns the lowest-ID GlobalBuff row for one eGlobalBuffDefineType
+// When several rows share a type, the lowest ID wins so phial buff selection does not depend on table iteration order
+func (t *Tables) GlobalBuffForDefineType(defineType int32) (GlobalBuffDef, bool) {
+	if t == nil || defineType == 0 {
+		return GlobalBuffDef{}, false
+	}
+	var selected GlobalBuffDef
+	found := false
+	for id, def := range t.GlobalBuffs {
+		if def.DefineType != defineType {
+			continue
+		}
+		if !found || id < selected.ID {
+			selected = def
+			found = true
+		}
+	}
+	return selected, found
 }
 
 // containsAny 判断文本是否包含任一标记，调用方负责先做大小写归一

@@ -88,7 +88,7 @@
 | 1400 | PackNotice | 服务端→客户端 | `pushPackNoticeItems` / `GrantItem` / `ConsumeItem`（`inventory.go:764-777`、`inventory.go:691-696`、`inventory.go:635-642`） | `items:ItemDetail[]` 每帧最多 250 件，`tempPackMaxSize` 固定为 `50` |
 | 1959 | ItemUseReq | 客户端→服务端 | `e.handleItemUse(sess, pkt)`（`engine.go:760`） | `itemId:uint32`、`num:uint32`，`num == 0` 按 1 处理；`chooseItemId:uint32`（`inventory.go:895-900`） |
 | 1960 | ItemUseRsp | 服务端→客户端 | `handleItemUse`（`inventory.go:909-941`） | `status:enum`、`items:ItemDetail[]` |
-| 1880 | PlayerBuffNotice | 服务端→客户端 | `notifyFashionPhialUpdate` / `expireFashionPhials`（`fashion_phial.go:237-259`、`fashion_phial.go:414-426`） | `status:enum`、`player_buffs:PlayerBuff[]`，`GLOBAL` 条目的 `buffLst[]` 含 `buffId:uint32` 与 `endTime:int64` 10 位 Unix 秒 |
+| 1880 | PlayerBuffNotice | 服务端→客户端 | `notifyFashionPhialUpdate` / `expireFashionPhials`（`fashion_phial.go:257-279`、`fashion_phial.go:434-446`） | `status:enum`、`player_buffs:PlayerBuff[]`，`GLOBAL` 条目的 `buffLst[]` 含 `buffId:uint32` 与 `endTime:int64` Unix 毫秒 |
 | 1010 | PlayerOfflineRsp | 服务端→客户端 | `kickSession`（`inventory.go:82-85`） | `status:StatusCode_OK`、`reason:string` |
 | 1202 | ChangeSceneChannelRsp | 服务端→客户端 | `TeleportPlayer`（`inventory.go:1187-1192`） | `scene_id:uint32`、`channel_id:uint32`、`channel_label:uint32` |
 | 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | `scenes.BroadcastSceneAction`（`scene.go:648`，由 `inventory.go:79-81`、`inventory.go:1175-1177` 调用） | `data[].serverData[].action_type` 为 `SceneActionType_LEAVE` |
@@ -147,6 +147,7 @@
 | `Shop.Pool` | 行 `ID`，子字段 `Items[].Index` | `ShopPools[poolID]`，由 `shopPoolIndex` 与 `FindShopPoolItem` 取 `ItemID`、`Price`、`CurrencyID`、`AddItemID`（`shop.go:89-105`、`shop.go:211`、`shop.go:256`） | 池或序号无匹配时 1678 回 `StatusCode_SHOP_GRID_BUY_NUM_LIMIT`（`shop.go:191-196`、`shop.go:256-262`） |
 | `GlobalConfig.Config` | 字段 `Key` | `GlobalInts(key)` 读 `Gacha_Poster_Quality{q}_Reward` 等附加奖励（`gamedata/gamedata.go:1217-1227`、`gamedata/gamedata.go:1199-1215`、`gacha.go:267-276`） | 键缺失、值不是恰好 2 个正整数或超 `uint32` 范围时回退内置默认值（`gacha.go:267-275`、`gacha_bonus_test.go:125-153`） |
 | `Item.Item` | 道具 `ID` | `ItemTagForID` 决定 1400 的 oneof 分支和登录推送过滤（`inventory.go:313`、`inventory.go:544`、`inventory.go:819`、`gacha.go:498`、`gamedata/gamedata.go:783`） | `e.tables == nil` 时 tag 为空走 `baseItem` 分支（`inventory.go:311-315`、`inventory.go:389-394`），`itemDetailPushSafe` 返回 false（`inventory.go:816-818`） |
+| `GlobalBuff.GlobalBuff` | 全局 Buff `ID` | 按 `NewGlobalBuffDefineType` 定位换装 Buff：`FashionBecomeFemale(1)` 为 481、`FashionBecomeMale(2)` 为 491（`gamedata/fashion_phial.go:131-152`、`gamedata/fashion_phial.go:74-129`） | 表缺失时按客户端真实编号 481/491 兜底；两个定义都缺失时该药水不生效（`gamedata/fashion_phial.go:39-43`、`gamedata/fashion_phial.go:104-114`） |
 | `Character.Character` | 角色 `ID` | `Characters` 用于角色解锁、自选白名单与满星判定（`inventory.go:468`、`inventory.go:676`、`gacha.go:299-306`、`gacha.go:345-351`） | 角色键未命中时 `gachaLegalItems` 直接使用 `charID` 作为道具 ID（`gacha.go:349-351`），`gachaCharacterIsFullStar` 返回 false（`gacha.go:305-307`） |
 | `Character.LevelRule` | 角色 `ID` | `charStarCost` 取星级上限（`characters.go:824`、`gamedata/gamedata.go:1940-1960`） | `maxStar == 0` 时 `gachaCharacterIsFullStar` 返回 false（`gacha.go:312-314`） |
 | `Weapon.Weapon`、`Armor.Armor`、`Poster.Poster`、`Inscription.Inscription`、`Treasure.Treasure`、`Pet.Pet` | 配置主键或 `ItemID` | `itemDetailWeaponID` 等解析详情，`itemDetailPushSafe` 过滤依赖实例的标签（`inventory.go:407-529`、`inventory.go:815-825`） | 解析失败时记录日志并只回 `mainItem`（`inventory.go:336-388`） |
@@ -244,9 +245,9 @@ graph TD
 
 ### 5.5 跨性别时装药水
 
-跨性别药水按 `Item.Item.NewBagItemTag == 29` 与名称族通用识别，名称族给出目标性别，时长从本地化名称括号中的天数解析，1/3/7/15/30 天档位共用同一套逻辑（`gamedata/fashion_phial.go:73-115`）
+跨性别药水按 `Item.Item.NewBagItemTag == 29` 与名称族通用识别，名称族给出目标性别，时长从本地化名称括号中的天数解析，1/3/7/15/30 天档位共用同一套逻辑（`gamedata/fashion_phial.go:74-129`）
 
-1959 扣道具后把 `itemId`、`RelateID` 派生的 `buffId` 与 `expiresAt` 写入 `buffs/cross_gender_fashion_json`，随后推送 1880；登录 1006 从同一状态重建 `player_buffs`，1016 通过 `globalBuffIds` 同步（`inventory.go:939-951`、`engine.go:1415`、`engine.go:1623-1625`）
+1959 扣道具后按目标性别从 `GlobalBuff` 表取 `491`（FashionBecomeMale）或 `481`（FashionBecomeFemale），把 `itemId`、`buffId`、`targetSex` 与毫秒 `expiresAt` 写入 `buffs/cross_gender_fashion_json`，随后推送 1880；登录 1006 从同一状态重建 `player_buffs`，1016 通过 `globalBuffIds` 同步；加载旧存档时按 `ItemID` 重新解析真实 `buffId`，把历史 495 迁移为 491（`inventory.go:939-951`、`engine.go:1415`、`engine.go:1623-1625`、`fashion_phial.go:75-93`）
 
 对应方向的药水生效期间 `fashionPresetAllowed` 放行该目标性别的服装与发型，未生效时 1657 保存请求返回 `StatusCode_CFG_NOT_FOUND`；到期扫描移除存档条目，并把预设中不再允许的异性服装与发型恢复为角色默认值（`characters.go:1264-1272`、`fashion_phial.go:208-317`）
 

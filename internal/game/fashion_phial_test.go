@@ -60,7 +60,7 @@ func fashionPhialFirstBuff(t *testing.T, body map[string]any) map[string]any {
 // TestFashionPhialUsePersistsAndRestoresOnLogin verifies Roseheart use deducts the item, persists state, pushes 1880, and restores through 1006 after relogin
 func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 	env := newInventoryTestEnv(t)
-	const pid, itemID = uint32(91001), uint32(495)
+	const pid, itemID, wantBuffID = uint32(91001), uint32(495), uint32(491)
 	env.e.loadOrCreateProfile(pid, "example")
 	if _, _, err := env.e.GrantItem(pid, itemID, 1); err != nil {
 		t.Fatalf("seed phial: %v", err)
@@ -75,11 +75,11 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 	}
 	notice := fashionPhialReadUntil(t, env, peer, 1880, 8)
 	buff := fashionPhialFirstBuff(t, notice)
-	if got := fashionPhialInt64(t, buff["buffId"]); got != int64(itemID) {
-		t.Fatalf("1880 buffId = %d, want %d", got, itemID)
+	if got := fashionPhialInt64(t, buff["buffId"]); got != int64(wantBuffID) {
+		t.Fatalf("1880 buffId = %d, want %d", got, wantBuffID)
 	}
 	endTime := fashionPhialInt64(t, buff["endTime"])
-	if got, min := endTime-before.Unix(), int64((15*24*time.Hour)/time.Second); got < min {
+	if got, min := endTime-before.UnixMilli(), int64((15*24*time.Hour)/time.Millisecond); got < min {
 		t.Fatalf("1880 endTime remaining = %d, want >= %d", got, min)
 	}
 	if got := inventoryBalance(t, env, pid, itemID); got != 0 {
@@ -97,8 +97,8 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 	}
 	scenePlayer := env.e.buildLiveScenePlayer(peer.sess)
 	globalBuffIDs, ok := scenePlayer["globalBuffIds"].([]uint32)
-	if !ok || !testHasUint32(globalBuffIDs, itemID) || !testHasUint32(globalBuffIDs, crossGenderSceneBaseBuffID) {
-		t.Fatalf("1016 globalBuffIds = %v, want base %d and phial %d", scenePlayer["globalBuffIds"], crossGenderSceneBaseBuffID, itemID)
+	if !ok || !testHasUint32(globalBuffIDs, wantBuffID) || !testHasUint32(globalBuffIDs, crossGenderSceneBaseBuffID) {
+		t.Fatalf("1016 globalBuffIds = %v, want base %d and phial %d", scenePlayer["globalBuffIds"], crossGenderSceneBaseBuffID, wantBuffID)
 	}
 
 	raw, err := env.st.GetArchiveKV(context.Background(), pid, fashionPhialNamespace, fashionPhialKey)
@@ -109,7 +109,7 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &state); err != nil {
 		t.Fatalf("decode persisted phial state: %v", err)
 	}
-	if len(state.Buffs) != 1 || state.Buffs[0].BuffID != itemID || state.Buffs[0].ExpiresAt == 0 {
+	if len(state.Buffs) != 1 || state.Buffs[0].BuffID != wantBuffID || state.Buffs[0].ExpiresAt == 0 {
 		t.Fatalf("persisted phial state = %+v", state.Buffs)
 	}
 	if state.Buffs[0].TargetSex != gamedata.FashionSexMale {
@@ -124,11 +124,34 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 	relogin.e.handlePlayerMainData(peer2.sess, netx.Packet{Head: protocol.PacketHead{MsgID: 1005, PacketID: 1}})
 	mainData := fashionPhialReadUntil(t, relogin, peer2, 1006, 40)
 	buff = fashionPhialFirstBuff(t, mainData)
-	if got := fashionPhialInt64(t, buff["buffId"]); got != int64(itemID) {
-		t.Fatalf("1006 buffId after relogin = %d, want %d", got, itemID)
+	if got := fashionPhialInt64(t, buff["buffId"]); got != int64(wantBuffID) {
+		t.Fatalf("1006 buffId after relogin = %d, want %d", got, wantBuffID)
 	}
-	if endTime := fashionPhialInt64(t, buff["endTime"]); endTime <= time.Now().Unix() {
+	if endTime := fashionPhialInt64(t, buff["endTime"]); endTime <= time.Now().UnixMilli() {
 		t.Fatalf("1006 endTime already elapsed: %d", endTime)
+	}
+}
+
+// TestFashionPhialLegacyBuffIDMigratesOnLoad 验证旧存档中的 ItemID 伪 Buff 会在加载时改写为真实 GlobalBuff
+//
+// TestFashionPhialLegacyBuffIDMigratesOnLoad verifies legacy saves that stored the ItemID as buffId are rewritten to the real GlobalBuff on load
+func TestFashionPhialLegacyBuffIDMigratesOnLoad(t *testing.T) {
+	env := newInventoryTestEnv(t)
+	const pid, itemID = uint32(91003), uint32(495)
+	env.e.loadOrCreateProfile(pid, "example")
+	raw, _ := json.Marshal(fashionPhialState{Buffs: []FashionPhialBuff{{
+		ItemID: itemID, BuffID: itemID, TargetSex: gamedata.FashionSexMale, ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
+	}}})
+	if err := env.st.SetArchiveKV(context.Background(), pid, fashionPhialNamespace, fashionPhialKey, string(raw)); err != nil {
+		t.Fatalf("seed legacy phial state: %v", err)
+	}
+
+	buffs := env.e.loadFashionPhialBuffs(pid)
+	if len(buffs) != 1 || buffs[0].BuffID != 491 {
+		t.Fatalf("loaded legacy buffs = %+v, want one buff with real GlobalBuff 491", buffs)
+	}
+	if buffs[0].TargetSex != gamedata.FashionSexMale {
+		t.Fatalf("loaded legacy target sex = %d, want %d", buffs[0].TargetSex, gamedata.FashionSexMale)
 	}
 }
 
@@ -183,7 +206,7 @@ func TestFashionPhialExpiryRestoresDefaultOutfit(t *testing.T) {
 		t.Fatal("cross-gender preset must be rejected while no phial is active")
 	}
 	raw, _ := json.Marshal(fashionPhialState{Buffs: []FashionPhialBuff{{
-		ItemID: itemID, BuffID: itemID, ExpiresAt: time.Now().Add(-time.Minute).UnixMilli(),
+		ItemID: itemID, BuffID: 491, TargetSex: charSex%2 + 1, ExpiresAt: time.Now().Add(-time.Minute).UnixMilli(),
 	}}})
 	if err := env.st.SetArchiveKV(context.Background(), pid, fashionPhialNamespace, fashionPhialKey, string(raw)); err != nil {
 		t.Fatalf("seed expired phial state: %v", err)

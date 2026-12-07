@@ -14,25 +14,26 @@ import (
 func TestBundledFashionPhials(t *testing.T) {
 	tables := bundledTables(t)
 	cases := []struct {
-		itemID    uint32
-		days      int
-		targetSex int32
+		itemID     uint32
+		days       int
+		targetSex  int32
+		wantBuffID uint32
 	}{
-		{491, 1, FashionSexMale},
-		{492, 3, FashionSexMale},
-		{493, 7, FashionSexMale},
-		{494, 30, FashionSexMale},
-		{495, 15, FashionSexMale},
-		{481, 1, FashionSexFemale},
-		{485, 15, FashionSexFemale},
+		{491, 1, FashionSexMale, 491},
+		{492, 3, FashionSexMale, 491},
+		{493, 7, FashionSexMale, 491},
+		{494, 30, FashionSexMale, 491},
+		{495, 15, FashionSexMale, 491},
+		{481, 1, FashionSexFemale, 481},
+		{485, 15, FashionSexFemale, 481},
 	}
 	for _, tc := range cases {
 		def, ok := tables.FashionPhial(tc.itemID)
 		if !ok {
 			t.Fatalf("item %d must be recognized as a fashion phial", tc.itemID)
 		}
-		if def.BuffID == 0 {
-			t.Fatalf("item %d has no buff id", tc.itemID)
+		if def.BuffID != tc.wantBuffID {
+			t.Fatalf("item %d buff id = %d, want %d", tc.itemID, def.BuffID, tc.wantBuffID)
 		}
 		if def.TargetSex != tc.targetSex {
 			t.Fatalf("item %d target sex = %d, want %d", tc.itemID, def.TargetSex, tc.targetSex)
@@ -51,5 +52,29 @@ func TestBundledFashionPhials(t *testing.T) {
 	}
 	if _, ok := tables.FashionPhial(0); ok {
 		t.Fatal("item 0 must not be treated as a fashion phial")
+	}
+	if buff, ok := tables.GlobalBuffForDefineType(2); !ok || buff.ID != 491 {
+		t.Fatalf("FashionBecomeMale global buff = %+v ok=%v, want 491", buff, ok)
+	}
+	if buff, ok := tables.GlobalBuffForDefineType(1); !ok || buff.ID != 481 {
+		t.Fatalf("FashionBecomeFemale global buff = %+v ok=%v, want 481", buff, ok)
+	}
+}
+
+// TestFashionPhialGlobalBuffFallback 验证旧容器缺少 GlobalBuff 表时仍使用已确认的真实编号
+//
+// TestFashionPhialGlobalBuffFallback verifies older containers without GlobalBuff still use the confirmed real IDs
+func TestFashionPhialGlobalBuffFallback(t *testing.T) {
+	tables := Empty()
+	tables.Items[481] = ItemDef{ID: 481, Name: "Soul of Cross-dressing (1 Day)", BagItemTag: 29}
+	tables.Items[495] = ItemDef{ID: 495, Name: "Roseheart (15 Days)", BagItemTag: 29}
+
+	male, ok := tables.FashionPhial(495)
+	if !ok || male.BuffID != 491 {
+		t.Fatalf("fallback male buff = %+v ok=%v, want 491", male, ok)
+	}
+	female, ok := tables.FashionPhial(481)
+	if !ok || female.BuffID != 481 {
+		t.Fatalf("fallback female buff = %+v ok=%v, want 481", female, ok)
 	}
 }

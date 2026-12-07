@@ -62,8 +62,28 @@ func (e *Engine) loadFashionPhialBuffsLocked(pid uint32) []FashionPhialBuff {
 			_ = json.Unmarshal([]byte(raw), &state)
 		}
 	}
-	buffs := normalizeFashionPhialBuffs(state.Buffs)
+	buffs := normalizeFashionPhialBuffs(e.migrateFashionPhialBuffIDs(state.Buffs))
 	e.fashionPhials[pid] = cloneFashionPhialBuffs(buffs)
+	return buffs
+}
+
+// migrateFashionPhialBuffIDs 按道具编号重新解析真实 GlobalBuff 编号，兼容旧存档写入的 ItemID
+// 静态表缺失对应道具时保留原条目，避免把无法识别的数据静默丢弃
+//
+// migrateFashionPhialBuffIDs re-resolves the real GlobalBuff ID from the item ID for saves written by older versions
+// Entries whose item is absent from static tables keep their original value instead of being silently dropped
+func (e *Engine) migrateFashionPhialBuffIDs(buffs []FashionPhialBuff) []FashionPhialBuff {
+	if e.tables == nil || len(buffs) == 0 {
+		return buffs
+	}
+	for i := range buffs {
+		def, ok := e.tables.FashionPhial(buffs[i].ItemID)
+		if !ok {
+			continue
+		}
+		buffs[i].BuffID = def.BuffID
+		buffs[i].TargetSex = def.TargetSex
+	}
 	return buffs
 }
 
@@ -396,10 +416,10 @@ func (e *Engine) buildPlayerBuffsProto(pid uint32, now time.Time) []map[string]a
 		for _, buff := range active {
 			item := map[string]any{"buffId": buff.BuffID}
 			if buff.ExpiresAt > 0 {
-				// 协议层沿用同类 endTime 的 10 位 Unix 秒，内部存档继续保留毫秒精度
+				// 客户端 PlayerBuffData.UpdateTime 经 ServerTimeStamp2DateTime 按毫秒换算，协议必须下发毫秒
 				//
-				// The protocol follows the 10-digit Unix seconds used by peer endTime fields, while storage keeps millisecond precision
-				item["endTime"] = buff.ExpiresAt / int64(time.Second/time.Millisecond)
+				// The client converts Buff.endTime through ServerTimeStamp2DateTime as milliseconds, so the protocol must carry milliseconds
+				item["endTime"] = buff.ExpiresAt
 			}
 			list = append(list, item)
 		}
