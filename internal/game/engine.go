@@ -117,6 +117,8 @@ type Engine struct {
 	rejectMu       sync.RWMutex
 	rejectedSess   map[uint64]uint32
 	invMu          sync.Mutex
+	fashionPhialMu sync.Mutex
+	fashionPhials  map[uint32][]FashionPhialBuff
 	chatMu         sync.RWMutex
 	chatChannelByS map[uint64]uint32
 	sceneChatHist  map[SceneKey][]map[string]any
@@ -183,6 +185,7 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 		roomChatHist:   make(map[uint32][]map[string]any),
 		privChatHist:   make(map[string][]map[string]any),
 		logTokensByPID: make(map[uint32]string),
+		fashionPhials:  make(map[uint32][]FashionPhialBuff),
 		stopCh:         make(chan struct{}),
 		doneCh:         make(chan struct{}),
 		sceneCullOn:    cullEnabled,
@@ -314,6 +317,10 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 				lastSceneSync = time.Now()
 				e.broadcastSceneTimeSync()
 			}
+			// 药水到期只在秒级窗口扫描一次，避免把存档读取放到每个高频同步 tick
+			//
+			// Phial expiry scans once per second so storage reads stay out of every high-frequency sync tick
+			e.expireFashionPhials(time.Now())
 			ticksInWindow = 0
 			totalWork = 0
 			maxWork = 0
@@ -1518,6 +1525,10 @@ func (e *Engine) handlePlayerMainData(sess *netx.Session, pkt netx.Packet) {
 	//
 	// Run a light self-check before main data assembly so abnormal channels and stale weapon presets are corrected before 1006 and 1016
 	e.repairPlayerDataOnLogin(pid, profile)
+	// 登录时先清理已到期药水与随之失效的异性时装，再构造 1006 快照
+	//
+	// Prune elapsed phials and their now-invalid opposite-gender outfits before building the 1006 snapshot
+	e.pruneExpiredFashionPhialsFor(pid, time.Now())
 
 	team := e.loadTeam(pid)
 	teamMap := map[string]any{"char1": team.Char1}
@@ -1554,7 +1565,7 @@ func (e *Engine) handlePlayerMainData(sess *netx.Session, pkt netx.Packet) {
 		"quest_detail":          e.buildQuestDetailProto(pid),
 		"daily_task":            e.buildPlayerDailyTaskProto(pid),
 		"unlockFunctions":       e.allUnlockFunctions(),
-		"player_buffs":          []map[string]any{{"systemType": "BuffSystemType_GLOBAL"}},
+		"player_buffs":          e.buildPlayerBuffsProto(pid, time.Now()),
 		"unSaveOutfitDyeScheme": e.DyePendingSchemeFor1006(pid),
 		"totalGuaranteeDyeNum":  e.DyePityFor1006(pid),
 		"pet_instance_id":       e.PetInstanceFor1006(pid),
@@ -1773,6 +1784,7 @@ func (e *Engine) buildLiveScenePlayer(sess *netx.Session) map[string]any {
 	}
 	sp := BuildScenePlayerAt(pid, name, charID, weaponID, weaponStar, pos, hasPos, rot, hasRot)
 	if pid != 0 {
+		sp["globalBuffIds"] = e.sceneGlobalBuffIDs(pid, time.Now())
 		statusSceneID, statusChannelID := sess.Location()
 		if kept, ok := e.scenes.GetKeptActionStatus(statusSceneID, statusChannelID, pid); ok && len(kept.Status) > 0 {
 			sp["status"] = kept.Status
