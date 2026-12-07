@@ -1752,10 +1752,12 @@ func (e *Engine) enterSceneAndBroadcast(sess *netx.Session, sceneID, channelID u
 }
 
 // enterSceneAndBroadcastAt 在 Join 成功后写入请求携带的传送落点再构造 1016 快照
+// 请求没有落点时写入场景出生点，使刚进图或尚未上报坐标的玩家在 live 中具备有效坐标
 // 加入前按会话当前位置释放旧频道的椅座、载具座位与篝火，使 1005 重登录不会遗留交互物占位
 // 必须在 scenes.Join 之后调用 UpdateLiveState，因此时会话才属于目标频道桶，缓存条目才会被接受
 //
 // enterSceneAndBroadcastAt applies the requested spawn transform after Join and before the 1016 snapshot is built
+// When the request carries no spawn, it writes the scene spawn so a newly joined or not-yet-reported player has a valid live position
 // Held chairs, vehicle seats, and campfires at the session's previous location are released before joining so a replayed 1005 leaves no stranded interactions
 // UpdateLiveState must follow scenes.Join because only then does the session belong to the target channel bucket and its live entry get accepted
 func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID uint32, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool) {
@@ -1765,9 +1767,7 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 		e.worldInteract.ReleasePlayer(e, prevScene, prevCh, pid)
 	}
 	peers := e.scenes.Join(sess, sceneID, channelID)
-	if hasPos {
-		e.scenes.UpdateLiveState(sess.ID(), pos, true, rot, hasRot, 0, nil)
-	}
+	e.writeSceneEntryLiveState(sess, sceneID, pos, hasPos, rot, hasRot)
 
 	selfPlayer := e.buildLiveScenePlayer(sess)
 	players := make([]map[string]any, 0, len(peers)+1)
@@ -1832,6 +1832,19 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 			"player":      selfPlayer,
 		},
 	})
+}
+
+// writeSceneEntryLiveState 在 Join 后写入请求落点，请求未携带落点时改用场景出生点
+// 无论走哪条分支都会写入 HasPos，避免刚进图或静止玩家在裁剪时处于无坐标盲区
+//
+// writeSceneEntryLiveState writes the requested entry pose after Join and falls back to the scene spawn when none is supplied
+// Both branches write HasPos so a newly joined or idle player never enters culling without coordinates
+func (e *Engine) writeSceneEntryLiveState(sess *netx.Session, sceneID uint32, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool) {
+	if !hasPos {
+		pos, rot = ResolveDefaultSpawn(sceneID)
+		hasPos, hasRot = true, true
+	}
+	e.scenes.UpdateLiveState(sess.ID(), pos, hasPos, rot, hasRot, 0, nil)
 }
 
 // cullSceneSyncSnapshots 对晚入场补发的 1206 快照执行与 tick 相同的距离裁剪

@@ -173,6 +173,51 @@ func TestSceneSyncCullExcludesOutsideRadius(t *testing.T) {
 	}
 }
 
+// TestSceneSyncCullKeepsCoordinateLessCandidates 验证候选移动者尚未上报坐标时仍会进入收件人的裁剪计划
+// 收件人已有坐标而候选缺少坐标时，旧实现只保留有坐标候选并静默丢弃后者，这里要求两者都出现在计划中
+//
+// TestSceneSyncCullKeepsCoordinateLessCandidates verifies a mover without reported coordinates still enters the recipient's plan
+// The old path kept only positioned movers and silently dropped the rest, so both peers must appear here
+func TestSceneSyncCullKeepsCoordinateLessCandidates(t *testing.T) {
+	m := NewSceneManager()
+	addSceneCullPeer(t, m, 9500, 1000, ScenePos{})
+	addSceneCullPeer(t, m, 9501, 1001, ScenePos{X: 1000})
+	noPos := newSceneCullTestSession(t, 9502, 1002)
+	m.Join(noPos, DefaultHubSceneID, 1)
+
+	plans := m.planSceneSyncCull(DefaultHubSceneID, 1, sceneCullCandidates([]uint32{1001, 1002}), []uint32{1000}, 5000, 30)
+	plan, ok := plans[1000]
+	if !ok {
+		t.Fatal("recipient received no cull plan")
+	}
+	if len(plan.PIDs) != 2 || plan.PIDs[0] != 1001 || plan.PIDs[1] != 1002 {
+		t.Fatalf("culled peers = %v, want [1001 1002]", plan.PIDs)
+	}
+}
+
+// TestWriteSceneEntryLiveStateSeedsSpawn 验证进入频道写入 live 时未携带落点会立即采用场景出生点坐标
+//
+// TestWriteSceneEntryLiveStateSeedsSpawn verifies entry live-state writing without a target position immediately uses the scene spawn
+func TestWriteSceneEntryLiveStateSeedsSpawn(t *testing.T) {
+	m := NewSceneManager()
+	e := &Engine{scenes: m}
+	sess := newSceneCullTestSession(t, 9510, 1000)
+	m.Join(sess, DefaultHubSceneID, 1)
+	e.writeSceneEntryLiveState(sess, DefaultHubSceneID, ScenePos{}, false, SceneRot{}, false)
+
+	live, ok := e.scenes.GetLiveState(sess.ID())
+	if !ok {
+		t.Fatal("entered session has no live state")
+	}
+	wantPos, wantRot := ResolveDefaultSpawn(DefaultHubSceneID)
+	if !live.HasPos || live.Pos != wantPos {
+		t.Fatalf("live position = %+v (hasPos=%v), want %+v", live.Pos, live.HasPos, wantPos)
+	}
+	if !live.HasRot || live.Rot != wantRot {
+		t.Fatalf("live rotation = %+v (hasRot=%v), want %+v", live.Rot, live.HasRot, wantRot)
+	}
+}
+
 func TestSceneSyncCullDisabledKeepsLegacyBatch(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.Gateway.SceneSyncCullEnabled = false

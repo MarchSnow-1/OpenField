@@ -603,11 +603,11 @@ func (m *SceneManager) PeerSnapshots(sceneID, channelID uint32, excludeID uint64
 
 // planSceneSyncCull 为一批接收者计算距离裁剪结果，网格只构建一次并在每个接收者间复用
 // 网格边长取裁剪半径，圆内任意两点在 XZ 轴上的格坐标差不超过 1，因此查询 3x3 邻格即可覆盖半径内全部候选
-// 坐标缺失的玩家或接收者不参与裁剪，调用方保持裁剪前的行为
+// 坐标缺失的候选玩家按 PID 稳定追加到未满的 topN，缺少坐标的接收者不建计划并由调用方回退到完整批次
 //
 // planSceneSyncCull computes distance culling for a batch of recipients, building the grid once and reusing it across recipients
 // The cell size equals the culling radius, so any point inside the radius differs by at most one cell on each XZ axis and a 3x3 neighbour query covers every candidate
-// Players or recipients without coordinates take no part in culling, so callers keep their pre-cull behaviour
+// Candidate players without coordinates are appended to unfilled topN plans in PID order, while recipients without coordinates get no plan and callers fall back to the full batch
 func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePIDs map[uint32]struct{}, recipientPIDs []uint32, radius int32, topN int) map[uint32]sceneSyncCullPlan {
 	if radius <= 0 || topN <= 0 || len(candidatePIDs) == 0 || len(recipientPIDs) == 0 {
 		return nil
@@ -631,6 +631,7 @@ func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePID
 	}
 
 	movers := make([]sceneSyncCullMover, 0, len(candidatePIDs))
+	coordinateLess := make([]uint32, 0, len(candidatePIDs))
 	origins := make(map[uint32]ScenePos, len(recipientSet))
 	for sessID, sess := range bucket {
 		if sess == nil {
@@ -642,6 +643,9 @@ func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePID
 		}
 		st := m.live[sessID]
 		if st == nil || !st.HasPos {
+			if _, ok := candidatePIDs[pid]; ok {
+				coordinateLess = append(coordinateLess, pid)
+			}
 			continue
 		}
 		if _, ok := candidatePIDs[pid]; ok {
@@ -651,9 +655,10 @@ func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePID
 			origins[pid] = st.Pos
 		}
 	}
-	if len(movers) == 0 || len(origins) == 0 {
+	if len(origins) == 0 {
 		return nil
 	}
+	sort.Slice(coordinateLess, func(i, j int) bool { return coordinateLess[i] < coordinateLess[j] })
 
 	cellSize := int64(radius)
 	grid := make(map[sceneSyncGridCell][]sceneSyncCullMover, len(movers))
@@ -701,9 +706,18 @@ func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePID
 		if len(nearby) > topN {
 			nearby = nearby[:topN]
 		}
-		pids := make([]uint32, len(nearby))
+		pids := make([]uint32, len(nearby), topN)
 		for i, peer := range nearby {
 			pids[i] = peer.pid
+		}
+		for _, pid := range coordinateLess {
+			if len(pids) >= topN {
+				break
+			}
+			if pid == recipientPID {
+				continue
+			}
+			pids = append(pids, pid)
 		}
 		plans[recipientPID] = sceneSyncCullPlan{PIDs: pids}
 	}
