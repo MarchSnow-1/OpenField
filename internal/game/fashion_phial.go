@@ -281,6 +281,9 @@ func (e *Engine) sanitizeExpiredFashionOutfits(pid uint32, allowedSexes map[int3
 			defaults[readUint32Field(preset, "presetIndex")] = preset
 		}
 		for i, preset := range ch.OutfitPresets {
+			if preset == nil {
+				continue
+			}
 			index := readUint32Field(preset, "presetIndex")
 			for _, field := range []string{"clothes", "hair"} {
 				itemID := readUint32Field(preset, field)
