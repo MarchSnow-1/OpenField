@@ -15,7 +15,7 @@
 | 移动端 QuickSDK v2 兼容路由 | `internal/dispatch/server.go:436-447`、`internal/dispatch/server.go:961-1083` | 6 条登录注册路由、初始化、在线上报与 `/v2/` 兜底 |
 | 账号与会话令牌 | `internal/dispatch/server.go:45-323` | `TokenStore` 管理 `UID`、`Username`、`Token`，注入 `store.AccountStore` 时走统一存储 |
 | 本地 443 HTTPS 证书 | `internal/dispatch/tls.go:25-94` | 已有证书文件则加载，否则生成自签名 ECDSA 证书并落盘 |
-| 交互式控制台 | `internal/console/console.go:161-207` | `Console.Execute` 分派 help、give、online、tp、ls、account、photo、tps、debug、language 与权限命令等入口 |
+| 交互式控制台 | `internal/console/console.go:164-215` | `Console.Execute` 分派 help、give、online、tp、ls、account、photo、tps、debug、language 与权限命令等入口 |
 | 权限树判定 | `internal/permission/permission.go:1-311`、`internal/console/console_permission.go:1-175` | 节点沿父链接继承，`op` / `deop` 把管理员授予写入归档，服务端控制台自身不做权限校验 |
 | 动态协议注册表 | `internal/protocol/registry.go:48-377` | 加载 FileDescriptorSet、建立 MsgID 双向索引、编解码 `PacketHead` 与业务载荷 |
 
@@ -220,15 +220,18 @@ MsgID 索引方式
 | `ls` | 无 | `ls <scene\|char\|item> [关键词] [页码]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`，传入当前控制台语言，每页 20 条 | `console.go:183-184`、`console.go:404-529` |
 | `account` | `acc` | `create` / `del` / `change` / `list` 子命令 | `cmdAccount` → `CreateAccount`、`DeleteAccount`、`ChangeAccountPassword`、`ListAccounts` | `console.go:185-186`、`console.go:837-920` |
 | `photo` | 无 | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:187-188`、`console.go:310-328` |
-| `op` | 无 | `op <uid>` | `cmdOp` → `Grant` 授予 `admin` 根节点，服务端控制台自身不做权限校验 | `console.go:189-190`、`console_permission.go:53-65` |
-| `deop` | 无 | `deop <uid>` | `cmdDeop` → `Revoke` 撤销 `admin` 根节点 | `console.go:191-192`、`console_permission.go:70-82` |
-| `perm` | `perms`、`permissions` | `perm [uid]` | `cmdPerm` → 无 uid 时用 `Nodes` 列出树，带 uid 时用 `ListGrants` 列出授予 | `console.go:193-194`、`console_permission.go:89-131` |
-| `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:195-196` |
-| `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:197-198`、`console.go:351-362` |
-| `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:199-200`、`console.go:330-349` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，成功后经 saver 写回配置，未识别时回落到默认 `en-US` | `console.go:201-202`、`console.go:810-835`、`i18n.go:40` |
-| `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:203-204`、`console.go:111-122` |
-| 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:205-206` |
+| `op` | 无 | `op <uid>` | `cmdOp` → `Grant` 授予 `admin` 根节点，服务端控制台自身不做权限校验 | `console.go:192-193`、`console_permission.go:53-65` |
+| `deop` | 无 | `deop <uid>` | `cmdDeop` → `Revoke` 撤销 `admin` 根节点 | `console.go:194-195`、`console_permission.go:70-82` |
+| `perm` | `perms`、`permissions` | `perm [uid]` | `cmdPerm` → 无 uid 时用 `Nodes` 列出树，带 uid 时用 `ListGrants` 列出授予 | `console.go:196-197`、`console_permission.go:89-131` |
+| `perm grant` / `perm revoke` | 无 | `perm grant\|revoke <uid> <node>` | `cmdPermNode` → 授予或撤销指定权限节点 | `console_permission.go:142-172` |
+| `mute` | 无 | `mute <uid> [time]` | `cmdMute` → 归档禁言，默认 1h，支持 forever | `console.go:198-199`、`console_moderation.go:21-50` |
+| `unmute` | 无 | `unmute <uid>` | `cmdUnmute` → 解除归档禁言 | `console.go:200-201`、`console_moderation.go:51-67` |
+| `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:202-203` |
+| `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:204-205`、`console.go:351-362` |
+| `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:206-207`、`console.go:330-349` |
+| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，成功后经 saver 写回配置，未识别时回落到默认 `en-US` | `console.go:208-209`、`console.go:810-835`、`i18n.go:40` |
+| `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:210-211`、`console.go:111-122` |
+| 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:212-213` |
 
 `ls` 的类型别名在 `normalizeLSKind` 中归一，支持 scene/scenes、char/chars/character/characters 与 item/items（`console.go:449-464`）
 
@@ -444,6 +447,8 @@ sequenceDiagram
 | `TestConsolePermissionNodeNamesLocalized` | 权限树与授予列表的节点名只输出当前语言 | `go test ./internal/console/ -run TestConsolePermissionNodeNamesLocalized -count=1` |
 | `TestConsolePermissionOutputHasNoFormatArtifacts` | 权限命令输出不出现 `%!` 格式化残片 | `go test ./internal/console/ -run TestConsolePermissionOutputHasNoFormatArtifacts -count=1` |
 | `TestConsolePermissionRootHelpListsCommands` | 根帮助列出 `op` / `deop` / `perm` | `go test ./internal/console/ -run TestConsolePermissionRootHelpListsCommands -count=1` |
+| `TestConsoleMuteAndUnmute` | 禁言默认时长、永久状态、解除与参数校验 | `go test ./internal/console/ -run TestConsoleMuteAndUnmute -count=1` |
+| `TestMutedChatBlockedAtSendEntry` | 禁言期 1933 在入口被拒，解除后恢复 OK | `go test ./internal/game/ -run TestMutedChatBlockedAtSendEntry -count=1` |
 | `TestConsolePermissionCompletion` | Tab 补全补出权限命令及其帮助主题 | `go test ./internal/console/ -run TestConsolePermissionCompletion -count=1` |
 | `TestConsolePermissionDisabledWithoutManager` | 未注入管理器时命令提示权限系统未启用 | `go test ./internal/console/ -run TestConsolePermissionDisabledWithoutManager -count=1` |
 | `TestConsolePermissionChineseLanguage` | 切换语言后权限命令只输出中文 | `go test ./internal/console/ -run TestConsolePermissionChineseLanguage -count=1` |

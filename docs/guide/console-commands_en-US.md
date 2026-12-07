@@ -42,6 +42,10 @@ In line-editing mode, press `Tab` to complete commands, subcommands, and argumen
 | `op <uid>` | none | Grant the built-in administrator node | `op 100001` |
 | `deop <uid>` | none | Revoke the built-in administrator node | `deop 100001` |
 | `perm [uid]` | `perms`, `permissions` | List the permission tree or direct grants for one account | `perm 100001` |
+| `perm grant <uid> <node>` | none | Grant one permission node | `perm grant 100001 chat.mute` |
+| `perm revoke <uid> <node>` | none | Revoke one permission node | `perm revoke 100001 chat.mute` |
+| `mute <uid> [time]` | none | Mute a player, defaulting to 1h | `mute 100001 1h` |
+| `unmute <uid>` | none | Lift a player's mute | `unmute 100001` |
 | `quit` | `exit`, `stop` | Gracefully shut down the server | `quit` |
 
 ## Account Management
@@ -359,6 +363,32 @@ permissions 100001
 Without a uid, it lists nodes, parent nodes, and names
 With a uid, it lists only nodes directly granted to that account
 `perms` and `permissions` are aliases of `perm`
+
+### Fine-Grained Grants
+
+```text
+perm grant 100001 chat.mute
+perm revoke 100001 chat.mute
+```
+
+`node` is a node ID listed by `perm`
+Granting and revoking only affect the specified node
+
+### Mute and Unmute
+
+```text
+mute 100001
+mute 100001 10m
+mute 100001 2d12h30m
+mute 100001 forever
+unmute 100001
+```
+
+`mute` defaults to 1h when time is omitted
+Time accepts s, m, h, and d combinations in any order, and `forever` is permanent
+Chat sent during a mute returns a failure status without writing history or broadcasting
+A muted account stays muted after relogin and recovers automatically on expiry
+`unmute` restores chat immediately
 
 ## Shutting Down the Server
 

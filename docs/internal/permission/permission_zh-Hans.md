@@ -1,6 +1,6 @@
 # 权限系统
 
-> 覆盖源码：`internal/permission/permission.go`、`internal/console/console_permission.go`、`internal/console/console.go`、`internal/console/i18n.go`、`internal/console/console_complete.go`、`internal/config/config.go`、`cmd/openfield/main.go`
+> 覆盖源码：`internal/permission/permission.go`、`internal/console/console_permission.go`、`internal/console/console_moderation.go`、`internal/console/console.go`、`internal/console/i18n.go`、`internal/console/console_complete.go`、`internal/config/config.go`、`cmd/openfield/main.go`
 > 核对基线：`b1de720`
 > 最后核对：2026-12-07
 
@@ -14,11 +14,11 @@
 
 | 职责 | 实现位置 | 说明 |
 | --- | --- | --- |
-| 节点定义与内置树 | `permission.go:22-64` | 根 `admin` 与聊天子节点，`Builtin` 标记随包节点 |
-| 管理器与节点注册 | `permission.go:69-127` | `Manager`、`New`、`Register`、`Nodes` |
-| 判定、授予与撤销 | `permission.go:136-232` | `Has`、`Grant`、`Revoke`、`ListGrants` |
-| 存档读取与写入 | `permission.go:237-311` | `graph`、`load`、`loadLocked`、`loadFrom`、`saveLocked` |
-| 服务端控制台命令 | `console_permission.go:20-175` | `op`、`deop`、`perm` 与经 i18n 查表渲染的单语帮助 |
+| 节点定义与内置树 | `permission.go:22-58` | 根 `admin` 与聊天子节点，`Builtin` 标记随包节点 |
+| 管理器与节点注册 | `permission.go:63-129` | `Manager`、`New`、`Register`、`Nodes` |
+| 判定、授予与撤销 | `permission.go:130-230` | `Has`、`Grant`、`Revoke`、`ListGrants` |
+| 存档读取与写入 | `permission.go:231-305` | `graph`、`load`、`loadLocked`、`loadFrom`、`saveLocked` |
+| 服务端控制台命令 | `console_permission.go:1-217`、`console_moderation.go:1-75` | `op`、`deop`、`perm grant/revoke`、`mute`、`unmute` 与经 i18n 查表渲染的单语帮助 |
 
 ### 1.2 不负责的范围
 
@@ -33,13 +33,13 @@
 
 | 相邻模块 | 边界 | 源码依据 |
 | --- | --- | --- |
-| `internal/store` | 只依赖 `ArchiveKVStore` 的 `GetArchiveKV` / `SetArchiveKV` | `permission.go:273-311` |
+| `internal/store` | 只依赖 `ArchiveKVStore` 的 `GetArchiveKV` / `SetArchiveKV` | `permission.go:267-305` |
 | `internal/console` | 经 `PermissionService` 调用授予、撤销、列表与节点定义 | `console_permission.go:20-28` |
 | `internal/config` | 启动预置 UID 来自 `Permission.BootstrapAdminUIDs` | `cmd/openfield/main.go:113-118` |
 
 ## 2. 核心数据结构与持久化
 
-### 2.1 `Node`（`permission.go:47-52`）
+### 2.1 `Node`（`permission.go:42-47`）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -48,11 +48,11 @@
 | `Parent` | `string` | 父节点标识，根节点的父节点为空串 |
 | `Builtin` | `bool` | 标记随包内置节点，`Register` 添加的扩展节点默认由调用方给出 |
 
-内置节点按父节点在前的顺序定义于 `permission.go:59-64`，节点标识为 `admin`、`chat`、`chat.mute` 与 `chat.kick`
+内置节点按父节点在前的顺序定义于 `permission.go:54-58`，节点标识为 `admin`、`chat` 与 `chat.mute`
 
 内置节点的 `Name` 只保留英文，控制台把节点标识映射到 `perm_node_admin`、`perm_node_chat`、`perm_node_chat_mute` 或 `perm_node_chat_kick`，没有表项时回落到 `Name`
 
-### 2.2 `Manager`（`permission.go:69-74`）
+### 2.2 `Manager`（`permission.go:63-68`）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -67,10 +67,10 @@
 | --- | --- | --- |
 | 命名空间 | `permission` | `permission.go:40-41` |
 | key | `grants_json` | `permission.go:41` |
-| playerID | 调用方传入的 uid，零值不参与授予与判定 | `permission.go:136-137`、`permission.go:166-168` |
-| value | 已排序节点标识数组的 JSON，例如 `["admin","chat.mute"]` | `permission.go:297-311` |
-| 读取 | `GetArchiveKV`，`ErrNotFound` 与空串都表示没有授予 | `permission.go:273-292` |
-| 写入 | `SetArchiveKV`，撤销到空集合时写入 `[]` | `permission.go:297-311` |
+| playerID | 调用方传入的 uid，零值不参与授予与判定 | `permission.go:130-131`、`permission.go:160-162` |
+| value | 已排序节点标识数组的 JSON，例如 `["admin","chat.mute"]` | `permission.go:291-305` |
+| 读取 | `GetArchiveKV`，`ErrNotFound` 与空串都表示没有授予 | `permission.go:267-290` |
+| 写入 | `SetArchiveKV`，撤销到空集合时写入 `[]` | `permission.go:291-305` |
 
 示例值中的节点标识来自内置树，不写入真实玩家数据
 
@@ -80,21 +80,23 @@
 
 | 接口 | 签名 | 行为 | 源码 |
 | --- | --- | --- | --- |
-| `New` | `(kv store.ArchiveKVStore) *Manager` | 构造管理器并注册内置节点 | `permission.go:79-89` |
-| `Register` | `(node Node) error` | 追加扩展节点，父节点须已注册且标识不重复 | `permission.go:96-115` |
-| `Nodes` | `() []Node` | 按注册顺序返回节点定义副本 | `permission.go:120-127` |
-| `Has` | `(ctx context.Context, uid uint32, nodeID string) (bool, error)` | 沿父链查找任意已授予节点，找不到返回 false | `permission.go:136-159` |
-| `Grant` | `(ctx context.Context, uid uint32, nodeID string) error` | 授予节点，重复授予不额外写入 | `permission.go:166-184` |
-| `Revoke` | `(ctx context.Context, uid uint32, nodeID string) error` | 撤销节点，其他节点保留 | `permission.go:191-209` |
-| `ListGrants` | `(ctx context.Context, uid uint32) ([]Node, error)` | 列出直接授予的节点，继承节点不在结果中 | `permission.go:216-232` |
+| `New` | `(kv store.ArchiveKVStore) *Manager` | 构造管理器并注册内置节点 | `permission.go:73-89` |
+| `Register` | `(node Node) error` | 追加扩展节点，父节点须已注册且标识不重复 | `permission.go:90-113` |
+| `Nodes` | `() []Node` | 按注册顺序返回节点定义副本 | `permission.go:114-129` |
+| `Has` | `(ctx context.Context, uid uint32, nodeID string) (bool, error)` | 沿父链查找任意已授予节点，找不到返回 false | `permission.go:130-159` |
+| `Grant` | `(ctx context.Context, uid uint32, nodeID string) error` | 授予节点，重复授予不额外写入 | `permission.go:160-184` |
+| `Revoke` | `(ctx context.Context, uid uint32, nodeID string) error` | 撤销节点，其他节点保留 | `permission.go:185-209` |
+| `ListGrants` | `(ctx context.Context, uid uint32) ([]Node, error)` | 列出直接授予的节点，继承节点不在结果中 | `permission.go:210-230` |
 
 ### 3.2 控制台命令入口
 
 | 命令 | 别名 | 参数形式 | 分派目标 | 依据 |
 | --- | --- | --- | --- | --- |
-| `op` | 无 | `op <uid>` | `cmdOp` → `Grant` 授予 `admin` | `console.go:189-190`、`console_permission.go:53-65` |
-| `deop` | 无 | `deop <uid>` | `cmdDeop` → `Revoke` 撤销 `admin` | `console.go:191-192`、`console_permission.go:70-82` |
-| `perm` | `perms`、`permissions` | `perm [uid]` | `cmdPerm` → `Nodes` 或 `ListGrants` | `console.go:193-194`、`console_permission.go:89-131` |
+| `op` | 无 | `op <uid>` | `cmdOp` → `Grant` 授予 `admin` | `console.go:192-193`、`console_permission.go:53-69` |
+| `deop` | 无 | `deop <uid>` | `cmdDeop` → `Revoke` 撤销 `admin` | `console.go:194-195`、`console_permission.go:70-88` |
+| `perm` | `perms`、`permissions` | `perm [uid]` | `cmdPerm` → `Nodes` 或 `ListGrants` | `console.go:196-197`、`console_permission.go:89-141` |
+| `perm grant` / `perm revoke` | 无 | `perm grant\|revoke <uid> <node>` | `cmdPermNode` → `Grant` / `Revoke` 指定节点 | `console_permission.go:142-172` |
+| `mute` / `unmute` | 无 | `mute <uid> [time]`、`unmute <uid>` | `cmdMute` / `cmdUnmute` → 归档禁言接口 | `console.go:198-201`、`console_moderation.go:21-67` |
 
 服务端控制台没有玩家身份，查询自身权限由后续游戏内聊天控制台传入自己的 uid
 
@@ -108,9 +110,9 @@
 
 | 事实 | 依据 |
 | --- | --- |
-| 节点定义来自源码内置列表与 `Register` 调用，不读取配置表 | `permission.go:59-64`、`permission.go:96-115` |
+| 节点定义来自源码内置列表与 `Register` 调用，不读取配置表 | `permission.go:54-58`、`permission.go:90-113` |
 | 启动预置管理员来自 YAML，缺省为空列表 | `internal/config/config.go:43-49`、`cmd/openfield/main.go:113-118` |
-| 授予关系落盘后由存储配置决定后端，本包不区分 SQLite 与 MySQL | `permission.go:273-311` |
+| 授予关系落盘后由存储配置决定后端，本包不区分 SQLite 与 MySQL | `permission.go:267-305` |
 
 配置缺省时不会放行：空预置列表不产生授予，`Has` 遇到缺失记录返回 false
 
@@ -134,19 +136,19 @@ graph TD
 
 | 步骤 | 动作 | 源码 |
 | --- | --- | --- |
-| 1 | 校验 uid 非零且节点已注册，否则返回 false | `permission.go:136-141` |
-| 2 | 读取存档，`ErrNotFound` 与空串按空集合处理 | `permission.go:273-292` |
-| 3 | 从目标节点开始沿父链查找，带访问集合避免环 | `permission.go:147-159` |
-| 4 | 任意节点命中已授予集合则返回 true，走到根未命中返回 false | `permission.go:150-159` |
+| 1 | 校验 uid 非零且节点已注册，否则返回 false | `permission.go:130-135` |
+| 2 | 读取存档，`ErrNotFound` 与空串按空集合处理 | `permission.go:267-290` |
+| 3 | 从目标节点开始沿父链查找，带访问集合避免环 | `permission.go:141-153` |
+| 4 | 任意节点命中已授予集合则返回 true，走到根未命中返回 false | `permission.go:144-153` |
 
 ### 5.2 授予与撤销链路
 
 | 操作 | 动作 | 源码 |
 | --- | --- | --- |
-| `Grant` | 取写锁 → 校验节点 → 读取集合 → 加入标识 → 排序写回 | `permission.go:166-184` |
-| `Revoke` | 取写锁 → 校验节点 → 读取集合 → 删除标识 → 排序写回 | `permission.go:191-209` |
-| 控制台 `op` | 解析 uid → `Grant(admin)` → 输出单语回执 | `console_permission.go:53-65` |
-| 控制台 `deop` | 解析 uid → `Revoke(admin)` → 输出单语回执 | `console_permission.go:70-82` |
+| `Grant` | 取写锁 → 校验节点 → 读取集合 → 加入标识 → 排序写回 | `permission.go:160-184` |
+| `Revoke` | 取写锁 → 校验节点 → 读取集合 → 删除标识 → 排序写回 | `permission.go:185-209` |
+| 控制台 `op` | 解析 uid → `Grant(admin)` → 输出单语回执 | `console_permission.go:53-69` |
+| 控制台 `deop` | 解析 uid → `Revoke(admin)` → 输出单语回执 | `console_permission.go:70-88` |
 | 启动预置 | 遍历配置 UID → `Grant(admin)` → 失败只记录日志 | `cmd/openfield/main.go:113-118` |
 
 授予根节点的玩家沿父链继承全部子节点，撤销根节点不影响单独授予的子节点
@@ -166,9 +168,9 @@ graph TD
 
 | 对象 | 事实 | 依据 |
 | --- | --- | --- |
-| 节点注册 | `Register` 与授予撤销共用写锁，判定与列表读取用读锁 | `permission.go:96-115`、`permission.go:166-209` |
-| 存档读改写 | `Grant` / `Revoke` 在写锁内完成读取与写回，同一进程内串行 | `permission.go:166-209` |
-| 跨进程写入 | 两个进程各自持有管理器时没有共享锁，本包不协调跨进程并发 | `permission.go:69-74` |
+| 节点注册 | `Register` 与授予撤销共用写锁，判定与列表读取用读锁 | `permission.go:90-113`、`permission.go:160-209` |
+| 存档读改写 | `Grant` / `Revoke` 在写锁内完成读取与写回，同一进程内串行 | `permission.go:160-209` |
+| 跨进程写入 | 两个进程各自持有管理器时没有共享锁，本包不协调跨进程并发 | `permission.go:63-68` |
 
 ### 6.2 锁顺序
 
@@ -178,10 +180,10 @@ graph TD
 
 | 不变量 | 实现方式 | 源码 |
 | --- | --- | --- |
-| 未授权 uid 判定为 false | 缺少记录、未知节点、uid 为零与损坏内容都不返回 true | `permission.go:136-159`、`permission.go:273-292` |
-| 父节点必须先于子节点注册 | `Register` 检查父节点已存在 | `permission.go:101-110` |
-| 存档只保留已排序的标识数组 | `saveLocked` 排序后 `json.Marshal` | `permission.go:297-311` |
-| 服务端控制台不校验调用者 | 控制台命令直接调用 `Grant` / `Revoke` | `console_permission.go:53-65` |
+| 未授权 uid 判定为 false | 缺少记录、未知节点、uid 为零与损坏内容都不返回 true | `permission.go:130-159`、`permission.go:267-290` |
+| 父节点必须先于子节点注册 | `Register` 检查父节点已存在 | `permission.go:95-104` |
+| 存档只保留已排序的标识数组 | `saveLocked` 排序后 `json.Marshal` | `permission.go:291-305` |
+| 服务端控制台不校验调用者 | 控制台命令直接调用 `Grant` / `Revoke` | `console_permission.go:53-69` |
 
 ## 7. 关联测试与验收命令
 
@@ -202,6 +204,8 @@ graph TD
 | `TestConsolePermissionOutputHasNoFormatArtifacts` | 权限命令输出不出现 `%!` 格式化残片 | `go test ./internal/console/ -run TestConsolePermissionOutputHasNoFormatArtifacts -count=1` |
 | `TestConsolePermissionRootHelpListsCommands` | 根帮助列出 `op` / `deop` / `perm` | `go test ./internal/console/ -run TestConsolePermissionRootHelpListsCommands -count=1` |
 | `TestConsolePermissionCompletion` | Tab 补全能补出 `op` / `deop` / `perm` 及其 help 主题 | `go test ./internal/console/ -run TestConsolePermissionCompletion -count=1` |
+| `TestConsolePermissionNodeGrantRevoke` | `perm grant/revoke` 对细粒度节点的授予与撤销 | `go test ./internal/console/ -run TestConsolePermissionNodeGrantRevoke -count=1` |
+| `TestConsoleMuteAndUnmute` | `mute/unmute` 的默认时长、永久时长与参数校验 | `go test ./internal/console/ -run TestConsoleMuteAndUnmute -count=1` |
 | `TestConsolePermissionChineseLanguage` | 切换 zh-Hans 后权限命令只输出中文 | `go test ./internal/console/ -run TestConsolePermissionChineseLanguage -count=1` |
 
 ### 7.2 验收命令

@@ -15,7 +15,7 @@
 | Mobile QuickSDK v2 compatibility routes | `internal/dispatch/server.go:436-447`, `internal/dispatch/server.go:961-1083` | 6 login and registration routes, initialization, online reporting, and the `/v2/` fallback |
 | Accounts and session tokens | `internal/dispatch/server.go:45-323` | `TokenStore` manages `UID`, `Username`, and `Token`; when `store.AccountStore` is injected, unified storage is used |
 | Local 443 HTTPS certificate | `internal/dispatch/tls.go:25-94` | Loads existing certificate files when present; otherwise generates a self-signed ECDSA certificate and writes it to disk |
-| Interactive console | `internal/console/console.go:161-207` | `Console.Execute` dispatches help, give, online, tp, ls, account, photo, tps, debug, language, and permission commands |
+| Interactive console | `internal/console/console.go:164-215` | `Console.Execute` dispatches help, give, online, tp, ls, account, photo, tps, debug, language, and permission commands |
 | Permission tree checks | `internal/permission/permission.go:1-311`, `internal/console/console_permission.go:1-175` | Nodes inherit through parent links, `op` / `deop` persist the admin grant in the archive, and the server console needs no permission check |
 | Dynamic protocol registry | `internal/protocol/registry.go:48-377` | Loads FileDescriptorSet, builds bidirectional MsgID indexes, and encodes and decodes `PacketHead` and business payloads |
 
@@ -220,15 +220,18 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 | `ls` | None | `ls <scene\|char\|item> [keyword] [page]` | `cmdLS` → `ListScenes` / `ListCharacters` / `ListItems`, passing the current console language, with 20 entries per page | `console.go:183-184`, `console.go:404-529` |
 | `account` | `acc` | `create` / `del` / `change` / `list` subcommands | `cmdAccount` → `CreateAccount`, `DeleteAccount`, `ChangeAccountPassword`, `ListAccounts` | `console.go:185-186`, `console.go:837-920` |
 | `photo` | None | `photo reset <uid\|all>` | `cmdPhoto` → `ResetPhotoQuota` | `console.go:187-188`, `console.go:310-328` |
-| `op` | None | `op <uid>` | `cmdOp` → `Grant` grants the `admin` root; the server console needs no permission check | `console.go:189-190`, `console_permission.go:53-65` |
-| `deop` | None | `deop <uid>` | `cmdDeop` → `Revoke` revokes the `admin` root | `console.go:191-192`, `console_permission.go:70-82` |
-| `perm` | `perms`, `permissions` | `perm [uid]` | `cmdPerm` → `Nodes` lists the tree without a uid and `ListGrants` lists grants with a uid | `console.go:193-194`, `console_permission.go:89-131` |
-| `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:195-196` |
-| `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:197-198`, `console.go:351-362` |
-| `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:199-200`, `console.go:330-349` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, writes the value back through its saver after success, and falls back to the `en-US` default when unrecognized | `console.go:201-202`, `console.go:810-835`, `i18n.go:40` |
-| `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:203-204`, `console.go:111-122` |
-| Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:205-206` |
+| `op` | None | `op <uid>` | `cmdOp` → `Grant` grants the `admin` root; the server console needs no permission check | `console.go:192-193`, `console_permission.go:53-65` |
+| `deop` | None | `deop <uid>` | `cmdDeop` → `Revoke` revokes the `admin` root | `console.go:194-195`, `console_permission.go:70-82` |
+| `perm` | `perms`, `permissions` | `perm [uid]` | `cmdPerm` → `Nodes` lists the tree without a uid and `ListGrants` lists grants with a uid | `console.go:196-197`, `console_permission.go:89-131` |
+| `perm grant` / `perm revoke` | None | `perm grant\|revoke <uid> <node>` | `cmdPermNode` → grant or revoke one permission node | `console_permission.go:142-172` |
+| `mute` | None | `mute <uid> [time]` | `cmdMute` → archived mute, defaulting to 1h and accepting forever | `console.go:198-199`, `console_moderation.go:21-50` |
+| `unmute` | None | `unmute <uid>` | `cmdUnmute` → lift the archived mute | `console.go:200-201`, `console_moderation.go:51-67` |
+| `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:202-203` |
+| `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:204-205`, `console.go:351-362` |
+| `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:206-207`, `console.go:330-349` |
+| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, writes the value back through its saver after success, and falls back to the `en-US` default when unrecognized | `console.go:208-209`, `console.go:810-835`, `i18n.go:40` |
+| `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:210-211`, `console.go:111-122` |
+| Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:212-213` |
 
 `ls` type aliases are normalized in `normalizeLSKind`, accepting scene/scenes, char/chars/character/characters, and item/items (`console.go:449-464`)
 
@@ -444,6 +447,8 @@ The test files `internal/console/console_test.go`, `internal/console/console_lan
 | `TestConsolePermissionNodeNamesLocalized` | Node names in the tree and grant listings render only in the current language | `go test ./internal/console/ -run TestConsolePermissionNodeNamesLocalized -count=1` |
 | `TestConsolePermissionOutputHasNoFormatArtifacts` | Permission output contains no `%!` formatting artifacts | `go test ./internal/console/ -run TestConsolePermissionOutputHasNoFormatArtifacts -count=1` |
 | `TestConsolePermissionRootHelpListsCommands` | Root help lists `op` / `deop` / `perm` | `go test ./internal/console/ -run TestConsolePermissionRootHelpListsCommands -count=1` |
+| `TestConsoleMuteAndUnmute` | Default duration, permanent state, unmute, and argument validation | `go test ./internal/console/ -run TestConsoleMuteAndUnmute -count=1` |
+| `TestMutedChatBlockedAtSendEntry` | A muted 1933 is rejected at the entry point and recovers after unmute | `go test ./internal/game/ -run TestMutedChatBlockedAtSendEntry -count=1` |
 | `TestConsolePermissionCompletion` | Tab completion offers permission commands and their help topics | `go test ./internal/console/ -run TestConsolePermissionCompletion -count=1` |
 | `TestConsolePermissionDisabledWithoutManager` | Commands report that permissions are disabled when no manager is injected | `go test ./internal/console/ -run TestConsolePermissionDisabledWithoutManager -count=1` |
 | `TestConsolePermissionChineseLanguage` | Permission commands render Chinese only after switching the runtime language | `go test ./internal/console/ -run TestConsolePermissionChineseLanguage -count=1` |

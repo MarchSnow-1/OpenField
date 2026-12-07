@@ -16,11 +16,11 @@ Lookup decouples message text from command implementations, so command functions
 
 | Fact | Source Evidence |
 | --- | --- |
-| The Chinese table `zhHansMessages` and the English table `enUSMessages` hold 195 entries each | `internal/console/i18n.go:99`, `internal/console/i18n.go:323` |
+| The Chinese table `zhHansMessages` and the English table `enUSMessages` hold 218 entries each | `internal/console/i18n.go:99`, `internal/console/i18n.go:346` |
 | Both tables share one key set, and a missing key fails a test | `internal/console/i18n_internal_test.go:22` |
 | Format-verb sequences are compared entry by entry, so machine-parseable fields such as `uid=` are rendered per language | `internal/console/i18n_internal_test.go:16`, `internal/console/console_language_test.go:123` |
 | `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:102`, `internal/console/i18n.go:60` |
-| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, permission receipts, and node names all come from the tables | `internal/console/console.go:108`, `internal/console/console.go:210-920`, `internal/console/console_permission.go:155-161` |
+| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, permission and mute receipts, and node names all come from the tables | `internal/console/console.go:108`, `internal/console/console.go:210-920`, `internal/console/console_permission.go:197-207`, `internal/console/console_moderation.go:21-67` |
 | Successful and failed persistence use separate keys, and both keys keep identical placeholders across the two tables | `internal/console/i18n.go:107-108`, `internal/console/i18n.go:331-332` |
 
 Adding or removing a message requires edits to both tables with matching keys and placeholders

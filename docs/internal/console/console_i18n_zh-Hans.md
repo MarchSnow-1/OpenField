@@ -16,11 +16,11 @@
 
 | 事实 | 源码依据 |
 | --- | --- |
-| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 195 条 | `internal/console/i18n.go:99`、`internal/console/i18n.go:323` |
+| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 218 条 | `internal/console/i18n.go:99`、`internal/console/i18n.go:346` |
 | 两张表共用同一套键名，缺失键在单测中报错 | `internal/console/i18n_internal_test.go:22` |
 | 中英条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:16`、`internal/console/console_language_test.go:123` |
 | `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:102`、`internal/console/i18n.go:60` |
-| 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总、权限命令回执与节点名均来自查表 | `internal/console/console.go:108`、`internal/console/console.go:210-920`、`internal/console/console_permission.go:155-161` |
+| 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总、权限与禁言回执及节点名均来自查表 | `internal/console/console.go:108`、`internal/console/console.go:210-920`、`internal/console/console_permission.go:197-207`、`internal/console/console_moderation.go:21-67` |
 | 语言写回成功与失败分别使用独立键，两键在两张表中保持相同占位符 | `internal/console/i18n.go:107-108`、`internal/console/i18n.go:331-332` |
 
 新增或删除文案时必须同时修改两张表，并保持键名与占位符一致

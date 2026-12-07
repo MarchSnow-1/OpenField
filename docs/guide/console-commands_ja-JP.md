@@ -42,6 +42,10 @@ openfield>
 | `op <uid>` | なし | 組み込みの管理者ノードを付与 | `op 100001` |
 | `deop <uid>` | なし | 組み込みの管理者ノードを剥奪 | `deop 100001` |
 | `perm [uid]` | `perms`、`permissions` | 権限ツリーまたは指定アカウントへの直接付与を表示 | `perm 100001` |
+| `perm grant <uid> <node>` | なし | 指定した権限ノードを付与 | `perm grant 100001 chat.mute` |
+| `perm revoke <uid> <node>` | なし | 指定した権限ノードを剥奪 | `perm revoke 100001 chat.mute` |
+| `mute <uid> [time]` | なし | プレイヤーをミュートし、時間を省略すると 1h | `mute 100001 1h` |
+| `unmute <uid>` | なし | プレイヤーのミュートを解除 | `unmute 100001` |
 | `quit` | `exit`、`stop` | サーバーを正常終了 | `quit` |
 
 ## アカウント管理
@@ -359,6 +363,32 @@ permissions 100001
 UID を省略するとノード、親ノード、名前を一覧表示します
 UID を指定すると、そのアカウントへ直接付与したノードだけを表示します
 `perms` と `permissions` は `perm` の別名です
+
+### 細かい権限の付与
+
+```text
+perm grant 100001 chat.mute
+perm revoke 100001 chat.mute
+```
+
+`node` には `perm` が表示するノード識別子を指定します
+付与と剥奪は指定したノードだけに作用します
+
+### ミュートと解除
+
+```text
+mute 100001
+mute 100001 10m
+mute 100001 2d12h30m
+mute 100001 forever
+unmute 100001
+```
+
+`mute` は時間を省略すると 1h です
+時間は s、m、h、d を任意の順序で組み合わせられ、`forever` は永久です
+ミュート中のチャットは失敗状態を返し、履歴への書き込みもブロードキャストも行いません
+ミュートされたアカウントは再ログイン後も有効で、期限が切れると自動的に解除されます
+`unmute` を実行すると直ちにチャットできます
 
 ## サーバーを終了する
 
