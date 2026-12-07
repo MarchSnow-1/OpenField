@@ -94,10 +94,10 @@ func TestConsolePermissionTreeAndHelp(t *testing.T) {
 }
 
 // TestConsolePermissionNodeNamesLocalized 验证权限树与授予列表的节点名只输出当前语言，不出现中英并排
-// 内置节点名来自 i18n 表，两种语言各取一侧，任一侧都不应包含另一侧的文字
+// 内置节点名来自 i18n 表，各支持语言只取对应一侧，任一语言都不应包含其他语言的文字
 //
 // TestConsolePermissionNodeNamesLocalized verifies permission tree and grant listings render node names in one language only
-// Built-in node names come from the i18n tables, and neither side may contain text from the other
+// Built-in node names come from the i18n tables, and no supported language may contain text from another
 func TestConsolePermissionNodeNamesLocalized(t *testing.T) {
 	c, _ := permissionConsole(t)
 	if out, _ := c.Execute("op 100001"); !strings.Contains(out, "Granted admin to uid=100001") {
@@ -129,6 +129,17 @@ func TestConsolePermissionNodeNamesLocalized(t *testing.T) {
 	}
 	if strings.Contains(out, "Authorized administrator") || strings.Contains(out, "Chat mute") || strings.Contains(out, "/") {
 		t.Fatalf("zh-Hans tree leaked English or slash-joined text: %q", out)
+	}
+
+	if out, _ := c.Execute("language zh-Hant"); !strings.Contains(out, "zh-Hant") {
+		t.Fatalf("switch language: %q", out)
+	}
+	out, quit = c.Execute("perm")
+	if quit || !strings.Contains(out, "授權管理員") || !strings.Contains(out, "聊天禁言") {
+		t.Fatalf("zh-Hant tree missing localized names: %q quit=%v", out, quit)
+	}
+	if strings.Contains(out, "授权管理员") || strings.Contains(out, "Authorized administrator") || strings.Contains(out, "/") {
+		t.Fatalf("zh-Hant tree leaked other-language or slash-joined text: %q", out)
 	}
 }
 

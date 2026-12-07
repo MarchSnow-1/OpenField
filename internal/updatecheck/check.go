@@ -10,7 +10,7 @@
 // It tries the API URL first and falls back to the release page URL on failure, and writes one log line only when both are unavailable or both fail, with no retry
 // The API and release page each get their own DefaultTimeout child context, so an API timeout does not consume the fallback's remaining time
 // Both endpoints are derived from one repository constant that appears once in the source, CheckDefault serves production and Check lets tests inject fake URLs
-// Every log line is rendered in a single language selected by i18n.Language, without concatenating Chinese and English
+// Every log line is rendered in a single language selected by i18n.Language, without concatenating different languages
 package updatecheck
 
 import (

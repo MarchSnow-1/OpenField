@@ -1,10 +1,10 @@
-// 本文件验证控制台核心输出在 zh-Hans 与 en-US 下各只输出一种语言，涵盖 help、give 列表与发放回执、ls 分页列表、状态与错误提示及启动横幅
-// 测试沿用内存桩 Target 与 example 通用占位值，同一用例按两种语言各跑一次，断言只含对应语言的那句且不含另一语言的那句
-// 同时校验 uid=、new total= 等机器可解析字段在两种语言下保持不变
+// 本文件验证控制台核心输出在 zh-Hans、zh-Hant 与 en-US 下各只输出一种语言，涵盖 help、give 列表与发放回执、ls 分页列表、状态与错误提示及启动横幅
+// 测试沿用内存桩 Target 与 example 通用占位值，核心用例按简繁中文与英文各跑一次，断言只含对应语言的那句且不含其他语言的那句
+// 同时校验 uid=、new total= 等机器可解析字段在各语言下保持不变
 //
-// This file verifies that core console output renders one language only in zh-Hans and en-US, covering help, give lists and grant receipts, ls paginated lists, status and error hints, and the startup banner
-// Tests reuse the in-memory Target stub with generic example fixtures, run every case once per language, and assert that only the matching phrase appears while the other-language phrase does not
-// Machine-parseable fields such as uid= and new total= are also checked in both languages
+// This file verifies that core console output renders one language only in zh-Hans, zh-Hant, and en-US, covering help, give lists and grant receipts, ls paginated lists, status and error hints, and the startup banner
+// Tests reuse the in-memory Target stub with generic example fixtures, run the core cases once per supported language, and assert that only the matching phrase appears while the other-language phrase does not
+// Machine-parseable fields such as uid= and new total= are also checked in every language
 package console_test
 
 import (
@@ -211,5 +211,43 @@ func TestConsoleSingleLanguageStartupBanner(t *testing.T) {
 		c := console.NewWithLanguage(languageFixture(), tc.raw)
 		c.Run(context.Background(), strings.NewReader("help\n"), &out, nil)
 		assertSingleLanguage(t, "startup banner "+tc.name, out.String(), "交互式控制台已就绪", "Interactive console ready", tc.wantZh)
+	}
+}
+
+// TestTraditionalChineseConsoleOutput 验证繁体中文模式下帮助、发放回执、列表、状态与错误提示只输出繁体中文
+//
+// TestTraditionalChineseConsoleOutput verifies that help, grant receipts, lists, status, and error hints render only Traditional Chinese in zh-Hant mode
+func TestTraditionalChineseConsoleOutput(t *testing.T) {
+	c := console.NewWithLanguage(languageFixture(), "zh-Hant")
+	cases := []struct {
+		name, line, want string
+		avoid            []string
+	}{
+		{"help", "help", "主控台指令", []string{"控制台命令", "Console Commands"}},
+		{"help give", "help give", "合法參數", []string{"合法参数", "Valid arguments"}},
+		{"give", "give 100001 101 5", "已發放道具", []string{"已发放道具", "Granted item"}},
+		{"online", "online", "線上玩家", []string{"在线玩家", "Online players"}},
+		{"ls scene", "ls scene", "場景 第 1/1 頁", []string{"场景 第", "Scenes page"}},
+		{"tps", "tps", "場景同步", []string{"场景同步", "Scene Sync TPS"}},
+		{"unknown command", "nope", "未知指令", []string{"未知命令", "Unknown command"}},
+		{"quit", "quit", "正在關閉", []string{"正在关闭", "Shutting down"}},
+	}
+	for _, tc := range cases {
+		out, _ := c.Execute(tc.line)
+		if !strings.Contains(out, tc.want) {
+			t.Errorf("%s: output %q missing %q", tc.name, out, tc.want)
+		}
+		for _, avoid := range tc.avoid {
+			if strings.Contains(out, avoid) {
+				t.Errorf("%s: output %q unexpectedly contains %q", tc.name, out, avoid)
+			}
+		}
+	}
+
+	var out bytes.Buffer
+	banner := console.NewWithLanguage(languageFixture(), "zh-Hant")
+	banner.Run(context.Background(), strings.NewReader("help\n"), &out, nil)
+	if !strings.Contains(out.String(), "互動式主控台已就緒") || strings.Contains(out.String(), "Interactive console ready") {
+		t.Errorf("zh-Hant startup banner = %q", out.String())
 	}
 }
