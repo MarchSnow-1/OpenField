@@ -22,6 +22,11 @@ type Handler interface {
 	OnDisconnect(sess *Session)
 }
 
+// globalNextSessID 为进程内所有 TCP 网关（如 game-tcp 与 log-tcp）分配全局唯一的会话编号，避免多端口监听共享同一 Engine 时发生会话编号冲突
+//
+// globalNextSessID allocates process-wide unique session IDs across all TCP servers (such as game-tcp and log-tcp) so listeners sharing one Engine never collide on session IDs
+var globalNextSessID atomic.Uint64
+
 // Server 封装单端口 TCP 网关监听循环
 //
 // Server manages a TCP listener and dispatches accepted sessions to a Handler
@@ -32,7 +37,6 @@ type Server struct {
 	handler         Handler
 	snappyThreshold int
 	readTimeout     time.Duration
-	nextSessID      atomic.Uint64
 }
 
 // NewServer 创建新的 TCP 网关监听实例
@@ -72,7 +76,7 @@ func (s *Server) Start(ctx context.Context) error {
 			log.Printf("[%s] accept error: %v", s.tag, err)
 			continue
 		}
-		id := s.nextSessID.Add(1)
+		id := globalNextSessID.Add(1)
 		sess := NewSession(id, conn, s.reg, s.snappyThreshold, s.readTimeout)
 		go s.serveSession(sess)
 	}

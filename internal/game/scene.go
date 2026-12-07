@@ -6,6 +6,7 @@
 package game
 
 import (
+	"sort"
 	"sync"
 	"time"
 
@@ -91,12 +92,45 @@ type PeerSnapshot struct {
 	Record   *dynamicpb.Message
 }
 
+// sceneSyncCullPlan 保存单个接收者裁剪后的同伴顺序，PIDs 已按距离由近到远排列并截断到 top-N
+//
+// sceneSyncCullPlan holds one recipient's culled peer order, with PIDs sorted nearest-first and truncated to top-N
+type sceneSyncCullPlan struct {
+	PIDs []uint32
+}
+
+// sceneSyncCullMover 记录参与网格分桶的移动玩家及其最新坐标
+//
+// sceneSyncCullMover records one moving player and its latest position for grid bucketing
+type sceneSyncCullMover struct {
+	PID uint32
+	Pos ScenePos
+}
+
+// sceneSyncGridCell 表示水平 XZ 平面上的一个正方形网格单元
+//
+// sceneSyncGridCell identifies one square cell on the horizontal XZ plane
+type sceneSyncGridCell struct {
+	X int64
+	Z int64
+}
+
 // KeptActionStatus 缓存玩家在当前频道最近一条持久交互姿态及其推送类型，用于 1016.status 与晚入场 1922 补发
 //
 // KeptActionStatus caches a player's latest persistent interaction status in one channel for 1016.status and late-join 1922 replay
 type KeptActionStatus struct {
 	Status   map[string]any
 	PushType any
+}
+
+// sceneAOIDiff 描述单次视野对账后某位收件人的进出视野变化及当前可见同伴列表
+//
+// sceneAOIDiff describes one recipient's AOI enter/leave transitions and current ordered visible peer list after reconciliation
+type sceneAOIDiff struct {
+	Peer    *netx.Session
+	Entered []*netx.Session
+	Exited  []uint32
+	Visible []uint32
 }
 
 // SceneManager 维护全部在线玩家在各场景频道中的分布与实时位置快照，提供广播能力
@@ -109,6 +143,7 @@ type SceneManager struct {
 	pendingSync      map[SceneKey]map[uint32][]*dynamicpb.Message
 	multiAction      map[uint32][]uint32
 	keptActionStatus map[SceneKey]map[uint32]KeptActionStatus
+	visible          map[uint64]map[uint32]struct{}
 }
 
 // NewSceneManager 初始化空的场景频道管理器
@@ -121,6 +156,7 @@ func NewSceneManager() *SceneManager {
 		pendingSync:      make(map[SceneKey]map[uint32][]*dynamicpb.Message),
 		multiAction:      make(map[uint32][]uint32),
 		keptActionStatus: make(map[SceneKey]map[uint32]KeptActionStatus),
+		visible:          make(map[uint64]map[uint32]struct{}),
 	}
 }
 
@@ -146,6 +182,7 @@ func (m *SceneManager) Join(sess *netx.Session, sceneID, channelID uint32) []*ne
 			}
 			delete(bucket, id)
 			delete(m.live, id)
+			delete(m.visible, id)
 		}
 		if len(bucket) == 0 {
 			delete(m.channels, chKey)
@@ -183,13 +220,27 @@ func (m *SceneManager) Join(sess *netx.Session, sceneID, channelID uint32) []*ne
 //
 // Leave removes sess from its current scene channel, clears its cached transform, and returns the remaining peer sessions
 func (m *SceneManager) Leave(sess *netx.Session) []*netx.Session {
+	if sess == nil {
+		return nil
+	}
 	sceneID, channelID := sess.Location()
 	pid, _ := sess.PlayerInfo()
 	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	bucket, ok := m.channels[key]
+	if !ok {
+		return nil
+	}
+	// 仅当频道桶内登记的正是当前会话实例时才执行移出与清理，防止未入频或外部会话误踢在线玩家
+	//
+	// Only remove and clean up when the bucket holds this exact session instance, preventing unjoined or foreign sessions from evicting an active player
+	if existing, exists := bucket[sess.ID()]; !exists || existing != sess {
+		return nil
+	}
 	delete(m.live, sess.ID())
+	delete(m.visible, sess.ID())
 	if pid != 0 {
 		if chQueue, ok := m.pendingSync[key]; ok {
 			delete(chQueue, pid)
@@ -198,14 +249,16 @@ func (m *SceneManager) Leave(sess *netx.Session) []*netx.Session {
 			}
 		}
 	}
-	bucket, ok := m.channels[key]
-	if !ok {
-		return nil
-	}
 	delete(bucket, sess.ID())
 	m.clearKeptActionStatusLocked(key, pid)
 	peers := make([]*netx.Session, 0, len(bucket))
-	for _, other := range bucket {
+	for otherID, other := range bucket {
+		if vis, tracked := m.visible[otherID]; tracked && pid != 0 {
+			if _, seen := vis[pid]; !seen {
+				continue
+			}
+			delete(vis, pid)
+		}
 		peers = append(peers, other)
 	}
 	if len(bucket) == 0 {
@@ -575,6 +628,415 @@ func (m *SceneManager) PeerSnapshots(sceneID, channelID uint32, excludeID uint64
 		}
 	}
 	return out
+}
+
+// planSceneSyncCull 为一批接收者计算距离裁剪结果，网格只构建一次并在每个接收者间复用
+// 网格边长取裁剪半径，圆内任意两点在 XZ 轴上的格坐标差不超过 1，因此查询 3x3 邻格即可覆盖半径内全部候选
+// 坐标缺失的候选玩家按 PID 稳定追加到未满的 topN，缺少坐标的接收者不建计划并由调用方回退到完整批次
+//
+// planSceneSyncCull computes distance culling for a batch of recipients, building the grid once and reusing it across recipients
+// The cell size equals the culling radius, so any point inside the radius differs by at most one cell on each XZ axis and a 3x3 neighbour query covers every candidate
+// Candidate players without coordinates are appended to unfilled topN plans in PID order, while recipients without coordinates get no plan and callers fall back to the full batch
+func (m *SceneManager) planSceneSyncCull(sceneID, channelID uint32, candidatePIDs map[uint32]struct{}, recipientPIDs []uint32, radius int32, topN int) map[uint32]sceneSyncCullPlan {
+	if radius <= 0 || topN <= 0 || len(candidatePIDs) == 0 || len(recipientPIDs) == 0 {
+		return nil
+	}
+	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	bucket := m.channels[key]
+	if len(bucket) == 0 {
+		return nil
+	}
+
+	recipientSet := make(map[uint32]struct{}, len(recipientPIDs))
+	for _, pid := range recipientPIDs {
+		if pid != 0 {
+			recipientSet[pid] = struct{}{}
+		}
+	}
+	if len(recipientSet) == 0 {
+		return nil
+	}
+
+	movers := make([]sceneSyncCullMover, 0, len(candidatePIDs))
+	coordinateLess := make([]uint32, 0, len(candidatePIDs))
+	origins := make(map[uint32]ScenePos, len(recipientSet))
+	for sessID, sess := range bucket {
+		if sess == nil {
+			continue
+		}
+		pid, _ := sess.PlayerInfo()
+		if pid == 0 {
+			continue
+		}
+		st := m.live[sessID]
+		if st == nil || !st.HasPos {
+			if _, ok := candidatePIDs[pid]; ok {
+				coordinateLess = append(coordinateLess, pid)
+			}
+			continue
+		}
+		if _, ok := candidatePIDs[pid]; ok {
+			movers = append(movers, sceneSyncCullMover{PID: pid, Pos: st.Pos})
+		}
+		if _, ok := recipientSet[pid]; ok {
+			origins[pid] = st.Pos
+		}
+	}
+	if len(origins) == 0 {
+		return nil
+	}
+	sort.Slice(coordinateLess, func(i, j int) bool { return coordinateLess[i] < coordinateLess[j] })
+
+	cellSize := int64(radius)
+	grid := make(map[sceneSyncGridCell][]sceneSyncCullMover, len(movers))
+	for _, mover := range movers {
+		cell := sceneSyncGridCell{
+			X: sceneSyncFloorDiv(int64(mover.Pos.X), cellSize),
+			Z: sceneSyncFloorDiv(int64(mover.Pos.Z), cellSize),
+		}
+		grid[cell] = append(grid[cell], mover)
+	}
+
+	radiusSq := cellSize * cellSize
+	plans := make(map[uint32]sceneSyncCullPlan, len(origins))
+	for recipientPID, origin := range origins {
+		cell := sceneSyncGridCell{
+			X: sceneSyncFloorDiv(int64(origin.X), cellSize),
+			Z: sceneSyncFloorDiv(int64(origin.Z), cellSize),
+		}
+		type nearbyPeer struct {
+			pid    uint32
+			distSq int64
+		}
+		nearby := make([]nearbyPeer, 0, topN)
+		for dx := int64(-1); dx <= 1; dx++ {
+			for dz := int64(-1); dz <= 1; dz++ {
+				for _, mover := range grid[sceneSyncGridCell{X: cell.X + dx, Z: cell.Z + dz}] {
+					if mover.PID == 0 || mover.PID == recipientPID {
+						continue
+					}
+					deltaX := int64(mover.Pos.X) - int64(origin.X)
+					deltaZ := int64(mover.Pos.Z) - int64(origin.Z)
+					distSq := deltaX*deltaX + deltaZ*deltaZ
+					if distSq <= radiusSq {
+						nearby = append(nearby, nearbyPeer{pid: mover.PID, distSq: distSq})
+					}
+				}
+			}
+		}
+		sort.Slice(nearby, func(i, j int) bool {
+			if nearby[i].distSq != nearby[j].distSq {
+				return nearby[i].distSq < nearby[j].distSq
+			}
+			return nearby[i].pid < nearby[j].pid
+		})
+		if len(nearby) > topN {
+			nearby = nearby[:topN]
+		}
+		pids := make([]uint32, len(nearby), topN)
+		for i, peer := range nearby {
+			pids[i] = peer.pid
+		}
+		for _, pid := range coordinateLess {
+			if len(pids) >= topN {
+				break
+			}
+			if pid == recipientPID {
+				continue
+			}
+			pids = append(pids, pid)
+		}
+		plans[recipientPID] = sceneSyncCullPlan{PIDs: pids}
+	}
+	return plans
+}
+
+// sceneSyncFloorDiv 返回向下取整的整数除法，负坐标也能落到连续的网格单元
+//
+// sceneSyncFloorDiv returns floor division so negative coordinates map to contiguous grid cells
+func sceneSyncFloorDiv(value, divisor int64) int64 {
+	quotient := value / divisor
+	if value%divisor != 0 && (value < 0) != (divisor < 0) {
+		quotient--
+	}
+	return quotient
+}
+
+// InitSessionAOI 在会话刚加入或同频传送后初始化其视野集合，并同步更新同频道其他会话的视野
+// 返回新会话初始可见同伴（用于 1016/1922/1206）、应收到新会话 ENTER 的同伴，以及因新会话传送远离而应收到 LEAVE 的同伴
+//
+// InitSessionAOI initializes the AOI visibility set for a newly joined or teleported session and updates peer visibility
+// It returns peers initially visible to sess (for 1016/1922/1206), peers that should receive ENTER, and peers that should receive LEAVE if sess teleported away
+func (m *SceneManager) InitSessionAOI(sess *netx.Session, sceneID, channelID uint32, enterRadius int32, topN int) (visiblePeers []*netx.Session, notifyEnterTo []*netx.Session, notifyLeaveTo []*netx.Session) {
+	if sess == nil || enterRadius <= 0 || topN <= 0 {
+		return nil, nil, nil
+	}
+	pid, _ := sess.PlayerInfo()
+	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	bucket := m.channels[key]
+	if len(bucket) == 0 {
+		return nil, nil, nil
+	}
+
+	selfSt := m.live[sess.ID()]
+	selfHasPos := selfSt != nil && selfSt.HasPos
+	var selfPos ScenePos
+	if selfHasPos {
+		selfPos = selfSt.Pos
+	}
+	radiusSq := int64(enterRadius) * int64(enterRadius)
+
+	type candidate struct {
+		sess   *netx.Session
+		pid    uint32
+		distSq int64
+		hasPos bool
+	}
+	nearby := make([]candidate, 0, len(bucket))
+	coordinateLess := make([]candidate, 0, 4)
+
+	for otherID, other := range bucket {
+		if other == nil || otherID == sess.ID() {
+			continue
+		}
+		otherPID, _ := other.PlayerInfo()
+		if otherPID == 0 {
+			continue
+		}
+		otherSt := m.live[otherID]
+		otherHasPos := otherSt != nil && otherSt.HasPos
+		inRange := true
+		var distSq int64
+		if selfHasPos && otherHasPos {
+			dx := int64(otherSt.Pos.X) - int64(selfPos.X)
+			dz := int64(otherSt.Pos.Z) - int64(selfPos.Z)
+			distSq = dx*dx + dz*dz
+			inRange = distSq <= radiusSq
+		}
+
+		if inRange {
+			if otherHasPos {
+				nearby = append(nearby, candidate{sess: other, pid: otherPID, distSq: distSq, hasPos: true})
+			} else {
+				coordinateLess = append(coordinateLess, candidate{sess: other, pid: otherPID})
+			}
+		}
+
+		if pid != 0 {
+			otherVis := m.visible[otherID]
+			_, alreadySeen := otherVis[pid]
+			if inRange && (alreadySeen || len(otherVis) < topN) {
+				if otherVis == nil {
+					otherVis = make(map[uint32]struct{}, topN)
+					m.visible[otherID] = otherVis
+				}
+				otherVis[pid] = struct{}{}
+				notifyEnterTo = append(notifyEnterTo, other)
+			} else if !inRange && alreadySeen {
+				delete(otherVis, pid)
+				notifyLeaveTo = append(notifyLeaveTo, other)
+			}
+		}
+	}
+
+	sort.Slice(nearby, func(i, j int) bool {
+		if nearby[i].distSq != nearby[j].distSq {
+			return nearby[i].distSq < nearby[j].distSq
+		}
+		return nearby[i].pid < nearby[j].pid
+	})
+	sort.Slice(coordinateLess, func(i, j int) bool { return coordinateLess[i].pid < coordinateLess[j].pid })
+
+	selfVis := make(map[uint32]struct{}, topN)
+	visiblePeers = make([]*netx.Session, 0, topN)
+	for _, c := range nearby {
+		if len(visiblePeers) >= topN {
+			break
+		}
+		visiblePeers = append(visiblePeers, c.sess)
+		selfVis[c.pid] = struct{}{}
+	}
+	for _, c := range coordinateLess {
+		if len(visiblePeers) >= topN {
+			break
+		}
+		visiblePeers = append(visiblePeers, c.sess)
+		selfVis[c.pid] = struct{}{}
+	}
+	m.visible[sess.ID()] = selfVis
+	return visiblePeers, notifyEnterTo, notifyLeaveTo
+}
+
+// ReconcileAOI 按进入半径、离开迟滞半径与人数上限对整个频道做一次视野对账
+// 仅需构建一次 XZ 网格并在频道内所有收件人间复用，返回每位收件人新进视野（需 1208 ENTER）、离开视野（需 1208 LEAVE）与当前有序可见列表
+//
+// ReconcileAOI reconciles AOI visibility for every session in a scene channel using enter radius, hysteresis leave radius, and a top-N peer cap
+// It builds the XZ spatial grid once per tick and returns per-recipient entered sessions (1208 ENTER), exited PIDs (1208 LEAVE), and ordered visible PIDs
+func (m *SceneManager) ReconcileAOI(sceneID, channelID uint32, enterRadius, leaveRadius int32, topN int) []sceneAOIDiff {
+	if enterRadius <= 0 || topN <= 0 {
+		return nil
+	}
+	if leaveRadius < enterRadius {
+		leaveRadius = enterRadius
+	}
+	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	bucket := m.channels[key]
+	if len(bucket) == 0 {
+		return nil
+	}
+
+	type peerNode struct {
+		sessID uint64
+		sess   *netx.Session
+		pid    uint32
+		pos    ScenePos
+		hasPos bool
+	}
+	nodes := make([]peerNode, 0, len(bucket))
+	coordinateLess := make([]peerNode, 0, 4)
+	byPID := make(map[uint32]*netx.Session, len(bucket))
+
+	cellSize := int64(leaveRadius)
+	grid := make(map[sceneSyncGridCell][]peerNode, len(bucket))
+
+	for sessID, sess := range bucket {
+		if sess == nil {
+			continue
+		}
+		pid, _ := sess.PlayerInfo()
+		if pid == 0 {
+			continue
+		}
+		byPID[pid] = sess
+		st := m.live[sessID]
+		node := peerNode{sessID: sessID, sess: sess, pid: pid}
+		if st != nil && st.HasPos {
+			node.hasPos = true
+			node.pos = st.Pos
+			cell := sceneSyncGridCell{
+				X: sceneSyncFloorDiv(int64(node.pos.X), cellSize),
+				Z: sceneSyncFloorDiv(int64(node.pos.Z), cellSize),
+			}
+			grid[cell] = append(grid[cell], node)
+		} else {
+			coordinateLess = append(coordinateLess, node)
+		}
+		nodes = append(nodes, node)
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	sort.Slice(coordinateLess, func(i, j int) bool { return coordinateLess[i].pid < coordinateLess[j].pid })
+
+	enterSq := int64(enterRadius) * int64(enterRadius)
+	leaveSq := int64(leaveRadius) * int64(leaveRadius)
+
+	diffs := make([]sceneAOIDiff, 0, len(nodes))
+	for _, recipient := range nodes {
+		prev := m.visible[recipient.sessID]
+
+		type nearbyPeer struct {
+			pid    uint32
+			distSq int64
+		}
+		desiredPIDs := make([]uint32, 0, topN)
+		if recipient.hasPos {
+			cell := sceneSyncGridCell{
+				X: sceneSyncFloorDiv(int64(recipient.pos.X), cellSize),
+				Z: sceneSyncFloorDiv(int64(recipient.pos.Z), cellSize),
+			}
+			nearby := make([]nearbyPeer, 0, topN)
+			for dx := int64(-1); dx <= 1; dx++ {
+				for dz := int64(-1); dz <= 1; dz++ {
+					for _, other := range grid[sceneSyncGridCell{X: cell.X + dx, Z: cell.Z + dz}] {
+						if other.pid == 0 || other.pid == recipient.pid {
+							continue
+						}
+						deltaX := int64(other.pos.X) - int64(recipient.pos.X)
+						deltaZ := int64(other.pos.Z) - int64(recipient.pos.Z)
+						distSq := deltaX*deltaX + deltaZ*deltaZ
+						if distSq <= enterSq {
+							nearby = append(nearby, nearbyPeer{pid: other.pid, distSq: distSq})
+						} else if distSq <= leaveSq {
+							if _, wasVisible := prev[other.pid]; wasVisible {
+								nearby = append(nearby, nearbyPeer{pid: other.pid, distSq: distSq})
+							}
+						}
+					}
+				}
+			}
+			sort.Slice(nearby, func(i, j int) bool {
+				if nearby[i].distSq != nearby[j].distSq {
+					return nearby[i].distSq < nearby[j].distSq
+				}
+				return nearby[i].pid < nearby[j].pid
+			})
+			if len(nearby) > topN {
+				nearby = nearby[:topN]
+			}
+			for _, peer := range nearby {
+				desiredPIDs = append(desiredPIDs, peer.pid)
+			}
+			for _, peer := range coordinateLess {
+				if len(desiredPIDs) >= topN {
+					break
+				}
+				if peer.pid == recipient.pid {
+					continue
+				}
+				desiredPIDs = append(desiredPIDs, peer.pid)
+			}
+		} else {
+			for _, other := range nodes {
+				if other.pid == recipient.pid {
+					continue
+				}
+				desiredPIDs = append(desiredPIDs, other.pid)
+			}
+			sort.Slice(desiredPIDs, func(i, j int) bool { return desiredPIDs[i] < desiredPIDs[j] })
+			if len(desiredPIDs) > topN {
+				desiredPIDs = desiredPIDs[:topN]
+			}
+		}
+
+		desiredSet := make(map[uint32]struct{}, len(desiredPIDs))
+		var entered []*netx.Session
+		for _, pid := range desiredPIDs {
+			desiredSet[pid] = struct{}{}
+			if _, wasVisible := prev[pid]; !wasVisible {
+				if targetSess := byPID[pid]; targetSess != nil {
+					entered = append(entered, targetSess)
+				}
+			}
+		}
+
+		var exited []uint32
+		for oldPID := range prev {
+			if _, stillVisible := desiredSet[oldPID]; !stillVisible {
+				exited = append(exited, oldPID)
+			}
+		}
+		if len(exited) > 1 {
+			sort.Slice(exited, func(i, j int) bool { return exited[i] < exited[j] })
+		}
+
+		m.visible[recipient.sessID] = desiredSet
+		diffs = append(diffs, sceneAOIDiff{
+			Peer:    recipient.sess,
+			Entered: entered,
+			Exited:  exited,
+			Visible: desiredPIDs,
+		})
+	}
+	return diffs
 }
 
 // ActiveChannels 返回当前至少有一名在线玩家的场景频道数量

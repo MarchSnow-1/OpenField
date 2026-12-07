@@ -1,8 +1,8 @@
 # 场景与移动同步
 
-> 覆盖源码：`internal/game/scene.go`
-> 核对基线：`fbe8751`
-> 最后核对：2026-12-03
+> 覆盖源码：`internal/game/scene.go`、`internal/game/engine.go`、`internal/config/config.go`
+> 核对基线：`cfe74e9`
+> 最后核对：2026-12-06
 
 ## 1. 模块定位与职责边界
 
@@ -15,6 +15,7 @@
 | 移动同步待广播批次 | `scene.go:389-431`、`scene.go:438-491` | `EnqueueSyncRecord` 写入 `pendingSync`，`DrainPendingSync` 整体换出，`SuppressSync` / `ClearSyncSuppression` / `IsSyncSuppressed` 管理保护窗口 |
 | 多人动作与持久姿态 | `scene.go:217-288`、`scene.go:493-535` | `keptActionStatus` 缓存 1016.status 与 1922 补发所需姿态，`multiAction` 记录参与组 |
 | 频道查询与快照构造 | `scene.go:550-609`、`scene.go:616-788` | `PeerSnapshots` / `Peers` / `ActiveChannels`；`ResolveDefaultSpawn` / `BuildScenePlayerAt` / `BuildStarterCharacter` 提供出生点与角色快照 |
+| 1206 按收件人距离裁剪 | `scene.go:98-119`、`scene.go:611-714`、`engine.go:324-377` | `planSceneSyncCull` 用边长等于半径的 XZ 网格分桶，只查 3x3 邻格，按收件人取半径内最近 `topN` 人；网格每频道每次 tick 只构建一次 |
 | 1208 场景动作广播 | `scene.go:643-671` | `BroadcastSceneAction` 组装 `ServerSceneSyncDataNotice` 并按 peers 列表逐会话发送 |
 
 ### 1.2 不负责的范围
@@ -22,7 +23,7 @@
 | 不负责项 | 依据 |
 | --- | --- |
 | 不解析 1201 / 1203 报文 | 分派在 `OnPacket`（`engine.go:437-473`），处理在 `handleChangeSceneChannel`（`engine.go:1774`）与 `handlePlayerSceneRecord`（`engine.go:2070`） |
-| 不驱动同步节拍，不直接发出批量 1206 | 全局 ticker 在 `runSceneSyncLoop`（`engine.go:171-255`），批量组包在 `buildSceneSyncNoticeBatch`（`engine.go:2023`），发送在 `engine.go:203` 与 `engine.go:1675` |
+| 不驱动同步节拍，不直接发出批量 1206 | 全局 ticker 在 `runSceneSyncLoop`（`engine.go:243-314`），批量组包在 `buildSceneSyncNoticeBatch`（`engine.go:2188`），发送在 `engine.go:344` 与 `engine.go:1805` |
 | 不负责 TCP 帧、压缩与 `flag` 位掩码 | 由 `internal/netx/session.go` 完成（`session.go:157-227`、`session.go:397-418`） |
 | 不负责玩家主档持久化 | `SceneManager` 的五张 map 在 `NewSceneManager` 中初始化（`scene.go:117-125`）；场景与频道写盘在 `handleChangeSceneChannel`（`engine.go:1900-1906`） |
 | 不加载运行时静态游戏表 | 出生点是 `ResolveDefaultSpawn` 内置常量（`scene.go:616-641`），`scene.go` 中无表加载代码 |
@@ -34,7 +35,7 @@
 | `internal/game/engine.go` | `Engine` 持有 `scenes *SceneManager`，在业务链路中调用 `Join` / `Leave` / `EnqueueSyncRecord` | `engine.go:77`、`engine.go:1631`、`engine.go:2119` |
 | `internal/netx` | `SceneManager` 把 `*netx.Session` 作为索引值，经 `SendJSON` / `SendRaw` 发出通知，不接触帧头与压缩 | `scene.go:107`、`scene.go:669`、`engine.go:203` |
 | `internal/game/world_dungeon.go` | 1871 / 1872 场景进度列表由 `handleSceneProcessList` 处理，与 `SceneManager` 的五张 map 无读写关系 | `world_dungeon.go:1219-1256` |
-| `internal/config` | 同步节拍由 `cfg.Gateway.SceneSyncTPS` 注入 `NewEngine`，`scene.go` 不读配置 | `config.go:164`、`engine.go:103-109` |
+| `internal/config` | 同步节拍与裁剪开关、半径、上限由 `Gateway` 段注入 `NewEngine`，`scene.go` 不读配置 | `config.go:176-195`、`engine.go:133-152` |
 
 ## 2. 核心数据结构与持久化
 
@@ -49,6 +50,9 @@
 | `PlayerLiveState` | `MusicalItemID`、`MusicalItemInstID`、`MusicalItemSource`、`PlayingNoteID`、`PlayingNoteStartMs` | 乐器物品号、实例号（int64）、来源、音符编号、起始毫秒时间戳 | `scene.go:77-81` |
 | `PlayerLiveState` | `SuppressSyncUntil time.Time` | 多人动作入场保护窗口的截止时间 | `scene.go:82` |
 | `PeerSnapshot` | `PlayerID uint32`、`Record *dynamicpb.Message` | 玩家编号与最近一帧原始移动同步消息，供晚入场 1206 补推 | `scene.go:89-92` |
+| `sceneSyncCullPlan` | `PIDs []uint32` | 单个收件人按距离升序截断到 top-N 后的玩家顺序 | `scene.go:98-101` |
+| `sceneSyncCullMover` | `PID uint32`、`Pos ScenePos` | 进入网格分桶的移动玩家与最新坐标 | `scene.go:105-109` |
+| `sceneSyncGridCell` | `X int64`、`Z int64` | 水平 XZ 平面的网格单元坐标 | `scene.go:113-117` |
 | `KeptActionStatus` | `Status map[string]any`、`PushType any` | 持久交互姿态与推送类型，供 1016.status 与 1922 补发 | `scene.go:97-100` |
 | `SceneManager` | `mu sync.RWMutex`、`channels`、`live`、`pendingSync`、`multiAction`、`keptActionStatus` | 单把读写锁保护五张内存表 | `scene.go:105-112` |
 
@@ -98,7 +102,7 @@
 | 1201 | ChangeSceneChannelReq | 客户端→服务端 | `e.handleChangeSceneChannel`（`engine.go:466`、`engine.go:1774`） | `scene_id`、`channel_label` / `channel_id`、`pos` / `rot`（定点坐标，单位 1/100 米）、`target_player_label`（`engine.go:1778-1787`、`engine.go:1868-1887`） |
 | 1202 | ChangeSceneChannelRsp | 服务端→客户端 | `e.handleChangeSceneChannel`（`engine.go:1794`、`engine.go:1807`、`engine.go:1899`） | `status`、`scene_id`、`channel_id`、`channel_label`，跟随失败时带 `target_player_id` |
 | 1203 | PlayerSceneRecordReq | 客户端→服务端 | `e.handlePlayerSceneRecord`（`engine.go:468`、`engine.go:2070`） | `data` 为 `PlayerRecorderData`；`ping` 为毫秒值，超过 `100` 写回 `100`（`engine.go:2088-2108`） |
-| 1206 | PlayerSceneSyncDataNotice | 服务端→客户端 | `e.buildSceneSyncNoticeBatch`（`engine.go:2023`）/ `e.buildSceneSyncNoticeBytes`（`engine.go:1990`） | `status`、`data[].player_id`、`data[].data[]`（PlayerRecorderData，含钳制后的 `ping`）；批量发送排除接收者本人（`engine.go:2042`） |
+| 1206 | PlayerSceneSyncDataNotice | 服务端→客户端 | `e.buildSceneSyncNoticeBatch`（`engine.go:2188`）/ `e.buildSceneSyncNoticeBatchOrdered`（`engine.go:2199`）/ `e.buildSceneSyncNoticeBytes`（`engine.go:2155`） | `status`、`data[].player_id`、`data[].data[]`（PlayerRecorderData，含钳制后的 `ping`）；批量发送排除接收者本人（`engine.go:2224-2228`） |
 | 1208 | ServerSceneSyncDataNotice | 服务端→客户端 | `(*SceneManager).BroadcastSceneAction`（`scene.go:648`）/ `e.broadcastScenePlayerUpdate`（`characters.go:1480`）/ `e.broadcastScenePlayerUpdateIfCharacter`（`characters.go:1492`）/ `e.broadcastSceneTimeSync`（`engine.go:2615`） | `data[].player_id`、`serverData[].action_type`；`SceneActionType_ENTER` / `SceneActionType_LEAVE` / `SceneActionType_UPDATE_EQUIP` / `SceneActionType_TOD_UPDATE`；`tod_time` 为 UTC+8 当日秒数（`world_interact.go:998-1000`） |
 | 1213 | GetArchiveInfoReq | 客户端→服务端 | `e.handleGetArchiveInfo`（`engine.go:472`、`engine.go:2430`） | `key`：字符串，KV 存档键（`engine.go:2433`） |
 | 1214 | GetArchiveInfoRsp | 服务端→客户端 | `e.handleGetArchiveInfo`（`engine.go:2451`） | `status`、`key`、`value`；教学类键在空值时默认回填（`engine.go:2443-2449`） |
@@ -124,6 +128,7 @@
 | `SuppressSync` / `ClearSyncSuppression` / `IsSyncSuppressed` | `scene.go:438` / `scene.go:473` / `scene.go:486` | 设置、清除、查询同步保护窗口 |
 | `SetMultiActionGroup` / `DissolveMultiActionGroup` | `scene.go:496` / `scene.go:517` | 记录与解散多人动作参与组 |
 | `GetLiveState` / `PeerSnapshots` / `Peers` / `ActiveChannels` | `scene.go:540` / `scene.go:553` / `scene.go:592` / `scene.go:583` | 读取缓存、快照、会话列表与活跃频道数 |
+| `planSceneSyncCull` | `scene.go:611` | 每频道构建一次网格，为一批收件人返回半径内按距离升序截断的 `topN` 列表 |
 | `ResolveDefaultSpawn` | `scene.go:616` | 按场景编号返回内置出生点 |
 | `BroadcastSceneAction` | `scene.go:648` | 向 peers 广播 1208 |
 | `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:688` / `scene.go:754` | 构造 1016 / 1208 玩家快照与 1006 初始角色；`BuildScenePlayerAt` 显式接收武器配置 ID 与星级，避免底层回退覆盖调用方解析结果 |
@@ -142,16 +147,22 @@
 
 | 参数 | 来源 | 生效点 |
 | --- | --- | --- |
-| `cfg.Gateway.SceneSyncTPS` | 配置字段 `scene_sync_tps`（`config.go:164`），默认值 `20`（`config.go:212`） | `NewEngine` 取 `>0` 的值，再按 `>60` 钳到 `60`（`engine.go:103-109`）；`runSceneSyncLoop` 内 `<=0` 再兜底 `20`（`engine.go:172-174`）；tick 间隔为 `time.Second / targetTPS`（`engine.go:175`） |
+| `cfg.Gateway.SceneSyncTPS` | 配置字段 `scene_sync_tps`（`config.go:181`），默认值 `5`（`config.go:246`） | `NewEngine` 取 `>0` 的值，再按 `>60` 钳到 `60`（`engine.go:139-145`）；`runSceneSyncLoop` 内 `<=0` 兜底 `5`（`engine.go:244-246`）；tick 间隔为 `time.Second / targetTPS`（`engine.go:248`） |
+| `cfg.Gateway.SceneSyncCullEnabled` | 配置字段 `scene_sync_cull_enabled`（`config.go:185`），默认 `true`（`config.go:247`） | 关闭时 `sceneSyncCullPlans` 直接返回 nil，不建网格并回退遍历完整 `byPID`（`engine.go:356-359`） |
+| `cfg.Gateway.SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | `scene_sync_cull_radius_m` 默认 `80`（`config.go:248`），`scene_sync_cull_max_peers` 默认 `30`（`config.go:249`） | 半径乘 100 转定点单位；`planSceneSyncCull` 用半径作 XZ 网格边长并截断到 top-N（`engine.go:149-151`、`scene.go:611-714`）；非法值由 `Validate` 拒绝（`config.go:286-300`） |
 | `cfg.Server.MemorialMode` | 配置项 `memorial_mode`，示例值 `true`（`configs/config.example.yaml:12`） | `handleSceneProcessList` 仅在响应列表里把 8 个探索场景的 `process` 补到 `10000`，不写回 `st.SceneProgressMap`（`world_dungeon.go:1222-1239`） |
 
-`configs/config.example.yaml` 中未见 `scene_sync_tps` 键
+`configs/config.example.yaml` 已写入 `scene_sync_tps: 5`、`scene_sync_cull_enabled: true`、`scene_sync_cull_radius_m: 80` 与 `scene_sync_cull_max_peers: 30`（`configs/config.example.yaml:57-79`）
+
+该半径是 LOD 末级距离的近似值，不是客户端硬性剔除；关闭裁剪后不建网格，行为与改动前一致
 
 ## 5. 关键调用链与状态机
 
 ### 5.1 1203 → 缓存 → tick 批量 1206
 
-上行 1203 经 `handlePlayerSceneRecord` 单次处理后不再回包：先 `recv1203.Add(1)`，解码 `data` 字段，按 `ping` 字段类型（字符串、int64、int32）把超过 `100` 的值写回 `100`，再依次检查保护窗口、写 live 缓存、入队（`engine.go:2070-2120`）。入队数据经 `proto.Clone` 复制，每个玩家在当前频道最多保留 4 帧（`scene.go:401-415`）。全局 ticker 每个 tick 调 `DrainPendingSync` 换出全部批次，按 `SceneKey` 取 `Peers`，为每个接收者单独组包并 `SendRaw(1206, 0, raw)`，组包时排除接收者本人的记录（`engine.go:189-207`、`engine.go:2042`）
+上行 1203 经 `handlePlayerSceneRecord` 单次处理后不再回包：先 `recv1203.Add(1)`，解码 `data` 字段，按 `ping` 字段类型（字符串、int64、int32）把超过 `100` 的值写回 `100`，再依次检查保护窗口、写 live 缓存、入队（`engine.go:2254-2304`）。入队数据经 `proto.Clone` 复制，每个玩家在当前频道最多保留 4 帧（`scene.go:416-440`）
+
+全局 ticker 每个 tick 调 `DrainPendingSync` 换出全部批次，按 `SceneKey` 取 `Peers`。裁剪开启时 `sceneSyncCullPlans` 为整个频道构建一次网格，逐收件人查询 3x3 邻格，按平方距离升序截断到 `topN`；`buildSceneSyncNoticeBatchOrdered` 只编码裁剪后的顺序，空顺序返回 false 而不发空 1206（`engine.go:324-348`、`engine.go:2199-2250`）
 
 ```mermaid
 sequenceDiagram
@@ -166,7 +177,8 @@ sequenceDiagram
     E->>S: EnqueueSyncRecord 写 pendingSync
     T->>S: DrainPendingSync
     S-->>T: 按 SceneKey 的待广播批次
-    T->>E: buildSceneSyncNoticeBatch 排除本人
+    T->>E: planSceneSyncCull 裁剪并排序
+    E->>E: buildSceneSyncNoticeBatchOrdered 排除本人
     E->>P: SendRaw 1206 PlayerSceneSyncDataNotice
 ```
 
@@ -221,6 +233,7 @@ LEAVE 还有两条触发路径：`OnDisconnect` 仅在 `!rejected` 时走 `Leave
 | 2 | `m.mu.Lock()` → `drained := m.pendingSync` → `m.pendingSync = make(...)` → `Unlock()` | `scene.go:423-430` |
 | 3 | `m.mu.Lock()` → `liveEntryForSessionLocked` 校验频道归属 → 写 `live` → `Unlock()` | `scene.go:295-314`、`scene.go:321-387` |
 | 4 | `m.mu.RLock()` → 遍历 `channels` 取 peers 或 `live.LastRecord` → `RUnlock()` | `scene.go:553-577`、`scene.go:592-609` |
+| 5 | `m.mu.RLock()` → 遍历频道 bucket 建立候选与收件人坐标 → 组网格 → 逐收件人查 9 格 → `RUnlock()` | `scene.go:611-714` |
 
 tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之后才调用 `buildSceneSyncNoticeBatch` 与 `peer.SendRaw`（`engine.go:191-206`）；源码中未见 `m.mu` 与 `metrics.mu` 或 netx `sendMu` 嵌套持有的路径
 
@@ -231,7 +244,7 @@ tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之�
 | `Peers` 返回的 peers 列表 | 遍历 `m.channels[key]` 这个 map，源码未定义固定遍历顺序 | `scene.go:601-608` |
 | `BroadcastSceneAction` | 按传入 peers 切片顺序逐项 `SendJSON(1208, 0, notice)`，跳过 nil 与 actorPID | `scene.go:661-670` |
 | `Join` / `Leave` 返回的 peers 列表 | 遍历 bucket map 构造切片 | `scene.go:171-177`、`scene.go:207-213` |
-| 1206 批量中的玩家条目 | 遍历 `byPID` map 构造 `data[]` | `engine.go:2041-2059` |
+| 1206 批量中的玩家条目 | 裁剪开启时按 `plan.PIDs` 的距离升序写入；关闭裁剪时遍历 `byPID` map，顺序未定义 | `engine.go:333-340`、`engine.go:2199-2250` |
 | 1208 TOD 见证编号 | 按分组切片下标 `(i+1)%len(peers)` 取同频道下一位玩家 | `engine.go:2638-2643` |
 
 `SendJSON` 经 netx 的 `sendCh` 异步入队，跨会话的到达顺序不由 `SceneManager` 决定（`scene.go:669`、`engine.go:203`）
@@ -244,7 +257,10 @@ tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之�
 | 重放 1005 不会让同一玩家跨频道累积多条会话 | `Join` 先按玩家编号删除所有频道中的旧会话与 live 条目（`scene.go:138-153`），并清 pending 与 kept 缓存（`scene.go:154-164`） |
 | 一次 tick 内入队的帧留到下一 tick | `DrainPendingSync` 把整张 map 换出并新建空 map（`scene.go:428-429`） |
 | 保护窗口内的在途旧帧不入队 | `EnqueueSyncRecord` 在锁内检查 `SuppressSyncUntil`（`scene.go:398-399`），`handlePlayerSceneRecord` 在入队前再查一次（`engine.go:2110-2112`） |
-| 1206 不回送玩家自己的移动记录 | `buildSceneSyncNoticeBatch` 跳过 `pid == excludePID`（`engine.go:2042`），`excludePID` 取接收者 `PlayerInfo()`（`engine.go:198`、`engine.go:199`） |
+| 1206 不回送玩家自己的移动记录 | `buildSceneSyncNoticeBatch` 跳过 `pid == excludePID`（`engine.go:2224-2228`），`excludePID` 取接收者 `PlayerInfo()`（`engine.go:247`、`engine.go:248`） |
+| 1206 只包含半径内最近的 top-N | `planSceneSyncCull` 跳过本人、过滤 `distSq > radiusSq`、按距离升序截断到 `topN`（`scene.go:611-714`） |
+| 裁剪不增加编码开销 | 逐收件人先得到 `plan.PIDs`，`buildSceneSyncNoticeBatchOrdered` 只编码这些玩家；空顺序返回 false（`engine.go:324-348`、`engine.go:2199-2250`） |
+| 关闭裁剪完全不建网格 | `sceneSyncCullPlans` 在 `!e.sceneCullOn` 时直接返回 nil，早于候选收集（`engine.go:356-359`） |
 | 1208 动作通知不发给动作发起者 | `BroadcastSceneAction` 跳过 `peerPID == actorPID`（`scene.go:665-668`） |
 | 装备外观更新只针对当前场景角色 | `broadcastScenePlayerUpdateIfCharacter` 构造实时快照后比对 `char1.char_id` 与变更角色，不一致时不发送 1208（`characters.go:1492-1509`） |
 | 放下乐器时清空演奏音符 | `SetMusicalItem` 在 `instID == 0` 时把 `MusicalItemSource`、`PlayingNoteID`、`PlayingNoteStartMs` 归零（`scene.go:360-363`） |
@@ -264,10 +280,16 @@ tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之�
 | `TestSceneSnapshotAndEnterBroadcast` | 1016 全量快照中晚入场玩家可见同频道玩家，ENTER 1208 只发给他人（`engine_test.go:598-710`） | `go test ./internal/game -run TestSceneSnapshotAndEnterBroadcast -count=1` |
 | `TestSceneWeaponSnapshotUsesEquippedConfig` | 1016 与 1208 ENTER 的 `char1.weaponId` / `weaponStar` 使用真实穿戴武器配置与星级（`scene_weapon_sync_test.go:107-144`） | `go test ./internal/game -run TestSceneWeaponSnapshotUsesEquippedConfig -count=1` |
 | `TestEquipUpdateBroadcastsEquippedWeapon` | 1417 换武器后同频道他人收到 `SceneActionType_UPDATE_EQUIP` 与新的武器配置 ID、星级（`scene_weapon_sync_test.go:146-187`） | `go test ./internal/game -run TestEquipUpdateBroadcastsEquippedWeapon -count=1` |
+| `TestSceneSyncCullTopNOrder` | 35 名半径内同伴只保留最近 30 名，1206 条目按距离升序且不含本人（`scene_sync_cull_test.go:116-159`） | `go test ./internal/game -run TestSceneSyncCullTopNOrder -count=1` |
+| `TestSceneSyncCullExcludesOutsideRadius` | 20 米半径内只保留 10 米同伴，30 米外同伴不进计划（`scene_sync_cull_test.go:160-175`） | `go test ./internal/game -run TestSceneSyncCullExcludesOutsideRadius -count=1` |
+| `TestSceneSyncCullDisabledKeepsLegacyBatch` | 关闭裁剪时 `sceneSyncCullPlans` 返回 nil，单条 1206 仍含全部 35 条（`scene_sync_cull_test.go:176-200`） | `go test ./internal/game -run TestSceneSyncCullDisabledKeepsLegacyBatch -count=1` |
+| `TestSceneSyncCullMatchesNaive` | 79 名随机坐标下网格结果与全量两两计算的朴素结果逐项一致（`scene_sync_cull_test.go:201-272`） | `go test ./internal/game -run TestSceneSyncCullMatchesNaive -count=1` |
+| `TestSceneSyncCullEmptyBatchOmits1206` | 半径内无同伴时计划为空且 `buildSceneSyncNoticeBatchOrdered` 返回 false，不发空 1206（`scene_sync_cull_test.go:273-291`） | `go test ./internal/game -run TestSceneSyncCullEmptyBatchOmits1206 -count=1` |
+| `TestSceneSyncStartupMessagesBilingual` | 启动提示中英文键集一致，单条只渲染所选语言（`scene_sync_cull_test.go:292-318`） | `go test ./internal/game -run TestSceneSyncStartupMessagesBilingual -count=1` |
 
 ### 7.2 验收记录
 
-上述 9 个测试以 `go test ./internal/game -run 'TestSceneSyncPingClamp|TestSceneTimeSyncNoticeShape|TestSceneProcessListMemorialBackfillsBigWorldScenes|TestSceneProcessListNonMemorialDoesNotForge|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1` 合并执行，结果为 `ok openfield/internal/game`
+上述 15 个测试以 `go test ./internal/game -run 'TestSceneSync|TestSceneTimeSyncNoticeShape|TestSceneProcessList|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1` 合并执行，结果为 `ok openfield/internal/game`
 
 包级命令
 

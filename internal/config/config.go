@@ -179,7 +179,24 @@ type GatewayConfig struct {
 	SnappyThresholdBytes int    `yaml:"snappy_threshold_bytes"`
 	ReadTimeoutSeconds   int    `yaml:"read_timeout_seconds"`
 	SceneSyncTPS         int    `yaml:"scene_sync_tps"`
+	// 场景同步距离裁剪开关，默认开启；关闭后每次 1206 仍包含该 tick 内全部移动玩家
+	//
+	// Scene-sync distance culling switch, enabled by default; when disabled every 1206 still carries all movers in the tick
+	SceneSyncCullEnabled bool `yaml:"scene_sync_cull_enabled"`
+	// 场景同步裁剪半径，单位为米，按接收者所在的水平 XZ 平面计算，默认值见 Default
+	//
+	// Scene-sync culling radius in meters on the horizontal XZ plane around each recipient, with the default set in Default
+	SceneSyncCullRadiusM int `yaml:"scene_sync_cull_radius_m"`
+	// 每个接收者单条 1206 最多保留的同伴数量，按距离由近到远取前 N 个
+	//
+	// Maximum number of peers kept in one 1206 per recipient, taking the nearest N by distance
+	SceneSyncCullMaxPeers int `yaml:"scene_sync_cull_max_peers"`
 }
+
+// MaxSceneSyncCullPeers 是 scene_sync_cull_max_peers 允许的上限，避免把裁剪上限配得过大而失去裁剪意义
+//
+// MaxSceneSyncCullPeers is the upper bound accepted for scene_sync_cull_max_peers so an oversized value cannot defeat culling
+const MaxSceneSyncCullPeers = 128
 
 // StorageConfig 描述持久化后端类型、连接串与连接池参数
 //
@@ -222,11 +239,14 @@ func Default() *Config {
 			LoginURLs:        nil,
 		},
 		Gateway: GatewayConfig{
-			ListenAddr:           "0.0.0.0:11001",
-			LogListenAddr:        "0.0.0.0:21001",
-			SnappyThresholdBytes: 1024,
-			ReadTimeoutSeconds:   300,
-			SceneSyncTPS:         20,
+			ListenAddr:            "0.0.0.0:11001",
+			LogListenAddr:         "0.0.0.0:21001",
+			SnappyThresholdBytes:  1024,
+			ReadTimeoutSeconds:    300,
+			SceneSyncTPS:          5,
+			SceneSyncCullEnabled:  true,
+			SceneSyncCullRadiusM:  80,
+			SceneSyncCullMaxPeers: 30,
 		},
 		Storage: StorageConfig{
 			Driver:                 "sqlite",
@@ -260,6 +280,25 @@ func Default() *Config {
 	}
 }
 
+// Validate 检查启动时必须合法的配置项，场景同步裁剪半径与上限非法时返回错误
+//
+// Validate checks configuration that must be valid at startup and returns an error for an illegal scene-sync cull radius or cap
+func (c *Config) Validate() error {
+	if c == nil {
+		return nil
+	}
+	if c.Gateway.SceneSyncCullRadiusM <= 0 {
+		return c.message("scene_sync_cull_radius_invalid", c.Gateway.SceneSyncCullRadiusM)
+	}
+	if c.Gateway.SceneSyncCullMaxPeers <= 0 {
+		return c.message("scene_sync_cull_max_positive", c.Gateway.SceneSyncCullMaxPeers)
+	}
+	if c.Gateway.SceneSyncCullMaxPeers > MaxSceneSyncCullPeers {
+		return c.message("scene_sync_cull_max_too_large", MaxSceneSyncCullPeers, c.Gateway.SceneSyncCullMaxPeers)
+	}
+	return nil
+}
+
 // Load 从 YAML 文件加载配置，缺省字段保留 Default() 中的默认值
 // 若 path 为空或对应文件不存在，则返回默认配置且不报错
 //
@@ -279,6 +318,9 @@ func Load(path string) (*Config, error) {
 	}
 	if err := yaml.Unmarshal(raw, cfg); err != nil {
 		return nil, fmt.Errorf("parse yaml %s: %w", path, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("validate yaml %s: %w", path, err)
 	}
 	return cfg, nil
 }
