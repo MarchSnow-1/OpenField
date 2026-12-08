@@ -523,22 +523,75 @@ func dungeonOperateType(req map[string]any) (uint32, bool) {
 	return 0, false
 }
 
-// handleChallengeFriendRank 回 1302 好友挑战排行，selfChallenge 带回本玩家各挑战的最佳用时
+// handleChallengeFriendRank 回 1302 好友挑战排行，rankInfo 带好友成绩，selfChallenge 带本玩家成绩
 // 客户端启动时用 StarTimer1×1000 填充占位用时，收到 challengeInfos 后按其中的 useTime 覆盖，两者同为毫秒
-// rankInfo 目前没有好友挑战数据源，保持空数组；条目形状为 ChallengeFriendRankInfo{playerInfo, challenge}，将来填充时复用 buildPlayerChallengeCache
+// 官服抓包里 rankInfo 是好友条目而 selfChallenge 才是本人，因此本玩家不进入 rankInfo
 //
-// handleChallengeFriendRank answers the 1302 friend challenge rank and fills selfChallenge with this player's best times
+// handleChallengeFriendRank answers the 1302 friend challenge rank with friend entries in rankInfo and the caller's own results in selfChallenge
 // The client seeds placeholder times from StarTimer1×1000 and overwrites them with the useTime values in challengeInfos, which are milliseconds as well
-// rankInfo stays empty because no friend challenge source exists yet; an entry is ChallengeFriendRankInfo{playerInfo, challenge}, reusing buildPlayerChallengeCache once one exists
+// Official captures keep the caller out of rankInfo because the caller's results travel in selfChallenge
 func (e *Engine) handleChallengeFriendRank(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	st := e.loadWorldExt(pid)
 	_ = sess.SendJSON(1302, pkt.Head.PacketID, map[string]any{
 		"status":        "StatusCode_OK",
-		"rankInfo":      []map[string]any{},
+		"rankInfo":      e.buildChallengeFriendRankInfo(pid),
 		"selfChallenge": buildPlayerChallengeCache(pid, st.ChallengeBestTimes),
 	})
 }
+
+// buildChallengeFriendRankInfo 用好友列表与各自最佳用时构造 1302.rankInfo，只收录至少有一条成绩的好友
+// 条目形状与官服约定一致为 ChallengeFriendRankInfo{playerInfo, challenge}，其中 challenge.player_id 与 playerInfo.playerId 相同
+// 好友档案查不到时跳过该好友，不为它新建档案，避免只读回包路径写入新账号
+//
+// buildChallengeFriendRankInfo builds 1302.rankInfo from the friend list and each friend's best times, keeping only friends with at least one result
+// An entry matches the official ChallengeFriendRankInfo{playerInfo, challenge} shape where challenge.player_id equals playerInfo.playerId
+// A friend without a stored profile is skipped rather than created, so this read path never writes new accounts
+func (e *Engine) buildChallengeFriendRankInfo(pid uint32) []map[string]any {
+	out := make([]map[string]any, 0)
+	if e.store == nil || pid == 0 {
+		return out
+	}
+	friends := e.loadSocialExt(pid).Friends
+	ids := make([]uint32, 0, len(friends))
+	for fid := range friends {
+		if fid == 0 || fid == pid {
+			continue
+		}
+		ids = append(ids, fid)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, fid := range ids {
+		bestTimes := e.loadWorldExt(fid).ChallengeBestTimes
+		if !hasChallengeBestTime(bestTimes) {
+			continue
+		}
+		prof, err := e.store.GetPlayer(context.Background(), fid)
+		if err != nil || prof == nil {
+			continue
+		}
+		out = append(out, map[string]any{
+			"playerInfo": e.buildPlayerBrief(prof),
+			"challenge":  buildPlayerChallengeCache(fid, bestTimes),
+		})
+	}
+	return out
+}
+
+// hasChallengeBestTime 报告最佳用时表里是否存在正数成绩
+// 只有星级没有用时的挑战不写入 challenge_infos，因此这类条目不算作有成绩
+//
+// hasChallengeBestTime reports whether the best-time map holds any positive result
+// A challenge with only a star and no time carries no challenge_infos entry, so it does not count as a result here
+func hasChallengeBestTime(bestTimes map[uint32]uint32) bool {
+	for _, useTime := range bestTimes {
+		if useTime > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // buildPlayerChallengeCache 构造 PlayerChallengeCache，challengeInfos 按挑战编号升序且只收录正数最佳用时
 // useTime 保持存档中的毫秒原值，客户端自行除以 1000 显示；没有最佳用时的挑战不写入，让客户端保留自己的占位值
 //

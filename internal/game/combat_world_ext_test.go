@@ -1253,3 +1253,63 @@ func TestWorldExtChallengeStartAckKeepsStateWithoutResult(t *testing.T) {
 	}
 }
 
+// TestWorldExtChallengeFriendRankListsFriendResults 验证 1302.rankInfo 按官服形状带回有成绩的好友
+// 条目为 ChallengeFriendRankInfo{playerInfo, challenge}，本人只在 selfChallenge，无成绩的好友不下发
+//
+// TestWorldExtChallengeFriendRankListsFriendResults verifies 1302.rankInfo carries friends with results in the official shape
+// An entry is ChallengeFriendRankInfo{playerInfo, challenge}, the caller stays in selfChallenge, and a friend without results is omitted
+func TestWorldExtChallengeFriendRankListsFriendResults(t *testing.T) {
+	const (
+		friendWithResults = uint32(20260202)
+		friendNoResults   = uint32(20260303)
+	)
+	env := newWorldExtTestEnv(t)
+	for _, fid := range []uint32{friendWithResults, friendNoResults} {
+		if err := env.st.SavePlayer(context.Background(), &store.PlayerProfile{PlayerID: fid, PlayerName: "example"}); err != nil {
+			t.Fatalf("save friend %d: %v", fid, err)
+		}
+	}
+	env.engine.invMu.Lock()
+	social := env.engine.loadSocialExt(worldExtTestPID)
+	social.Friends[friendWithResults] = true
+	social.Friends[friendNoResults] = true
+	env.engine.saveSocialExt(worldExtTestPID, social)
+	friendExt := env.engine.loadWorldExt(friendWithResults)
+	friendExt.ChallengeBestTimes[1105001] = 32647
+	env.engine.saveWorldExt(friendWithResults, friendExt)
+	env.engine.invMu.Unlock()
+
+	env.engine.handleChallengeFriendRank(env.srv, worldExtRequest(t, env, 1301, map[string]any{}))
+	rsp := worldExtStrictResponse(t, env, 1302)
+	rank, ok := rsp["rankInfo"].([]any)
+	if !ok || len(rank) != 1 {
+		t.Fatalf("1302 rankInfo = %v want one friend with results", rsp["rankInfo"])
+	}
+	entry, ok := rank[0].(map[string]any)
+	if !ok {
+		t.Fatalf("1302 rankInfo entry type: %T", rank[0])
+	}
+	info, ok := entry["playerInfo"].(map[string]any)
+	if !ok || info["playerId"] != float64(friendWithResults) {
+		t.Fatalf("1302 playerInfo = %v want playerId %d", entry["playerInfo"], friendWithResults)
+	}
+	challenge, ok := entry["challenge"].(map[string]any)
+	if !ok {
+		t.Fatalf("1302 challenge missing: %v", entry)
+	}
+	if challenge["player_id"] != float64(friendWithResults) {
+		t.Fatalf("1302 challenge.player_id = %v want %d", challenge["player_id"], friendWithResults)
+	}
+	infos, _ := challenge["challenge_infos"].([]any)
+	if len(infos) != 1 {
+		t.Fatalf("1302 challenge_infos = %v want one entry", challenge["challenge_infos"])
+	}
+	got, ok := infos[0].(map[string]any)
+	if !ok || got["challenge_id"] != float64(1105001) || got["use_time"] != float64(32647) {
+		t.Fatalf("1302 challenge info = %v want 1105001/32647", got)
+	}
+	self, ok := rsp["selfChallenge"].(map[string]any)
+	if !ok || self["player_id"] != float64(worldExtTestPID) {
+		t.Fatalf("1302 selfChallenge = %v want caller %d", rsp["selfChallenge"], worldExtTestPID)
+	}
+}
