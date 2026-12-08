@@ -17,7 +17,7 @@ openfield>
 ```
 
 Enter `help` for an overview, `?` is an alias, and `help <command>` shows help for one command
-If it is still in English after startup, run `language zh-Hans` or `language zh-Hant` to switch the language
+If it is still in English after startup, run `language zh-Hans`, `language zh-Hant`, or `language ja-JP` to switch the language
 
 In line-editing mode, press `Tab` to complete commands, subcommands, and arguments, and `↑` / `↓` to browse the last 128 history entries
 
@@ -38,7 +38,7 @@ In line-editing mode, press `Tab` to complete commands, subcommands, and argumen
 | `photo reset <uid\|all>` | `photoreset` | Reset the photo wall daily upload quota | `photo reset all` |
 | `tps` | `status` | Show TPS, tick time, packet rates, and memory | `tps` |
 | `debug [on\|off]` | none | Toggle full packet logging | `debug on` |
-| `language [zh-Hans\|zh-Hant\|en-US]` | `lang` | Show or switch the console language | `language zh-Hant` |
+| `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `lang` | Show or switch the console language | `language zh-Hant` |
 | `op <uid>` | none | Grant the built-in administrator node | `op 100001` |
 | `deop <uid>` | none | Revoke the built-in administrator node | `deop 100001` |
 | `perm [uid]` | `perms`, `permissions` | List the permission tree or direct grants for one account | `perm 100001` |
@@ -306,6 +306,7 @@ To enable it at startup, use `-debug` or set `log.debug`
 language
 language zh-Hans
 language zh-Hant
+language ja-JP
 language en-US
 lang zh-Hans
 ```
@@ -317,7 +318,7 @@ A successful switch writes back to the configuration file given by `-config` for
 Language switched to zh-Hans and saved to the config file
 ```
 
-`zh-Hans`, `zh-Hant`, and `en-US` are supported
+`zh-Hans`, `zh-Hant`, `ja-JP`, and `en-US` are supported
 An empty or unrecognized configuration value falls back to `en-US`, and the runtime switch takes priority over `console.language`
 
 If write-back fails, the new language stays for this session and a warning is shown:

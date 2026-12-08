@@ -199,11 +199,11 @@ commerce:
 
 | 鍵 | 預設值 | 說明與建議 |
 | --- | --- | --- |
-| `language` | `"en-US"` | 主控台語言，支援 `zh-Hans`、`zh-Hant` 與 `en-US` |
+| `language` | `"en-US"` | 主控台語言，支援 `zh-Hans`、`zh-Hant`、`ja-JP` 與 `en-US` |
 
-`zh-Hans` 輸出簡體中文，`zh-Hant` 輸出繁體中文，`en-US` 輸出英文；空值或無法識別的值會回落到 `en-US`
+`zh-Hans` 輸出簡體中文，`zh-Hant` 輸出繁體中文，`ja-JP` 輸出日文，`en-US` 輸出英文；空值或無法識別的值會回落到 `en-US`
 
-優先順序為：執行期 `language` 指令 > `console.language` > 預設 `en-US`；執行 `language zh-Hans`、`language zh-Hant` 或 `language en-US` 會立即切換，並將值寫回本次啟動使用的設定檔
+優先順序為：執行期 `language` 指令 > `console.language` > 預設 `en-US`；執行 `language zh-Hans`、`language zh-Hant`、`language ja-JP` 或 `language en-US` 會立即切換，並將值寫回本次啟動使用的設定檔
 
 > [!NOTE]
 > 自動寫回只會變更 `console.language`，不會打亂欄位順序、註解或其他鍵<br>

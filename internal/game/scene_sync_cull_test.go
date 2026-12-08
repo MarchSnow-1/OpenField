@@ -335,8 +335,8 @@ func TestSceneSyncCullEmptyBatchOmits1206(t *testing.T) {
 }
 
 func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
-	if len(zhHansMessages) != len(enUSMessages) || len(zhHansMessages) != len(zhHantMessages) {
-		t.Fatalf("message table sizes differ: zh=%d hant=%d en=%d", len(zhHansMessages), len(zhHantMessages), len(enUSMessages))
+	if len(zhHansMessages) != len(enUSMessages) || len(zhHansMessages) != len(zhHantMessages) || len(zhHansMessages) != len(jaJPMessages) {
+		t.Fatalf("message table sizes differ: zh=%d hant=%d ja=%d en=%d", len(zhHansMessages), len(zhHantMessages), len(jaJPMessages), len(enUSMessages))
 	}
 	for key := range zhHansMessages {
 		if _, ok := enUSMessages[key]; !ok {
@@ -344,6 +344,9 @@ func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
 		}
 		if _, ok := zhHantMessages[key]; !ok {
 			t.Fatalf("Traditional Chinese table is missing key %q", key)
+		}
+		if _, ok := jaJPMessages[key]; !ok {
+			t.Fatalf("Japanese table is missing key %q", key)
 		}
 	}
 	zh := sceneSyncMessage(i18n.LangZhHans, "scene_sync_cull_enabled", 5, 80, 30)
@@ -357,6 +360,10 @@ func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
 	hant := sceneSyncMessage(i18n.LangZhHant, "scene_sync_cull_enabled", 5, 80, 30)
 	if hant == "" || !strings.Contains(hant, "距離裁剪已啟用") || strings.Contains(hant, "距离裁剪") || strings.Contains(hant, "distance culling") {
 		t.Fatalf("unexpected Traditional Chinese startup message: %q", hant)
+	}
+	ja := sceneSyncMessage(i18n.LangJaJP, "scene_sync_cull_enabled", 5, 80, 30)
+	if ja == "" || !strings.Contains(ja, "距離カリング有効") || strings.Contains(ja, "距离裁剪") || strings.Contains(ja, "distance culling") {
+		t.Fatalf("unexpected Japanese startup message: %q", ja)
 	}
 }
 

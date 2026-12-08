@@ -229,7 +229,7 @@ To be confirmed: the comment at `server.go:770` mentions a whitelist path on the
 | `photoreset` | None | `photoreset <uid\|all>` | After a preceding `reset`, delegates to `cmdPhoto` | `console.go:202-203` |
 | `tps` | `status` | No parameters | `cmdTPS` → `ServerStats` | `console.go:204-205`, `console.go:351-362` |
 | `debug` | None | `debug [on\|off]`, toggles when no argument is given | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:206-207`, `console.go:330-349` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, writes the value back through its saver after success, and falls back to the `en-US` default when unrecognized | `console.go:208-209`, `console.go:810-835`, `i18n.go:40` |
+| `language` | `lang` | `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `cmdLanguage` → reads and writes `Console.lang`, writes the value back through its saver after success, and falls back to the `en-US` default when unrecognized | `console.go:208-209`, `console.go:824-842`, `i18n.go:48` |
 | `quit` | `exit`, `stop` | No parameters | Returns the quit flag; `Run` calls `onQuit` | `console.go:210-211`, `console.go:111-122` |
 | Unmatched | None | Any other first word | Returns an unknown-command prompt with the quit flag set to false | `console.go:212-213` |
 

@@ -67,7 +67,7 @@ Linux / macOS：
 cp configs/config.example.yaml configs/config.yaml
 ```
 
-コンソールは既定で英語（`en-US`）を使用します。簡体字中国語で出力する場合は `console.language` を `"zh-Hans"` に変更するか起動後に `language zh-Hans` を実行し、繁体字中国語で出力する場合は `"zh-Hant"` に変更するか `language zh-Hant` を実行します（いずれも設定ファイルへ自動的に書き戻されます）
+コンソールは既定で英語（`en-US`）を使用します。簡体字中国語で出力する場合は `console.language` を `"zh-Hans"` に変更するか起動後に `language zh-Hans` を実行し、繁体字中国語で出力する場合は `"zh-Hant"` に変更するか `language zh-Hant` を実行し、日本語で出力する場合は `"ja-JP"` に変更するか `language ja-JP` を実行します（いずれも設定ファイルへ自動的に書き戻されます）
 
 ## 2. 初回起動
 

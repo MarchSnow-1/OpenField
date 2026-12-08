@@ -141,6 +141,17 @@ func TestConsolePermissionNodeNamesLocalized(t *testing.T) {
 	if strings.Contains(out, "授权管理员") || strings.Contains(out, "Authorized administrator") || strings.Contains(out, "/") {
 		t.Fatalf("zh-Hant tree leaked other-language or slash-joined text: %q", out)
 	}
+
+	if out, _ := c.Execute("language ja-JP"); !strings.Contains(out, "ja-JP") {
+		t.Fatalf("switch language: %q", out)
+	}
+	out, quit = c.Execute("perm")
+	if quit || !strings.Contains(out, "権限管理者") || !strings.Contains(out, "チャットミュート") {
+		t.Fatalf("ja-JP tree missing localized names: %q quit=%v", out, quit)
+	}
+	if strings.Contains(out, "授權管理員") || strings.Contains(out, "Authorized administrator") || strings.Contains(out, "/") {
+		t.Fatalf("ja-JP tree leaked other-language or slash-joined text: %q", out)
+	}
 }
 
 // TestConsolePermissionOutputHasNoFormatArtifacts 验证权限输出不出现 fmt 的缺失或多余参数标记

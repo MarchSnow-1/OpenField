@@ -227,9 +227,9 @@ The culling radius approximates the character LODGroup last-stage distance on th
 
 `update_check` has only the switch field; both check endpoints are built into `internal/updatecheck` and are not configurable; an unknown version always prints a prompt regardless of the switch, and a known version with the switch off stays silent
 
-`console.language` accepts `zh-Hans`, `zh-Hant`, and `en-US`, and every console message renders in one of those languages; `zh-Hant` is recognized only in hyphenated form, and other Traditional Chinese spellings fall back to `en-US` as unsupported values
+`console.language` accepts `zh-Hans`, `zh-Hant`, `ja-JP`, and `en-US`, and every console message renders in one of those languages; `zh-Hant` and `ja-JP` are recognized only in hyphenated form, and other Traditional Chinese or Japanese spellings fall back to `en-US` as unsupported values
 
-`main` passes the value to the console through `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` (`cmd/openfield/main.go:164`)
+`main` passes the value to the console through `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` (`cmd/openfield/main.go:165`)
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
@@ -388,14 +388,14 @@ There are no locked objects or lock ordering; no lock protection or atomic repla
 | Empty path and missing file follow the same default configuration | Both branches return `Default()` without an error | `config.go:270-272`, `config.go:273-279` |
 | `CurrentVersion()` does not produce a trailing underscore for an empty `PatchVersion` | The empty-value branch returns `ProgramVersion` directly | `config.go:290-293` |
 | The three code-reward types share the same default values | All three default elements have `ItemID: 101` and `Count: 100` | `config.go:245-247` |
-| A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:286`, `internal/console/i18n.go:40` |
-| A failed write-back does not lose the current session language | `cmdLanguage` calls `lang.set` first and then the saver, so the error affects only the receipt | `internal/console/console.go:578-587` |
+| A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:286`, `internal/console/i18n.go:48` |
+| A failed write-back does not lose the current session language | `cmdLanguage` calls `lang.set` first and then the saver, so the error affects only the receipt | `internal/console/console.go:824-842` |
 | `update_check` is on by default | `UpdateCheckConfig` defaults to `Enabled: true`, and only an explicit `false` calls `Check` with empty URLs to stay silent; an unknown version still prints a prompt | `config.go:257-259`, `cmd/openfield/main.go:124-128` |
 | API failure falls back to the release page | When the built-in API fails, `internal/updatecheck` takes the tag directly from the `Location` path of a 3xx response without requesting the target HTML page; the API and fallback each have a 5-second timeout and write one result log line | `internal/updatecheck/check.go`, `internal/updatecheck/fetch.go` |
 
 ## 7. Associated Tests and Acceptance Commands
 
-The `internal/config/` directory contains `config.go`, `config_save.go`, `messages.go`, and their tests, covering defaults, YAML loading, language write-back, trilingual message keys, and culling validation for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
+The `internal/config/` directory contains `config.go`, `config_save.go`, `messages.go`, and their tests, covering defaults, YAML loading, language write-back, four-language message keys, and culling validation for `server.tables_path`, `console.language`, and `update_check`. Other packages contain test functions that call `config.Load` / `config.Default` directly or read configuration fields
 
 | Test Function | What It Verifies | Command |
 | --- | --- | --- |

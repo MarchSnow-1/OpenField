@@ -229,7 +229,7 @@ MsgID 索引方式
 | `photoreset` | 无 | `photoreset <uid\|all>` | 前置 `reset` 后转 `cmdPhoto` | `console.go:202-203` |
 | `tps` | `status` | 无参数 | `cmdTPS` → `ServerStats` | `console.go:204-205`、`console.go:351-362` |
 | `debug` | 无 | `debug [on\|off]`，无参切换 | `cmdDebug` → `netx.DebugEnabled` / `netx.SetDebug` | `console.go:206-207`、`console.go:330-349` |
-| `language` | `lang` | `language [zh-Hans\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，成功后经 saver 写回配置，未识别时回落到默认 `en-US` | `console.go:208-209`、`console.go:810-835`、`i18n.go:40` |
+| `language` | `lang` | `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `cmdLanguage` → 读写 `Console.lang`，成功后经 saver 写回配置，未识别时回落到默认 `en-US` | `console.go:208-209`、`console.go:824-842`、`i18n.go:48` |
 | `quit` | `exit`、`stop` | 无参数 | 返回退出标志，由 `Run` 调用 `onQuit` | `console.go:210-211`、`console.go:111-122` |
 | 未匹配 | 无 | 任意其他首词 | 返回未知命令提示，退出标志为 false | `console.go:212-213` |
 

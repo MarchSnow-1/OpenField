@@ -480,6 +480,11 @@ func TestCheckLogLanguage(t *testing.T) {
 		t.Errorf("zh-Hant log = %q, want Traditional Chinese only", hant)
 	}
 
+	ja := collectDev("ja-JP")
+	if !strings.Contains(ja, "バージョンが不明") || strings.Contains(ja, "version unknown") {
+		t.Errorf("ja-JP log = %q, want Japanese only", ja)
+	}
+
 	for _, raw := range []string{"", "  ", "bilingual", "both", "dual", "example"} {
 		fallback := collectDev(raw)
 		if !strings.Contains(fallback, "version unknown") || strings.Contains(fallback, "版本未知") {
@@ -516,6 +521,10 @@ func TestCheckNewerVersionLogLanguage(t *testing.T) {
 	if !strings.Contains(hant, "發現新版本") || strings.Contains(hant, "发现新版本") || strings.Contains(hant, "update available") {
 		t.Errorf("zh-Hant newer-version log = %q, want Traditional Chinese only", hant)
 	}
+	ja := collect("ja-JP")
+	if !strings.Contains(ja, "新しいバージョンがあります") || strings.Contains(ja, "发现新版本") || strings.Contains(ja, "update available") {
+		t.Errorf("ja-JP newer-version log = %q, want Japanese only", ja)
+	}
 }
 
 func TestCheckFailureLogsAreLocalized(t *testing.T) {
@@ -536,5 +545,11 @@ func TestCheckFailureLogsAreLocalized(t *testing.T) {
 	updatecheck.Check(context.Background(), api.URL, "", "0.1.4-beta5-gabc1234", "zh-Hant", logf)
 	if len(logs) != 1 || !strings.Contains(logs[0], "檢查略過") || strings.Contains(logs[0], "检查跳过") || strings.Contains(logs[0], "check skipped") {
 		t.Errorf("zh-Hant failure log = %v, want Traditional Chinese only", logs)
+	}
+
+	logs = nil
+	updatecheck.Check(context.Background(), api.URL, "", "0.1.4-beta5-gabc1234", "ja-JP", logf)
+	if len(logs) != 1 || !strings.Contains(logs[0], "チェックをスキップ") || strings.Contains(logs[0], "检查跳过") || strings.Contains(logs[0], "check skipped") {
+		t.Errorf("ja-JP failure log = %v, want Japanese only", logs)
 	}
 }

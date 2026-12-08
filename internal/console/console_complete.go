@@ -56,7 +56,7 @@ var completionCatalog = map[string][]string{
 	"unmute":     {},
 	"tps":        {},
 	"debug":      {"on", "off", "true", "false", "enable", "disable"},
-	"language":   {string(LangZhHans), string(LangZhHant), string(LangEnUS)},
+	"language":   {string(LangZhHans), string(LangZhHant), string(LangJaJP), string(LangEnUS)},
 	"quit":       {},
 }
 

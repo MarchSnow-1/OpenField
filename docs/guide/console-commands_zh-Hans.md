@@ -17,7 +17,7 @@ openfield>
 ```
 
 先输入 `help` 查看总览，`?` 是别名，`help <命令>` 查看单条帮助
-启动后仍是英文时，执行 `language zh-Hans` 或 `language zh-Hant` 切换语言
+启动后仍是英文时，执行 `language zh-Hans`、`language zh-Hant` 或 `language ja-JP` 切换语言
 
 逐行编辑模式下按 `Tab` 补全命令、子命令和参数，`↑` / `↓` 翻看最近 128 条历史
 
@@ -38,7 +38,7 @@ openfield>
 | `photo reset <uid\|all>` | `photoreset` | 重置照片墙每日上传限额 | `photo reset all` |
 | `tps` | `status` | 查看 TPS、tick 耗时、包速率和内存 | `tps` |
 | `debug [on\|off]` | 无 | 开关全量报文日志 | `debug on` |
-| `language [zh-Hans\|zh-Hant\|en-US]` | `lang` | 查看或切换控制台语言 | `language zh-Hant` |
+| `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `lang` | 查看或切换控制台语言 | `language zh-Hant` |
 | `op <uid>` | 无 | 授予内置管理员节点 | `op 100001` |
 | `deop <uid>` | 无 | 撤销内置管理员节点 | `deop 100001` |
 | `perm [uid]` | `perms`、`permissions` | 列出权限树或指定账号的直接授予 | `perm 100001` |
@@ -306,6 +306,7 @@ debug off
 language
 language zh-Hans
 language zh-Hant
+language ja-JP
 language en-US
 lang zh-Hans
 ```
@@ -317,7 +318,7 @@ lang zh-Hans
 语言已切换为 zh-Hans，并已写回配置文件
 ```
 
-支持 `zh-Hans`、`zh-Hant` 和 `en-US`
+支持 `zh-Hans`、`zh-Hant`、`ja-JP` 和 `en-US`
 配置值留空或无法识别时回落到 `en-US`，运行时切换优先于 `console.language`
 
 写回失败时保留本次会话的新语言并给出警告：

@@ -96,10 +96,10 @@ log:
   max_age_days: 14
   compress: true
 
-# 控制台语言：支持 zh-Hans 仅输出简体中文、zh-Hant 仅输出繁体中文与 en-US 仅输出英文
+# 控制台语言：支持 zh-Hans 仅输出简体中文、zh-Hant 仅输出繁体中文、ja-JP 仅输出日文与 en-US 仅输出英文
 # 留空或填入未支持的值时回落到 en-US；运行时 language 命令的优先级高于此项
 #
-# Console language: zh-Hans for Simplified Chinese, zh-Hant for Traditional Chinese, and en-US for English are supported
+# Console language: zh-Hans for Simplified Chinese, zh-Hant for Traditional Chinese, ja-JP for Japanese, and en-US for English are supported
 # An empty or unsupported value falls back to en-US; the runtime language command takes precedence
 console:
   language: "en-US"

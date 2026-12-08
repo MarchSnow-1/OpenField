@@ -67,7 +67,7 @@ Linux / macOS：
 cp configs/config.example.yaml configs/config.yaml
 ```
 
-控制台默认使用英文（`en-US`）；如需简体中文输出，把 `console.language` 改为 `"zh-Hans"`，或在启动后执行 `language zh-Hans`；如需繁体中文输出，改为 `"zh-Hant"` 或执行 `language zh-Hant`（两种切换都会自动写回配置）
+控制台默认使用英文（`en-US`）；如需简体中文输出，把 `console.language` 改为 `"zh-Hans"`，或在启动后执行 `language zh-Hans`；如需繁体中文输出，改为 `"zh-Hant"` 或执行 `language zh-Hant`；如需日文输出，改为 `"ja-JP"` 或执行 `language ja-JP`（每次切换都会自动写回配置）
 
 ## 2. 首次启动
 
