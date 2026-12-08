@@ -56,6 +56,16 @@ log:
 	if cfg.Console.Language != "zh-Hant" {
 		t.Errorf("Console.Language = %q, want zh-Hant", cfg.Console.Language)
 	}
+
+	if err := config.SaveConsoleLanguage(path, "ja-JP"); err != nil {
+		t.Fatalf("SaveConsoleLanguage(ja-JP): %v", err)
+	}
+	if cfg, err = config.Load(path); err != nil {
+		t.Fatalf("Load after ja-JP save: %v", err)
+	}
+	if cfg.Console.Language != "ja-JP" {
+		t.Errorf("Console.Language = %q, want ja-JP", cfg.Console.Language)
+	}
 	if cfg.Server.Region != "example" || cfg.Log.Debug {
 		t.Errorf("existing fields changed: region=%q debug=%t", cfg.Server.Region, cfg.Log.Debug)
 	}

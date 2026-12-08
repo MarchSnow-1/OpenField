@@ -227,7 +227,7 @@
 
 `update_check` 只有开关字段，两个检查地址由 `internal/updatecheck` 包内置且不接受配置；版本未知时无论开关如何都输出提示，关闭且版本已知时保持静默
 
-`console.language` 支持 `zh-Hans`、`zh-Hant` 与 `en-US` 三种取值，控制台任意一条消息只输出其中一种语言；`zh-Hant` 仅按连字符形式解析，其他繁中写法按未支持值回落到 `en-US`
+`console.language` 支持 `zh-Hans`、`zh-Hant`、`ja-JP` 与 `en-US` 四种取值，控制台任意一条消息只输出其中一种语言；`zh-Hant` 与 `ja-JP` 仅按连字符形式解析，其他繁中或日文写法按未支持值回落到 `en-US`
 
 `main` 通过 `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` 把该值传给控制台（`cmd/openfield/main.go:164`）
 
@@ -311,7 +311,7 @@
 | `Server.MemorialMode` | 纪念服判定 | `e.cfg == nil || e.cfg.Server.MemorialMode` 为真时走纪念服分支 | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | 码类奖励不来自客户端配置表（`config.go:41-47` 注释） | `commerceCodeRewards` 按码类型取配置，跳过 `ItemID == 0` 或 `Count <= 0` 的条目，无有效条目时拒绝兑换 | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | 首次进入的全物品补给邮件 | 为 `false` 时不发该邮件 | `internal/game/mail_energy.go:284` |
-| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguageAndPermissions`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:164`、`internal/console/console.go:824-842` |
+| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguageAndPermissions`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:165`、`internal/console/console.go:824-842` |
 | `Permission.BootstrapAdminUIDs` | 启动期预置管理员 | 逐项授予 `permission.RootNodeID`，单项失败只记录日志 | `cmd/openfield/main.go:113-118` |
 | `Gateway.SceneSyncTPS` | 场景同步循环速率 | `<= 0` 取 `5`，`> 60` 钳到 `60` | `internal/game/engine.go:139-145` |
 | `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | 1206 单包裁剪 | 关闭后每次 1206 携带该 tick 全部移动玩家；开启时按半径与单包人数上限裁剪 | `internal/game/engine.go:133-152`、`internal/game/scene.go:611-714` |
@@ -388,14 +388,14 @@ graph TD
 | 空路径与文件缺失走同一默认配置 | 两个分支都返回 `Default()` 且不报错 | `config.go:270-272`、`config.go:273-279` |
 | `CurrentVersion()` 对空 `PatchVersion` 不产生尾部下划线 | 空值分支直接返回 `ProgramVersion` | `config.go:290-293` |
 | 三类码奖励的默认值一致 | 三个默认元素均为 `ItemID: 101`、`Count: 100` | `config.go:245-247` |
-| `console.language` 缺省回落到 `en-US` | `Default()` 显式赋值 `en-US`，空值与未支持的值由 `ResolveLanguage` 回落到同一语言 | `config.go:286`、`internal/console/i18n.go:40` |
-| 写回失败不丢当前会话语言 | `cmdLanguage` 先调用 `lang.set`，再调用 saver；错误只影响回执 | `internal/console/console.go:578-587` |
+| `console.language` 缺省回落到 `en-US` | `Default()` 显式赋值 `en-US`，空值与未支持的值由 `ResolveLanguage` 回落到同一语言 | `config.go:286`、`internal/console/i18n.go:48` |
+| 写回失败不丢当前会话语言 | `cmdLanguage` 先调用 `lang.set`，再调用 saver；错误只影响回执 | `internal/console/console.go:824-842` |
 | `update_check` 缺省开启 | `UpdateCheckConfig` 的默认值为 `Enabled: true`，仅当显式写 `false` 时用空地址调用 `Check` 并保持静默；版本未知时仍输出提示 | `config.go:257-259`、`cmd/openfield/main.go:124-128` |
 | API 失败可回退发布页 | 内置 API 失败时 `internal/updatecheck` 用内置发布页地址从 3xx 响应的 `Location` 路径直接取 tag，不请求目标 HTML 页；API 与回退各自有 5 秒超时，只写一条结果日志 | `internal/updatecheck/check.go`、`internal/updatecheck/fetch.go` |
 
 ## 7. 关联测试与验收命令
 
-`internal/config/` 目录有 `config.go`、`config_save.go`、`messages.go` 与对应测试，覆盖 `server.tables_path`、`console.language`、`update_check` 的默认值、YAML 加载、语言写回、三语文案键集与裁剪校验；其他包中有直接调用 `config.Load` / `config.Default` 或读取配置字段的测试函数
+`internal/config/` 目录有 `config.go`、`config_save.go`、`messages.go` 与对应测试，覆盖 `server.tables_path`、`console.language`、`update_check` 的默认值、YAML 加载、语言写回、四语文案键集与裁剪校验；其他包中有直接调用 `config.Load` / `config.Default` 或读取配置字段的测试函数
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |

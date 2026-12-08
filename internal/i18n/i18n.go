@@ -9,9 +9,9 @@ package i18n
 
 import "strings"
 
-// Language 表示单语输出模式，支持 zh-Hans、zh-Hant 与 en-US 三种
+// Language 表示单语输出模式，支持 zh-Hans、zh-Hant、ja-JP 与 en-US 四种
 //
-// Language represents a single-language output mode, supporting zh-Hans, zh-Hant, and en-US
+// Language represents a single-language output mode, supporting zh-Hans, zh-Hant, ja-JP, and en-US
 type Language string
 
 const (
@@ -23,6 +23,10 @@ const (
 	//
 	// LangZhHant renders Traditional Chinese messages only
 	LangZhHant Language = "zh-Hant"
+	// LangJaJP 只输出日语文案
+	//
+	// LangJaJP renders Japanese messages only
+	LangJaJP Language = "ja-JP"
 	// LangEnUS 只输出英文文案
 	//
 	// LangEnUS renders English messages only
@@ -42,19 +46,22 @@ func ResolveLanguage(raw string) Language {
 		return LangZhHans
 	case "zh-hant":
 		return LangZhHant
+	case "ja-jp":
+		return LangJaJP
 	default:
 		return LangEnUS
 	}
 }
 
 // IsSupportedLanguage 判断归一化后的取值是否为可直接设置的语言模式
-// 别名在解析阶段已被处理，因此这里只接受三种正式取值
+// 别名在解析阶段已被处理，因此这里只接受四种正式取值
 //
 // IsSupportedLanguage reports whether a normalized value is a directly selectable language mode
-// Aliases are handled during resolution, so only the three official values are accepted here
+// Aliases are handled during resolution, so only the four official values are accepted here
 func IsSupportedLanguage(raw string) bool {
 	value := strings.ToLower(strings.TrimSpace(raw))
 	return value == strings.ToLower(string(LangZhHans)) ||
 		value == strings.ToLower(string(LangZhHant)) ||
+		value == strings.ToLower(string(LangJaJP)) ||
 		value == strings.ToLower(string(LangEnUS))
 }

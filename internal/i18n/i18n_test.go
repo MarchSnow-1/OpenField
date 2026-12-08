@@ -1,7 +1,7 @@
-// 本文件验证轻量语言包的解析语义：简体、繁体与英文的正式值与别名，以及空串、空白、未支持值与旧双语别名回落到 en-US
+// 本文件验证轻量语言包的解析语义：简体、繁体、日文与英文的正式值与别名，以及空串、空白、未支持值与旧双语别名回落到 en-US
 // 测试使用 example 通用占位，不依赖任何具体模块的文案表
 //
-// This file verifies the lightweight language package resolution semantics: the official values for Simplified Chinese, Traditional Chinese, and English resolve to their languages, while empty, whitespace, unsupported values, and legacy aliases fall back to en-US
+// This file verifies the lightweight language package resolution semantics: the official values for Simplified Chinese, Traditional Chinese, Japanese, and English resolve to their languages, while empty, whitespace, unsupported values, and legacy aliases fall back to en-US
 // Tests use generic example fixtures and do not depend on any module's message tables
 package i18n_test
 
@@ -30,6 +30,15 @@ func TestResolveLanguage(t *testing.T) {
 		{"tw", i18n.LangEnUS},
 		{"cht", i18n.LangEnUS},
 		{"traditional", i18n.LangEnUS},
+		{"ja-JP", i18n.LangJaJP},
+		{" ja-jp ", i18n.LangJaJP},
+		{"JA-JP", i18n.LangJaJP},
+		{"ja", i18n.LangEnUS},
+		{"jp", i18n.LangEnUS},
+		{"ja_jp", i18n.LangEnUS},
+		{"ja_JP", i18n.LangEnUS},
+		{"japanese", i18n.LangEnUS},
+		{"jpn", i18n.LangEnUS},
 		{"en-US", i18n.LangEnUS},
 		{"EN_us", i18n.LangEnUS},
 		{"english", i18n.LangEnUS},
@@ -48,10 +57,10 @@ func TestResolveLanguage(t *testing.T) {
 }
 
 func TestIsSupportedLanguage(t *testing.T) {
-	if !i18n.IsSupportedLanguage("zh-Hans") || !i18n.IsSupportedLanguage("zh-Hant") || !i18n.IsSupportedLanguage("EN-US") {
+	if !i18n.IsSupportedLanguage("zh-Hans") || !i18n.IsSupportedLanguage("zh-Hant") || !i18n.IsSupportedLanguage("ja-JP") || !i18n.IsSupportedLanguage("EN-US") {
 		t.Error("official language values should be supported")
 	}
-	for _, raw := range []string{"", "bilingual", "both", "dual", "example", "zh-TW", "zh_TW", "zh_hant", "tw", "cht", "traditional"} {
+	for _, raw := range []string{"", "bilingual", "both", "dual", "example", "zh-TW", "zh_TW", "zh_hant", "tw", "cht", "traditional", "ja", "jp", "ja_jp", "ja_JP", "japanese", "jpn"} {
 		if i18n.IsSupportedLanguage(raw) {
 			t.Errorf("IsSupportedLanguage(%q) = true, want false", raw)
 		}

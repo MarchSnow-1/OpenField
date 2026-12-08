@@ -290,7 +290,7 @@ func (c *Console) cmdHelp(args []string) string {
 
 		case "language", "lang":
 			return strings.Join([]string{
-				c.t("help_language_usage"), c.t("help_language_values"), c.t("help_language_en"),
+				c.t("help_language_usage"), c.t("help_language_values"), c.t("help_language_hant"), c.t("help_language_ja"), c.t("help_language_en"),
 				c.t("help_language_save"), c.t("help_language_priority"),
 			}, "\n")
 

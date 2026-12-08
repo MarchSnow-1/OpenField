@@ -1,8 +1,8 @@
 // 本文件是控制台全部繁体中文（台湾用语）文案的唯一来源
-// 键集与 zhHansMessages、enUSMessages 完全一致，占位符顺序也相同
+// 键集与 zhHansMessages、jaJPMessages、enUSMessages 完全一致，占位符顺序也相同
 //
 // This file is the single source of all Traditional Chinese (Taiwan terminology) console messages
-// Its key set and placeholder order match zhHansMessages and enUSMessages exactly
+// Its key set and placeholder order match zhHansMessages, jaJPMessages, and enUSMessages exactly
 package console
 
 var zhHantMessages = map[string]string{
@@ -10,12 +10,12 @@ var zhHantMessages = map[string]string{
 	"shutdown":        `正在關閉 OpenField 伺服器`,
 	"unknown_command": `未知指令 %q，輸入 'help' 查看用法`,
 
-	"language_usage":          `用法: language [zh-Hans|zh-Hant|en-US]`,
+	"language_usage":          `用法: language [zh-Hans|zh-Hant|ja-JP|en-US]`,
 	"language_current":        `目前語言: %s`,
 	"language_switched":       `語言已切換為 %s`,
 	"language_switched_saved": `語言已切換為 %s，並已寫回設定檔`,
 	"language_save_failed":    `語言已切換為 %s，但寫回設定檔失敗: %v；目前工作階段繼續使用新語言`,
-	"language_invalid":        `不支援的語言 %q，可用值為 zh-Hans、zh-Hant 或 en-US`,
+	"language_invalid":        `不支援的語言 %q，可用值為 zh-Hans、zh-Hant、ja-JP 或 en-US`,
 
 	"help_title":           `OpenField 主控台指令:`,
 	"help_help":            `  help [cmd]                               查看全部指令或詳細參數與合法值清單（如 help give / help tp）`,
@@ -29,7 +29,7 @@ var zhHantMessages = map[string]string{
 	"help_photo":           `  photo reset <uid|all>                    重設照片牆每日上傳額度（all 為全伺服器，簡寫 photoreset）`,
 	"help_tps":             `  tps                                      查看即時同步 TPS、tick 耗時、封包速率與記憶體用量（別名 status）`,
 	"help_debug":           `  debug [on|off]                           即時開關完整封包偵錯記錄（顯示全部收發封包）`,
-	"help_language":        `  language [zh-Hans|zh-Hant|en-US]         查看或切換主控台語言，執行期設定優先於設定檔`,
+	"help_language":        `  language [zh-Hans|zh-Hant|ja-JP|en-US]   查看或切換主控台語言，執行期設定優先於設定檔`,
 	"help_quit":            `  quit                                     正常關閉伺服器`,
 	"help_unknown":         `沒有 %q 的說明條目，輸入 'help' 查看全部指令`,
 
@@ -88,9 +88,10 @@ var zhHantMessages = map[string]string{
 	"help_quit_usage": `用法: quit   （別名: exit, stop）`,
 	"help_quit_desc":  `  正常關閉 OpenField 伺服器並釋放連接埠與資料庫連線`,
 
-	"help_language_usage":    `用法: language [zh-Hans|zh-Hant|en-US]`,
+	"help_language_usage":    `用法: language [zh-Hans|zh-Hant|ja-JP|en-US]`,
 	"help_language_values":   `  zh-Hans    : 僅輸出簡體中文文案`,
 	"help_language_hant":     `  zh-Hant    : 僅輸出繁體中文文案`,
+	"help_language_ja":       `  ja-JP      : 僅輸出日語文案`,
 	"help_language_en":       `  en-US      : 僅輸出英文文案`,
 	"help_language_save":     `  切換語言時同時寫回目前設定檔的 console.language，下次啟動沿用最近一次成功寫入的取值`,
 	"help_language_priority": `  查看目前語言時不填參數；執行期設定的優先順序高於 console.language 設定項，未設定或未識別時回落到 en-US`,

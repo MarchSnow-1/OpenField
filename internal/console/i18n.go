@@ -1,11 +1,11 @@
 // 本文件为控制台命令提供单语查表与语言选择能力
-// 每条文案在简体中文、繁体中文与英文表中共用同一个键，三侧键集由单测断言完全一致
-// 输出语言支持 zh-Hans、zh-Hant 与 en-US，未识别的取值回落到 en-US
+// 每条文案在简体中文、繁体中文、日文与英文表中共用同一个键，四侧键集由单测断言完全一致
+// 输出语言支持 zh-Hans、zh-Hant、ja-JP 与 en-US，未识别的取值回落到 en-US
 // 运行时 language 命令的设置优先于启动时传入的配置值
 //
 // This file provides single-language message lookup and language selection for console commands
-// Every message shares one key in the Simplified Chinese, Traditional Chinese, and English maps, and tests assert that all key sets match exactly
-// Output languages are zh-Hans, zh-Hant, and en-US, and unrecognized values fall back to en-US
+// Every message shares one key in the Simplified Chinese, Traditional Chinese, Japanese, and English maps, and tests assert that all key sets match exactly
+// Output languages are zh-Hans, zh-Hant, ja-JP, and en-US, and unrecognized values fall back to en-US
 // A value set by the runtime language command takes precedence over the value passed in at startup
 package console
 
@@ -30,6 +30,10 @@ const (
 	//
 	// LangZhHant renders Traditional Chinese messages only
 	LangZhHant = i18n.LangZhHant
+	// LangJaJP 只输出日语文案
+	//
+	// LangJaJP renders Japanese messages only
+	LangJaJP = i18n.LangJaJP
 	// LangEnUS 只输出英文文案
 	//
 	// LangEnUS renders English messages only
@@ -46,10 +50,10 @@ func ResolveLanguage(raw string) Language {
 }
 
 // IsSupportedLanguage 判断归一化后的取值是否为可直接设置的语言模式
-// 别名在解析阶段已被处理，因此这里只接受三种正式取值
+// 别名在解析阶段已被处理，因此这里只接受四种正式取值
 //
 // IsSupportedLanguage reports whether a normalized value is a directly selectable language mode
-// Aliases are handled during resolution, so only the three official values are accepted here
+// Aliases are handled during resolution, so only the four official values are accepted here
 func IsSupportedLanguage(raw string) bool {
 	return i18n.IsSupportedLanguage(raw)
 }
@@ -72,6 +76,10 @@ func render(lang Language, key string, args ...any) string {
 	case LangZhHant:
 		if hant, ok := zhHantMessages[key]; ok {
 			return fmt.Sprintf(hant, args...)
+		}
+	case LangJaJP:
+		if ja, ok := jaJPMessages[key]; ok {
+			return fmt.Sprintf(ja, args...)
 		}
 	default:
 		if hasZh {
@@ -109,12 +117,12 @@ var zhHansMessages = map[string]string{
 	"shutdown":        `正在关闭 OpenField 服务端`,
 	"unknown_command": `未知命令 %q，输入 'help' 查看用法`,
 
-	"language_usage":          `用法: language [zh-Hans|zh-Hant|en-US]`,
+	"language_usage":          `用法: language [zh-Hans|zh-Hant|ja-JP|en-US]`,
 	"language_current":        `当前语言: %s`,
 	"language_switched":       `语言已切换为 %s`,
 	"language_switched_saved": `语言已切换为 %s，并已写回配置文件`,
 	"language_save_failed":    `语言已切换为 %s，但写回配置文件失败: %v；当前会话继续使用新语言`,
-	"language_invalid":        `不支持的语言 %q，可用值为 zh-Hans、zh-Hant 或 en-US`,
+	"language_invalid":        `不支持的语言 %q，可用值为 zh-Hans、zh-Hant、ja-JP 或 en-US`,
 
 	"help_title":           `OpenField 控制台命令:`,
 	"help_help":            `  help [cmd]                               查看全部命令或详细参数与合法值列表（如 help give / help tp）`,
@@ -128,7 +136,7 @@ var zhHansMessages = map[string]string{
 	"help_photo":           `  photo reset <uid|all>                    重置照片墙每日上传限额（all 为全服，简写 photoreset）`,
 	"help_tps":             `  tps                                      查看实时同步 TPS、tick 耗时、包速率与内存占用（别名 status）`,
 	"help_debug":           `  debug [on|off]                           实时开关全量报文调试日志（显示全部收发报文）`,
-	"help_language":        `  language [zh-Hans|zh-Hant|en-US]        查看或切换控制台语言，运行时设置优先于配置文件`,
+	"help_language":        `  language [zh-Hans|zh-Hant|ja-JP|en-US]  查看或切换控制台语言，运行时设置优先于配置文件`,
 	"help_quit":            `  quit                                     优雅关闭服务端`,
 	"help_unknown":         `没有 %q 的帮助条目，输入 'help' 查看全部命令`,
 
@@ -187,9 +195,10 @@ var zhHansMessages = map[string]string{
 	"help_quit_usage": `用法: quit   （别名: exit, stop）`,
 	"help_quit_desc":  `  优雅关闭 OpenField 服务端并释放端口与数据库连接`,
 
-	"help_language_usage":    `用法: language [zh-Hans|zh-Hant|en-US]`,
+	"help_language_usage":    `用法: language [zh-Hans|zh-Hant|ja-JP|en-US]`,
 	"help_language_values":   `  zh-Hans    : 仅输出简体中文文案`,
 	"help_language_hant":     `  zh-Hant    : 仅输出繁体中文文案`,
+	"help_language_ja":       `  ja-JP      : 仅输出日语文案`,
 	"help_language_en":       `  en-US      : 仅输出英文文案`,
 	"help_language_save":     `  切换语言时同时写回当前配置文件的 console.language，下次启动沿用最近一次成功写入的取值`,
 	"help_language_priority": `  查看当前语言时不填写参数；运行时设置的优先级高于 console.language 配置项，未配置或未识别时回落到 en-US`,
@@ -349,20 +358,20 @@ var zhHansMessages = map[string]string{
 	"help_unmute":             `  unmute <uid>                            解除玩家的禁言`,
 }
 
-// enUSMessages 是控制台全部英文文案的唯一来源，键集与 zhHansMessages、zhHantMessages 完全一致
+// enUSMessages 是控制台全部英文文案的唯一来源，键集与 zhHansMessages、zhHantMessages、jaJPMessages 完全一致
 //
-// enUSMessages is the single source of all English console messages, with a key set identical to zhHansMessages and zhHantMessages
+// enUSMessages is the single source of all English console messages, with a key set identical to zhHansMessages, zhHantMessages, and jaJPMessages
 var enUSMessages = map[string]string{
 	"console_ready":   `[console] Interactive console ready. Type 'help' to list available commands.`,
 	"shutdown":        `Shutting down OpenField server...`,
 	"unknown_command": `Unknown command %q. Type 'help' for usage.`,
 
-	"language_usage":          `Usage: language [zh-Hans|zh-Hant|en-US]`,
+	"language_usage":          `Usage: language [zh-Hans|zh-Hant|ja-JP|en-US]`,
 	"language_current":        `Current language: %s`,
 	"language_switched":       `Language switched to %s`,
 	"language_switched_saved": `Language switched to %s and saved to the config file`,
 	"language_save_failed":    `Language switched to %s, but saving to the config file failed: %v; this session keeps the new language`,
-	"language_invalid":        `Unsupported language %q, use zh-Hans, zh-Hant, or en-US`,
+	"language_invalid":        `Unsupported language %q, use zh-Hans, zh-Hant, ja-JP, or en-US`,
 
 	"help_title":           `OpenField Console Commands:`,
 	"help_help":            `  help [cmd]                               Show all commands or detailed help for one command`,
@@ -376,7 +385,7 @@ var enUSMessages = map[string]string{
 	"help_photo":           `  photo reset <uid|all>                    Reset the photo wall daily upload quota (all = every player; alias: photoreset)`,
 	"help_tps":             `  tps                                      Show live sync TPS, tick time, packet rates, and memory usage (alias: status)`,
 	"help_debug":           `  debug [on|off]                           Toggle full packet logging (shows all inbound/outbound packets)`,
-	"help_language":        `  language [zh-Hans|zh-Hant|en-US]        Show or switch console language, runtime value overrides config file`,
+	"help_language":        `  language [zh-Hans|zh-Hant|ja-JP|en-US]  Show or switch console language, runtime value overrides config file`,
 	"help_quit":            `  quit                                     Gracefully shut down the server`,
 	"help_unknown":         `No help entry for %q. Type 'help' to see all commands.`,
 
@@ -435,9 +444,10 @@ var enUSMessages = map[string]string{
 	"help_quit_usage": `Usage: quit   (alias: exit, stop)`,
 	"help_quit_desc":  `  Gracefully shut down the OpenField server and release ports and database connections`,
 
-	"help_language_usage":    `Usage: language [zh-Hans|zh-Hant|en-US]`,
+	"help_language_usage":    `Usage: language [zh-Hans|zh-Hant|ja-JP|en-US]`,
 	"help_language_values":   `  zh-Hans    : Render Simplified Chinese messages only`,
 	"help_language_hant":     `  zh-Hant    : Render Traditional Chinese messages only`,
+	"help_language_ja":       `  ja-JP      : Render Japanese messages only`,
 	"help_language_en":       `  en-US      : Render English messages only`,
 	"help_language_save":     `  A switch also writes console.language back to the active config file, and the next start uses the last value that was saved successfully`,
 	"help_language_priority": `  Leave the argument out to show the current language; the runtime value overrides console.language, and an unset or unknown value falls back to en-US`,

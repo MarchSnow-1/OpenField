@@ -39,7 +39,7 @@ History lives only in memory, is not written to disk at process exit, and does n
 | `photoreset` | None | `photoreset <uid\|all>` | Prepends `reset` and delegates to `cmdPhoto` | `console.go:158-159` |
 | `tps` | `status` | No parameters | Prints sync TPS, tick time, packet rates, and runtime metrics | `console.go:313-324` |
 | `debug` | None | `debug [on\|off]` | Toggles full packet logging when no argument is given | `console.go:292-311` |
-| `language` | `lang` | `language [zh-Hans\|zh-Hant\|en-US]` | Shows or switches the console language, with the runtime value over the configuration | `console.go:824-842` |
+| `language` | `lang` | `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | Shows or switches the console language, with the runtime value over the configuration | `console.go:824-842` |
 | `quit` | `exit`, `stop` | No parameters | Returns the quit flag, and `Run` calls `onQuit` | `console.go:166-167` |
 
 ### 3.1 `give` typed forms

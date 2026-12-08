@@ -67,7 +67,7 @@ Linux / macOS：
 cp configs/config.example.yaml configs/config.yaml
 ```
 
-主控台預設使用英文（`en-US`）。若需要簡體中文輸出，將 `console.language` 設為 `"zh-Hans"`；若需要繁體中文輸出，設為 `"zh-Hant"`；也可在啟動後執行 `language zh-Hans` 或 `language zh-Hant`，切換結果會寫回設定檔
+主控台預設使用英文（`en-US`）。若需要簡體中文輸出，將 `console.language` 設為 `"zh-Hans"`；若需要繁體中文輸出，設為 `"zh-Hant"`；若需要日文輸出，設為 `"ja-JP"`；也可在啟動後執行 `language zh-Hans`、`language zh-Hant` 或 `language ja-JP`，切換結果會寫回設定檔
 
 ## 2. 第一次啟動
 

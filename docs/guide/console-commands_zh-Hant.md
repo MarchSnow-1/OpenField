@@ -17,7 +17,7 @@ openfield>
 ```
 
 輸入 `help` 查看總覽，`?` 是別名，`help <command>` 可顯示單一指令說明
-若啟動後仍為英文，執行 `language zh-Hant` 切換為繁體中文（或執行 `language zh-Hans` 切換為簡體中文）
+若啟動後仍為英文，執行 `language zh-Hant` 切換為繁體中文（或執行 `language zh-Hans` 切換為簡體中文，`language ja-JP` 切換為日文）
 
 在行編輯模式下，按 `Tab` 可補全指令、子指令與參數，按 `↑` / `↓` 可瀏覽最近 128 筆歷史紀錄
 
@@ -38,7 +38,7 @@ openfield>
 | `photo reset <uid\|all>` | `photoreset` | 重設照片牆每日上傳額度 | `photo reset all` |
 | `tps` | `status` | 顯示 TPS、tick 耗時、封包速率與記憶體 | `tps` |
 | `debug [on\|off]` | 無 | 開關完整封包記錄 | `debug on` |
-| `language [zh-Hans\|zh-Hant\|en-US]` | `lang` | 查看或切換主控台語言 | `language zh-Hant` |
+| `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `lang` | 查看或切換主控台語言 | `language zh-Hant` |
 | `op <uid>` | 無 | 授予內建管理員節點 | `op 100001` |
 | `deop <uid>` | 無 | 撤銷內建管理員節點 | `deop 100001` |
 | `perm [uid]` | `perms`、`permissions` | 列出權限樹或單一帳號的直接授予 | `perm 100001` |
@@ -306,6 +306,7 @@ debug off
 language
 language zh-Hans
 language zh-Hant
+language ja-JP
 language en-US
 lang zh-Hant
 ```
@@ -317,7 +318,7 @@ lang zh-Hant
 Language switched to zh-Hant and saved to the config file
 ```
 
-支援 `zh-Hans`、`zh-Hant` 與 `en-US`
+支援 `zh-Hans`、`zh-Hant`、`ja-JP` 與 `en-US`
 設定值為空或無法識別時回落到 `en-US`，執行期切換優先於 `console.language`
 
 若寫回失敗，新語言仍會保留於本次工作階段，並顯示警告：

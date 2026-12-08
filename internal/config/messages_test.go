@@ -1,6 +1,6 @@
-// 本文件验证配置错误文案的简繁中文与英文键集一致，并覆盖简繁中文的非法半径提示
+// 本文件验证配置错误文案的简繁中文、日文与英文键集一致，并覆盖各支持语言的非法半径提示
 //
-// This file verifies the Simplified Chinese, Traditional Chinese, and English configuration-message tables share identical keys and covers the invalid-radius message in both Chinese variants
+// This file verifies the Simplified Chinese, Traditional Chinese, Japanese, and English configuration-message tables share identical keys and covers the invalid-radius message in every supported language
 package config
 
 import (
@@ -11,8 +11,8 @@ import (
 )
 
 func TestConfigMessagesBilingualKeys(t *testing.T) {
-	if len(zhHansMessages) != len(enUSMessages) || len(zhHansMessages) != len(zhHantMessages) {
-		t.Fatalf("message table sizes differ: zh=%d hant=%d en=%d", len(zhHansMessages), len(zhHantMessages), len(enUSMessages))
+	if len(zhHansMessages) != len(enUSMessages) || len(zhHansMessages) != len(zhHantMessages) || len(zhHansMessages) != len(jaJPMessages) {
+		t.Fatalf("message table sizes differ: zh=%d hant=%d ja=%d en=%d", len(zhHansMessages), len(zhHantMessages), len(jaJPMessages), len(enUSMessages))
 	}
 	for key := range zhHansMessages {
 		if _, ok := enUSMessages[key]; !ok {
@@ -20,6 +20,9 @@ func TestConfigMessagesBilingualKeys(t *testing.T) {
 		}
 		if _, ok := zhHantMessages[key]; !ok {
 			t.Fatalf("Traditional Chinese table is missing key %q", key)
+		}
+		if _, ok := jaJPMessages[key]; !ok {
+			t.Fatalf("Japanese table is missing key %q", key)
 		}
 	}
 }
@@ -37,5 +40,11 @@ func TestConfigValidationUsesConsoleLanguage(t *testing.T) {
 	err = cfg.Validate()
 	if err == nil || !strings.Contains(err.Error(), "必須為正數") {
 		t.Fatalf("Validate error = %v, want Traditional Chinese radius message", err)
+	}
+
+	cfg.Console.Language = string(i18n.LangJaJP)
+	err = cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "正の値である必要があります") {
+		t.Fatalf("Validate error = %v, want Japanese radius message", err)
 	}
 }

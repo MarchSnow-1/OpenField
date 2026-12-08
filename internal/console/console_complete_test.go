@@ -164,13 +164,13 @@ func TestCompletionLanguageCommandAndValues(t *testing.T) {
 	}
 
 	values := CompleteAt("language ", 9)
-	for _, want := range []string{string(LangZhHans), string(LangZhHant), string(LangEnUS)} {
+	for _, want := range []string{string(LangZhHans), string(LangZhHant), string(LangJaJP), string(LangEnUS)} {
 		if !containsValue(values.Matches, want) {
 			t.Errorf("language completion missing %q: %v", want, values.Matches)
 		}
 	}
-	if len(values.Matches) != 3 {
-		t.Fatalf("language candidates = %v, want exactly zh-Hans, zh-Hant, and en-US", values.Matches)
+	if len(values.Matches) != 4 {
+		t.Fatalf("language candidates = %v, want exactly zh-Hans, zh-Hant, ja-JP, and en-US", values.Matches)
 	}
 
 	for _, tc := range []struct {
@@ -181,6 +181,7 @@ func TestCompletionLanguageCommandAndValues(t *testing.T) {
 		{"language en", 11, []string{string(LangEnUS)}},
 		{"language zh", 11, []string{string(LangZhHans), string(LangZhHant)}},
 		{"language zh-Hant", 16, []string{string(LangZhHant)}},
+		{"language ja", 11, []string{string(LangJaJP)}},
 		{"lang en", 7, []string{string(LangEnUS)}},
 	} {
 		comp := CompleteAt(tc.line, tc.caret)
