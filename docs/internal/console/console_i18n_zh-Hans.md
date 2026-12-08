@@ -16,23 +16,24 @@
 
 | 事实 | 源码依据 |
 | --- | --- |
-| 中文文案表 `zhHansMessages` 与英文文案表 `enUSMessages` 各有 218 条 | `internal/console/i18n.go:99`、`internal/console/i18n.go:346` |
-| 两张表共用同一套键名，缺失键在单测中报错 | `internal/console/i18n_internal_test.go:22` |
-| 中英条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:16`、`internal/console/console_language_test.go:123` |
+| 简体中文表 `zhHansMessages`、繁体中文表 `zhHantMessages` 与英文文案表 `enUSMessages` 各有 219 条 | `internal/console/i18n.go:107`、`internal/console/i18n_zh_hant.go:8`、`internal/console/i18n.go:355` |
+| 三张表共用同一套键名，缺失键在单测中报错 | `internal/console/i18n_internal_test.go:23` |
+| 三语条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:17`、`internal/console/console_language_test.go:123` |
 | `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:102`、`internal/console/i18n.go:60` |
 | 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总、权限与禁言回执及节点名均来自查表 | `internal/console/console.go:108`、`internal/console/console.go:210-920`、`internal/console/console_permission.go:197-207`、`internal/console/console_moderation.go:21-67` |
-| 语言写回成功与失败分别使用独立键，两键在两张表中保持相同占位符 | `internal/console/i18n.go:107-108`、`internal/console/i18n.go:331-332` |
+| 语言写回成功与失败分别使用独立键，两键在三张表中保持相同占位符 | `internal/console/i18n.go:115-116`、`internal/console/i18n.go:363-364` |
 
-新增或删除文案时必须同时修改两张表，并保持键名与占位符一致
+新增或删除文案时必须同时修改三张表，并保持键名与占位符一致
 
 ## 3. 语言与优先级
 
 | 语言 | 取值 | 输出 |
 | --- | --- | --- |
-| 中文 | `zh-Hans` | 仅中文条目 |
+| 简体中文 | `zh-Hans` | 仅简体中文条目 |
+| 繁体中文 | `zh-Hant` | 仅繁体中文条目 |
 | 英文 | `en-US` | 仅英文条目 |
 
-`ResolveLanguage` 接受大小写不敏感的别名，常见缩写按对应语言处理，空串与未支持的值回落到 `en-US`（`internal/console/i18n.go:40`）
+`ResolveLanguage` 接受大小写不敏感的正式值，`zh-Hant` 仅按连字符形式解析；`zh-TW`、`zh_TW`、`tw`、`cht` 等旧别名不再支持，与空串及其他未支持值一同回落到 `en-US`（`internal/console/i18n.go:40`）
 
 `bilingual`、`both`、`dual` 现在都属于未支持值，由 `ResolveLanguage` 回落到 `en-US`
 
@@ -55,7 +56,8 @@
 | 形式 | 行为 |
 | --- | --- |
 | `language` | 输出用法提示与当前语言 |
-| `language zh-Hans` | 切换到仅中文输出，并尝试写回配置文件 |
+| `language zh-Hans` | 切换到仅简体中文输出，并尝试写回配置文件 |
+| `language zh-Hant` | 切换到仅繁体中文输出，并尝试写回配置文件 |
 | `language en-US` | 切换到仅英文输出，并尝试写回配置文件 |
 | `language <其他>` | 返回未支持提示并保持当前语言不变，不调用写回回调 |
 
@@ -63,25 +65,25 @@
 
 `help language` 给出取值、写回与优先级说明，根帮助列表同步加入该命令（`internal/console/console.go:270-287`）
 
-补全候选复用同一组语言常量：首词包含 `language` 与 `lang`，参数位置给出 `zh-Hans`/`en-US`（`internal/console/console_complete.go:35`、`internal/console/console_complete.go:53`）
+补全候选复用同一组语言常量：首词包含 `language` 与 `lang`，参数位置给出 `zh-Hans`/`zh-Hant`/`en-US`（`internal/console/console_complete.go:35`、`internal/console/console_complete.go:59`）
 
 `cmdLanguage` 先归一化并更新内存语言，再读取可选 saver；saver 为 nil 时保留原有切换回执，便于不读配置的调用方继续使用
 
-saver 返回错误时不清空刚切换的语言，`language_save_failed` 文案带出新语言与原始错误，命令返回 `quit=false` 且控制台继续读取输入（`internal/console/console.go:795-813`）
+saver 返回错误时不清空刚切换的语言，`language_save_failed` 文案带出新语言与原始错误，命令返回 `quit=false` 且控制台继续读取输入（`internal/console/console.go:824-842`）
 
 ## 5. 关联测试与验收命令
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
-| `TestI18nMessageKeysAligned` | 中英键集、非空条目与占位符序列一致 | `go test ./internal/console -run TestI18nMessageKeysAligned -count=1` |
-| `TestConfiguredLanguageSelectsOutput` | 两种初始取值下同一命令的输出语言 | `go test ./internal/console -run TestConfiguredLanguageSelectsOutput -count=1` |
+| `TestI18nMessageKeysAligned` | 简繁中文与英文键集、非空条目与占位符序列一致 | `go test ./internal/console -run TestI18nMessageKeysAligned -count=1` |
+| `TestConfiguredLanguageSelectsOutput` | 各支持初始取值下同一命令的输出语言 | `go test ./internal/console -run TestConfiguredLanguageSelectsOutput -count=1` |
 | `TestRuntimeLanguageOverridesConfiguredValue` | 运行时命令覆盖配置初始值 | `go test ./internal/console -run TestRuntimeLanguageOverridesConfiguredValue -count=1` |
 | `TestLanguageSwitchInvokesSaverWithNormalizedValue` | saver 收到归一化语言并返回写回成功回执 | `go test ./internal/console -run TestLanguageSwitchInvokesSaverWithNormalizedValue -count=1` |
 | `TestLanguageSaveFailureKeepsSessionLanguage` | 写回失败后内存语言已切换且警告含原因 | `go test ./internal/console -run TestLanguageSaveFailureKeepsSessionLanguage -count=1` |
 | `TestLanguageSwitchAppliesToEveryCommandFamily` | 切换后各命令族输出语言一致 | `go test ./internal/console -run TestLanguageSwitchAppliesToEveryCommandFamily -count=1` |
 | `TestEmptyAndUnsupportedLanguageFallback` | 空值与未支持取值的安全回落 | `go test ./internal/console -run TestEmptyAndUnsupportedLanguageFallback -count=1` |
 | `TestResolveLanguageFallback` | `bilingual` 等取值回落到 `en-US` | `go test ./internal/console -run TestResolveLanguageFallback -count=1` |
-| `TestConsoleGiveCharRendersOneLanguage` | `give char` 在两种语言下只输出对应语言 | `go test ./internal/console -run TestConsoleGiveCharRendersOneLanguage -count=1` |
+| `TestConsoleGiveCharRendersOneLanguage` | `give char` 在各支持语言下只输出对应语言 | `go test ./internal/console -run TestConsoleGiveCharRendersOneLanguage -count=1` |
 | `TestCompletionLanguageCommandAndValues` | `language`/`lang` 命令名与语言参数补全 | `go test ./internal/console -run TestCompletionLanguageCommandAndValues -count=1` |
 | `TestScenesOutputFollowsLanguage` | `ls scene` 标题、列头与空结果跟随当前语言 | `go test ./internal/console -run TestScenesOutputFollowsLanguage -count=1` |
 | `TestSaveConsoleLanguagePreservesExistingDocument` | 写回保留注释、其他字段与顶层顺序 | `go test ./internal/config -run TestSaveConsoleLanguagePreservesExistingDocument -count=1` |

@@ -1,5 +1,7 @@
 # OpenField Documentation Hub
 
+[English](README_en-US.md) | [简体中文](README_zh-Hans.md) | [繁體中文](README_zh-Hant.md)
+
 > Source files: Repository documentation index (covering `cmd/`, `pkg/`, `protocoldata/`, `internal/`)
 > Baseline commit: `b1de720`
 > Last verified: 2026-12-07

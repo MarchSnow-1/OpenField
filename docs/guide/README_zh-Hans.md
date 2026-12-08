@@ -1,5 +1,7 @@
 # OpenField 使用文档
 
+[English](README_en-US.md) | [简体中文](README_zh-Hans.md) | [繁體中文](README_zh-Hant.md) | [日本語](README_ja-JP.md)
+
 本文档目录按顺序覆盖搭服、配置、客户端接入、控制台维护与常见排错
 
 如需查看代码结构、协议表与测试验收说明，请前往 [开发文档总索引](../README_zh-Hans.md)

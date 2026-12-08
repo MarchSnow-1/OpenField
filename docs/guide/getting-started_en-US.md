@@ -67,7 +67,7 @@ Linux / macOS:
 cp configs/config.example.yaml configs/config.yaml
 ```
 
-The console uses English (`en-US`) by default. For Chinese output, set `console.language` to `"zh-Hans"` or run `language zh-Hans` after startup, which writes the change back to the configuration
+The console uses English (`en-US`) by default. For Simplified Chinese output, set `console.language` to `"zh-Hans"` or run `language zh-Hans` after startup; for Traditional Chinese output, use `"zh-Hant"` or run `language zh-Hant`. Either switch writes the change back to the configuration
 
 ## 2. First Launch
 

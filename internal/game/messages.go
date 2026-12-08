@@ -1,7 +1,7 @@
-// 本文件维护场景同步启动提示的中英文文案，按语言分成两张键集一致的表
-// 启动提示只描述当前生效的 TPS、裁剪开关、半径与单包人数上限，日志行内不混排中英文
+// 本文件维护场景同步启动提示的简体中文、繁体中文与英文文案，按语言分成三张键集一致的表
+// 启动提示只描述当前生效的 TPS、裁剪开关、半径与单包人数上限，日志行内不混排不同语言
 //
-// This file keeps Chinese and English scene-sync startup messages in two tables with identical keys
+// This file keeps Simplified Chinese, Traditional Chinese, and English scene-sync startup messages in three tables with identical keys
 // The startup line describes the effective TPS, culling switch, radius, and per-packet peer cap without mixing languages in one line
 package game
 
@@ -21,13 +21,23 @@ var enUSMessages = map[string]string{
 	"scene_sync_cull_disabled": `[game] scene sync: %d TPS, distance culling disabled (every mover per 1206)`,
 }
 
+var zhHantMessages = map[string]string{
+	"scene_sync_cull_enabled":  `[game] 場景同步：%d TPS，距離裁剪已啟用（半徑 %d 公尺，單一 1206 最多 %d 人）`,
+	"scene_sync_cull_disabled": `[game] 場景同步：%d TPS，距離裁剪已關閉（單一 1206 攜帶該 tick 全部移動玩家）`,
+}
+
 // sceneSyncMessage 按语言渲染一条场景同步启动提示，另一侧不参与输出
 //
 // sceneSyncMessage renders one scene-sync startup message for the requested language, ignoring the other side
 func sceneSyncMessage(lang i18n.Language, key string, args ...any) string {
-	table := zhHansMessages
-	if lang == i18n.LangEnUS {
+	var table map[string]string
+	switch lang {
+	case i18n.LangEnUS:
 		table = enUSMessages
+	case i18n.LangZhHant:
+		table = zhHantMessages
+	default:
+		table = zhHansMessages
 	}
 	if format, ok := table[key]; ok {
 		return fmt.Sprintf(format, args...)

@@ -80,10 +80,10 @@ func NewWithLanguage(target Target, rawLanguage string) *Console {
 }
 
 // SetLanguageSaver 注册语言切换后的持久化回调
-// 回调参数为归一化后的 zh-Hans 或 en-US，控制台不直接依赖文件系统
+// 回调参数为归一化后的 zh-Hans、zh-Hant 或 en-US，控制台不直接依赖文件系统
 //
 // SetLanguageSaver registers the persistence callback used after a language switch
-// The callback receives the normalized zh-Hans or en-US value, keeping the console independent of the file system
+// The callback receives the normalized zh-Hans, zh-Hant, or en-US value, keeping the console independent of the file system
 func (c *Console) SetLanguageSaver(fn func(string) error) {
 	c.saverMu.Lock()
 	defer c.saverMu.Unlock()
@@ -549,9 +549,9 @@ func (c *Console) lsEmpty(kind, keyword string) string {
 	return c.t("ls_empty", label, keyword)
 }
 
-// lsKindLabel 返回 ls 类型的中英文展示名称
+// lsKindLabel 返回 ls 类型在当前语言下的展示名称
 //
-// lsKindLabel returns the localized display name of one ls type
+// lsKindLabel returns the localized display name of one ls type for the current language
 func (c *Console) lsKindLabel(kind string) string {
 	switch kind {
 	case "scene":

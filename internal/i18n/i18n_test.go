@@ -1,7 +1,7 @@
-// 本文件验证轻量语言包的解析语义：空串、空白、未支持值与旧双语别名回落到 en-US
+// 本文件验证轻量语言包的解析语义：简体、繁体与英文的正式值与别名，以及空串、空白、未支持值与旧双语别名回落到 en-US
 // 测试使用 example 通用占位，不依赖任何具体模块的文案表
 //
-// This file verifies the lightweight language package resolution semantics: empty, whitespace, unsupported values, and legacy bilingual aliases fall back to en-US
+// This file verifies the lightweight language package resolution semantics: the official values for Simplified Chinese, Traditional Chinese, and English resolve to their languages, while empty, whitespace, unsupported values, and legacy aliases fall back to en-US
 // Tests use generic example fixtures and do not depend on any module's message tables
 package i18n_test
 
@@ -20,6 +20,16 @@ func TestResolveLanguage(t *testing.T) {
 		{" zh-hans ", i18n.LangZhHans},
 		{"zh", i18n.LangZhHans},
 		{"zh-CN", i18n.LangZhHans},
+		{"zh-Hant", i18n.LangZhHant},
+		{" zh-hant ", i18n.LangZhHant},
+		{"ZH-HANT", i18n.LangZhHant},
+		{"zh-TW", i18n.LangEnUS},
+		{"zh_TW", i18n.LangEnUS},
+		{"ZH_hant", i18n.LangEnUS},
+		{"zh-HK", i18n.LangEnUS},
+		{"tw", i18n.LangEnUS},
+		{"cht", i18n.LangEnUS},
+		{"traditional", i18n.LangEnUS},
 		{"en-US", i18n.LangEnUS},
 		{"EN_us", i18n.LangEnUS},
 		{"english", i18n.LangEnUS},
@@ -38,10 +48,10 @@ func TestResolveLanguage(t *testing.T) {
 }
 
 func TestIsSupportedLanguage(t *testing.T) {
-	if !i18n.IsSupportedLanguage("zh-Hans") || !i18n.IsSupportedLanguage("EN-US") {
+	if !i18n.IsSupportedLanguage("zh-Hans") || !i18n.IsSupportedLanguage("zh-Hant") || !i18n.IsSupportedLanguage("EN-US") {
 		t.Error("official language values should be supported")
 	}
-	for _, raw := range []string{"", "bilingual", "both", "dual", "example"} {
+	for _, raw := range []string{"", "bilingual", "both", "dual", "example", "zh-TW", "zh_TW", "zh_hant", "tw", "cht", "traditional"} {
 		if i18n.IsSupportedLanguage(raw) {
 			t.Errorf("IsSupportedLanguage(%q) = true, want false", raw)
 		}

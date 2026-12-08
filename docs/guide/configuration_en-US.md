@@ -199,11 +199,11 @@ Logs may contain account, IP, and connection information, so remove sensitive co
 
 | Key | Default | Description and advice |
 | --- | --- | --- |
-| `language` | `"en-US"` | Console language, only `zh-Hans` and `en-US` are supported |
+| `language` | `"en-US"` | Console language; `zh-Hans`, `zh-Hant`, and `en-US` are supported |
 
-`zh-Hans` outputs Simplified Chinese and `en-US` outputs English; an empty or unrecognized value falls back to `en-US`
+`zh-Hans` outputs Simplified Chinese, `zh-Hant` outputs Traditional Chinese, and `en-US` outputs English; an empty or unrecognized value falls back to `en-US`
 
-Priority is: runtime `language` command > `console.language` > default `en-US`; running `language zh-Hans` or `language en-US` switches immediately and writes the value back to the configuration file used for this startup
+Priority is: runtime `language` command > `console.language` > default `en-US`; running `language zh-Hans`, `language zh-Hant`, or `language en-US` switches immediately and writes the value back to the configuration file used for this startup
 
 > [!NOTE]
 > Automatic write-back only changes `console.language`, without disturbing field order or comments or resetting other keys<br>

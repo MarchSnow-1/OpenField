@@ -1,8 +1,8 @@
 // 本文件验证控制台语言选择行为，覆盖配置初始值、运行时切换优先级、缺省回落与未支持取值的安全处理
-// 测试沿用内存桩 Target 与 example 通用占位值，同一命令在 zh-Hans 与 en-US 下分别断言只输出对应语言
+// 测试沿用内存桩 Target 与 example 通用占位值，同一命令在 zh-Hans、zh-Hant 与 en-US 下分别断言只输出对应语言
 //
 // This file verifies console language selection behavior, covering the configured initial value, runtime override precedence, empty-value fallback, and safe handling of unsupported values
-// Tests reuse the in-memory Target stub with generic example fixtures and assert single-language output under zh-Hans and en-US for the same command
+// Tests reuse the in-memory Target stub with generic example fixtures and assert single-language output under zh-Hans, zh-Hant, and en-US for the same command
 package console_test
 
 import (
@@ -29,6 +29,16 @@ func TestConfiguredLanguageSelectsOutput(t *testing.T) {
 	en := console.NewWithLanguage(languageFixture(), "en-US")
 	out, _ = en.Execute("nope")
 	assertLanguageOutput(t, "configured en-US", out, "未知命令", "Unknown command", false)
+
+	hant := console.NewWithLanguage(languageFixture(), "zh-Hant")
+	out, _ = hant.Execute("nope")
+	if !strings.Contains(out, "未知指令") || strings.Contains(out, "未知命令") || strings.Contains(out, "Unknown command") {
+		t.Errorf("configured zh-Hant output = %q", out)
+	}
+
+	alias := console.NewWithLanguage(languageFixture(), "zh_TW")
+	out, _ = alias.Execute("nope")
+	assertLanguageOutput(t, "zh_TW alias fallback", out, "未知命令", "Unknown command", false)
 }
 
 func TestRuntimeLanguageOverridesConfiguredValue(t *testing.T) {
@@ -49,6 +59,17 @@ func TestRuntimeLanguageOverridesConfiguredValue(t *testing.T) {
 	if !strings.Contains(out, "zh-Hans") {
 		t.Errorf("language query should report current language: %q", out)
 	}
+
+	out, _ = c.Execute("language zh-Hant")
+	assertTraditionalChineseOutput(t, "switch to zh-Hant", out, "語言已切換為 zh-Hant")
+
+	out, _ = c.Execute("nope")
+	assertTraditionalChineseOutput(t, "after zh-Hant switch", out, "未知指令")
+
+	out, _ = c.Execute("language")
+	if !strings.Contains(out, "zh-Hant") {
+		t.Errorf("language query should report zh-Hant: %q", out)
+	}
 }
 
 func TestLanguageSwitchAppliesToEveryCommandFamily(t *testing.T) {
@@ -64,6 +85,14 @@ func TestLanguageSwitchAppliesToEveryCommandFamily(t *testing.T) {
 		out, _ := c.Execute(line)
 		if strings.Contains(out, "Usage:") || strings.Contains(out, "Invalid ") || strings.Contains(out, "No players currently online") {
 			t.Errorf("line %q produced English output in zh-Hans mode: %q", line, out)
+		}
+	}
+
+	c.Execute("language zh-Hant")
+	for _, line := range []string{"help", "give", "tp", "ls scene", "ls char", "ls item", "photo reset nope", "account nope", "online", "tps"} {
+		out, _ := c.Execute(line)
+		if strings.Contains(out, "Usage:") || strings.Contains(out, "无效") || strings.Contains(out, "当前") || strings.Contains(out, "在线") || strings.Contains(out, "账号") {
+			t.Errorf("line %q produced Simplified Chinese or English output in zh-Hant mode: %q", line, out)
 		}
 	}
 }
@@ -88,4 +117,14 @@ func TestDefaultConstructorUsesEnUS(t *testing.T) {
 	c := console.New(languageFixture())
 	out, _ := c.Execute("nope")
 	assertLanguageOutput(t, "default New", out, "未知命令", "Unknown command", false)
+}
+
+func assertTraditionalChineseOutput(t *testing.T, name, out, want string) {
+	t.Helper()
+	if !strings.Contains(out, want) {
+		t.Errorf("%s: output %q does not contain %q", name, out, want)
+	}
+	if strings.Contains(out, "Unknown command") {
+		t.Errorf("%s: output %q unexpectedly contains English", name, out)
+	}
 }

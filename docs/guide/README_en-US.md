@@ -1,5 +1,7 @@
 # OpenField User Guide
 
+[English](README_en-US.md) | [简体中文](README_zh-Hans.md) | [繁體中文](README_zh-Hant.md) | [日本語](README_ja-JP.md)
+
 This documentation set covers, in order, server deployment, configuration, client access, console maintenance, and common troubleshooting
 
 For code structure, protocol tables, and test acceptance details, see the [development documentation index](../README_en-US.md)

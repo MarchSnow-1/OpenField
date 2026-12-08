@@ -55,6 +55,7 @@ func TestConsoleLanguageFromYAML(t *testing.T) {
 		want string
 	}{
 		{"configured en-US", "console:\n  language: \"en-US\"\n", "en-US"},
+		{"configured zh-Hant", "console:\n  language: \"zh-Hant\"\n", "zh-Hant"},
 		{"unsupported value is stored as-is", "console:\n  language: \"bilingual\"\n", "bilingual"},
 		{"missing section stays default", "server:\n  region: \"example\"\n", "en-US"},
 		{"empty value", "console:\n  language: \"\"\n", ""},
