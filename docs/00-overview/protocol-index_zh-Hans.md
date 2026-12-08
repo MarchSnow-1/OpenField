@@ -106,7 +106,7 @@
 | 1301 | ChallengeFriendRankReq | 客户端→服务端 | e.handleChallengeFriendRank(sess, pkt)（engine.go:474） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1302 | ChallengeFriendRankRsp | 服务端→客户端 | handleChallengeFriendRank（combat_world_ext.go:533） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1321 | ChallengeStateUpdateReq | 客户端→服务端 | e.handleChallengeStateUpdate(sess, pkt)（engine.go:476） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
-| 1322 | ChallengeStateUpdateRsp | 服务端→客户端 | handleChallengeStateUpdate（combat_world_ext.go:467） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
+| 1322 | ChallengeStateUpdateRsp | 服务端→客户端 | handleChallengeStateUpdate（combat_world_ext.go:621） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1323 | RiddleStateUpdateReq | 客户端→服务端 | e.handleRiddleStateUpdate(sess, pkt)（engine.go:478） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1324 | RiddleStateUpdateRsp | 服务端→客户端 | handleRiddleStateUpdate（combat_world_ext.go:523） | `docs/internal/game/world-dungeon-explore_zh-Hans.md` |
 | 1325 | FlagBattleStateUpdateReq | 客户端→服务端 | e.handleFlagBattleStateUpdate(sess, pkt)（engine.go:480） | `docs/internal/game/engine-and-login_zh-Hans.md`、`docs/internal/game/world-dungeon-explore_zh-Hans.md` |

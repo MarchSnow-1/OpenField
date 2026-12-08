@@ -184,7 +184,7 @@
 | MsgID | 消息名 | 方向 | Handler | 核心字段与单位 |
 | --- | --- | --- | --- | --- |
 | 1301 | ChallengeFriendRankReq | 客户端→服务端 | `handleChallengeFriendRank`（engine.go:474） | 无请求字段 |
-| 1321 | ChallengeStateUpdateReq | 客户端→服务端 | `handleChallengeStateUpdate`（engine.go:476） | `challenge_id`:uint32、`battle_state`:enum、`use_time`:uint32（毫秒，处理器把表中秒级阈值换算成毫秒后判星） |
+| 1321 | ChallengeStateUpdateReq | 客户端→服务端 | `handleChallengeStateUpdate`（engine.go:476） | `challenge_id`:uint32、`battle_state`:enum（Start=0、Finish=1、Reset=2、Fail=3、Close=4，零值 Start 在线上被省略）、`use_time`:uint32（毫秒，处理器把表中秒级阈值换算成毫秒后判星） |
 | 1323 | RiddleStateUpdateReq | 客户端→服务端 | `handleRiddleStateUpdate`（engine.go:478） | `riddle_id`:uint32、`battle_state`:enum、`is_win`:bool |
 | 1325 | FlagBattleStateUpdateReq | 客户端→服务端 | `handleFlagBattleStateUpdate`（engine.go:480） | `battle_id`:uint32、`battle_state`:enum、`mission_type`:enum |
 | 1327 | BattleEncounterStateUpdateReq | 客户端→服务端 | `handleBattleEncounterStateUpdate`（engine.go:482） | `encounter_id`:uint32、`battleState`:enum |
@@ -210,8 +210,8 @@
 | 4523 | TreasureIllustrationInfoReq | 客户端→服务端 | `handleTreasureIllustrationInfo`（engine.go:932） | 无请求字段 |
 | 4525 | TreasureIllustrationRewardReq | 客户端→服务端 | `handleTreasureIllustrationReward`（engine.go:934） | `archaeology_type`:enum、`id`:uint32 |
 | 4527 | GetTreasureAchieveRewardReq | 客户端→服务端 | `handleGetTreasureAchieveReward`（engine.go:936） | `achieve_id`:uint32、`archaeology_type`:enum |
-| 1302 | ChallengeFriendRankRsp | 服务端→客户端 | `handleChallengeFriendRank`（combat_world_ext.go:533） | `status`、`rankInfo`、`selfChallenge{player_id,challenge_infos}` |
-| 1322 | ChallengeStateUpdateRsp | 服务端→客户端 | `handleChallengeStateUpdate`（combat_world_ext.go:569） | `challenge_data{challengeId,useTime,state,star}`、`dynamicTreasureBoxBaseInfo` |
+| 1302 | ChallengeFriendRankRsp | 服务端→客户端 | `handleChallengeFriendRank`（combat_world_ext.go:533） | `status`、`rankInfo[]{playerInfo,challenge{player_id,challenge_infos}}`（只含有成绩的好友）、`selfChallenge{player_id,challenge_infos}` |
+| 1322 | ChallengeStateUpdateRsp | 服务端→客户端 | `handleChallengeStateUpdate`（combat_world_ext.go:621） | `challenge_data{challengeId,useTime,state,star}`、`dynamicTreasureBoxBaseInfo`；Fail/Reset 只回 `state=Finish` 与零用时 |
 | 1324 | RiddleStateUpdateRsp | 服务端→客户端 | `handleRiddleStateUpdate`（combat_world_ext.go:523） | `riddle_data{riddleId,isWin,state}`、`dynamicTreasureBoxBaseInfo` |
 | 1326 | FlagBattleStateUpdateRsp | 服务端→客户端 | `handleFlagBattleStateUpdate`（combat_world_ext.go:592） | `battle_data{battleId,finishTimes,state,type}`、`dynamicTreasureBoxBaseInfo` |
 | 1328 | BattleEncounterStateUpdateRsp | 服务端→客户端 | `handleBattleEncounterStateUpdate`（combat_world_ext.go:639） | `encounter{battleId,state}`、`dynamicTreasureBoxBaseInfo` |
@@ -365,6 +365,14 @@ graph TD
 
 `bossRushCurrentSeason` 以 `BossRush.BossRushSeason` 的 `StartTime`/`EndTime` 和 `time.Local` 取当前赛季；`bossRushStageDefs` 按 `BeginDay` 升序返回阶段（`internal/game/abyss_bossrush.go:294-339`）。2703 写 `BossRushStage`，2705 用逗号-ok 形式读可选 `characters` 并按 `bossRushMaxCharacters = 4` 去重覆盖（`internal/game/abyss_bossrush.go:615-699`）。2707 记录 `BossRushBattleStarted` 与 10 位 Unix 秒起点；2709 要求战斗已开始，更新 `BestScore`、`TotalDamageHP`、`IsPassed`、`TotalConsumeTime` 与 `BossRushBestScore`（`internal/game/abyss_bossrush.go:701-773`）。2710 与 2702 回 `total_rank_ratio = 100`；2711、2713、2715 只回 `season_id`/`player_id` 与空列表或状态（`internal/game/abyss_bossrush.go:775-802`）
 
+### 5.7 挑战状态回包与好友排行
+
+1321 的 `battle_state` 取 `BattleState` 枚举 `Start=0`、`Finish=1`、`Reset=2`、`Fail=3`、`Close=4`，其中 `Start` 是零值，proto3 在线上省略该字段，客户端按零值处理。只有 `Finish` 写 `ChallengeBestTimes`、`ChallengeStars` 与首通宝箱，星级按毫秒用时与换算为毫秒的表阈值比较（`internal/game/combat_world_ext.go:621-709`、`internal/game/combat_world_ext.go:335-344`）。
+
+`Fail` 与 `Reset` 不写任何成绩，回包改发 `state=Finish` 且 `useTime` 为零，客户端据此走 `SetState(0)` 把挑战点从 `Opening` 复原，零用时又不会被判定为通关（`internal/game/combat_world_ext.go:643-652`、`internal/game/combat_world_ext.go:688-694`）。
+
+1302 的 `rankInfo` 由 `buildChallengeFriendRankInfo` 按 `SocialExtState.Friends` 组装，每个好友一条 `ChallengeFriendRankInfo{playerInfo,challenge}`，`challenge.player_id` 与 `playerInfo.playerId` 相同；只下发至少有一条正数最佳用时的好友，档案缺失的好友跳过且不新建账号，本人不进 `rankInfo` 而走 `selfChallenge`（`internal/game/combat_world_ext.go:533-541`、`internal/game/combat_world_ext.go:550-579`）。
+
 ## 6. 并发、锁顺序与不变量
 
 | 对象 | 加锁顺序与临界区 | 成立的不变量 | 依据 |
@@ -404,7 +412,7 @@ graph TD
 | `TestExploreStartTimeSurvivesProtocolRoundTrip` | 1820/1822 的 `startTime` 经严格解码仍为毫秒值（`internal/game/abyss_dungeon_test.go:228`） | `go test ./internal/game -run TestExploreStartTimeSurvivesProtocolRoundTrip -count=1` |
 | `TestBossRushResponsesCarryFullDescriptorFields` | 2702/2704/2706/2708/2710 字段在严格解码下保留（`internal/game/abyss_dungeon_test.go:281`） | `go test ./internal/game -run TestBossRushResponsesCarryFullDescriptorFields -count=1` |
 
-### 7.3 `combat_world_ext_test.go`（1165 行）
+### 7.3 `combat_world_ext_test.go`（1315 行）
 
 | 测试函数 | 验证内容 | 命令 |
 | --- | --- | --- |
@@ -424,6 +432,9 @@ graph TD
 | `TestMigrateChallengeStarsOnLogin` | 登录迁移按毫秒最佳用时提升旧星级，保留偏高值与仅星级条目，配置缺失时不套用三星回退（`internal/game/combat_world_ext_test.go:1047`） | `go test ./internal/game -run TestMigrateChallengeStarsOnLogin -count=1` |
 | `TestMigrateChallengeStarsOnLoginIdempotent` | 登录入口只迁移一次，版本回退后重算仍取 max 不产生改动（`internal/game/combat_world_ext_test.go:1097`） | `go test ./internal/game -run TestMigrateChallengeStarsOnLoginIdempotent -count=1` |
 | `TestMigrateChallengeStarsOnLoginConcurrent` | 多个并发迁移在同一把 `invMu` 下串行完成且最终星级与版本一致（`internal/game/combat_world_ext_test.go:1138`） | `go test ./internal/game -run TestMigrateChallengeStarsOnLoginConcurrent -count=1` |
+| `TestWorldExtChallengeFailRepliesFinishWithoutResult` | 1321 的 Fail 与 Reset 不写成绩、星级与首通宝箱，回包改发 `state=Finish` 与零用时（`internal/game/combat_world_ext_test.go:1172`） | `go test ./internal/game -run TestWorldExtChallengeFailRepliesFinishWithoutResult -count=1` |
+| `TestWorldExtChallengeStartAckKeepsStateWithoutResult` | 1321 的 Start 只回 `challengeId`，不带星级与宝箱，也不改动已有成绩（`internal/game/combat_world_ext_test.go:1217`） | `go test ./internal/game -run TestWorldExtChallengeStartAckKeepsStateWithoutResult -count=1` |
+| `TestWorldExtChallengeFriendRankListsFriendResults` | 1302 的 `rankInfo` 按官服形状带回有成绩的好友，本人留在 `selfChallenge`（`internal/game/combat_world_ext_test.go:1261`） | `go test ./internal/game -run TestWorldExtChallengeFriendRankListsFriendResults -count=1` |
 
 ### 7.4 `r2_world_test.go`（810 行）
 

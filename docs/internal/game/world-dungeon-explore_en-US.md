@@ -184,7 +184,7 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 | MsgID | Message Name | Direction | Handler | Core Fields and Units |
 | --- | --- | --- | --- | --- |
 | 1301 | ChallengeFriendRankReq | Client → Server | `handleChallengeFriendRank` (engine.go:474) | No request fields |
-| 1321 | ChallengeStateUpdateReq | Client → Server | `handleChallengeStateUpdate` (engine.go:476) | `challenge_id`:uint32, `battle_state`:enum, `use_time`:uint32 (milliseconds; the handler converts the second-based thresholds to milliseconds before computing the star) |
+| 1321 | ChallengeStateUpdateReq | Client → Server | `handleChallengeStateUpdate` (engine.go:476) | `challenge_id`:uint32, `battle_state`:enum (Start=0, Finish=1, Reset=2, Fail=3, Close=4, with the zero Start omitted on the wire), `use_time`:uint32 (milliseconds; the handler converts the second-based thresholds to milliseconds before computing the star) |
 | 1323 | RiddleStateUpdateReq | Client → Server | `handleRiddleStateUpdate` (engine.go:478) | `riddle_id`:uint32, `battle_state`:enum, `is_win`:bool |
 | 1325 | FlagBattleStateUpdateReq | Client → Server | `handleFlagBattleStateUpdate` (engine.go:480) | `battle_id`:uint32, `battle_state`:enum, `mission_type`:enum |
 | 1327 | BattleEncounterStateUpdateReq | Client → Server | `handleBattleEncounterStateUpdate` (engine.go:482) | `encounter_id`:uint32, `battleState`:enum |
@@ -210,8 +210,8 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 | 4523 | TreasureIllustrationInfoReq | Client → Server | `handleTreasureIllustrationInfo` (engine.go:932) | No request fields |
 | 4525 | TreasureIllustrationRewardReq | Client → Server | `handleTreasureIllustrationReward` (engine.go:934) | `archaeology_type`:enum, `id`:uint32 |
 | 4527 | GetTreasureAchieveRewardReq | Client → Server | `handleGetTreasureAchieveReward` (engine.go:936) | `achieve_id`:uint32, `archaeology_type`:enum |
-| 1302 | ChallengeFriendRankRsp | Server → Client | `handleChallengeFriendRank` (combat_world_ext.go:533) | `status`, `rankInfo`, `selfChallenge{player_id,challenge_infos}` |
-| 1322 | ChallengeStateUpdateRsp | Server → Client | `handleChallengeStateUpdate` (combat_world_ext.go:569) | `challenge_data{challengeId,useTime,state,star}`, `dynamicTreasureBoxBaseInfo` |
+| 1302 | ChallengeFriendRankRsp | Server → Client | `handleChallengeFriendRank` (combat_world_ext.go:533) | `status`, `rankInfo[]{playerInfo,challenge{player_id,challenge_infos}}` for friends with results, `selfChallenge{player_id,challenge_infos}` |
+| 1322 | ChallengeStateUpdateRsp | Server → Client | `handleChallengeStateUpdate` (combat_world_ext.go:621) | `challenge_data{challengeId,useTime,state,star}`, `dynamicTreasureBoxBaseInfo`; Fail and Reset reply with `state=Finish` and a zero time only |
 | 1324 | RiddleStateUpdateRsp | Server → Client | `handleRiddleStateUpdate` (combat_world_ext.go:523) | `riddle_data{riddleId,isWin,state}`, `dynamicTreasureBoxBaseInfo` |
 | 1326 | FlagBattleStateUpdateRsp | Server → Client | `handleFlagBattleStateUpdate` (combat_world_ext.go:592) | `battle_data{battleId,finishTimes,state,type}`, `dynamicTreasureBoxBaseInfo` |
 | 1328 | BattleEncounterStateUpdateRsp | Server → Client | `handleBattleEncounterStateUpdate` (combat_world_ext.go:639) | `encounter{battleId,state}`, `dynamicTreasureBoxBaseInfo` |
@@ -365,6 +365,14 @@ Puzzle progress chain: `1323 RiddleStateUpdateReq` sets `firstClear` when `battl
 
 `bossRushCurrentSeason` takes the current season from `BossRush.BossRushSeason`'s `StartTime`/`EndTime` and `time.Local`; `bossRushStageDefs` returns stages in ascending `BeginDay` order (`internal/game/abyss_bossrush.go:294-339`). 2703 writes `BossRushStage`; 2705 reads the optional `characters` in comma-ok form and deduplicates and overwrites them under `bossRushMaxCharacters = 4` (`internal/game/abyss_bossrush.go:615-699`). 2707 records `BossRushBattleStarted` and a 10-digit Unix-second start point; 2709 requires a battle to have started, then updates `BestScore`, `TotalDamageHP`, `IsPassed`, `TotalConsumeTime`, and `BossRushBestScore` (`internal/game/abyss_bossrush.go:701-773`). 2710 and 2702 respond with `total_rank_ratio = 100`; 2711, 2713, and 2715 only respond with `season_id`/`player_id` and an empty list or status (`internal/game/abyss_bossrush.go:775-802`)
 
+### 5.7 Challenge State Replies and Friend Ranking
+
+The 1321 `battle_state` uses the `BattleState` enum `Start=0`, `Finish=1`, `Reset=2`, `Fail=3`, `Close=4`, where `Start` is the zero value that proto3 omits on the wire and the client reads as the default. Only `Finish` writes `ChallengeBestTimes`, `ChallengeStars`, and the first-clear box, and the star compares the millisecond time against table thresholds converted to milliseconds (`internal/game/combat_world_ext.go:621-709`, `internal/game/combat_world_ext.go:335-344`).
+
+`Fail` and `Reset` write no results at all, and their reply switches to `state=Finish` with a zero `useTime`, so the client runs `SetState(0)` to restore the challenge point from `Opening` while the zero time keeps the run from counting as a clear (`internal/game/combat_world_ext.go:643-652`, `internal/game/combat_world_ext.go:688-694`).
+
+The 1302 `rankInfo` is assembled by `buildChallengeFriendRankInfo` from `SocialExtState.Friends`, one `ChallengeFriendRankInfo{playerInfo,challenge}` per friend where `challenge.player_id` equals `playerInfo.playerId`; only friends with at least one positive best time are sent, a friend without a stored profile is skipped rather than created, and the caller stays out of `rankInfo` because its results travel in `selfChallenge` (`internal/game/combat_world_ext.go:533-541`, `internal/game/combat_world_ext.go:550-579`).
+
 ## 6. Concurrency, Lock Order, and Invariants
 
 | Object | Lock Order and Critical Section | Invariant Held | Basis |
@@ -404,7 +412,7 @@ All four test files use `package game`, built-in static tables, and in-memory `n
 | `TestExploreStartTimeSurvivesProtocolRoundTrip` | The `startTime` in 1820/1822 remains a millisecond value after strict decoding (`internal/game/abyss_dungeon_test.go:228`) | `go test ./internal/game -run TestExploreStartTimeSurvivesProtocolRoundTrip -count=1` |
 | `TestBossRushResponsesCarryFullDescriptorFields` | Fields of 2702/2704/2706/2708/2710 are preserved under strict decoding (`internal/game/abyss_dungeon_test.go:281`) | `go test ./internal/game -run TestBossRushResponsesCarryFullDescriptorFields -count=1` |
 
-### 7.3 `combat_world_ext_test.go` (1165 lines)
+### 7.3 `combat_world_ext_test.go` (1315 lines)
 
 | Test Function | Verification | Command |
 | --- | --- | --- |
@@ -424,6 +432,9 @@ All four test files use `package game`, built-in static tables, and in-memory `n
 | `TestMigrateChallengeStarsOnLogin` | The login migration raises legacy stars from millisecond best times, keeps higher stale values and star-only entries, and never applies the three-star fallback for missing config (`internal/game/combat_world_ext_test.go:1047`) | `go test ./internal/game -run TestMigrateChallengeStarsOnLogin -count=1` |
 | `TestMigrateChallengeStarsOnLoginIdempotent` | The login entry migrates once, and a version rollback followed by a recompute changes nothing because it takes the max (`internal/game/combat_world_ext_test.go:1097`) | `go test ./internal/game -run TestMigrateChallengeStarsOnLoginIdempotent -count=1` |
 | `TestMigrateChallengeStarsOnLoginConcurrent` | Concurrent migrations serialize on the same `invMu` and end with one consistent star and version (`internal/game/combat_world_ext_test.go:1138`) | `go test ./internal/game -run TestMigrateChallengeStarsOnLoginConcurrent -count=1` |
+| `TestWorldExtChallengeFailRepliesFinishWithoutResult` | 1321 Fail and Reset write neither results, stars, nor the first-clear box, and the reply switches to `state=Finish` with a zero time (`internal/game/combat_world_ext_test.go:1172`) | `go test ./internal/game -run TestWorldExtChallengeFailRepliesFinishWithoutResult -count=1` |
+| `TestWorldExtChallengeStartAckKeepsStateWithoutResult` | 1321 Start replies with `challengeId` only, carrying no star or box and leaving stored results untouched (`internal/game/combat_world_ext_test.go:1217`) | `go test ./internal/game -run TestWorldExtChallengeStartAckKeepsStateWithoutResult -count=1` |
+| `TestWorldExtChallengeFriendRankListsFriendResults` | 1302 `rankInfo` carries friends with results in the official shape while the caller stays in `selfChallenge` (`internal/game/combat_world_ext_test.go:1261`) | `go test ./internal/game -run TestWorldExtChallengeFriendRankListsFriendResults -count=1` |
 
 ### 7.4 `r2_world_test.go` (810 lines)
 
