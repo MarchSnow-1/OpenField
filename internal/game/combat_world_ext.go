@@ -539,7 +539,6 @@ func (e *Engine) handleChallengeFriendRank(sess *netx.Session, pkt netx.Packet) 
 		"selfChallenge": buildPlayerChallengeCache(pid, st.ChallengeBestTimes),
 	})
 }
-
 // buildPlayerChallengeCache 构造 PlayerChallengeCache，challengeInfos 按挑战编号升序且只收录正数最佳用时
 // useTime 保持存档中的毫秒原值，客户端自行除以 1000 显示；没有最佳用时的挑战不写入，让客户端保留自己的占位值
 //
@@ -586,6 +585,18 @@ func (e *Engine) handleChallengeStateUpdate(sess *netx.Session, pkt netx.Packet)
 	var star uint32
 	var boxIdx uint32
 	var firstClear bool
+	replyState := bState
+
+	// Fail 与 Reset 不写最佳用时、星级与首通宝箱，只把挑战点从 Opening 复原
+	// 客户端对这两态的响应分支为空，改发 Finish 且用时为零可让它走 SetState(0)，同时零用时不会被判定为通关
+	//
+	// Fail and Reset record neither best times, stars, nor the first-clear box, and only restore the challenge point from Opening
+	// The client leaves both response branches empty, so replying with Finish and a zero time makes it call SetState(0) without treating the run as a clear
+	switch bState {
+	case "Fail", "Reset":
+		replyState = "Finish"
+		bestTime = 0
+	}
 
 	// 挑战 Finish 只在首次通过时刷新成绩与宝箱索引
 	// Challenge 表没有奖励字段，客户端不展示固定金币，因此这里不铸造物品
@@ -626,7 +637,7 @@ func (e *Engine) handleChallengeStateUpdate(sess *netx.Session, pkt netx.Packet)
 		"useTime":     bestTime,
 	}
 	if bState != "" {
-		cdata["state"] = bState
+		cdata["state"] = replyState
 	}
 	if star > 0 {
 		cdata["star"] = star

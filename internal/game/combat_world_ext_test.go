@@ -1163,3 +1163,93 @@ func TestMigrateChallengeStarsOnLoginConcurrent(t *testing.T) {
 			st.ChallengeStars[1105001], st.ChallengeStarVersion, challengeStarMigrationVersion)
 	}
 }
+
+// TestWorldExtChallengeFailRepliesFinishWithoutResult 验证 1321 的 Fail 与 Reset 不写成绩、星级与首通宝箱
+// 回包改发 state=Finish 且不带 star 与 dynamicTreasureBoxBaseInfo，让客户端复原挑战点又不判为通关
+//
+// TestWorldExtChallengeFailRepliesFinishWithoutResult verifies 1321 Fail and Reset write neither results, stars, nor the first-clear box
+// The reply switches to state=Finish without star or dynamicTreasureBoxBaseInfo, restoring the challenge point without counting a clear
+func TestWorldExtChallengeFailRepliesFinishWithoutResult(t *testing.T) {
+	for _, state := range []string{"Fail", "Reset"} {
+		t.Run(state, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.SetTables(sharedClientTables(t))
+			env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
+				"challenge_id": 205001, "battle_state": state, "use_time": 5000,
+			}))
+			rsp := worldExtStrictResponse(t, env, 1322)
+			cdata, ok := rsp["challenge_data"].(map[string]any)
+			if !ok {
+				t.Fatalf("1322 challenge_data missing: %v", rsp)
+			}
+			if cdata["state"] != "Finish" {
+				t.Fatalf("1322 %s state = %v want Finish", state, cdata["state"])
+			}
+			if _, carried := cdata["star"]; carried {
+				t.Fatalf("1322 %s reply must not carry star: %v", state, cdata)
+			}
+			if _, carried := rsp["dynamicTreasureBoxBaseInfo"]; carried {
+				t.Fatalf("1322 %s reply must not carry a treasure box: %v", state, rsp)
+			}
+			if got := worldExtResponseNumber(cdata, "useTime"); got != "0" {
+				t.Fatalf("1322 %s useTime = %s want 0", state, got)
+			}
+
+			env.engine.invMu.Lock()
+			st := env.engine.loadWorldExt(worldExtTestPID)
+			env.engine.invMu.Unlock()
+			if _, recorded := st.ChallengeBestTimes[205001]; recorded {
+				t.Fatalf("%s must not record a best time: %v", state, st.ChallengeBestTimes)
+			}
+			if _, recorded := st.ChallengeStars[205001]; recorded {
+				t.Fatalf("%s must not record a star: %v", state, st.ChallengeStars)
+			}
+			if st.ChallengeRewarded[205001] {
+				t.Fatalf("%s must not mark the first clear as rewarded", state)
+			}
+		})
+	}
+}
+
+// TestWorldExtChallengeStartAckKeepsStateWithoutResult 验证 1321 的 Start 只回状态确认，不改动已有成绩
+//
+// TestWorldExtChallengeStartAckKeepsStateWithoutResult verifies a 1321 Start replies with a plain state acknowledgement and leaves stored results untouched
+func TestWorldExtChallengeStartAckKeepsStateWithoutResult(t *testing.T) {
+	env := newWorldExtTestEnv(t)
+	env.engine.SetTables(sharedClientTables(t))
+	env.engine.invMu.Lock()
+	st := env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeBestTimes[205001] = 30000
+	st.ChallengeStars[205001] = 3
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
+		"challenge_id": 205001, "battle_state": "Start",
+	}))
+	rsp := worldExtStrictResponse(t, env, 1322)
+	cdata, ok := rsp["challenge_data"].(map[string]any)
+	if !ok || worldExtResponseNumber(cdata, "challengeId") != "205001" {
+		t.Fatalf("1322 start challenge_data = %v want challengeId 205001", rsp["challenge_data"])
+	}
+	// Start 是 BattleState 零值，proto3 在线上省略该字段，客户端按零值即 Start 处理
+	//
+	// Start is the zero BattleState value that proto3 omits on the wire, so the client reads an absent state as Start
+	if state, carried := cdata["state"]; carried && state != "Start" {
+		t.Fatalf("1322 start state = %v want Start or absent", state)
+	}
+	if _, carried := cdata["star"]; carried {
+		t.Fatalf("1322 start must not carry star: %v", cdata)
+	}
+	if _, carried := rsp["dynamicTreasureBoxBaseInfo"]; carried {
+		t.Fatalf("1322 start must not carry a treasure box: %v", rsp)
+	}
+
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeBestTimes[205001] != 30000 || st.ChallengeStars[205001] != 3 {
+		t.Fatalf("start must not change stored results: best=%d star=%d", st.ChallengeBestTimes[205001], st.ChallengeStars[205001])
+	}
+}
+
