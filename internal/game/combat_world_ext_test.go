@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -282,11 +283,11 @@ func TestWorldExtChallengeRspFieldsSurviveStrictDecode(t *testing.T) {
 	}
 }
 
-// TestWorldExtChallengeStarFromConfig 验证 1322 按 Challenge.Challenge 的 StarTimer1/2/3 与本次用时计算星级
-// 挑战 205001 的三档门槛为 120/80/40 秒，慢于最宽松阈值仍保留一星，缺配置或缺用时回退三星
+// TestWorldExtChallengeStarFromConfig 验证 1322 按 Challenge.Challenge 的 StarTimer1/2/3 与毫秒用时计算星级
+// 挑战 205001 的三档门槛为 120/80/40 秒，用例用时按毫秒给出，慢于最宽松阈值仍保留一星，缺配置或缺用时回退三星
 //
-// TestWorldExtChallengeStarFromConfig verifies 1322 derives the star from Challenge.Challenge StarTimer1/2/3 and the reported elapsed time
-// Challenge 205001 uses 120/80/40 second thresholds, slower than the loosest keeps one star, and missing config or time falls back to three
+// TestWorldExtChallengeStarFromConfig verifies 1322 derives the star from Challenge.Challenge StarTimer1/2/3 and the millisecond elapsed time
+// Challenge 205001 uses 120/80/40 second thresholds while cases report milliseconds, slower than the loosest keeps one star, and missing config or time falls back to three
 func TestWorldExtChallengeStarFromConfig(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -294,12 +295,12 @@ func TestWorldExtChallengeStarFromConfig(t *testing.T) {
 		useTime  uint32
 		wantStar float64
 	}{
-		{"fast", 205001, 30, 3},
-		{"middle", 205001, 60, 2},
-		{"slow", 205001, 100, 1},
-		{"over-time", 205001, 400, 1},
+		{"fast", 205001, 30000, 3},
+		{"middle", 205001, 60000, 2},
+		{"slow", 205001, 100000, 1},
+		{"over-time", 205001, 400000, 1},
 		{"no-time", 205001, 0, 3},
-		{"no-config", 11, 30, 3},
+		{"no-config", 11, 30000, 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -939,5 +940,376 @@ func TestWorldExtRiddle1551003Scene1001RewardAndReentry(t *testing.T) {
 	hub := NewWorldInteractManager().BuildSceneDataSnapshot(reEntry, env.srv, 9999, 1, nil, nil)
 	if _, ok := hub["riddles"]; ok {
 		t.Fatalf("non-exploration scene 9999 should not carry riddles")
+	}
+}
+
+// TestWorldExtChallengeFriendRankCarriesChallengeInfos 验证 1302 的 selfChallenge 带回按编号升序的最佳用时且保持毫秒原值
+// 只有星级没有最佳用时的挑战不出现在 challenge_infos 中，没有好友数据源时 rankInfo 保持空数组
+//
+// TestWorldExtChallengeFriendRankCarriesChallengeInfos verifies 1302 selfChallenge carries best times sorted by challenge ID in milliseconds
+// A challenge with only a star and no best time is absent from challenge_infos, and rankInfo stays an empty array without a friend source
+func TestWorldExtChallengeFriendRankCarriesChallengeInfos(t *testing.T) {
+	cases := []struct {
+		name    string
+		best    map[uint32]uint32
+		stars   map[uint32]uint32
+		wantIDs []float64
+		wantUse []float64
+	}{
+		{"sorted millis", map[uint32]uint32{1105001: 32647, 205001: 90000, 7: 0}, map[uint32]uint32{7: 3}, []float64{205001, 1105001}, []float64{90000, 32647}},
+		{"empty archive", nil, nil, nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.invMu.Lock()
+			st := env.engine.loadWorldExt(worldExtTestPID)
+			for cid, useTime := range tc.best {
+				st.ChallengeBestTimes[cid] = useTime
+			}
+			for cid, star := range tc.stars {
+				st.ChallengeStars[cid] = star
+			}
+			env.engine.saveWorldExt(worldExtTestPID, st)
+			env.engine.invMu.Unlock()
+
+			env.engine.handleChallengeFriendRank(env.srv, worldExtRequest(t, env, 1301, map[string]any{}))
+			rsp := worldExtStrictResponse(t, env, 1302)
+			if rsp["status"] != "StatusCode_OK" {
+				t.Fatalf("1302 status = %v want StatusCode_OK", rsp["status"])
+			}
+			if rankInfo, ok := rsp["rankInfo"].([]any); ok && len(rankInfo) != 0 {
+				t.Fatalf("1302 rankInfo must stay empty without a friend source: %v", rankInfo)
+			}
+			self, ok := rsp["selfChallenge"].(map[string]any)
+			if !ok {
+				t.Fatalf("1302 selfChallenge missing: %v", rsp)
+			}
+			if self["player_id"] != float64(worldExtTestPID) {
+				t.Fatalf("1302 selfChallenge player_id = %v want %d", self["player_id"], worldExtTestPID)
+			}
+			infos, _ := self["challenge_infos"].([]any)
+			if len(infos) != len(tc.wantIDs) {
+				t.Fatalf("1302 challenge_infos = %v want %d entries", self["challenge_infos"], len(tc.wantIDs))
+			}
+			for i, raw := range infos {
+				info, ok := raw.(map[string]any)
+				if !ok {
+					t.Fatalf("1302 challenge_infos[%d] is not an object: %v", i, raw)
+				}
+				if info["challenge_id"] != tc.wantIDs[i] || info["use_time"] != tc.wantUse[i] {
+					t.Fatalf("1302 challenge_infos[%d] = %v want id %v use_time %v", i, info, tc.wantIDs[i], tc.wantUse[i])
+				}
+			}
+		})
+	}
+}
+
+// TestWorldExtChallengeStarMillisecondBoundaries 验证毫秒用时在秒级阈值的 1000 倍边界上按客户端规则取档
+// 挑战 205001 的 40/80 秒对应 40000/80000 毫秒，边界值保留高档，超出 1 毫秒即降档，挑战 1105001 的实测 32647 毫秒为二星
+//
+// TestWorldExtChallengeStarMillisecondBoundaries verifies millisecond elapsed time is tiered at the 1000x boundaries of the second thresholds, following the client rule
+// Challenge 205001 maps 40/80 seconds to 40000/80000 milliseconds, where the boundary keeps the higher star and one more millisecond drops it, and challenge 1105001 at the measured 32647 milliseconds is two stars
+func TestWorldExtChallengeStarMillisecondBoundaries(t *testing.T) {
+	cases := []struct {
+		name     string
+		cid      uint32
+		useTime  uint32
+		wantStar float64
+	}{
+		{"three-star edge", 205001, 40000, 3},
+		{"two-star after edge", 205001, 40001, 2},
+		{"two-star edge", 205001, 80000, 2},
+		{"one-star after edge", 205001, 80001, 1},
+		{"reported challenge", 1105001, 32647, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.SetTables(sharedClientTables(t))
+			env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
+				"challenge_id": tc.cid, "battle_state": "Finish", "use_time": tc.useTime,
+			}))
+			rsp := worldExtStrictResponse(t, env, 1322)
+			cdata, ok := rsp["challenge_data"].(map[string]any)
+			if !ok || cdata["star"] != tc.wantStar {
+				t.Fatalf("1322 star = %v, want %v: %v", cdata["star"], tc.wantStar, rsp)
+			}
+		})
+	}
+}
+
+// TestMigrateChallengeStarsOnLogin 验证登录迁移按毫秒最佳用时提升旧星级，并覆盖不降级、仅星级、仅用时、缺配置与零用时分支
+// 挑战 205001 的三档门槛为 120/80/40 秒，旧值偏高时保留原值，配置缺失时不套用三星回退
+//
+// TestMigrateChallengeStarsOnLogin verifies the login migration raises legacy stars from millisecond best times and covers no-downgrade, star-only, time-only, missing config, and zero time
+// Challenge 205001 uses 120/80/40 second thresholds, a higher stale value is kept, and missing config never applies the three-star fallback
+func TestMigrateChallengeStarsOnLogin(t *testing.T) {
+	cases := []struct {
+		name     string
+		cid      uint32
+		best     uint32
+		hasBest  bool
+		star     uint32
+		wantStar uint32
+	}{
+		{"raise low star", 205001, 30000, true, 1, 3},
+		{"keep correct star", 205001, 30000, true, 3, 3},
+		{"keep higher star", 205001, 100000, true, 3, 3},
+		{"add missing star", 205001, 30000, true, 0, 3},
+		{"keep star without time", 7, 0, false, 2, 2},
+		{"skip missing config", 11, 30000, true, 1, 1},
+		{"keep zero time", 205001, 0, true, 2, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.SetTables(sharedClientTables(t))
+			env.engine.invMu.Lock()
+			st := env.engine.loadWorldExt(worldExtTestPID)
+			if tc.hasBest {
+				st.ChallengeBestTimes[tc.cid] = tc.best
+			}
+			if tc.star != 0 {
+				st.ChallengeStars[tc.cid] = tc.star
+			}
+			env.engine.saveWorldExt(worldExtTestPID, st)
+			env.engine.invMu.Unlock()
+
+			env.engine.migrateChallengeStarsOnLogin(worldExtTestPID)
+
+			env.engine.invMu.Lock()
+			st = env.engine.loadWorldExt(worldExtTestPID)
+			env.engine.invMu.Unlock()
+			if got := st.ChallengeStars[tc.cid]; got != tc.wantStar {
+				t.Fatalf("challenge %d star = %d want %d", tc.cid, got, tc.wantStar)
+			}
+			if st.ChallengeStarVersion != challengeStarMigrationVersion {
+				t.Fatalf("migration version = %d want %d", st.ChallengeStarVersion, challengeStarMigrationVersion)
+			}
+		})
+	}
+}
+
+// TestMigrateChallengeStarsOnLoginIdempotent 验证登录入口执行一次后重复执行不再改动，版本回退后重算也保持同一结果
+//
+// TestMigrateChallengeStarsOnLoginIdempotent verifies one login entry migrates once and a repeated run, even after a version rollback, keeps the same result
+func TestMigrateChallengeStarsOnLoginIdempotent(t *testing.T) {
+	env := newWorldExtTestEnv(t)
+	env.engine.SetTables(sharedClientTables(t))
+	env.engine.invMu.Lock()
+	st := env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeBestTimes[205001] = 30000
+	st.ChallengeStars[205001] = 1
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	env.engine.repairLoginStateOnLoad(worldExtTestPID)
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeStars[205001] != 3 || st.ChallengeStarVersion != challengeStarMigrationVersion {
+		t.Fatalf("first migration = star %d version %d, want 3/%d",
+			st.ChallengeStars[205001], st.ChallengeStarVersion, challengeStarMigrationVersion)
+	}
+
+	// 回退版本号模拟存档回滚，第二次重算应因取 max 而不产生任何改动
+	//
+	// Roll the version back to simulate an archive rollback, and the second recompute must change nothing because it takes the max
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeStarVersion = 0
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	env.engine.migrateChallengeStarsOnLogin(worldExtTestPID)
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeStars[205001] != 3 || st.ChallengeStarVersion != challengeStarMigrationVersion {
+		t.Fatalf("second migration = star %d version %d, want 3/%d",
+			st.ChallengeStars[205001], st.ChallengeStarVersion, challengeStarMigrationVersion)
+	}
+}
+
+// TestMigrateChallengeStarsOnLoginConcurrent 验证多个并发迁移在同一把 invMu 下串行完成且结果一致
+//
+// TestMigrateChallengeStarsOnLoginConcurrent verifies concurrent migrations serialize on the same invMu and end with one consistent result
+func TestMigrateChallengeStarsOnLoginConcurrent(t *testing.T) {
+	env := newWorldExtTestEnv(t)
+	env.engine.SetTables(sharedClientTables(t))
+	env.engine.invMu.Lock()
+	st := env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeBestTimes[1105001] = 32647
+	st.ChallengeStars[1105001] = 1
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			env.engine.migrateChallengeStarsOnLogin(worldExtTestPID)
+		}()
+	}
+	wg.Wait()
+
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeStars[1105001] != 2 || st.ChallengeStarVersion != challengeStarMigrationVersion {
+		t.Fatalf("concurrent migration = star %d version %d, want 2/%d",
+			st.ChallengeStars[1105001], st.ChallengeStarVersion, challengeStarMigrationVersion)
+	}
+}
+
+// TestWorldExtChallengeFailRepliesFinishWithoutResult 验证 1321 的 Fail 与 Reset 不写成绩、星级与首通宝箱
+// 回包改发 state=Finish 且不带 star 与 dynamicTreasureBoxBaseInfo，让客户端复原挑战点又不判为通关
+//
+// TestWorldExtChallengeFailRepliesFinishWithoutResult verifies 1321 Fail and Reset write neither results, stars, nor the first-clear box
+// The reply switches to state=Finish without star or dynamicTreasureBoxBaseInfo, restoring the challenge point without counting a clear
+func TestWorldExtChallengeFailRepliesFinishWithoutResult(t *testing.T) {
+	for _, state := range []string{"Fail", "Reset"} {
+		t.Run(state, func(t *testing.T) {
+			env := newWorldExtTestEnv(t)
+			env.engine.SetTables(sharedClientTables(t))
+			env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
+				"challenge_id": 205001, "battle_state": state, "use_time": 5000,
+			}))
+			rsp := worldExtStrictResponse(t, env, 1322)
+			cdata, ok := rsp["challenge_data"].(map[string]any)
+			if !ok {
+				t.Fatalf("1322 challenge_data missing: %v", rsp)
+			}
+			if cdata["state"] != "Finish" {
+				t.Fatalf("1322 %s state = %v want Finish", state, cdata["state"])
+			}
+			if _, carried := cdata["star"]; carried {
+				t.Fatalf("1322 %s reply must not carry star: %v", state, cdata)
+			}
+			if _, carried := rsp["dynamicTreasureBoxBaseInfo"]; carried {
+				t.Fatalf("1322 %s reply must not carry a treasure box: %v", state, rsp)
+			}
+			if got := worldExtResponseNumber(cdata, "useTime"); got != "0" {
+				t.Fatalf("1322 %s useTime = %s want 0", state, got)
+			}
+
+			env.engine.invMu.Lock()
+			st := env.engine.loadWorldExt(worldExtTestPID)
+			env.engine.invMu.Unlock()
+			if _, recorded := st.ChallengeBestTimes[205001]; recorded {
+				t.Fatalf("%s must not record a best time: %v", state, st.ChallengeBestTimes)
+			}
+			if _, recorded := st.ChallengeStars[205001]; recorded {
+				t.Fatalf("%s must not record a star: %v", state, st.ChallengeStars)
+			}
+			if st.ChallengeRewarded[205001] {
+				t.Fatalf("%s must not mark the first clear as rewarded", state)
+			}
+		})
+	}
+}
+
+// TestWorldExtChallengeStartAckKeepsStateWithoutResult 验证 1321 的 Start 只回状态确认，不改动已有成绩
+//
+// TestWorldExtChallengeStartAckKeepsStateWithoutResult verifies a 1321 Start replies with a plain state acknowledgement and leaves stored results untouched
+func TestWorldExtChallengeStartAckKeepsStateWithoutResult(t *testing.T) {
+	env := newWorldExtTestEnv(t)
+	env.engine.SetTables(sharedClientTables(t))
+	env.engine.invMu.Lock()
+	st := env.engine.loadWorldExt(worldExtTestPID)
+	st.ChallengeBestTimes[205001] = 30000
+	st.ChallengeStars[205001] = 3
+	env.engine.saveWorldExt(worldExtTestPID, st)
+	env.engine.invMu.Unlock()
+
+	env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
+		"challenge_id": 205001, "battle_state": "Start",
+	}))
+	rsp := worldExtStrictResponse(t, env, 1322)
+	cdata, ok := rsp["challenge_data"].(map[string]any)
+	if !ok || worldExtResponseNumber(cdata, "challengeId") != "205001" {
+		t.Fatalf("1322 start challenge_data = %v want challengeId 205001", rsp["challenge_data"])
+	}
+	// Start 是 BattleState 零值，proto3 在线上省略该字段，客户端按零值即 Start 处理
+	//
+	// Start is the zero BattleState value that proto3 omits on the wire, so the client reads an absent state as Start
+	if state, carried := cdata["state"]; carried && state != "Start" {
+		t.Fatalf("1322 start state = %v want Start or absent", state)
+	}
+	if _, carried := cdata["star"]; carried {
+		t.Fatalf("1322 start must not carry star: %v", cdata)
+	}
+	if _, carried := rsp["dynamicTreasureBoxBaseInfo"]; carried {
+		t.Fatalf("1322 start must not carry a treasure box: %v", rsp)
+	}
+
+	env.engine.invMu.Lock()
+	st = env.engine.loadWorldExt(worldExtTestPID)
+	env.engine.invMu.Unlock()
+	if st.ChallengeBestTimes[205001] != 30000 || st.ChallengeStars[205001] != 3 {
+		t.Fatalf("start must not change stored results: best=%d star=%d", st.ChallengeBestTimes[205001], st.ChallengeStars[205001])
+	}
+}
+
+// TestWorldExtChallengeFriendRankListsFriendResults 验证 1302.rankInfo 按官服形状带回有成绩的好友
+// 条目为 ChallengeFriendRankInfo{playerInfo, challenge}，本人只在 selfChallenge，无成绩的好友不下发
+//
+// TestWorldExtChallengeFriendRankListsFriendResults verifies 1302.rankInfo carries friends with results in the official shape
+// An entry is ChallengeFriendRankInfo{playerInfo, challenge}, the caller stays in selfChallenge, and a friend without results is omitted
+func TestWorldExtChallengeFriendRankListsFriendResults(t *testing.T) {
+	const (
+		friendWithResults = uint32(20260202)
+		friendNoResults   = uint32(20260303)
+	)
+	env := newWorldExtTestEnv(t)
+	for _, fid := range []uint32{friendWithResults, friendNoResults} {
+		if err := env.st.SavePlayer(context.Background(), &store.PlayerProfile{PlayerID: fid, PlayerName: "example"}); err != nil {
+			t.Fatalf("save friend %d: %v", fid, err)
+		}
+	}
+	env.engine.invMu.Lock()
+	social := env.engine.loadSocialExt(worldExtTestPID)
+	social.Friends[friendWithResults] = true
+	social.Friends[friendNoResults] = true
+	env.engine.saveSocialExt(worldExtTestPID, social)
+	friendExt := env.engine.loadWorldExt(friendWithResults)
+	friendExt.ChallengeBestTimes[1105001] = 32647
+	env.engine.saveWorldExt(friendWithResults, friendExt)
+	env.engine.invMu.Unlock()
+
+	env.engine.handleChallengeFriendRank(env.srv, worldExtRequest(t, env, 1301, map[string]any{}))
+	rsp := worldExtStrictResponse(t, env, 1302)
+	rank, ok := rsp["rankInfo"].([]any)
+	if !ok || len(rank) != 1 {
+		t.Fatalf("1302 rankInfo = %v want one friend with results", rsp["rankInfo"])
+	}
+	entry, ok := rank[0].(map[string]any)
+	if !ok {
+		t.Fatalf("1302 rankInfo entry type: %T", rank[0])
+	}
+	info, ok := entry["playerInfo"].(map[string]any)
+	if !ok || info["playerId"] != float64(friendWithResults) {
+		t.Fatalf("1302 playerInfo = %v want playerId %d", entry["playerInfo"], friendWithResults)
+	}
+	challenge, ok := entry["challenge"].(map[string]any)
+	if !ok {
+		t.Fatalf("1302 challenge missing: %v", entry)
+	}
+	if challenge["player_id"] != float64(friendWithResults) {
+		t.Fatalf("1302 challenge.player_id = %v want %d", challenge["player_id"], friendWithResults)
+	}
+	infos, _ := challenge["challenge_infos"].([]any)
+	if len(infos) != 1 {
+		t.Fatalf("1302 challenge_infos = %v want one entry", challenge["challenge_infos"])
+	}
+	got, ok := infos[0].(map[string]any)
+	if !ok || got["challenge_id"] != float64(1105001) || got["use_time"] != float64(32647) {
+		t.Fatalf("1302 challenge info = %v want 1105001/32647", got)
+	}
+	self, ok := rsp["selfChallenge"].(map[string]any)
+	if !ok || self["player_id"] != float64(worldExtTestPID) {
+		t.Fatalf("1302 selfChallenge = %v want caller %d", rsp["selfChallenge"], worldExtTestPID)
 	}
 }

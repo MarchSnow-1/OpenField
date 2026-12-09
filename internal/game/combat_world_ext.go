@@ -29,6 +29,11 @@ const (
 	//
 	// The voice playback mutex window is three seconds
 	voicePlaybackDurationMillis int64 = 3000
+
+	// challengeStarMigrationVersion 是挑战星级迁移的规则版本，重算口径变化时递增即可在下次登录重跑
+	//
+	// challengeStarMigrationVersion is the rule version of the challenge star migration, and a bump re-runs it on the next login after the rule changes
+	challengeStarMigrationVersion uint32 = 1
 )
 
 // riddleConfigRewards 按谜题 ID 从 Riddle 表读取奖励池 ID
@@ -123,6 +128,10 @@ type WorldExtState struct {
 	DungeonTaskClaimed      map[uint32]bool   `json:"dungeon_task_claimed"`
 	DungeonStarClaimed      map[uint32]bool   `json:"dungeon_star_claimed"`
 	ChallengeRewarded       map[uint32]bool   `json:"challenge_rewarded"`
+	// ChallengeStarVersion 记录已执行的挑战星级迁移版本，低于常量时在登录读档时重算
+	//
+	// ChallengeStarVersion records the applied challenge star migration version and is recomputed on login while it stays below the constant
+	ChallengeStarVersion uint32 `json:"challenge_star_version"`
 }
 
 func (e *Engine) loadWorldExt(pid uint32) WorldExtState {
@@ -287,10 +296,10 @@ func (e *Engine) configStarTimers(pkg, sheet string, id uint32, source string) (
 	return uint32(t1), uint32(t2), uint32(t3), true
 }
 
-// starFromTimers 按用时与三档秒级阈值计算一星到三星，慢于最宽松阈值仍保留一星
+// starFromTimers 按用时与三档阈值计算一星到三星，用时与阈值必须使用同一单位，慢于最宽松阈值仍保留一星
 // 没有用时或阈值不可用时回退三星，让缺少配置的存档保持旧结果
 //
-// starFromTimers maps elapsed seconds against three descending thresholds to one through three stars, keeping one star beyond the loosest threshold
+// starFromTimers maps elapsed time against three descending thresholds to one through three stars, requiring the same unit on both sides, and keeps one star beyond the loosest threshold
 // Missing elapsed time or unusable thresholds fall back to three stars so archives without config keep the previous result
 func starFromTimers(useTime uint32, t1, t2, t3 uint32) uint32 {
 	if useTime == 0 || t1 == 0 || t2 == 0 || t3 == 0 {
@@ -306,26 +315,54 @@ func starFromTimers(useTime uint32, t1, t2, t3 uint32) uint32 {
 	}
 }
 
-// challengeStar 按 Challenge 表的三星用时门槛和本次请求用时计算挑战星级
-// 表、行或用时缺失时回退三星，与旧行为保持一致
+// secondsToMillis 把秒级阈值换算为毫秒，超出 uint32 表示范围时饱和到最大值
+// 饱和只发生在阈值大于约 49 天时，此时任何毫秒用时都低于最宽松档，星级仍为三星
 //
-// challengeStar derives the challenge star from the three time thresholds in the Challenge table and the request elapsed time
-// Missing table, row, or elapsed time falls back to three stars to keep the previous result
-func (e *Engine) challengeStar(cid, useTime uint32) uint32 {
-	if e.tables == nil || cid == 0 {
-		return 3
+// secondsToMillis converts a second-based threshold to milliseconds and saturates at the uint32 maximum
+// Saturation only happens for thresholds beyond roughly 49 days, where every millisecond elapsed time stays under the loosest tier and the star remains three
+func secondsToMillis(seconds uint32) uint32 {
+	if uint64(seconds)*1000 > uint64(^uint32(0)) {
+		return ^uint32(0)
+	}
+	return seconds * 1000
+}
+
+// challengeStarFromBest 按毫秒最佳用时与 Challenge 表阈值重算挑战星级，第二个返回值报告配置是否可用
+// 用时为零、表或行缺失、阈值非法时返回 false，调用方据此保留原值而不是套用三星回退
+//
+// challengeStarFromBest recomputes the challenge star from the millisecond best time and Challenge thresholds, reporting whether config was usable
+// Zero elapsed time, a missing table or row, or invalid thresholds return false so callers keep the stored value instead of applying the three-star fallback
+func (e *Engine) challengeStarFromBest(cid, useTime uint32) (uint32, bool) {
+	if e.tables == nil || cid == 0 || useTime == 0 {
+		return 0, false
 	}
 	t1, t2, t3, ok := e.configStarTimers("Challenge", "Challenge", cid, "challenge")
 	if !ok {
-		return 3
+		return 0, false
 	}
-	return starFromTimers(useTime, t1, t2, t3)
+	return starFromTimers(useTime, secondsToMillis(t1), secondsToMillis(t2), secondsToMillis(t3)), true
+}
+
+// challengeStar 按 Challenge 表的三星用时门槛和本次请求用时计算挑战星级
+// 客户端上报的 useTime 为毫秒而表中 StarTimer1/2/3 为秒，因此先把阈值换算成毫秒再比较，与客户端 get_Star 的判定一致
+// 表、行或用时缺失时回退三星，与旧行为保持一致
+//
+// challengeStar derives the challenge star from the three time thresholds in the Challenge table and the request elapsed time
+// The client reports useTime in milliseconds while StarTimer1/2/3 are seconds, so the thresholds are converted to milliseconds first, matching the client get_Star rule
+// Missing table, row, or elapsed time falls back to three stars to keep the previous result
+func (e *Engine) challengeStar(cid, useTime uint32) uint32 {
+	if star, ok := e.challengeStarFromBest(cid, useTime); ok {
+		return star
+	}
+	return 3
 }
 
 // dungeonStar 按 Dungeon 表的三星用时门槛和副本实际耗时计算星级
+// 调用方传入的 consumeTime 为整数秒，与表中的秒级阈值同单位，因此这里不换算
 // 超过 uint32 表示范围的耗时按最慢一星处理，无有效配置时回退三星
 //
 // dungeonStar derives the dungeon star from the three time thresholds in the Dungeon table and the measured elapsed time
+// The caller passes consumeTime as whole seconds, matching the second-based thresholds in the table, so no conversion happens here
 // Elapsed time beyond the uint32 range is treated as the slowest one-star result, while unusable config falls back to three stars
 func (e *Engine) dungeonStar(did uint32, consumeTime uint64) uint32 {
 	if e.tables == nil || did == 0 {
@@ -339,6 +376,49 @@ func (e *Engine) dungeonStar(did uint32, consumeTime uint64) uint32 {
 		return 1
 	}
 	return starFromTimers(uint32(consumeTime), t1, t2, t3)
+}
+
+// migrateChallengeStarsOnLogin 在登录读档时按毫秒最佳用时重算挑战星级，只提升不降低
+// 旧版本把毫秒用时与秒级阈值比较，存档星级可能偏低；同一字段在用时为零或阈值缺失时也写入过三星回退，因此不能用覆盖
+// 版本号达到常量后直接跳过，重复登录或存档回滚都只会再执行同一确定性计算，阈值口径变化时递增常量即可重跑
+//
+// migrateChallengeStarsOnLogin recomputes challenge stars from millisecond best times on login and only raises them
+// Older builds compared millisecond elapsed time with second thresholds, so stored stars may be too low; the same field also received the three-star fallback for zero time or missing config, so overwriting is unsafe
+// It skips once the stored version reaches the constant, and repeated logins or archive rollbacks only re-run the same deterministic computation, while a constant bump re-runs it after threshold changes
+func (e *Engine) migrateChallengeStarsOnLogin(pid uint32) {
+	if pid == 0 || e.store == nil {
+		return
+	}
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	st := e.loadWorldExt(pid)
+	if st.ChallengeStarVersion >= challengeStarMigrationVersion {
+		return
+	}
+	ids := make([]uint32, 0, len(st.ChallengeBestTimes))
+	for cid, useTime := range st.ChallengeBestTimes {
+		if useTime > 0 {
+			ids = append(ids, cid)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	raised := 0
+	for _, cid := range ids {
+		star, ok := e.challengeStarFromBest(cid, st.ChallengeBestTimes[cid])
+		if !ok {
+			continue
+		}
+		prev := st.ChallengeStars[cid]
+		if prev >= star {
+			continue
+		}
+		st.ChallengeStars[cid] = star
+		raised++
+		log.Printf("[game] migrate challenge star pid=%d id=%d use_ms=%d star=%d -> %d", pid, cid, st.ChallengeBestTimes[cid], prev, star)
+	}
+	st.ChallengeStarVersion = challengeStarMigrationVersion
+	e.saveWorldExt(pid, st)
+	log.Printf("[game] migrate challenge stars pid=%d version=%d raised=%d", pid, challengeStarMigrationVersion, raised)
 }
 
 // inscriptionConfigLevels 从 Inscription.Inscription.InscriptionGroupInfo 读取铭文配置的全部等级并升序返回
@@ -443,15 +523,99 @@ func dungeonOperateType(req map[string]any) (uint32, bool) {
 	return 0, false
 }
 
+// handleChallengeFriendRank 回 1302 好友挑战排行，rankInfo 带好友成绩，selfChallenge 带本玩家成绩
+// 客户端启动时用 StarTimer1×1000 填充占位用时，收到 challengeInfos 后按其中的 useTime 覆盖，两者同为毫秒
+// 官服抓包里 rankInfo 是好友条目而 selfChallenge 才是本人，因此本玩家不进入 rankInfo
+//
+// handleChallengeFriendRank answers the 1302 friend challenge rank with friend entries in rankInfo and the caller's own results in selfChallenge
+// The client seeds placeholder times from StarTimer1×1000 and overwrites them with the useTime values in challengeInfos, which are milliseconds as well
+// Official captures keep the caller out of rankInfo because the caller's results travel in selfChallenge
 func (e *Engine) handleChallengeFriendRank(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
+	st := e.loadWorldExt(pid)
 	_ = sess.SendJSON(1302, pkt.Head.PacketID, map[string]any{
-		"status":   "StatusCode_OK",
-		"rankInfo": []map[string]any{},
-		"selfChallenge": map[string]any{
-			"player_id": pid,
-		},
+		"status":        "StatusCode_OK",
+		"rankInfo":      e.buildChallengeFriendRankInfo(pid),
+		"selfChallenge": buildPlayerChallengeCache(pid, st.ChallengeBestTimes),
 	})
+}
+
+// buildChallengeFriendRankInfo 用好友列表与各自最佳用时构造 1302.rankInfo，只收录至少有一条成绩的好友
+// 条目形状与官服约定一致为 ChallengeFriendRankInfo{playerInfo, challenge}，其中 challenge.player_id 与 playerInfo.playerId 相同
+// 好友档案查不到时跳过该好友，不为它新建档案，避免只读回包路径写入新账号
+//
+// buildChallengeFriendRankInfo builds 1302.rankInfo from the friend list and each friend's best times, keeping only friends with at least one result
+// An entry matches the official ChallengeFriendRankInfo{playerInfo, challenge} shape where challenge.player_id equals playerInfo.playerId
+// A friend without a stored profile is skipped rather than created, so this read path never writes new accounts
+func (e *Engine) buildChallengeFriendRankInfo(pid uint32) []map[string]any {
+	out := make([]map[string]any, 0)
+	if e.store == nil || pid == 0 {
+		return out
+	}
+	friends := e.loadSocialExt(pid).Friends
+	ids := make([]uint32, 0, len(friends))
+	for fid := range friends {
+		if fid == 0 || fid == pid {
+			continue
+		}
+		ids = append(ids, fid)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, fid := range ids {
+		bestTimes := e.loadWorldExt(fid).ChallengeBestTimes
+		if !hasChallengeBestTime(bestTimes) {
+			continue
+		}
+		prof, err := e.store.GetPlayer(context.Background(), fid)
+		if err != nil || prof == nil {
+			continue
+		}
+		out = append(out, map[string]any{
+			"playerInfo": e.buildPlayerBrief(prof),
+			"challenge":  buildPlayerChallengeCache(fid, bestTimes),
+		})
+	}
+	return out
+}
+
+// hasChallengeBestTime 报告最佳用时表里是否存在正数成绩
+// 只有星级没有用时的挑战不写入 challenge_infos，因此这类条目不算作有成绩
+//
+// hasChallengeBestTime reports whether the best-time map holds any positive result
+// A challenge with only a star and no time carries no challenge_infos entry, so it does not count as a result here
+func hasChallengeBestTime(bestTimes map[uint32]uint32) bool {
+	for _, useTime := range bestTimes {
+		if useTime > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// buildPlayerChallengeCache 构造 PlayerChallengeCache，challengeInfos 按挑战编号升序且只收录正数最佳用时
+// useTime 保持存档中的毫秒原值，客户端自行除以 1000 显示；没有最佳用时的挑战不写入，让客户端保留自己的占位值
+//
+// buildPlayerChallengeCache builds a PlayerChallengeCache whose challengeInfos are sorted by challenge ID and hold positive best times only
+// useTime keeps the stored millisecond value because the client divides it by 1000 for display, and challenges without a best time are omitted so the client keeps its placeholder
+func buildPlayerChallengeCache(pid uint32, bestTimes map[uint32]uint32) map[string]any {
+	ids := make([]uint32, 0, len(bestTimes))
+	for cid, useTime := range bestTimes {
+		if useTime > 0 {
+			ids = append(ids, cid)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	infos := make([]map[string]any, 0, len(ids))
+	for _, cid := range ids {
+		infos = append(infos, map[string]any{
+			"challenge_id": cid,
+			"use_time":     bestTimes[cid],
+		})
+	}
+	return map[string]any{
+		"player_id":       pid,
+		"challenge_infos": infos,
+	}
 }
 
 func (e *Engine) handleChallengeStateUpdate(sess *netx.Session, pkt netx.Packet) {
@@ -474,6 +638,18 @@ func (e *Engine) handleChallengeStateUpdate(sess *netx.Session, pkt netx.Packet)
 	var star uint32
 	var boxIdx uint32
 	var firstClear bool
+	replyState := bState
+
+	// Fail 与 Reset 不写最佳用时、星级与首通宝箱，只把挑战点从 Opening 复原
+	// 客户端对这两态的响应分支为空，改发 Finish 且用时为零可让它走 SetState(0)，同时零用时不会被判定为通关
+	//
+	// Fail and Reset record neither best times, stars, nor the first-clear box, and only restore the challenge point from Opening
+	// The client leaves both response branches empty, so replying with Finish and a zero time makes it call SetState(0) without treating the run as a clear
+	switch bState {
+	case "Fail", "Reset":
+		replyState = "Finish"
+		bestTime = 0
+	}
 
 	// 挑战 Finish 只在首次通过时刷新成绩与宝箱索引
 	// Challenge 表没有奖励字段，客户端不展示固定金币，因此这里不铸造物品
@@ -514,7 +690,7 @@ func (e *Engine) handleChallengeStateUpdate(sess *netx.Session, pkt netx.Packet)
 		"useTime":     bestTime,
 	}
 	if bState != "" {
-		cdata["state"] = bState
+		cdata["state"] = replyState
 	}
 	if star > 0 {
 		cdata["star"] = star
