@@ -25,7 +25,7 @@
 ## 免責聲明
 
 > [!IMPORTANT]
-> 本專案與 OverField / INUTAN / NEKOTAN / 四川星祈靈信息技術有限公司無隸屬關係，亦未獲其背書
+> This project is not affiliated with or endorsed by OverField / INUTAN / NEKOTAN / Sichuan Xingqiling Information Technology Co., Ltd.
 
 請注意：
 
