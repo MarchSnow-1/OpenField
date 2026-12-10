@@ -54,11 +54,12 @@ type Target interface {
 //
 // Console encapsulates the command dispatcher and built-in help descriptions
 type Console struct {
-	target      Target
-	lang        languageState
-	permissions PermissionService
-	saverMu     sync.RWMutex
-	saverFunc   func(string) error
+	target       Target
+	lang         languageState
+	permissions  PermissionService
+	callbackMu   sync.RWMutex
+	saverFunc    func(string) error
+	listenerFunc func(Language)
 }
 
 // New 创建绑定目标游戏引擎的控制台实例
@@ -85,8 +86,8 @@ func NewWithLanguage(target Target, rawLanguage string) *Console {
 // SetLanguageSaver registers the persistence callback used after a language switch
 // The callback receives the normalized zh-Hans, zh-Hant, or en-US value, keeping the console independent of the file system
 func (c *Console) SetLanguageSaver(fn func(string) error) {
-	c.saverMu.Lock()
-	defer c.saverMu.Unlock()
+	c.callbackMu.Lock()
+	defer c.callbackMu.Unlock()
 	c.saverFunc = fn
 }
 
@@ -94,8 +95,8 @@ func (c *Console) SetLanguageSaver(fn func(string) error) {
 //
 // languageSaver returns the registered persistence callback, or nil when none is registered
 func (c *Console) languageSaver() func(string) error {
-	c.saverMu.RLock()
-	defer c.saverMu.RUnlock()
+	c.callbackMu.RLock()
+	defer c.callbackMu.RUnlock()
 	return c.saverFunc
 }
 
@@ -831,6 +832,7 @@ func (c *Console) cmdLanguage(args []string) string {
 	}
 	lang := ResolveLanguage(raw)
 	c.lang.set(lang)
+	c.notifyLanguage(lang)
 	saver := c.languageSaver()
 	if saver == nil {
 		return c.t("language_switched", lang)

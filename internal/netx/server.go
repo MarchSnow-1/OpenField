@@ -65,7 +65,7 @@ func (s *Server) Start(ctx context.Context) error {
 		<-ctx.Done()
 		_ = ln.Close()
 	}()
-	log.Printf("[%s] TCP server listening on %s", s.tag, ln.Addr().String())
+	log.Printf("%s", readyListeningMessage(s.tag, ln.Addr().String()))
 
 	for {
 		conn, err := ln.Accept()

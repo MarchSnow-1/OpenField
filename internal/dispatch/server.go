@@ -397,6 +397,7 @@ func (s *Server) Handler() http.Handler {
 //
 // Start begins serving HTTP and optional HTTPS (e.g. 443) requests and shuts down gracefully when ctx is canceled
 func (s *Server) Start(ctx context.Context) error {
+	lang := dispatchLanguage(s.cfg)
 	if s.tlsSrv != nil {
 		cert, err := loadOrCreateTLSCert(s.cfg.Dispatch.TLSCertFile, s.cfg.Dispatch.TLSKeyFile, s.cfg.Dispatch.TLSExtraHosts)
 		if err != nil {
@@ -407,7 +408,7 @@ func (s *Server) Start(ctx context.Context) error {
 				Certificates: []tls.Certificate{cert},
 			}
 			go func() {
-				log.Printf("[dispatch] HTTPS OAuth server listening on %s (cert=%s)", s.tlsSrv.Addr, s.cfg.Dispatch.TLSCertFile)
+				log.Printf("%s", dispatchMessage(lang, "https_listening", s.tlsSrv.Addr, s.cfg.Dispatch.TLSCertFile))
 				if err := s.tlsSrv.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
 					log.Printf("[dispatch] warning: HTTPS listener %s failed: %v", s.tlsSrv.Addr, err)
 				}
@@ -424,7 +425,7 @@ func (s *Server) Start(ctx context.Context) error {
 			_ = s.tlsSrv.Shutdown(shutCtx)
 		}
 	}()
-	log.Printf("[dispatch] HTTP server listening on %s", s.cfg.Dispatch.ListenAddr)
+	log.Printf("%s", dispatchMessage(lang, "http_listening", s.cfg.Dispatch.ListenAddr))
 	err := s.srv.ListenAndServe()
 	if err != nil && err != http.ErrServerClosed {
 		return err
