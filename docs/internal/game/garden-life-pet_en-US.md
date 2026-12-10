@@ -1,8 +1,8 @@
 # Gardens, Life Skills, and Pet Social Features
 
-> Source files: `internal/game/garden.go`, `internal/game/life_skill.go`, `internal/game/life_pet_social.go`
+> Source files: `internal/game/garden.go`, `internal/game/life_skill.go`, `internal/game/life_pet_social.go`, `internal/game/chat_console.go`
 > Baseline commit: `fbe8751`
-> Last verified: 2026-12-03
+> Last verified: 2026-12-10
 
 ## 1. Module Positioning and Responsibility Boundaries
 
@@ -379,6 +379,7 @@ sequenceDiagram
 | 6 | For the 1965 card, `isOnline` comes from the live session table and `lastLoginTime` from the archive's `RegisterTime` (10-digit Unix seconds); display IDs of `0` are filled with defaults | `life_pet_social.go:583-610`, `life_pet_social.go:665-695` |
 | 7 | When 1201 follows a target, an offline target returns the dedicated channel join failure code, and an online but non-teammate/non-friend target returns `BAD_REQ`; nearby players in the same valid scene+channel do not require a friend relationship | `engine.go:1743-1772`, `engine.go:1786-1816` |
 | 8 | 2651 gifting first calls `ConsumeItem` for one unit, then `Intimacy[fid] += 10`, and pushes 2658 after resetting the daily count by local date | `social_music_ext.go:244-279` |
+| 9 | 1740 always inserts the virtual friend with ID `1000000000` first and writes no `social_ext` on reads; 1729 replies success for the virtual friend plus a 1738 `ADD`, 1731/1733 reply `BAD_REQ` with a private-chat notice, and the 1965 card is always online and creates no profile | `chat_console.go:28`, `chat_console.go:72-140`, `life_pet_social.go:617-663` |
 
 ## 6. Concurrency, Lock Order, and Invariants
 

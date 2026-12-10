@@ -1,8 +1,8 @@
 # 家园、生活技能与宠物社交
 
-> 覆盖源码：`internal/game/garden.go`、`internal/game/life_skill.go`、`internal/game/life_pet_social.go`
+> 覆盖源码：`internal/game/garden.go`、`internal/game/life_skill.go`、`internal/game/life_pet_social.go`、`internal/game/chat_console.go`
 > 核对基线：`fbe8751`
-> 最后核对：2026-12-03
+> 最后核对：2026-12-10
 
 ## 1. 模块定位与职责边界
 
@@ -379,6 +379,7 @@ sequenceDiagram
 | 6 | 1965 名片 `isOnline` 取实时会话表，`lastLoginTime` 取档案 `RegisterTime`（10 位 Unix 秒），展示编号为 0 时补默认值 | `life_pet_social.go:583-610`、`life_pet_social.go:665-695` |
 | 7 | 1201 跟随目标时，离线回专属频道加入失败码，在线但非队友/非好友回 `BAD_REQ`；同有效 scene+channel 的身边玩家无需好友关系 | `engine.go:1743-1772`、`engine.go:1786-1816` |
 | 8 | 2651 赠礼先 `ConsumeItem` 1 件，再 `Intimacy[fid] += 10`，并按本地日期重置当日计数后推 2658 | `social_music_ext.go:244-279` |
+| 9 | 1740 好友列表首位固定插入编号 `1000000000` 的虚拟好友，读取不写 `social_ext`；1729 对虚拟好友回成功并补 1738 `ADD`，1731/1733 回 `BAD_REQ` 并附私聊说明，1965 名片固定在线且不建档案 | `chat_console.go:28`、`chat_console.go:72-140`、`life_pet_social.go:617-663` |
 
 ## 6. 并发、锁顺序与不变量
 

@@ -17,32 +17,44 @@ import (
 )
 
 type stubTarget struct {
-	players     []game.OnlinePlayerInfo
-	bag         map[uint32]map[uint32]int64
-	lastTP      [3]uint32
-	lastWorld   [2]uint32
-	lastChannel [2]uint32
-	scenes      []game.SceneSummary
-	characters  []game.CharacterSummary
-	items       []game.ItemSummary
-	sceneNames  map[string]map[uint32]string
-	charNames   map[string]map[uint32]string
-	itemNames   map[string]map[uint32]string
-	photoResets []uint32
-	photoErr    error
-	allGrants   [][2]int64
-	charResult  game.CharacterGrantResult
-	charErr     error
-	charCalls   []grantCharCall
-	muteCalls   []muteCall
-	muteRecord  game.MuteRecord
-	muteErr     error
-	unmuteCalls []uint32
-	unmuteOK    bool
-	unmuteErr   error
+	players       []game.OnlinePlayerInfo
+	bag           map[uint32]map[uint32]int64
+	lastTP        [3]uint32
+	lastWorld     [2]uint32
+	lastChannel   [2]uint32
+	scenes        []game.SceneSummary
+	characters    []game.CharacterSummary
+	items         []game.ItemSummary
+	sceneNames    map[string]map[uint32]string
+	charNames     map[string]map[uint32]string
+	itemNames     map[string]map[uint32]string
+	photoResets   []uint32
+	photoErr      error
+	allGrants     [][2]int64
+	charResult    game.CharacterGrantResult
+	charErr       error
+	charCalls     []grantCharCall
+	muteCalls     []muteCall
+	muteAsCalls   []muteAsCall
+	muteRecord    game.MuteRecord
+	muteErr       error
+	unmuteCalls   []uint32
+	unmuteAsCalls [][2]uint32
+	unmuteOK      bool
+	unmuteErr     error
 }
 
 type muteCall struct {
+	uid      uint32
+	duration time.Duration
+	forever  bool
+}
+
+// muteAsCall 记录一次带操作者身份的控制台禁言调用
+//
+// muteAsCall records one actor-checked mute call made through the console target
+type muteAsCall struct {
+	actor    uint32
 	uid      uint32
 	duration time.Duration
 	forever  bool
@@ -208,8 +220,18 @@ func (s *stubTarget) MutePlayer(_ context.Context, playerID uint32, duration tim
 	return s.muteRecord, s.muteErr
 }
 
+func (s *stubTarget) MutePlayerAs(_ context.Context, actorUID, playerID uint32, duration time.Duration, forever bool) (game.MuteRecord, error) {
+	s.muteAsCalls = append(s.muteAsCalls, muteAsCall{actor: actorUID, uid: playerID, duration: duration, forever: forever})
+	return s.muteRecord, s.muteErr
+}
+
 func (s *stubTarget) UnmutePlayer(_ context.Context, playerID uint32) (bool, error) {
 	s.unmuteCalls = append(s.unmuteCalls, playerID)
+	return s.unmuteOK, s.unmuteErr
+}
+
+func (s *stubTarget) UnmutePlayerAs(_ context.Context, actorUID, playerID uint32) (bool, error) {
+	s.unmuteAsCalls = append(s.unmuteAsCalls, [2]uint32{actorUID, playerID})
 	return s.unmuteOK, s.unmuteErr
 }
 

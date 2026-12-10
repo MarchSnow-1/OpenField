@@ -208,13 +208,10 @@ func TestFriendRspStrictFields(t *testing.T) {
 	})
 	expectStatus(t, rsp, "StatusCode_OK")
 	infos, ok := rsp["info"].([]any)
-	if !ok || len(infos) != 1 {
-		t.Fatalf("1740 info must carry one friend: %v", rsp)
+	if !ok || len(infos) != 2 {
+		t.Fatalf("1740 info must carry the real friend plus the virtual friend: %v", rsp)
 	}
-	entry, ok := infos[0].(map[string]any)
-	if !ok {
-		t.Fatalf("1740 info item type: %T", infos[0])
-	}
+	entry := findFriendEntryByPID(t, rsp, friend)
 	brief, ok := entry["info"].(map[string]any)
 	if !ok || brief["playerId"] != float64(friend) {
 		t.Fatalf("1740 must carry brief profile under info: %v", entry)
@@ -274,6 +271,34 @@ func assertDisplayFieldsNonZero(t *testing.T, info map[string]any) {
 	}
 }
 
+// findFriendEntryByPID 从 1740 的 info 数组中取出指定玩家编号对应的好友条目
+// 好友列表固定带有虚拟好友，按编号查找可避免用例依赖条目下标
+//
+// findFriendEntryByPID returns the friend entry for one player ID from the 1740 info array
+// The friend list always carries the virtual friend, so looking up by ID keeps cases independent of entry positions
+func findFriendEntryByPID(t *testing.T, rsp map[string]any, pid uint32) map[string]any {
+	t.Helper()
+	infos, ok := rsp["info"].([]any)
+	if !ok {
+		t.Fatalf("1740 info is missing: %v", rsp)
+	}
+	for _, raw := range infos {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		brief, ok := entry["info"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if value, ok := brief["playerId"].(float64); ok && uint32(value) == pid {
+			return entry
+		}
+	}
+	t.Fatalf("1740 info has no entry for pid=%d: %v", pid, rsp)
+	return nil
+}
+
 // TestFriendCardDisplayFields 验证 1740 与 1966 好友卡片携带全部展示图标编号且档案零值被补默认有效值
 //
 // TestFriendCardDisplayFields verifies that 1740 and 1966 friend cards carry every display icon ID and that zero profile values receive valid defaults
@@ -305,10 +330,10 @@ func TestFriendCardDisplayFields(t *testing.T) {
 	})
 	expectStatus(t, rsp, "StatusCode_OK")
 	infos, ok := rsp["info"].([]any)
-	if !ok || len(infos) != 1 {
-		t.Fatalf("1740 info must carry one friend: %v", rsp)
+	if !ok || len(infos) != 2 {
+		t.Fatalf("1740 info must carry the real friend plus the virtual friend: %v", rsp)
 	}
-	entry := infos[0].(map[string]any)
+	entry := findFriendEntryByPID(t, rsp, friend)
 	brief := entry["info"].(map[string]any)
 	assertDisplayFieldsNonZero(t, brief)
 	if brief["head"] != float64(defaultDisplayHead) {

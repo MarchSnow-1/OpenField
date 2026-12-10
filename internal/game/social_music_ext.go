@@ -99,6 +99,19 @@ func (e *Engine) handleFriendAdd(sess *netx.Session, pkt netx.Packet) {
 		_ = sess.SendJSON(1730, pkt.Head.PacketID, map[string]any{"status": "StatusCode_FRIEND_ADD_FAIL"})
 		return
 	}
+	// 虚拟好友不接受申请也不写好友存档，直接回成功并补发一条接受通知，让客户端立即显示为好友
+	//
+	// The virtual friend accepts no real apply and writes no friend archive, so the reply reports success and an accept notice makes the client show it as a friend at once
+	if isVirtualFriendPID(tid) {
+		_ = sess.SendJSON(1730, pkt.Head.PacketID, map[string]any{"status": "StatusCode_OK"})
+		_ = sess.SendJSON(1738, 0, map[string]any{
+			"status":         "StatusCode_OK",
+			"type":           "FriendHandleType_ADD",
+			"targetPlayerId": VirtualFriendPID,
+		})
+		e.sendVirtualFriendMessage(sess, pid, e.chatConsoleText("chat_console_contact_added"))
+		return
+	}
 
 	e.invMu.Lock()
 	mySt := e.loadSocialExt(pid)
@@ -138,6 +151,14 @@ func (e *Engine) handleFriendDel(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	tid := readUint32Field(req, "player_id")
+	// 虚拟好友是内置只读联系人，删除请求返回失败并补一条说明，好友列表下次刷新仍会保留它
+	//
+	// The virtual friend is a built-in read-only contact, so a delete request fails with an explanation and the next friend list refresh still keeps it
+	if isVirtualFriendPID(tid) {
+		_ = sess.SendJSON(1732, pkt.Head.PacketID, map[string]any{"status": "StatusCode_BAD_REQ"})
+		e.sendVirtualFriendMessage(sess, pid, e.chatConsoleText("chat_console_contact_locked"))
+		return
+	}
 	e.invMu.Lock()
 	st := e.loadSocialExt(pid)
 	delete(st.Friends, tid)
@@ -160,6 +181,19 @@ func (e *Engine) handleFriendBlack(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	tid := readUint32Field(req, "player_id")
 	isRemove, _ := req["isRemove"].(bool)
+	// 虚拟好友不在黑名单中，拉黑请求返回失败并补一条说明，取消拉黑按成功处理且不写存档
+	//
+	// The virtual friend is never in the block list, so blocking it fails with an explanation while unblocking succeeds without any archive write
+	if isVirtualFriendPID(tid) {
+		status := "StatusCode_BAD_REQ"
+		if isRemove {
+			status = "StatusCode_OK"
+		} else {
+			e.sendVirtualFriendMessage(sess, pid, e.chatConsoleText("chat_console_contact_locked"))
+		}
+		_ = sess.SendJSON(1734, pkt.Head.PacketID, map[string]any{"status": status})
+		return
+	}
 	e.invMu.Lock()
 	st := e.loadSocialExt(pid)
 	if isRemove {
@@ -185,6 +219,14 @@ func (e *Engine) handleFriendHandle(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	tid := readUint32Field(req, "player_id")
 	isAgree, _ := req["isAgree"].(bool)
+
+	// 伪造发往虚拟好友的处理请求不写好友存档，直接回成功，避免把虚拟编号持久化成真实好友
+	//
+	// A crafted handle request aimed at the virtual friend writes no friend archive and replies success, so the virtual ID never becomes a persisted friend
+	if isVirtualFriendPID(tid) {
+		_ = sess.SendJSON(1736, pkt.Head.PacketID, map[string]any{"status": "StatusCode_OK"})
+		return
+	}
 
 	e.invMu.Lock()
 	st := e.loadSocialExt(pid)
@@ -247,6 +289,15 @@ func (e *Engine) handleUseItemFriendIntimacy(sess *netx.Session, pkt netx.Packet
 	itemID := readUint32Field(req, "item_id")
 	fid := readUint32Field(req, "friend_id")
 	if itemID == 0 || fid == 0 {
+		_ = sess.SendJSON(2652, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_BAD_REQ", "friend_id": fid, "intimacy": uint32(0),
+		})
+		return
+	}
+	// 虚拟好友没有可累计的亲密度，赠礼请求直接拒绝且不消耗道具，避免在存档里留下虚拟编号
+	//
+	// The virtual friend has no intimacy to accumulate, so a gift request is rejected without consuming the item and leaves no virtual ID in storage
+	if isVirtualFriendPID(fid) {
 		_ = sess.SendJSON(2652, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_BAD_REQ", "friend_id": fid, "intimacy": uint32(0),
 		})

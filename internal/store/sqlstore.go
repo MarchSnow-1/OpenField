@@ -68,10 +68,32 @@ func newSQLStore(ctx context.Context, db *sql.DB, dialect sqlDialect, cfg Config
 		_ = db.Close()
 		return nil, fmt.Errorf("store: init schema: %w", err)
 	}
-	return &sqlStore{
+	result := &sqlStore{
 		db:      db,
 		dialect: dialect,
-	}, nil
+	}
+	if err := result.ensureReservedUIDAvailable(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return result, nil
+}
+
+// ensureReservedUIDAvailable 在启动时确认保留编号没有被旧账号占用，避免真实账号与内置虚拟好友共用编号
+// 旧库正常按序列创建账号时不会到达该编号，此检查只覆盖手工导入或异常数据留下的冲突，冲突时拒绝启动并提示处理
+//
+// ensureReservedUIDAvailable confirms at startup that no legacy account occupies the reserved ID, so a real account never shares it with the built-in virtual friend
+// A normally sequenced legacy database never reaches that ID, so this check only covers conflicts left by manual imports or abnormal data and refuses to start with a clear hint
+func (s *sqlStore) ensureReservedUIDAvailable(ctx context.Context) error {
+	var exists int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM accounts WHERE uid = ?`, ReservedVirtualFriendUID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("store: check reserved uid: %w", err)
+	}
+	return fmt.Errorf("store: uid %d is reserved for the built-in virtual friend but already belongs to an account; reassign that account before starting", ReservedVirtualFriendUID)
 }
 
 func (s *sqlStore) Close() error {
@@ -159,32 +181,36 @@ func (s *sqlStore) createAccountOnce(ctx context.Context, username, passwordHash
 
 // allocateUID 在事务内从独立序列表中取号，兼容 RETURNING 与先更新后查询两种方言
 // 序列只在创建账号时递增，删号不会回退，因此旧 UID 在删号后不会被下一个账号复用
+// 取到保留给内置虚拟好友的编号时继续向后取号，保证真实账号不会占用该编号
 //
 // allocateUID reserves a uid from the dedicated sequence inside a transaction, supporting both RETURNING and update-then-select dialects
 // The sequence only advances on account creation and never rewinds on deletion, so a deleted uid is not reused by the next account
+// When the reserved virtual-friend uid comes up, allocation advances again so a real account never takes that ID
 func (s *sqlStore) allocateUID(ctx context.Context, tx *sql.Tx) (uint32, error) {
 	query := s.dialect.AllocateUIDQuery()
-	if strings.Contains(strings.ToUpper(query), "RETURNING") {
+	returning := strings.Contains(strings.ToUpper(query), "RETURNING")
+	for {
 		var uid uint64
-		if err := tx.QueryRowContext(ctx, query).Scan(&uid); err != nil {
-			return 0, fmt.Errorf("store: allocate uid: %w", err)
+		if returning {
+			if err := tx.QueryRowContext(ctx, query).Scan(&uid); err != nil {
+				return 0, fmt.Errorf("store: allocate uid: %w", err)
+			}
+		} else {
+			if _, err := tx.ExecContext(ctx, query); err != nil {
+				return 0, fmt.Errorf("store: advance uid sequence: %w", err)
+			}
+			if err := tx.QueryRowContext(ctx, `SELECT next_uid - 1 FROM uid_sequence WHERE id = 1`).Scan(&uid); err != nil {
+				return 0, fmt.Errorf("store: read uid sequence: %w", err)
+			}
 		}
 		if uid == 0 || uid > uint64(^uint32(0)) {
 			return 0, fmt.Errorf("store: allocate uid: uid out of range: %d", uid)
 		}
+		if reservedUID(uint32(uid)) {
+			continue
+		}
 		return uint32(uid), nil
 	}
-	if _, err := tx.ExecContext(ctx, query); err != nil {
-		return 0, fmt.Errorf("store: advance uid sequence: %w", err)
-	}
-	var uid uint64
-	if err := tx.QueryRowContext(ctx, `SELECT next_uid - 1 FROM uid_sequence WHERE id = 1`).Scan(&uid); err != nil {
-		return 0, fmt.Errorf("store: read uid sequence: %w", err)
-	}
-	if uid == 0 || uid > uint64(^uint32(0)) {
-		return 0, fmt.Errorf("store: allocate uid: uid out of range: %d", uid)
-	}
-	return uint32(uid), nil
 }
 
 // isUIDConflict 区分主键撞号与用户名或令牌重复，只有撞号才值得重试分配

@@ -19,6 +19,20 @@ import (
 // ErrNotFound indicates that the requested record does not exist in storage
 var ErrNotFound = errors.New("store: record not found")
 
+// ReservedVirtualFriendUID 是保留给服务端内置虚拟好友的玩家编号，账号分配遇到该值会继续向后取号
+// 该值取在 int32 上限以内，避免客户端把玩家编号按有符号 32 位整数解析时变成负数
+//
+// ReservedVirtualFriendUID is the player ID reserved for the server-side virtual friend, and account allocation advances past it
+// It stays below the int32 maximum so a client that parses player IDs as signed 32-bit integers does not read a negative value
+const ReservedVirtualFriendUID uint32 = 1000000000
+
+// reservedUID 判断账号分配得到的编号是否为保留编号
+//
+// reservedUID reports whether an allocated account ID is the reserved one
+func reservedUID(uid uint32) bool {
+	return uid == ReservedVirtualFriendUID
+}
+
 // Config 描述存储后端的连接与连接池参数
 //
 // Config describes storage backend driver selection and connection pool settings

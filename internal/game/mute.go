@@ -168,11 +168,11 @@ func (e *Engine) MutePlayer(ctx context.Context, targetUID uint32, duration time
 	return record, e.saveMute(ctx, targetUID, record)
 }
 
-// MutePlayerAs 校验操作者拥有 chat.mute 后禁言目标玩家，供游戏内聊天控制台复用
+// MutePlayerAs 校验操作者拥有 admin.chat.mute 后禁言目标玩家，供游戏内聊天控制台复用
 //
-// MutePlayerAs checks that the actor holds chat.mute before muting the target, for reuse by the in-game chat console
+// MutePlayerAs checks that the actor holds admin.chat.mute before muting the target, for reuse by the in-game chat console
 func (e *Engine) MutePlayerAs(ctx context.Context, actorUID, targetUID uint32, duration time.Duration, forever bool) (MuteRecord, error) {
-	if err := e.requireMutePermission(ctx, actorUID); err != nil {
+	if err := e.requireNodePermission(ctx, actorUID, permission.ChatMuteNodeID); err != nil {
 		return MuteRecord{}, err
 	}
 	return e.MutePlayer(ctx, targetUID, duration, forever)
@@ -192,11 +192,11 @@ func (e *Engine) UnmutePlayer(ctx context.Context, targetUID uint32) (bool, erro
 	return true, e.saveMute(ctx, targetUID, MuteRecord{})
 }
 
-// UnmutePlayerAs 校验操作者拥有 chat.mute 后解除禁言
+// UnmutePlayerAs 校验操作者拥有 admin.chat.unmute 后解除禁言
 //
-// UnmutePlayerAs checks that the actor holds chat.mute before lifting the mute
+// UnmutePlayerAs checks that the actor holds admin.chat.unmute before lifting the mute
 func (e *Engine) UnmutePlayerAs(ctx context.Context, actorUID, targetUID uint32) (bool, error) {
-	if err := e.requireMutePermission(ctx, actorUID); err != nil {
+	if err := e.requireNodePermission(ctx, actorUID, permission.ChatUnmuteNodeID); err != nil {
 		return false, err
 	}
 	return e.UnmutePlayer(ctx, targetUID)
@@ -243,13 +243,13 @@ func (e *Engine) saveMute(ctx context.Context, uid uint32, record MuteRecord) er
 	return nil
 }
 
-func (e *Engine) requireMutePermission(ctx context.Context, actorUID uint32) error {
+func (e *Engine) requireNodePermission(ctx context.Context, actorUID uint32, nodeID string) error {
 	if actorUID == 0 || e.permissions == nil {
 		return ErrMutePermission
 	}
-	ok, err := e.permissions.Has(ctx, actorUID, permission.ChatMuteNodeID)
+	ok, err := e.permissions.Has(ctx, actorUID, nodeID)
 	if err != nil {
-		return fmt.Errorf("moderation: check chat.mute uid=%d: %w", actorUID, err)
+		return fmt.Errorf("moderation: check %s uid=%d: %w", nodeID, actorUID, err)
 	}
 	if !ok {
 		return ErrMutePermission

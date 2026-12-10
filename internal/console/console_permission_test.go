@@ -1,7 +1,7 @@
-// 本文件验证服务端控制台 op、deop、perm 命令的参数校验、权限往返与单语输出
+// 本文件验证服务端控制台 op、deop、perm 系列命令的参数校验、权限往返、树形展示、组管理与单语输出
 // 测试使用临时 SQLite 数据库与 example 占位 UID，沿用现有内存桩 Target
 //
-// This file tests the server console op, deop, and perm commands for argument validation, permission round trips, and single-language output
+// This file tests the server console op, deop, and perm commands for argument validation, permission round trips, tree displays, group management, and single-language output
 // Tests use a temporary SQLite database and example placeholder uids with the existing in-memory Target stub
 package console_test
 
@@ -30,14 +30,31 @@ func permissionConsole(t *testing.T) (*console.Console, *permission.Manager) {
 	return console.NewWithLanguageAndPermissions(&stubTarget{}, "en-US", m), m
 }
 
+// containsMatch 判断补全候选里是否包含指定词，供其他测试复用的公共辅助
+//
+// containsMatch reports whether the completion candidates contain a word, shared by other tests
+func containsMatch(matches []string, want string) bool {
+	for _, match := range matches {
+		if match == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestConsolePermissionCommands(t *testing.T) {
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
 
-	for _, line := range []string{"op", "deop", "perm 100001 100002", "op 0", "deop nope", "perm 0"} {
+	for _, line := range []string{
+		"op", "deop", "perm 100001 100002", "op 0", "deop nope", "perm 0",
+		"perm node add", "perm node add 100001", "perm node del 100001",
+		"perm group add", "perm group add 100001", "perm group del 100001",
+		"perm check 100001 100002", "perm check",
+	} {
 		out, quit := c.Execute(line)
-		if quit || !strings.Contains(out, "Usage:") && !strings.Contains(out, "Invalid uid") {
+		if quit || (!strings.Contains(out, "Usage:") && !strings.Contains(out, "Invalid uid")) {
 			t.Fatalf("line %q: expected usage or invalid uid hint, got %q quit=%v", line, out, quit)
 		}
 		if strings.Contains(out, "用法") {
@@ -54,9 +71,11 @@ func TestConsolePermissionCommands(t *testing.T) {
 		t.Fatalf("inherited chat mute after op: has=%v err=%v", has, err)
 	}
 
-	out, quit = c.Execute("perm 100001")
-	if quit || !strings.Contains(out, "id=admin") || !strings.Contains(out, "Granted nodes") || strings.Contains(out, "已授予权限") {
-		t.Fatalf("unexpected perm uid output: %q quit=%v", out, quit)
+	out, quit = c.Execute("perm check 100001")
+	if quit || !strings.Contains(out, "Effective permissions of uid=100001") ||
+		!strings.Contains(out, "Direct grant") || !strings.Contains(out, "admin") ||
+		strings.Contains(out, "有效权限") {
+		t.Fatalf("unexpected perm check output: %q quit=%v", out, quit)
 	}
 
 	out, quit = c.Execute("deop 100001")
@@ -67,227 +86,273 @@ func TestConsolePermissionCommands(t *testing.T) {
 	if err != nil || has {
 		t.Fatalf("admin after deop: has=%v err=%v", has, err)
 	}
-	out, quit = c.Execute("perms 100001")
-	if quit || !strings.Contains(out, "has no granted nodes") || strings.Contains(out, "没有直接授予") {
-		t.Fatalf("unexpected empty perm output: %q quit=%v", out, quit)
+	out, quit = c.Execute("perm check 100001")
+	if quit || !strings.Contains(out, "Effective permissions of uid=100001") ||
+		!strings.Contains(out, "Granted by group default") || !strings.Contains(out, "Groups (1):") {
+		t.Fatalf("deop should leave default-group permissions: %q quit=%v", out, quit)
+	}
+}
+
+func TestConsolePermissionNodeCommands(t *testing.T) {
+	c, m := permissionConsole(t)
+	ctx := context.Background()
+	const uid = uint32(100002)
+
+	out, quit := c.Execute("perm node add 100002 admin.ls 1d1h1m1s")
+	if quit || !strings.Contains(out, "Granted uid=100002 node admin.ls until") || strings.Contains(out, "已授予") {
+		t.Fatalf("unexpected node add output: %q quit=%v", out, quit)
+	}
+	has, err := m.Has(ctx, uid, permission.LsNodeID)
+	if err != nil || !has {
+		t.Fatalf("admin.ls after timed grant: has=%v err=%v", has, err)
+	}
+	out, quit = c.Execute("perm check 100002")
+	if quit || !strings.Contains(out, "Direct grants (1):") ||
+		!strings.Contains(out, "  admin.ls  ") || !strings.Contains(out, "remaining") {
+		t.Fatalf("timed direct grant should show its remaining validity: %q quit=%v", out, quit)
+	}
+
+	out, quit = c.Execute("perm node add 100003 admin.give forever")
+	if quit || !strings.Contains(out, "Granted uid=100003 node admin.give") || strings.Contains(out, "until") {
+		t.Fatalf("forever should be permanent: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm check 100003")
+	if quit || !strings.Contains(out, "Direct grants (1):") || !strings.Contains(out, "Permanent") {
+		t.Fatalf("permanent grant should show as permanent: %q quit=%v", out, quit)
+	}
+
+	out, quit = c.Execute("perm node add 100002 admin.ls 1y")
+	if quit || !strings.Contains(out, "Invalid permission duration") {
+		t.Fatalf("months and years should be rejected: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm node add 100002 admin.ls 1mo")
+	if quit || !strings.Contains(out, "Invalid permission duration") {
+		t.Fatalf("month-like units should be rejected: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm node add 100006 admin.ls 1h1d1m1s")
+	if quit || !strings.Contains(out, "Granted uid=100006 node admin.ls until") {
+		t.Fatalf("d/h/m/s combinations should accept any order: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm node add 100002 admin.ls 0")
+	if quit || !strings.Contains(out, "Invalid permission duration") {
+		t.Fatalf("zero duration should be rejected: %q quit=%v", out, quit)
+	}
+
+	out, quit = c.Execute("perm node del 100002 admin.ls")
+	if quit || !strings.Contains(out, "Revoked uid=100002 node admin.ls") {
+		t.Fatalf("unexpected node del output: %q quit=%v", out, quit)
+	}
+	has, err = m.Has(ctx, uid, permission.LsNodeID)
+	if err != nil || has {
+		t.Fatalf("admin.ls after revoke: has=%v err=%v", has, err)
+	}
+	if out, quit = c.Execute("perm node add 100002 admin.ls"); quit || !strings.Contains(out, "Granted uid=100002 node admin.ls") {
+		t.Fatalf("re-grant for remove alias failed: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm node remove 100002 admin.ls")
+	if quit || !strings.Contains(out, "Revoked uid=100002 node admin.ls") {
+		t.Fatalf("remove alias should revoke the node: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm node add 100002 unknown-node")
+	if quit || !strings.Contains(out, "Failed to grant node") && !strings.Contains(out, "unknown node") {
+		t.Fatalf("unknown node should fail: %q quit=%v", out, quit)
+	}
+}
+
+func TestConsolePermissionGroupCommands(t *testing.T) {
+	c, m := permissionConsole(t)
+	ctx := context.Background()
+	const uid = uint32(100001)
+
+	out, quit := c.Execute("perm group list")
+	if quit || !strings.Contains(out, "Groups (1):") || !strings.Contains(out, "Default group") ||
+		!strings.Contains(out, "perm.check") {
+		t.Fatalf("unexpected group list: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group show default")
+	if quit || !strings.Contains(out, "Nodes of group default (3):") || !strings.Contains(out, "help") {
+		t.Fatalf("unexpected group show: %q quit=%v", out, quit)
+	}
+
+	out, quit = c.Execute("perm group create moderators")
+	if quit || !strings.Contains(out, `Created group "moderators"`) {
+		t.Fatalf("unexpected group create: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group node add moderators admin.tps")
+	if quit || !strings.Contains(out, "Granted node to group moderators: admin.tps") {
+		t.Fatalf("unexpected group node grant: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group add 100001 moderators 2h")
+	if quit || !strings.Contains(out, "Added uid=100001 to group moderators until") || strings.Contains(out, "已将") {
+		t.Fatalf("unexpected group member add: %q quit=%v", out, quit)
+	}
+	has, err := m.Has(ctx, uid, permission.TpsNodeID)
+	if err != nil || !has {
+		t.Fatalf("admin.tps via group: has=%v err=%v", has, err)
+	}
+	out, quit = c.Execute("perm check 100001")
+	if quit || !strings.Contains(out, "Groups (2):") || !strings.Contains(out, "moderators") ||
+		!strings.Contains(out, "remaining") || !strings.Contains(out, "Granted by group moderators") {
+		t.Fatalf("group membership should be visible in check output: %q quit=%v", out, quit)
+	}
+
+	out, quit = c.Execute("perm group del 100001 moderators")
+	if quit || !strings.Contains(out, "Removed uid=100001 from group moderators") {
+		t.Fatalf("unexpected group member removal: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group delete moderators")
+	if quit || !strings.Contains(out, `Deleted group "moderators"`) {
+		t.Fatalf("unexpected group delete: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group show moderators")
+	if quit || !strings.Contains(out, `Unknown group "moderators"`) {
+		t.Fatalf("deleted group should be unknown: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group delete default")
+	if quit || !strings.Contains(out, `Built-in group "default" cannot be deleted`) {
+		t.Fatalf("default group should be protected: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("perm group del 100001 default")
+	if quit || !strings.Contains(out, "default group applies to everyone") {
+		t.Fatalf("default membership should be protected: %q quit=%v", out, quit)
 	}
 }
 
 func TestConsolePermissionTreeAndHelp(t *testing.T) {
 	c, _ := permissionConsole(t)
 
-	out, quit := c.Execute("perm")
-	if quit || !strings.Contains(out, "Permission tree") || strings.Contains(out, "权限树") ||
-		!strings.Contains(out, "id=chat.mute") || !strings.Contains(out, "parent=chat") {
-		t.Fatalf("unexpected perm tree output: %q quit=%v", out, quit)
+	out, quit := c.Execute("perm ls")
+	if quit || !strings.Contains(out, "Permission tree (22 nodes):") ||
+		!strings.Contains(out, "Authorized administrator") ||
+		!strings.Contains(out, "admin.perm.node.add") ||
+		!strings.Contains(out, "Chat mute") ||
+		!strings.Contains(out, "├──") || !strings.Contains(out, "└──") {
+		t.Fatalf("unexpected permission tree: %q quit=%v", out, quit)
 	}
-	for _, line := range []string{"help op", "help deop", "help perm", "help perms"} {
-		out, quit = c.Execute(line)
-		if quit || !strings.Contains(out, "Usage:") || strings.Contains(out, "用法") {
-			t.Fatalf("line %q: unexpected help output %q quit=%v", line, out, quit)
+	if strings.Contains(out, "Groups (") {
+		t.Fatalf("perm ls should show only the tree: %q", out)
+	}
+	if strings.Contains(out, "chat.query") || strings.Contains(out, "chat.give") {
+		t.Fatalf("tree should use unified admin.* nodes only: %q", out)
+	}
+
+	out, quit = c.Execute("perm check 100002")
+	if quit || !strings.Contains(out, "Effective permissions of uid=100002 (3):") ||
+		!strings.Contains(out, "Groups (1):") ||
+		!strings.Contains(out, "[Granted by group default]") ||
+		!strings.Contains(out, "help") || !strings.Contains(out, "perm.check") {
+		t.Fatalf("default-only check output: %q quit=%v", out, quit)
+	}
+	if strings.Contains(out, "admin   Authorized administrator") {
+		t.Fatalf("default-only player should not show the admin branch: %q", out)
+	}
+
+	out, quit = c.Execute("help")
+	if quit || !strings.Contains(out, "ping") || !strings.Contains(out, "perm check") {
+		t.Fatalf("local help should stay full and include ping: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("help ping")
+	if quit || !strings.Contains(out, "Usage: ping") {
+		t.Fatalf("local help ping should show usage: %q quit=%v", out, quit)
+	}
+	out, quit = c.Execute("help perm")
+	if quit || !strings.Contains(out, "perm check [uid]") || !strings.Contains(out, "perm node add") ||
+		!strings.Contains(out, "perm group add") {
+		t.Fatalf("help perm should describe the new command set: %q quit=%v", out, quit)
+	}
+	helpPerm, _ := c.Execute("help perm")
+	permHelp, _ := c.Execute("perm")
+	if permHelp != helpPerm {
+		t.Fatalf("perm without arguments should equal help perm:\nperm=%q\nhelp=%q", permHelp, helpPerm)
+	}
+	explicitHelp, _ := c.Execute("perm help")
+	if explicitHelp != helpPerm {
+		t.Fatalf("perm help should equal help perm:\nperm help=%q\nhelp=%q", explicitHelp, helpPerm)
+	}
+	for _, want := range []string{"perm ls", "perm check", "perm node add", "perm group add", "perm help"} {
+		if !strings.Contains(permHelp, want) {
+			t.Fatalf("perm help missing %q: %q", want, permHelp)
 		}
 	}
-	out, quit = c.Execute("help give")
-	if quit || !strings.Contains(out, "Valid arguments") {
-		t.Fatalf("existing help entry changed: %q quit=%v", out, quit)
-	}
-}
-
-// TestConsolePermissionNodeNamesLocalized 验证权限树与授予列表的节点名只输出当前语言，不出现中英并排
-// 内置节点名来自 i18n 表，各支持语言只取对应一侧，任一语言都不应包含其他语言的文字
-//
-// TestConsolePermissionNodeNamesLocalized verifies permission tree and grant listings render node names in one language only
-// Built-in node names come from the i18n tables, and no supported language may contain text from another
-func TestConsolePermissionNodeNamesLocalized(t *testing.T) {
-	c, _ := permissionConsole(t)
-	if out, _ := c.Execute("op 100001"); !strings.Contains(out, "Granted admin to uid=100001") {
-		t.Fatalf("seed admin failed: %q", out)
-	}
-
-	out, quit := c.Execute("perm")
-	if quit || !strings.Contains(out, "Authorized administrator") || !strings.Contains(out, "Chat mute") {
-		t.Fatalf("en-US tree missing localized names: %q quit=%v", out, quit)
-	}
-	if strings.Contains(out, "授权管理员") || strings.Contains(out, "聊天禁言") || strings.Contains(out, "/") {
-		t.Fatalf("en-US tree leaked Chinese or slash-joined text: %q", out)
-	}
-
-	out, quit = c.Execute("perm 100001")
-	if quit || !strings.Contains(out, "Authorized administrator") {
-		t.Fatalf("en-US grant list missing localized name: %q quit=%v", out, quit)
-	}
-	if strings.Contains(out, "授权管理员") {
-		t.Fatalf("en-US grant list leaked Chinese text: %q", out)
-	}
-
-	if out, _ := c.Execute("language zh-Hans"); !strings.Contains(out, "zh-Hans") {
-		t.Fatalf("switch language: %q", out)
-	}
-	out, quit = c.Execute("perm")
-	if quit || !strings.Contains(out, "授权管理员") || !strings.Contains(out, "聊天禁言") {
-		t.Fatalf("zh-Hans tree missing localized names: %q quit=%v", out, quit)
-	}
-	if strings.Contains(out, "Authorized administrator") || strings.Contains(out, "Chat mute") || strings.Contains(out, "/") {
-		t.Fatalf("zh-Hans tree leaked English or slash-joined text: %q", out)
-	}
-
-	if out, _ := c.Execute("language zh-Hant"); !strings.Contains(out, "zh-Hant") {
-		t.Fatalf("switch language: %q", out)
-	}
-	out, quit = c.Execute("perm")
-	if quit || !strings.Contains(out, "授權管理員") || !strings.Contains(out, "聊天禁言") {
-		t.Fatalf("zh-Hant tree missing localized names: %q quit=%v", out, quit)
-	}
-	if strings.Contains(out, "授权管理员") || strings.Contains(out, "Authorized administrator") || strings.Contains(out, "/") {
-		t.Fatalf("zh-Hant tree leaked other-language or slash-joined text: %q", out)
-	}
-
-	if out, _ := c.Execute("language ja-JP"); !strings.Contains(out, "ja-JP") {
-		t.Fatalf("switch language: %q", out)
-	}
-	out, quit = c.Execute("perm")
-	if quit || !strings.Contains(out, "権限管理者") || !strings.Contains(out, "チャットミュート") {
-		t.Fatalf("ja-JP tree missing localized names: %q quit=%v", out, quit)
-	}
-	if strings.Contains(out, "授權管理員") || strings.Contains(out, "Authorized administrator") || strings.Contains(out, "/") {
-		t.Fatalf("ja-JP tree leaked other-language or slash-joined text: %q", out)
-	}
-}
-
-// TestConsolePermissionOutputHasNoFormatArtifacts 验证权限输出不出现 fmt 的缺失或多余参数标记
-// 模板占位符数量与调用参数数量不一致时会渲染出 %!d 或 %!(EXTRA 标记，用户可见输出不应包含它们
-//
-// TestConsolePermissionOutputHasNoFormatArtifacts verifies permission output contains no fmt missing or extra argument markers
-// A mismatch between template placeholders and call arguments renders %!d or %!(EXTRA markers, which user-facing output must not contain
-func TestConsolePermissionOutputHasNoFormatArtifacts(t *testing.T) {
-	c, _ := permissionConsole(t)
-	lines := []string{
-		"op 100001", "perm", "perm 100001", "perm 0", "perm abc", "op 0", "op", "deop", "deop nope",
-		"help op", "help deop", "help perm", "deop 100001", "perm 100001", "op 100002",
-	}
-	for _, line := range lines {
-		out, _ := c.Execute(line)
-		if strings.Contains(out, "%!") || strings.Contains(out, "EXTRA") || strings.Contains(out, "MISSING") {
-			t.Fatalf("line %q produced format artifacts: %q", line, out)
+	for _, unwanted := range []string{"perm grant", "perm revoke"} {
+		if strings.Contains(permHelp, unwanted) {
+			t.Fatalf("perm help should not mention %q: %q", unwanted, permHelp)
 		}
 	}
 }
 
-// TestConsolePermissionRootHelpListsCommands 验证根 help 列表里能看到三个权限命令
-// 子命令详情由 permissionHelp 渲染，根列表缺项时用户无法发现这些命令
-//
-// TestConsolePermissionRootHelpListsCommands verifies the root help list shows the three permission commands
-// Detailed topics come from permissionHelp, and a missing root entry hides these commands from users
-func TestConsolePermissionRootHelpListsCommands(t *testing.T) {
-	c, _ := permissionConsole(t)
-	out, quit := c.Execute("help")
-	if quit {
-		t.Fatalf("help requested shutdown")
-	}
-	for _, want := range []string{"op <uid>", "deop <uid>", "perm [uid]"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("root help missing %q:\n%s", want, out)
-		}
-	}
-
-	if out, _ := c.Execute("language zh-Hans"); !strings.Contains(out, "zh-Hans") {
-		t.Fatalf("switch language: %q", out)
-	}
-	out, _ = c.Execute("help")
-	for _, want := range []string{"op <uid>", "deop <uid>", "perm [uid]"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("zh-Hans root help missing %q:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, "Grant the built-in administrator") {
-		t.Fatalf("zh-Hans root help leaked English permission text:\n%s", out)
-	}
-}
-
-// TestConsolePermissionCompletion 验证 Tab 补全能补出权限命令与 help 主题
-//
-// TestConsolePermissionCompletion verifies Tab completion offers the permission commands and their help topics
-func TestConsolePermissionCompletion(t *testing.T) {
-	for _, want := range []string{"op", "deop", "perm", "perms", "permissions"} {
-		if comp := console.CompleteAt(want, len([]rune(want))); !containsMatch(comp.Matches, want) {
-			t.Fatalf("first word %q not completed: %v", want, comp.Matches)
-		}
-		if comp := console.CompleteAt("help "+want, len([]rune("help "+want))); !containsMatch(comp.Matches, want) {
-			t.Fatalf("help topic %q not completed: %v", want, comp.Matches)
-		}
-	}
-	if comp := console.CompleteAt("perm gr", len([]rune("perm gr"))); !containsMatch(comp.Matches, "grant") {
-		t.Fatalf("perm subcommand grant not completed: %v", comp.Matches)
-	}
-	if comp := console.CompleteAt("perm grant 100001 chat.m", len([]rune("perm grant 100001 chat.m"))); !containsMatch(comp.Matches, "chat.mute") {
-		t.Fatalf("permission node not completed: %v", comp.Matches)
-	}
-}
-
-// TestConsolePermissionNodeGrantRevoke 验证 perm grant/revoke 能授予与撤销细粒度节点
-//
-// TestConsolePermissionNodeGrantRevoke verifies perm grant/revoke grants and revokes a fine-grained node
-func TestConsolePermissionNodeGrantRevoke(t *testing.T) {
+func TestConsolePermissionLocalized(t *testing.T) {
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
-	out, quit := c.Execute("perm grant 100001 chat.mute")
-	if quit || !strings.Contains(out, "chat.mute") {
-		t.Fatalf("unexpected perm grant output: %q quit=%v", out, quit)
+	if err := m.Grant(ctx, uid, permission.PermNodeID); err != nil {
+		t.Fatalf("grant admin.perm: %v", err)
 	}
-	has, err := m.Has(ctx, uid, permission.ChatMuteNodeID)
-	if err != nil || !has {
-		t.Fatalf("chat.mute after grant: has=%v err=%v", has, err)
+	cases := []struct {
+		language string
+		want     string
+		unwanted string
+	}{
+		{"zh-Hans", "授权管理员", "Authorized administrator"},
+		{"zh-Hant", "授權管理員", "Authorized administrator"},
+		{"ja-JP", "権限管理者", "Authorized administrator"},
+		{"en-US", "Authorized administrator", "授权管理员"},
 	}
-	out, quit = c.Execute("perm revoke 100001 chat.mute")
-	if quit || !strings.Contains(out, "chat.mute") {
-		t.Fatalf("unexpected perm revoke output: %q quit=%v", out, quit)
-	}
-	has, err = m.Has(ctx, uid, permission.ChatMuteNodeID)
-	if err != nil || has {
-		t.Fatalf("chat.mute after revoke: has=%v err=%v", has, err)
-	}
-	out, quit = c.Execute("perm grant 100001 unknown.node")
-	if quit || !strings.Contains(out, "unknown.node") {
-		t.Fatalf("unknown node should be reported: %q quit=%v", out, quit)
-	}
-}
-
-// containsMatch 判断补全候选是否包含指定取值
-//
-// containsMatch reports whether the completion candidates contain the given value
-func containsMatch(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
+	for _, tc := range cases {
+		if out, _ := c.Execute("language " + tc.language); out == "" {
+			t.Fatalf("switch to %s failed", tc.language)
 		}
-	}
-	return false
-}
-
-func TestConsolePermissionDisabledWithoutManager(t *testing.T) {
-	c := console.New(&stubTarget{})
-	for _, line := range []string{"op 100001", "deop 100001", "perm", "perm 100001"} {
-		out, quit := c.Execute(line)
-		if quit || !strings.Contains(out, "not enabled") || strings.Contains(out, "未启用") {
-			t.Fatalf("line %q: expected disabled hint, got %q quit=%v", line, out, quit)
+		out, quit := c.Execute("perm ls")
+		if quit || !strings.Contains(out, tc.want) || strings.Contains(out, tc.unwanted) {
+			t.Fatalf("%s tree = %q quit=%v, want %q without %q", tc.language, out, quit, tc.want, tc.unwanted)
 		}
 	}
 }
 
-func TestConsolePermissionChineseLanguage(t *testing.T) {
-	c, _ := permissionConsole(t)
-	out, quit := c.Execute("language zh-Hans")
-	if quit || !strings.Contains(out, "zh-Hans") {
-		t.Fatalf("switch language: %q quit=%v", out, quit)
+func TestConsolePermissionDisabled(t *testing.T) {
+	c := console.NewWithLanguageAndPermissions(&stubTarget{}, "en-US", nil)
+	out, quit := c.Execute("perm")
+	if quit || !strings.Contains(out, "Permission system is not enabled") {
+		t.Fatalf("disabled permission system output: %q quit=%v", out, quit)
 	}
-	for _, line := range []string{"perm", "help op", "op 0", "perm 100001"} {
-		out, quit = c.Execute(line)
-		if quit || !strings.Contains(out, "权限") && !strings.Contains(out, "用法") && !strings.Contains(out, "无效") {
-			t.Fatalf("line %q: expected Chinese output, got %q quit=%v", line, out, quit)
+	out, quit = c.Execute("perm check 100001")
+	if quit || !strings.Contains(out, "Permission system is not enabled") {
+		t.Fatalf("disabled check output: %q quit=%v", out, quit)
+	}
+}
+
+func TestConsolePermissionCompletion(t *testing.T) {
+	cases := []struct {
+		line string
+		want []string
+	}{
+		{"perm ", []string{"ls", "check", "group", "node", "help"}},
+		{"perm group ", []string{"add", "del", "list", "node", "show"}},
+		{"perm node ", []string{"add", "del", "remove"}},
+		{"perm node add 100001 ", []string{permission.PermNodeAddNodeID, permission.ChatMuteNodeID}},
+		{"perm node remove 100001 ", []string{permission.PermNodeAddNodeID}},
+		{"perm group node add ", []string{"moderators"}},
+		{"perm group add 100001 ", []string{"default"}},
+	}
+	for _, tc := range cases {
+		comp := console.CompleteAtWithDynamicCandidates(tc.line, len([]rune(tc.line)), nil, []string{"default", "moderators"})
+		for _, want := range tc.want {
+			found := false
+			for _, match := range comp.Matches {
+				if match == want {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("CompleteAt(%q) matches = %v, want %q", tc.line, comp.Matches, want)
+			}
 		}
-		if strings.Contains(out, "Permission") || strings.Contains(out, "Usage") {
-			t.Fatalf("line %q: unexpected English text in zh-Hans output %q", line, out)
+	}
+	comp := console.CompleteAtWithDynamicCandidates("perm ", len([]rune("perm ")), nil, nil)
+	for _, unwanted := range []string{"grant", "revoke"} {
+		if containsMatch(comp.Matches, unwanted) {
+			t.Fatalf("perm completion should not offer %q: %v", unwanted, comp.Matches)
 		}
 	}
 }

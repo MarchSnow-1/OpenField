@@ -105,7 +105,7 @@ func (s *TokenStore) IssueOrGet(username string) (*AccountSession, error) {
 	if acc, ok := s.byUser[username]; ok {
 		return acc, nil
 	}
-	uid := s.nextUID.Add(1)
+	uid := s.allocateUID()
 	tok := randomHex(16)
 	acc := &AccountSession{
 		UID:      uid,
@@ -283,11 +283,23 @@ func (s *TokenStore) Register(username, password string) (*AccountSession, error
 	if _, exists := s.byUser[username]; exists {
 		return nil, errors.New("username already exists")
 	}
-	uid := s.nextUID.Add(1)
+	uid := s.allocateUID()
 	acc := &AccountSession{UID: uid, Username: username, Token: tok}
 	s.byUser[username] = acc
 	s.byToken[tok] = acc
 	return acc, nil
+}
+
+// allocateUID 递增内存编号，遇到保留给内置虚拟好友的编号时继续取下一个
+//
+// allocateUID advances the in-memory sequence and skips the ID reserved for the built-in virtual friend
+func (s *TokenStore) allocateUID() uint32 {
+	for {
+		uid := s.nextUID.Add(1)
+		if uid != store.ReservedVirtualFriendUID {
+			return uid
+		}
+	}
 }
 
 // Authenticate 严格校验用户名与密码并签发新会话令牌，拒绝未设置密码或密码不匹配的账号
