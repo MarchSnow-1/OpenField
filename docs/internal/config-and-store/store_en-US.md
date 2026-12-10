@@ -16,6 +16,7 @@ This module provides the unified persistence abstraction and relational implemen
 | Driver registration and dispatch | `internal/store/store.go:107-138` | The `Opener` type, `RegisterDriver`, `Open`; `driversMu` protects the registry |
 | Generic repository implementation | `internal/store/sqlstore.go:48-412` | Read/write of accounts, player profiles, and key-value archives, plus connection-pool initialization |
 | Dialect difference isolation | `internal/store/sqlstore.go:34-46` | The five methods of `sqlDialect`: `InitSchema`, `UpsertPlayerQuery`, `UpsertArchiveKVQuery`, `AllocateUIDQuery`, `DeleteAccountCascadeQueries` |
+| Reserved ID check | `internal/store/sqlstore.go:75-98` | Startup returns a clear error when `accounts` already contains `ReservedVirtualFriendUID` (1000000000), so a real account never shares the ID with the built-in virtual friend |
 | SQLite dialect and connection parameters | `internal/store/sqlite.go:20-197` | Registers `sqlite` / `sqlite3`; DSN pragmas, table creation, UPSERT, UID allocation, and cascading deletes |
 | MySQL dialect and driver linkage | `internal/store/mysql.go:15-164` | Blank import of `github.com/go-sql-driver/mysql`, registration of `mysql`, table creation, non-empty token unique index, and UPSERT |
 

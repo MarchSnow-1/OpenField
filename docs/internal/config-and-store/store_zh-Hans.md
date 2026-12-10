@@ -16,6 +16,7 @@
 | 驱动注册与分派 | `internal/store/store.go:107-138` | `Opener` 类型、`RegisterDriver`、`Open`；`driversMu` 保护注册表 |
 | 通用仓储实现 | `internal/store/sqlstore.go:48-412` | 账号、玩家档案、键值存档的读写与连接池初始化 |
 | 方言差异隔离 | `internal/store/sqlstore.go:34-46` | `sqlDialect` 的 5 个方法：`InitSchema`、`UpsertPlayerQuery`、`UpsertArchiveKVQuery`、`AllocateUIDQuery`、`DeleteAccountCascadeQueries` |
+| 保留编号检查 | `internal/store/sqlstore.go:75-98` | 启动时若 `accounts` 已存在 `ReservedVirtualFriendUID`（1000000000）则返回明确错误，避免真实账号与内置虚拟好友共用编号 |
 | SQLite 方言与连接参数 | `internal/store/sqlite.go:20-197` | 注册 `sqlite` / `sqlite3`，DSN pragma、建表、UPSERT、UID 分配与级联删除 |
 | MySQL 方言与驱动链接 | `internal/store/mysql.go:15-164` | 空白导入 `github.com/go-sql-driver/mysql`，注册 `mysql`，建表、非空令牌唯一索引与 UPSERT |
 

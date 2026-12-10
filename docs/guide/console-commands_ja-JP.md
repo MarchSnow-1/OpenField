@@ -26,6 +26,7 @@ openfield>
 | コマンド | 別名 | 用途 | 最短例 |
 | --- | --- | --- | --- |
 | `help [コマンド]` | `?` | 一覧または個別ヘルプを表示 | `help give` |
+| `ping` | なし | コンソールがオンラインか確認し pong を返す | `ping` |
 | `online` | `list` | オンラインプレイヤー、ワールド、チャネル、アドレスを表示 | `online` |
 | `give <uid\|all> item <item_id\|all> [count]` | なし | アイテムまたは全アイテムを付与 | `give 100001 item 101 10` |
 | `give <uid\|all> <item_id\|all> [count]` | なし | 旧形式の数値アイテム付与 | `give 100001 101 10` |
@@ -41,9 +42,14 @@ openfield>
 | `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `lang` | コンソール言語を表示または切り替え | `language zh-Hant` |
 | `op <uid>` | なし | 組み込みの管理者ノードを付与 | `op 100001` |
 | `deop <uid>` | なし | 組み込みの管理者ノードを剥奪 | `deop 100001` |
-| `perm [uid]` | `perms`、`permissions` | 権限ツリーまたは指定アカウントへの直接付与を表示 | `perm 100001` |
-| `perm grant <uid> <node>` | なし | 指定した権限ノードを付与 | `perm grant 100001 chat.mute` |
-| `perm revoke <uid> <node>` | なし | 指定した権限ノードを剥奪 | `perm revoke 100001 chat.mute` |
+| `perm` | `perms`、`permissions` | 権限ヘルプを表示（呼び出し元の権限でフィルタ） | `perm help` |
+| `perm ls` | なし | 権限ツリーだけを表示 | `perm ls` |
+| `perm check [uid]` | なし | 自身または照会権限のあるプレイヤーの有効な権限を表示 | `perm check 100001` |
+| `perm node add <uid> <node> [duration]` | なし | ノードを付与し、任意で有効期限を指定 | `perm node add 100001 admin.chat.mute 1d1h1m1s` |
+| `perm node del\|remove <uid> <node>` | なし | プレイヤーのノードを剥奪 | `perm node del 100001 admin.chat.mute` |
+| `perm group add <uid> <group> [duration]` | なし | プレイヤーを権限グループへ追加し、任意で有効期限を指定 | `perm group add 100001 example 7d` |
+| `perm group del\|remove <uid> <group>` | なし | プレイヤーを権限グループから削除 | `perm group del 100001 example` |
+| `perm group list\|show\|create\|delete\|node` | なし | 権限グループ定義と概要を表示・管理 | `perm group list` |
 | `mute <uid> [time]` | なし | プレイヤーをミュートし、時間を省略すると 1h | `mute 100001 1h` |
 | `unmute <uid>` | なし | プレイヤーのミュートを解除 | `unmute 100001` |
 | `quit` | `exit`、`stop` | サーバーを正常終了 | `quit` |
@@ -333,49 +339,129 @@ Language switched to zh-Hans, but saving to the config file failed: <reason>; th
 
 ## 権限管理
 
-権限ツリーは組み込みの `admin` ノードをルートとし、今後のチャットコンソールから子ノードを追加できます
-サーバーコンソール自体は権限チェックを行わず、判定はゲーム内の呼び出し元を対象にします
+権限ツリーには `admin`、`help`、`ping`、`perm.check` の 4 つのルートがあり、登録ノードは 22 個です
+`admin` の下に `admin.perm`、`admin.chat` と各機能ノードが続き、完全なツリーは下の例に示します
+動的ノード `admin.perm.check.<uid>` は登録されず、対象 UID ごとに暗黙に存在し、単独で付与できます
 
-### 管理者を付与する
+### 管理者の付与と剥奪
 
 ```text
 op <uid>
 op 100001
-```
-
-同じアカウントへ重複して付与しても追加の書き込みは発生しません
-
-### 管理者を剥奪する
-
-```text
 deop <uid>
-deop 100001
 ```
 
-`admin` を剥奪しても、個別に付与した子ノードは削除されません
+同じアカウントへ重複して付与しても追加の書き込みは発生せず、`admin` を剥奪しても個別に付与した子ノードには影響しません
+`op` と `deop` はどちらもノード `admin.op` に対応します
 
-### 権限を表示する
+### 権限ツリー、権限グループ、有効な権限を表示する
 
 ```text
 perm
-perm 100001
-perms 100001
-permissions 100001
+perm help
+help perm
+perm ls
+perm check
+perm check 100001
+perm group list
 ```
 
-UID を省略するとノード、親ノード、名前を一覧表示します
-UID を指定すると、そのアカウントへ直接付与したノードだけを表示します
-`perms` と `permissions` は `perm` の別名です
+引数なしの `perm` は複数行の権限ヘルプを表示し、`perm help`、`help perm` と完全に同じで、ローカルコンソールでは全項目を表示します
+チャットコンソールの `perm`、`perm help`、`help perm` は呼び出し元の権限でフィルタされ、既定グループでは `perm check` と `perm help` だけが表示され、ノードとグループの項目は対応するノードを持つ呼び出し元にだけ表示されます
+`perm ls` は権限ツリーだけを表示し、権限グループの概要は含みません。チャットコンソールでは `admin.perm` が必要で、このノードがない場合は拒否されます
+`perm group list` は権限グループの概要を表示します。`perm check` は呼び出し元自身の有効な権限を表示し、`perm check <uid>` で他人を照会する場合は `admin.perm.check.all` または動的ノード `admin.perm.check.<uid>` が必要です
+ローカルサーバーコンソールは最高権限として扱われ、他人の照会で上記 2 ノードの制限を受けません。`[直接付与]`、`[グループ付与（default）]`、`[親ノードから継承]`、`[経路のみ]` はそれぞれ直接付与、所属グループによる付与、親ノードからの継承、祖先経路のみを表します
 
-### 細かい権限の付与
+`perm`、`perm help`、`help perm` の複数行ヘルプ（ローカルコンソール）:
+```text
+使い方: perm <サブコマンド>
+  perm ls                                  権限ツリーを表示します
+  perm check [uid]                        自身または照会権限のあるプレイヤーの有効な権限を表示します
+  perm node add <uid> <node> [duration]   ノードを付与します。duration は d/h/m/s の組み合わせで、省略時は永久です
+  perm node del|remove <uid> <node>       プレイヤーのノードを剥奪します
+  perm group add <uid> <group> [duration] プレイヤーを権限グループへ追加します。duration 省略時は永久です
+  perm group del|remove <uid> <group>            プレイヤーを権限グループから削除します
+  perm group list|show|create|delete|node 権限グループ定義を表示・管理します
+  perm help                                このヘルプを表示します
+```
 
 ```text
-perm grant 100001 chat.mute
-perm revoke 100001 chat.mute
+権限ツリー（22 ノード）:
+admin  権限管理者（すべてのノードを管理し、権限の付与と剥奪を含みます）
+├── admin.perm  権限管理（ノードとグループの増減および全量照会）
+│   ├── admin.perm.node.add  ノード付与（プレイヤーへノードを付与し、任意で有効期限を指定します）
+│   ├── admin.perm.node.del  ノード剥奪（プレイヤーから付与済みノードを剥奪します）
+│   ├── admin.perm.group.add  グループ追加（プレイヤーをグループへ追加し、任意で有効期限を指定します）
+│   ├── admin.perm.group.del  グループ削除（プレイヤーをグループから削除します）
+│   └── admin.perm.check.all  任意権限の照会（任意のプレイヤーの有効な権限を照会します）
+├── admin.chat  チャット管理（チャットコンソールの管理ノード）
+│   ├── admin.chat.mute  チャットミュート（チャットコンソールからプレイヤーをミュートします）
+│   └── admin.chat.unmute  ミュート解除（チャットコンソールからミュートを解除します）
+├── admin.give  アイテムとキャラクターの付与（アイテムまたはキャラクターを付与します）
+├── admin.tp  プレイヤー転送（プレイヤーを指定のワールドやチャンネルへ転送します）
+├── admin.account  アカウント管理（アカウントとパスワードを管理します）
+├── admin.photo  写真上限リセット（写真壁の 1 日のアップロード上限をリセットします）
+├── admin.debug  パケットデバッグ（全パケットのデバッグログを切り替えます）
+├── admin.op  管理者の付与と剥奪（管理者を付与または剥奪します）
+├── admin.online  オンライン照会（オンラインプレイヤーを照会します）
+├── admin.ls  静的テーブル照会（静的テーブルをページ単位で照会します）
+└── admin.tps  実行状態照会（実行状態とパケットレートを照会します）
+help  ヘルプ（利用できるコマンドと使い方を表示します）
+ping  疎通確認（コンソールがオンラインか確認します）
+perm.check  自身の権限照会（自身の有効な権限と所属グループを照会します）
 ```
 
-`node` には `perm` が表示するノード識別子を指定します
-付与と剥奪は指定したノードだけに作用します
+`perm group list` の権限グループ概要:
+```text
+権限グループ（1）:
+default  既定の権限グループ（全員に自動適用）（3 ノード）
+    ├── help  ヘルプ（利用できるコマンドと使い方を表示します）
+    ├── ping  疎通確認（コンソールがオンラインか確認します）
+    └── perm.check  自身の権限照会（自身の有効な権限と所属グループを照会します）
+```
+
+`perm check` は有効な権限ツリーの前に直接付与と権限グループの2セクションを出力し、各項目に無期限または残り時間を表示します:
+```text
+uid=100002 の有効な権限（3 ノード）:
+直接付与（0）:
+権限グループ（1）:
+  default  無期限
+help  ヘルプ（利用できるコマンドと使い方を表示します）[グループ付与（default）]
+ping  疎通確認（コンソールがオンラインか確認します）[グループ付与（default）]
+perm.check  自身の権限照会（自身の有効な権限と所属グループを照会します）[グループ付与（default）]
+```
+
+### ノードと権限グループを付与する
+
+```text
+perm node add <uid> <node> [duration]
+perm node del|remove <uid> <node>
+perm group add <uid> <group> [duration]
+perm group del|remove <uid> <group>
+perm group list|show|create|delete|node add|del
+```
+
+旧ノード識別子 `chat` は `admin.chat`（チャット管理。ミュートと解除を含む）に正規化され、`chat.mute` は `admin.chat.mute` に正規化されます。その他のチャットコマンドが必要な場合は、対応する `admin.*` ノードを明示的に付与してください。ノードは `admin.chat.mute` のような新しい識別子で指定します
+`[duration]` は d、h、m、s の組み合わせ（例: `1d1h1m1s`）に対応し、月と年には対応していません。省略するか `forever` を指定すると有効期限はありません
+有効期限は保存され、期限が切れると自動的に無効になります。手動で剥奪する必要はありません。`perm check` の両セクションの残り時間は読み取り時点に計算され、非ゼロの d/h/m/s 単位だけを表示し、期限切れの項目は表示されません
+
+```text
+直接付与（1）:
+  admin.give  残り 1h 30m
+権限グループ（2）:
+  default  無期限
+  moderators  残り 2h
+```
+
+`perm ` の Tab 補完では `ls`、`check`、`node`、`group`、`help` が候補になり、`perm node ` では `add`、`del`、`remove` が候補になります。`perm node add <uid> ` ではノード ID が候補になります。`perm group add|del|remove|show|create|delete` の後では権限グループ ID が候補になり、`perm group node add|del` の後では先に権限グループ ID、続いてノード ID が候補になります
+判定時は親チェーンをたどって付与を探すため、親ノードを付与するとその子ノードすべてを満たします。保存されるのは実際に付与した親ノードだけで、子ノードには展開されません
+例えば `admin` を付与するとすべての `admin.*` を満たし、`admin.perm` を付与するとノードとグループの増減および全量照会を満たします
+
+### 組み込みの既定グループ
+
+組み込みグループ `default` はすべてのプレイヤーに自動で適用され、`help`、`ping`、`perm.check` を含みます
+そのため、追加の授権がないプレイヤーでもゲーム内チャットコンソールで `help`、`ping`、`perm check` と、`perm check` と `perm help` だけを表示する `perm` ヘルプを実行できます
+`default` は削除できず、手動で追加したりメンバーから外したりする必要もありません
 
 ### ミュートと解除
 
@@ -388,10 +474,49 @@ unmute 100001
 ```
 
 `mute` は時間を省略すると 1h です
-時間は s、m、h、d を任意の順序で組み合わせられ、`forever` は永久です
+時間は s、m、h、d を任意の順序で組み合わせられ、`forever` は有効期限なしを表します
 ミュート中のチャットは失敗状態を返し、履歴への書き込みもブロードキャストも行いません
 ミュートされたアカウントは再ログイン後も有効で、期限が切れると自動的に解除されます
 `unmute` を実行すると直ちにチャットできます
+
+## ゲーム内チャットコンソール
+
+フレンド一覧に「コンソール」という組み込みフレンドが表示され、一覧とカードではオンラインとして扱われます。組み込みの既定グループにより、すべてのプレイヤーが公開コマンドを利用できます
+
+そのフレンドへプライベートメッセージを送るとコンソールコマンドとして実行され、出力は同じフレンドからの分割プライベートメッセージで返ります
+
+```text
+help
+ping
+perm check
+online
+give 100001 101
+```
+
+| コマンド | 必要なノード |
+| --- | --- |
+| `help` | `help` |
+| `ping` | `ping` |
+| `perm check`（自身） | `perm.check` |
+| `perm check <uid>`（他人） | `admin.perm.check.all` または動的ノード `admin.perm.check.<uid>` |
+| `perm`、`perm help`、`help perm` | 項目ごとの対応ノードでフィルタされ、既定グループでは `perm check` と `perm help` だけを表示 |
+| `perm ls` | `admin.perm` |
+| `online` | `admin.online` |
+| `ls` | `admin.ls` |
+| `tps` | `admin.tps` |
+| `mute` | `admin.chat.mute` |
+| `unmute` | `admin.chat.unmute` |
+| `give` | `admin.give` |
+| `tp` | `admin.tp` |
+| `account` | `admin.account` |
+| `photo` | `admin.photo` |
+| `debug` | `admin.debug` |
+| `op`、`deop` | `admin.op` |
+
+`quit`、`exit`、`stop`、`language`、`lang` はゲーム内では利用できません
+チャットコンソールの `help` と `help <コマンド>` は、呼び出し元が実行できるコマンドだけを表示します。ローカルサーバーコンソールの `help` は、フィルタなしの完全な一覧を表示します。チャット側の `perm`、`perm help`、`help perm` も呼び出し元の権限でフィルタされます
+`ping` を入力すると `pong（コンソールはオンライン）` が返り、コンソールがオンラインか確認できます
+このフレンドは削除もブロックもできず、そのような要求は失敗し説明が返ります。1 回のコマンドにつき最大 8 分割・各 200 文字まで返信し、超過分は切り詰めます
 
 ## サーバーを終了する
 

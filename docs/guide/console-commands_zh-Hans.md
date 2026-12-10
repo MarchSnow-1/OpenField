@@ -26,6 +26,7 @@ openfield>
 | 命令 | 别名 | 用途 | 最简示例 |
 | --- | --- | --- | --- |
 | `help [命令]` | `?` | 查看总览或单条帮助 | `help give` |
+| `ping` | 无 | 检测控制台是否在线并返回 pong | `ping` |
 | `online` | `list` | 查看在线玩家、世界、频道和地址 | `online` |
 | `give <uid\|all> item <item_id\|all> [count]` | 无 | 发放道具或全部道具 | `give 100001 item 101 10` |
 | `give <uid\|all> <item_id\|all> [count]` | 无 | 旧式纯数字道具发放 | `give 100001 101 10` |
@@ -41,9 +42,14 @@ openfield>
 | `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `lang` | 查看或切换控制台语言 | `language zh-Hant` |
 | `op <uid>` | 无 | 授予内置管理员节点 | `op 100001` |
 | `deop <uid>` | 无 | 撤销内置管理员节点 | `deop 100001` |
-| `perm [uid]` | `perms`、`permissions` | 列出权限树或指定账号的直接授予 | `perm 100001` |
-| `perm grant <uid> <node>` | 无 | 授予指定权限节点 | `perm grant 100001 chat.mute` |
-| `perm revoke <uid> <node>` | 无 | 撤销指定权限节点 | `perm revoke 100001 chat.mute` |
+| `perm` | `perms`、`permissions` | 显示权限帮助（按调用者权限过滤） | `perm help` |
+| `perm ls` | 无 | 只显示完整权限树 | `perm ls` |
+| `perm check [uid]` | 无 | 查看自己或有权查询玩家的有效权限 | `perm check 100001` |
+| `perm node add <uid> <node> [duration]` | 无 | 授予节点，可指定到期时长 | `perm node add 100001 admin.chat.mute 1d1h1m1s` |
+| `perm node del\|remove <uid> <node>` | 无 | 撤销节点 | `perm node del 100001 admin.chat.mute` |
+| `perm group add <uid> <group> [duration]` | 无 | 把玩家加入权限组，可指定到期时长 | `perm group add 100001 example 7d` |
+| `perm group del\|remove <uid> <group>` | 无 | 把玩家移出权限组 | `perm group del 100001 example` |
+| `perm group list\|show\|create\|delete\|node` | 无 | 查看与管理权限组定义与概览 | `perm group list` |
 | `mute <uid> [time]` | 无 | 禁言玩家，省略时长为 1h | `mute 100001 1h` |
 | `unmute <uid>` | 无 | 解除玩家禁言 | `unmute 100001` |
 | `quit` | `exit`、`stop` | 优雅关闭服务端 | `quit` |
@@ -333,49 +339,129 @@ lang zh-Hans
 
 ## 权限管理
 
-权限树以内置 `admin` 节点为根，后续聊天控制台可挂接子节点
-服务端控制台本身不需要权限校验，权限判定面向游戏内调用者
+权限树有四个根节点 `admin`、`help`、`ping` 与 `perm.check`，共注册 22 个节点
+`admin` 下挂 `admin.perm`、`admin.chat` 与各功能节点，完整树形见下方示例
+动态节点 `admin.perm.check.<uid>` 不在注册列表中，按目标 UID 隐式存在，可单独授予查询某位玩家的权限
 
-### 授予管理员
+### 授予与撤销管理员
 
 ```text
 op <uid>
 op 100001
-```
-
-重复授予同一账号不会产生额外写入
-
-### 撤销管理员
-
-```text
 deop <uid>
-deop 100001
 ```
 
-撤销 `admin` 不会删除单独授予的子节点
+重复授予同一账号不会产生额外写入，撤销 `admin` 不影响单独授予的子节点
+`op` 与 `deop` 都对应节点 `admin.op`
 
-### 查看权限
+### 查看权限树、权限组与有效权限
 
 ```text
 perm
-perm 100001
-perms 100001
-permissions 100001
+perm help
+help perm
+perm ls
+perm check
+perm check 100001
+perm group list
 ```
 
-不带 UID 时列出节点、父节点与名称
-带 UID 时只列出该账号直接授予的节点
-`perms`、`permissions` 是 `perm` 的别名
+`perm` 不带参数时输出多行权限帮助，与 `perm help`、`help perm` 完全相同，本地控制台显示全部条目
+聊天控制台的 `perm`、`perm help` 与 `help perm` 按调用者权限过滤，默认组只显示 `perm check` 与 `perm help`，节点与组条目只对持有对应节点的调用者显示
+`perm ls` 只输出权限树，不带权限组概览，在聊天控制台需要 `admin.perm`，无此节点时拒绝执行
+`perm group list` 输出权限组概览；`perm check` 查看调用者自身的有效权限，`perm check <uid>` 查询他人时需要 `admin.perm.check.all` 或动态节点 `admin.perm.check.<uid>`
+本地服务端控制台为最高权限，查询他人时不受上述两个节点限制；标记 `[直接授予]`、`[组授予（default）]`、`[沿父节点继承]` 与 `[仅路径]` 分别表示直接授予、所属组授予、沿父节点继承与仅祖先路径
 
-### 细粒度授权
+`perm`、`perm help` 与 `help perm` 输出的多行帮助（本地控制台）:
+```text
+用法: perm <子命令>
+  perm ls                                  以树形展示完整权限树
+  perm check [uid]                        查看自己或有权查询的玩家的有效权限
+  perm node add <uid> <node> [duration]   授予节点，duration 支持 d/h/m/s 组合，省略为永久
+  perm node del|remove <uid> <node>       撤销玩家节点
+  perm group add <uid> <group> [duration] 把玩家加入权限组，duration 省略为永久
+  perm group del|remove <uid> <group>            把玩家移出权限组
+  perm group list|show|create|delete|node 查看与管理权限组定义
+  perm help                                显示本帮助
+```
 
 ```text
-perm grant 100001 chat.mute
-perm revoke 100001 chat.mute
+权限树（22 个节点）:
+admin  授权管理员（管理全部节点，包含权限授予与撤销）
+├── admin.perm  权限管理（节点与权限组的增删及全量查询）
+│   ├── admin.perm.node.add  授予节点（向玩家授予节点，可指定到期时长）
+│   ├── admin.perm.node.del  撤销节点（撤销玩家已授予的节点）
+│   ├── admin.perm.group.add  加入权限组（把玩家加入权限组，可指定到期时长）
+│   ├── admin.perm.group.del  移出权限组（把玩家移出权限组）
+│   └── admin.perm.check.all  查询任意权限（查询任意玩家的有效权限）
+├── admin.chat  聊天管理（聊天控制台的管理节点）
+│   ├── admin.chat.mute  聊天禁言（在聊天控制台禁言玩家）
+│   └── admin.chat.unmute  解除禁言（在聊天控制台解除禁言）
+├── admin.give  发放道具与角色（发放道具或角色）
+├── admin.tp  传送玩家（传送玩家到指定世界或频道）
+├── admin.account  管理账号（管理账号与密码）
+├── admin.photo  重置照片限额（重置照片墙每日上传限额）
+├── admin.debug  报文调试开关（开关全量报文调试日志）
+├── admin.op  管理员授予与撤销（授予或撤销管理员）
+├── admin.online  查询在线玩家（查询在线玩家）
+├── admin.ls  查询静态表（分页查询静态表）
+└── admin.tps  查询运行状态（查询运行状态与包速率）
+help  帮助（查看可用命令与用法）
+ping  连通检测（检测控制台是否在线）
+perm.check  查询自身权限（查询自己的有效权限与所属组）
 ```
 
-`node` 取 `perm` 列出的节点标识
-授权与撤销只影响指定节点
+`perm group list` 输出的权限组概览:
+```text
+权限组（1）:
+default  默认权限组（全员自动生效）（3 个节点）
+    ├── help  帮助（查看可用命令与用法）
+    ├── ping  连通检测（检测控制台是否在线）
+    └── perm.check  查询自身权限（查询自己的有效权限与所属组）
+```
+
+`perm check` 在有效权限树之前先输出直接授予与权限组两段，每条标注永久或剩余时长:
+```text
+uid=100002 的有效权限（3 个节点）:
+直接授予（0）:
+权限组（1）:
+  default  永久
+help  帮助（查看可用命令与用法）[组授予（default）]
+ping  连通检测（检测控制台是否在线）[组授予（default）]
+perm.check  查询自身权限（查询自己的有效权限与所属组）[组授予（default）]
+```
+
+### 授予节点与权限组
+
+```text
+perm node add <uid> <node> [duration]
+perm node del|remove <uid> <node>
+perm group add <uid> <group> [duration]
+perm group del|remove <uid> <group>
+perm group list|show|create|delete|node add|del
+```
+
+历史节点标识 `chat` 归一为 `admin.chat`（聊天管理，含禁言与解禁），`chat.mute` 归一为 `admin.chat.mute`；需要更多聊天命令时请显式授予对应的 `admin.*` 节点，节点写为新标识如 `admin.chat.mute`
+`[duration]` 支持 d、h、m、s 组合（如 `1d1h1m1s`），不支持月与年，省略或写 `forever` 时无到期时间
+到期时间会写入存档并在到期后自动失效，无需手动撤销；`perm check` 两段的剩余时长按读取时刻计算，只输出非零的 d/h/m/s 单位，已过期条目不显示
+
+```text
+直接授予（1）:
+  admin.give  剩余 1h 30m
+权限组（2）:
+  default  永久
+  moderators  剩余 2h
+```
+
+`perm ` 的 Tab 补全给出 `ls`、`check`、`node`、`group` 与 `help`，`perm node ` 给出 `add`、`del`、`remove`，`perm node add <uid> ` 给出节点标识，`perm group add|del|remove|show|create|delete` 后给出权限组标识，`perm group node add|del` 后先给出权限组标识再给出节点标识
+判定时沿父链查找授予，授予父节点即覆盖其全部子节点，存档中只保存实际授予的父节点，不展开子节点
+例如授予 `admin` 覆盖全部 `admin.*`，授予 `admin.perm` 覆盖节点与组的增删及全量查询
+
+### 内置默认组
+
+内置组 `default` 对所有玩家自动生效，包含 `help`、`ping` 与 `perm.check`
+因此未额外授权的玩家也能在游戏内聊天控制台执行 `help`、`ping`、`perm check`，以及只显示 `perm check` 与 `perm help` 的 `perm` 帮助
+`default` 不能删除，也无需手动加入或移出成员
 
 ### 禁言与解除
 
@@ -388,10 +474,49 @@ unmute 100001
 ```
 
 `mute` 省略时长时默认 1h
-时长支持 s、m、h、d 任意顺序组合，`forever` 表示永久
+时长支持 s、m、h、d 任意顺序组合，`forever` 表示无到期时间
 禁言期间发送聊天会返回失败状态，且不会写入历史或广播
 被禁言的账号重新登录后仍然生效，到期自动恢复
 `unmute` 解除后可立即恢复聊天
+
+## 游戏内聊天控制台
+
+好友列表会出现名为「控制台」的内置好友，列表与名片固定显示为在线，内置默认组保证所有玩家都能使用公开命令
+
+向该好友发送私聊即为执行控制台命令，输出会以该好友的私聊分段回复
+
+```text
+help
+ping
+perm check
+online
+give 100001 101
+```
+
+| 命令 | 需要节点 |
+| --- | --- |
+| `help` | `help` |
+| `ping` | `ping` |
+| `perm check`（自己） | `perm.check` |
+| `perm check <uid>`（他人） | `admin.perm.check.all` 或动态节点 `admin.perm.check.<uid>` |
+| `perm`、`perm help`、`help perm` | 按条目对应节点过滤，默认组仅见 `perm check` 与 `perm help` |
+| `perm ls` | `admin.perm` |
+| `online` | `admin.online` |
+| `ls` | `admin.ls` |
+| `tps` | `admin.tps` |
+| `mute` | `admin.chat.mute` |
+| `unmute` | `admin.chat.unmute` |
+| `give` | `admin.give` |
+| `tp` | `admin.tp` |
+| `account` | `admin.account` |
+| `photo` | `admin.photo` |
+| `debug` | `admin.debug` |
+| `op`、`deop` | `admin.op` |
+
+`quit`、`exit`、`stop`、`language` 与 `lang` 在游戏内不可用
+聊天控制台的 `help` 与 `help <命令>` 只显示调用者有权执行的命令，本地服务端控制台的 `help` 则显示完整未过滤的列表；`perm`、`perm help` 与 `help perm` 在聊天侧同样按调用者权限过滤
+输入 `ping` 会返回 `pong（控制台在线）`，可用于确认控制台是否在线
+该好友不能删除或拉黑，相关请求返回失败并附说明；单次输出最多回复 8 段、每段 200 字符，超出部分截断
 
 ## 关闭服务端
 

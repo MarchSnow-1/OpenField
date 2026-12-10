@@ -26,6 +26,7 @@ openfield>
 | 指令 | 別名 | 用途 | 最小範例 |
 | --- | --- | --- | --- |
 | `help [command]` | `?` | 顯示總覽或單一指令說明 | `help give` |
+| `ping` | 無 | 偵測主控台連線並回傳 pong | `ping` |
 | `online` | `list` | 顯示線上玩家、世界、頻道與位址 | `online` |
 | `give <uid\|all> item <item_id\|all> [count]` | 無 | 發放道具或全部道具 | `give 100001 item 101 10` |
 | `give <uid\|all> <item_id\|all> [count]` | 無 | 原有純數字道具發放 | `give 100001 101 10` |
@@ -41,9 +42,14 @@ openfield>
 | `language [zh-Hans\|zh-Hant\|ja-JP\|en-US]` | `lang` | 查看或切換主控台語言 | `language zh-Hant` |
 | `op <uid>` | 無 | 授予內建管理員節點 | `op 100001` |
 | `deop <uid>` | 無 | 撤銷內建管理員節點 | `deop 100001` |
-| `perm [uid]` | `perms`、`permissions` | 列出權限樹或單一帳號的直接授予 | `perm 100001` |
-| `perm grant <uid> <node>` | 無 | 授予單一權限節點 | `perm grant 100001 chat.mute` |
-| `perm revoke <uid> <node>` | 無 | 撤銷單一權限節點 | `perm revoke 100001 chat.mute` |
+| `perm` | `perms`、`permissions` | 顯示權限說明（依呼叫者權限過濾） | `perm help` |
+| `perm ls` | 無 | 只顯示完整權限樹 | `perm ls` |
+| `perm check [uid]` | 無 | 查看自己或有權查詢的玩家的有效權限 | `perm check 100001` |
+| `perm node add <uid> <node> [duration]` | 無 | 授予節點，可指定到期時長 | `perm node add 100001 admin.chat.mute 1d1h1m1s` |
+| `perm node del\|remove <uid> <node>` | 無 | 撤銷節點 | `perm node del 100001 admin.chat.mute` |
+| `perm group add <uid> <group> [duration]` | 無 | 把玩家加入權限組，可指定到期時長 | `perm group add 100001 example 7d` |
+| `perm group del\|remove <uid> <group>` | 無 | 把玩家移出權限組 | `perm group del 100001 example` |
+| `perm group list\|show\|create\|delete\|node` | 無 | 查看與管理權限組定義與概覽 | `perm group list` |
 | `mute <uid> [time]` | 無 | 禁言玩家，預設 1h | `mute 100001 1h` |
 | `unmute <uid>` | 無 | 解除玩家禁言 | `unmute 100001` |
 | `quit` | `exit`、`stop` | 正常關閉伺服器 | `quit` |
@@ -333,51 +339,131 @@ Language switched to zh-Hant, but saving to the config file failed: <reason>; th
 
 ## 權限管理
 
-權限樹以內建 `admin` 節點為根，未來的聊天主控台可附加子節點
-伺服器主控台本身不需要權限檢查；檢查對象是遊戲內呼叫者
+權限樹有四個根節點 `admin`、`help`、`ping` 與 `perm.check`，共註冊 22 個節點
+`admin` 下掛 `admin.perm`、`admin.chat` 與各功能節點，完整樹形見下方範例
+動態節點 `admin.perm.check.<uid>` 不在註冊清單中，按目標 UID 隱式存在，可單獨授予查詢某位玩家的權限
 
-### 授予管理員
+### 授予與撤銷管理員
 
 ```text
 op <uid>
 op 100001
-```
-
-對同一帳號重複授予不會額外寫入
-
-### 撤銷管理員
-
-```text
 deop <uid>
-deop 100001
 ```
 
-撤銷 `admin` 不會刪除另外授予的子節點
+重複授予同一帳號不會產生額外寫入，撤銷 `admin` 不影響單獨授予的子節點
+`op` 與 `deop` 都對應節點 `admin.op`
 
-### 查看權限
+### 查看權限樹、權限組與有效權限
 
 ```text
 perm
-perm 100001
-perms 100001
-permissions 100001
+perm help
+help perm
+perm ls
+perm check
+perm check 100001
+perm group list
 ```
 
-不帶 uid 時列出節點、父節點與名稱
-帶 uid 時只列出直接授予該帳號的節點
-`perms` 與 `permissions` 是 `perm` 的別名
+不帶參數的 `perm` 會輸出多行權限說明，與 `perm help`、`help perm` 完全相同，本地主控台會顯示全部條目
+聊天主控台的 `perm`、`perm help` 與 `help perm` 依呼叫者權限過濾，預設組只會顯示 `perm check` 與 `perm help`，節點與組條目只對持有對應節點的呼叫者顯示
+`perm ls` 只輸出權限樹，不帶權限組概覽；在聊天主控台需要 `admin.perm`，沒有此節點時會拒絕執行
+`perm group list` 會輸出權限組概覽；`perm check` 查看呼叫者自身的有效權限，`perm check <uid>` 查詢他人時需要 `admin.perm.check.all` 或動態節點 `admin.perm.check.<uid>`
+本地伺服器主控台為最高權限，查詢他人時不受上述兩個節點限制；標記 `[直接授予]`、`[組授予（default）]`、`[沿父節點繼承]` 與 `[僅路徑]` 分別表示直接授予、所屬組授予、沿父節點繼承與僅祖先路徑
 
-### 精細授予
+`perm`、`perm help` 與 `help perm` 輸出的多行說明（本地主控台）:
+```text
+用法: perm <子命令>
+  perm ls                                  以樹形展示完整權限樹
+  perm check [uid]                        查看自己或有權查詢的玩家的有效權限
+  perm node add <uid> <node> [duration]   授予節點，duration 支援 d/h/m/s 組合，省略為永久
+  perm node del|remove <uid> <node>       撤銷玩家節點
+  perm group add <uid> <group> [duration] 把玩家加入權限組，duration 省略為永久
+  perm group del|remove <uid> <group>            把玩家移出權限組
+  perm group list|show|create|delete|node 查看與管理權限組定義
+  perm help                                顯示本說明
+```
 
 ```text
-perm grant 100001 chat.mute
-perm revoke 100001 chat.mute
+權限樹（22 個節點）:
+admin  授權管理員（管理全部節點，包含權限授予與撤銷）
+├── admin.perm  權限管理（節點與權限組的增刪及全量查詢）
+│   ├── admin.perm.node.add  授予節點（向玩家授予節點，可指定到期時長）
+│   ├── admin.perm.node.del  撤銷節點（撤銷玩家已授予的節點）
+│   ├── admin.perm.group.add  加入權限組（把玩家加入權限組，可指定到期時長）
+│   ├── admin.perm.group.del  移出權限組（把玩家移出權限組）
+│   └── admin.perm.check.all  查詢任意權限（查詢任意玩家的有效權限）
+├── admin.chat  聊天管理（聊天主控台的管理節點）
+│   ├── admin.chat.mute  聊天禁言（在聊天主控台禁言玩家）
+│   └── admin.chat.unmute  解除禁言（在聊天主控台解除禁言）
+├── admin.give  發放道具與角色（發放道具或角色）
+├── admin.tp  傳送玩家（傳送玩家到指定世界或頻道）
+├── admin.account  管理帳號（管理帳號與密碼）
+├── admin.photo  重設照片額度（重設照片牆每日上傳額度）
+├── admin.debug  封包偵錯開關（開關完整封包偵錯記錄）
+├── admin.op  管理員授予與撤銷（授予或撤銷管理員）
+├── admin.online  查詢線上玩家（查詢線上玩家）
+├── admin.ls  查詢靜態表（分頁查詢靜態表）
+└── admin.tps  查詢執行狀態（查詢執行狀態與封包速率）
+help  說明（查看可用指令與用法）
+ping  連線檢測（偵測主控台是否在線）
+perm.check  查詢自身權限（查詢自己的有效權限與所屬組）
 ```
 
-`node` 是 `perm` 列出的節點 ID
-授予與撤銷只影響指定節點
+`perm group list` 輸出的權限組概覽:
+```text
+權限組（1）:
+default  預設權限組（全員自動生效）（3 個節點）
+    ├── help  說明（查看可用指令與用法）
+    ├── ping  連線檢測（偵測主控台是否在線）
+    └── perm.check  查詢自身權限（查詢自己的有效權限與所屬組）
+```
 
-### 禁言與解除禁言
+`perm check` 在有效權限樹之前先輸出直接授予與權限組兩段，每條標注永久或剩餘時長:
+```text
+uid=100002 的有效權限（3 個節點）:
+直接授予（0）:
+權限組（1）:
+  default  永久
+help  說明（查看可用指令與用法）[組授予（default）]
+ping  連線檢測（偵測主控台是否在線）[組授予（default）]
+perm.check  查詢自身權限（查詢自己的有效權限與所屬組）[組授予（default）]
+```
+
+### 授予節點與權限組
+
+```text
+perm node add <uid> <node> [duration]
+perm node del|remove <uid> <node>
+perm group add <uid> <group> [duration]
+perm group del|remove <uid> <group>
+perm group list|show|create|delete|node add|del
+```
+
+歷史節點標識 `chat` 已歸一為 `admin.chat`（聊天管理，含禁言與解禁），`chat.mute` 歸一為 `admin.chat.mute`；需要更多聊天指令時請顯式授予對應的 `admin.*` 節點，節點寫為新標識如 `admin.chat.mute`
+`[duration]` 支援 d、h、m、s 組合（如 `1d1h1m1s`），不支援月與年，省略或寫 `forever` 時無到期時間
+到期時間會寫入存檔並在到期後自動失效，無需手動撤銷；`perm check` 兩段的剩餘時長按讀取時刻計算，只輸出非零的 d/h/m/s 單位，已過期條目不顯示
+
+```text
+直接授予（1）:
+  admin.give  剩餘 1h 30m
+權限組（2）:
+  default  永久
+  moderators  剩餘 2h
+```
+
+`perm ` 的 Tab 補全給出 `ls`、`check`、`node`、`group` 與 `help`，`perm node ` 給出 `add`、`del`、`remove`，`perm node add <uid> ` 給出節點標識，`perm group add|del|remove|show|create|delete` 後給出權限組標識，`perm group node add|del` 後先給出權限組標識再給出節點標識
+判定時沿父鏈查找授予，授予父節點即涵蓋其全部子節點，存檔中只保存實際授予的父節點，不展開子節點
+例如授予 `admin` 涵蓋全部 `admin.*`，授予 `admin.perm` 涵蓋節點與組的增刪及全量查詢
+
+### 內建預設組
+
+內建組 `default` 對所有玩家自動生效，包含 `help`、`ping` 與 `perm.check`
+因此未額外授權的玩家也能在遊戲內聊天主控台執行 `help`、`ping`、`perm check`，以及只顯示 `perm check` 與 `perm help` 的 `perm` 說明
+`default` 不能刪除，也無需手動加入或移出成員
+
+### 禁言與解除
 
 ```text
 mute 100001
@@ -388,10 +474,49 @@ unmute 100001
 ```
 
 省略時間時，`mute` 預設為 1h
-時間接受 s、m、h、d 任意順序的組合，`forever` 表示無限期
+時間接受 s、m、h、d 任意順序的組合，`forever` 表示無到期時間
 禁言期間送出的聊天會回傳失敗狀態，不會寫入歷史或廣播
 被禁言的帳號重新登入後仍保持禁言，到期後會自動恢復
 `unmute` 會立即恢復聊天
+
+## 遊戲內聊天主控台
+
+好友清單會出現名為「主控台」的內建好友，清單與名片固定顯示為上線，內建預設組保證所有玩家都能使用公開指令
+
+向該好友傳送私聊即為執行主控台指令，輸出會以該好友的私聊分段回覆
+
+```text
+help
+ping
+perm check
+online
+give 100001 101
+```
+
+| 指令 | 需要節點 |
+| --- | --- |
+| `help` | `help` |
+| `ping` | `ping` |
+| `perm check`（自己） | `perm.check` |
+| `perm check <uid>`（他人） | `admin.perm.check.all` 或動態節點 `admin.perm.check.<uid>` |
+| `perm`、`perm help`、`help perm` | 依條目對應節點過濾，預設組僅見 `perm check` 與 `perm help` |
+| `perm ls` | `admin.perm` |
+| `online` | `admin.online` |
+| `ls` | `admin.ls` |
+| `tps` | `admin.tps` |
+| `mute` | `admin.chat.mute` |
+| `unmute` | `admin.chat.unmute` |
+| `give` | `admin.give` |
+| `tp` | `admin.tp` |
+| `account` | `admin.account` |
+| `photo` | `admin.photo` |
+| `debug` | `admin.debug` |
+| `op`、`deop` | `admin.op` |
+
+`quit`、`exit`、`stop`、`language` 與 `lang` 在遊戲內不可用
+聊天主控台的 `help` 與 `help <指令>` 只顯示呼叫者有權執行的指令，本地伺服器主控台的 `help` 則顯示完整未過濾的清單；`perm`、`perm help` 與 `help perm` 在聊天側同樣依呼叫者權限過濾
+輸入 `ping` 會回傳 `pong（主控台在線）`，可用於確認主控台是否在線
+該好友無法刪除或封鎖，相關要求會回傳失敗並附說明；單次輸出最多回覆 8 段、每段 200 字元，超出部分會截斷
 
 ## 關閉伺服器
 
