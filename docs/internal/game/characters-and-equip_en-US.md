@@ -68,7 +68,7 @@ Out of scope:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `GuaranteeCount` | `uint32` | Guarantee count, reset to zero on the 10th dye (`outfit_dye.go:38`, `outfit_dye.go:408-410`) |
+| `GuaranteeCount` | `uint32` | Guarantee count that fills up to `Fashion_DyeStuff_Num` first, and the guaranteed dye right after it resets the value; a legacy value above the threshold is reset to 0 by the login migration (`outfit_dye.go:34-46`, `outfit_dye.go:604-616`, `outfit_dye.go:387-396`) |
 | `SelectedColorant` | `uint32` | ID of the currently selected colorant |
 | `PendingColor` | `DyeRGBColor` | Most recent unsaved color |
 | `PendingOutfitID` / `PendingScheme` | `uint32` | Outfit and scheme index to which the unsaved color belongs |
@@ -187,7 +187,7 @@ The handlers for 1701 / 1702 / 1703 / 1704 (inscription) and 1957 / 1958 (disass
 | `Armor.ArmorStrengthen` | `cfgID`, subrow `Level`, material fields `ArmorStrengthNeedItem.NeedItemID` / `NeedItemCount` | `armorStrengthCost` takes the cost by target level, `equipment.go:760-785` | When the config is missing, `ok = false` and 1964 returns `StatusCode_CFG_NOT_FOUND`, `equipment.go:923-931` |
 | `Weapon.Weapon` / `Armor.Armor` | `ID` | `RollSpellGroupID` / `ArmorPropertyID`, `Durability`, `WeaponType`, `equipment.go:790-823`, `equipment.go:253-257`, `equipment.go:384-386` | When the strengthen group ID is unavailable (0), strengthen returns `StatusCode_CFG_NOT_FOUND` |
 | `DyeStuff.DyeData` | `ID`, with `ColorR` / `ColorG` / `ColorB` in 0..255 and `NewDyeType` 1 marking a fixed colorant | `dyeTableColor` / `dyeTableFixedColor` / `dyeTableColors` provide the row color and the real palette, `outfit_dye.go:114-164`, `outfit_dye.go:252-275` | When the table is absent or out of range, `dyeRandomColor` falls back to deterministic formulas such as `(index*37 + addRate*11) % 256`, `outfit_dye.go:282-296` |
-| `GlobalConfig` | Keys `Fashion_ColoringPlan_Count` and `Fashion_ColoringPlan_Price` (values parsed as `item ID:quantity`) | `dyeUnlockConfigFor` takes the scheme cap and per-unlock price, `outfit_dye.go:23-27`, `outfit_dye.go:346-369` | When the table, key, or value is invalid, fall back to cap 13, item 401, and per-index pricing, `outfit_dye.go:29-33`, `outfit_dye.go:352-361` |
+| `GlobalConfig` | Keys `Fashion_ColoringPlan_Count` and `Fashion_ColoringPlan_Price` (values parsed as `item ID:quantity`) plus `Fashion_DyeStuff_Num` (pity count) | `dyeUnlockConfigFor` takes the scheme cap and per-unlock price, and `dyeGuaranteeThresholdFor` takes the pity count, `outfit_dye.go:23-45`, `outfit_dye.go:322-335`, `outfit_dye.go:391-414` | When the table, key, or value is invalid, fall back to cap 13, item 401, per-index pricing, and 5 pity dyes, `outfit_dye.go:39-45`, `outfit_dye.go:397-406` |
 | `Inscription.Inscription.InscriptionGroupInfo` | Inscription ID (resolved via `itemDetailInscriptionID`) | `inscriptionLevel` clamps the persisted level to the configured level tier, `combat_world_ext.go:279-342` | When the config is missing, keep the persisted level or fall back to 1, `combat_world_ext.go:324-329` |
 | `Weapon.WeaponProperty` / `Weapon.WeaponDisassemble`, `Armor.ArmorProperty` / `Armor.ArmorDisassemble` | `DisassembleID` (matched by level range against `MinLevel` / `MaxLevel`) | Disassemble reward chain, `combat_world_ext.go:995-1107` | Returns nil and logs when any link is missing, `combat_world_ext.go:1027-1041`, `combat_world_ext.go:1092-1106` |
 
@@ -276,11 +276,23 @@ The disassemble handler is not in these three files, but it directly rewrites `E
 | 3 | On success, re-read the state under `invMu`, write `UnlockedSchemes[outfitID][index] = true`, and persist it | `outfit_dye.go:407-416` |
 | 4 | 1651 writes `SelectedColorant` and persists it, while `generateSwirlParams` generates texture IDs 1..4 and 64 floating-point parameters, sent with 1652 | `outfit_dye.go:438-461`, `outfit_dye.go:421-436` |
 | 5 | 1647 resolves the color by semantics: a present `specifyColor` uses the specified RGB (pure black included), a fixed colorant uses its `DyeStuff.DyeData` row color, and an ordinary colorant draws from the palette or the deterministic fallback | `outfit_dye.go:499-532` |
-| 6 | `GuaranteeCount` increments, and on reaching 10 it resets to zero; the pity color only overrides the random branch, so specified and fixed colors stay unchanged; write `PendingColor` / `PendingColors` and return `totalGuaranteeDyeNum` in 1648 | `outfit_dye.go:519-561` |
+| 6 | `GuaranteeCount >= Fashion_DyeStuff_Num` is checked first: when it holds the counter resets and that dye yields the palette entry the user selected, otherwise the counter increments; pity only overrides the random branch, so specified and fixed colors stay unchanged; write `PendingColor` / `PendingColors` and return `totalGuaranteeDyeNum` in 1648, converged into 0..threshold by `clampDyePity` | `outfit_dye.go:559-590`, `outfit_dye.go:644` |
 | 7 | When `isSaveDyeResult == true`, 1655 verifies the scheme is unlocked, writes `Schemes[outfitID][schemeIdx]`, overwrites or appends the color by `pos`, deletes the corresponding `PendingColors` entry, and clears `PendingColor` as needed | `outfit_dye.go:564-614` |
 | 8 | After a successful 1656, 1400 (carrying `buildSinglePackItemWithDye`), the full 1650 snapshot, and the 1208 scene update are sent separately | `outfit_dye.go:610-624`, `characters.go:1239`, `characters.go:1356` |
 
 2561 dye copying hands the photo dye scheme in the request to `applyCopiedDyeScheme`, which writes `Schemes` and clears the pending colors of the same scheme, so relogin and 1006 rebuild return the copied colors (`outfit_dye.go:206-244`, `photo_share.go:932-984`)
+
+### 5.7 Legacy Migration of the Dye Pity Counter
+
+After the pity threshold moved from a hardcoded 10 to `Fashion_DyeStuff_Num` (currently 5), a legacy archive may still hold 6..10, which would push the client "n/5" gauge out of range if forwarded as is
+
+| Step | Action | Source location |
+| --- | --- | --- |
+| 1 | The login self-check `repairLoginStateOnLoad` calls `migrateDyePityOnLogin` right after the challenge star migration | `player_selfheal.go:180-185` |
+| 2 | The migration reads the current threshold and the dye archive under `invMu`; a counter within the threshold returns immediately without writing | `outfit_dye.go:387-396` |
+| 3 | A counter above the threshold becomes 0 and is persisted through `saveDyeState`, with an English `migrate dye pity` log line | `outfit_dye.go:393-396` |
+| 4 | On a repeated login the counter is already within the threshold, so the migration changes nothing and stays idempotent | `outfit_dye.go:392-394` |
+| 5 | Both the 1006 and 1648 downloads pass through `clampDyePity`, so a path that skipped the migration still never sends an out-of-range value | `outfit_dye.go:363-377`, `outfit_dye.go:644` |
 
 ```mermaid
 sequenceDiagram
@@ -364,13 +376,21 @@ The test files are `internal/game/characters_test.go` (package `game_test`, `cha
 | `TestOutfitDyeUnlockPersists` | 1645 unlock persists; a repeated unlock returns `StatusCode_OUTFIT_SCHEME_INDEX_HAS_UNLOCKED`; insufficient balance does not persist; an out-of-range index returns `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK` | `go test ./internal/game -run TestOutfitDyeUnlockPersists -count=1` |
 | `TestOutfitDyeSchemeSave` | After dyeing with 1647 and saving with 1655, `Schemes[5001][1]` is persisted and `PendingColor` is cleared | `go test ./internal/game -run TestOutfitDyeSchemeSave -count=1` |
 | `TestOutfitDyeDescriptorRoundTrip` | All fields of 1645–1656 and 1006 round-trip through strict descriptor encoding with no field dropped | `go test ./internal/game -run TestOutfitDyeDescriptorRoundTrip -count=1` |
-| `TestOutfitDyeTableDrivenColors` | 1653 takes colors from `DyeStuff.DyeData`, and after 10 consecutive 1647 calls the guarantee count resets to zero | `go test ./internal/game -run TestOutfitDyeTableDrivenColors -count=1` |
+| `TestOutfitDyeTableDrivenColors` | 1653 takes colors from `DyeStuff.DyeData`, the guarantee count fills to the configured number, and the next dye resets it and yields the selected entry | `go test ./internal/game -run TestOutfitDyeTableDrivenColors -count=1` |
 | `TestOutfitDyeUnlockFollowsGlobalConfig` | Unlock item and unit price come from `GlobalConfig`; after two deductions the balance is zero, and exceeding the cap is rejected | `go test ./internal/game -run TestOutfitDyeUnlockFollowsGlobalConfig -count=1` |
 | `TestOutfitDyeUnlockDefaultSchemeFree` | When the config is effective, scheme 0 deducts no items and still writes the unlock flag | `go test ./internal/game -run TestOutfitDyeUnlockDefaultSchemeFree -count=1` |
 | `TestOutfitDyeUnlockFallbackWithoutTables` | Without the table, item 401 is charged by index; after unlocking index 3 the balance is 17, and index 14 is rejected | `go test ./internal/game -run TestOutfitDyeUnlockFallbackWithoutTables -count=1` |
 | `TestOutfitDyeUnlockFallbackOnMissingKeys` | When the table exists but both keys are deleted, it likewise falls back to charging item 401 by index, and index 14 is rejected | `go test ./internal/game -run TestOutfitDyeUnlockFallbackOnMissingKeys -count=1` |
 | `TestOutfitDyeFixedColorantDeterministic` | Fixed colorants 402/403/404 return their row color in both 1653 and 1647 without `specifyColor` | `go test ./internal/game -run TestOutfitDyeFixedColorantDeterministic -count=1` |
-| `TestOutfitDyeSpecifiedColorOverridesRandomAndPity` | A specified color (pure black included) wins over random and pity, and the tenth dye still returns it while resetting the counter | `go test ./internal/game -run TestOutfitDyeSpecifiedColorOverridesRandomAndPity -count=1` |
+| `TestOutfitDyeSpecifiedColorOverridesRandomAndPity` | A specified color (pure black included) wins over random and pity, and the guaranteed dye still returns it while resetting the counter | `go test ./internal/game -run TestOutfitDyeSpecifiedColorOverridesRandomAndPity -count=1` |
+| `TestOutfitDyeGuaranteeUsesConfiguredThreshold` | The pity count comes from `Fashion_DyeStuff_Num`, and with 3 the fourth dye triggers pity | `go test ./internal/game -run TestOutfitDyeGuaranteeUsesConfiguredThreshold -count=1` |
+| `TestOutfitDyeGuaranteeFallsBackWithoutKey` | A missing config key falls back to 5 pity dyes, matching the client gauge default | `go test ./internal/game -run TestOutfitDyeGuaranteeFallsBackWithoutKey -count=1` |
+| `TestOutfitDyeReplyNeverExceedsThreshold` | A legacy out-of-range counter never pushes `totalGuaranteeDyeNum` in a 1648 reply past the threshold | `go test ./internal/game -run TestOutfitDyeReplyNeverExceedsThreshold -count=1` |
+| `TestMigrateDyePityOnLoginResetsOutOfRange` | Legacy counters 6, 9, and 10 migrate to 0 while 0, 3, and 5 stay, and the change is persisted | `go test ./internal/game -run TestMigrateDyePityOnLoginResetsOutOfRange -count=1` |
+| `TestMigrateDyePityOnLoginIdempotent` | A repeated migration leaves the converged counter untouched, and an in-range value is not reset | `go test ./internal/game -run TestMigrateDyePityOnLoginIdempotent -count=1` |
+| `TestDyePityDownloadStaysWithinThreshold` | The `totalGuaranteeDyeNum` sent by 1006 never exceeds the threshold for any legacy value | `go test ./internal/game -run TestDyePityDownloadStaysWithinThreshold -count=1` |
+| `TestRepairPlayerDataOnLoginMigratesDyePity` | The login self-check entry `repairPlayerDataOnLogin` really wires the pity migration | `go test ./internal/game -run TestRepairPlayerDataOnLoginMigratesDyePity -count=1` |
+| `TestPlayerMainData1006MigratesLegacyDyePity` | A legacy 9 goes through the 1005 login migration, and the 1006 `totalGuaranteeDyeNum` is 0 or omitted instead of out of range | `go test ./internal/game -run TestPlayerMainData1006MigratesLegacyDyePity -count=1` |
 | `TestOutfitDyeRandomColorantKeepsPaletteDraw` | An ordinary colorant still draws from the real palette when `specifyColor` is absent | `go test ./internal/game -run TestOutfitDyeRandomColorantKeepsPaletteDraw -count=1` |
 | `TestOutfitDyeBoundaryInputs` | Out-of-range components clamp to 255, an empty `specifyColor` means pure black, and an unknown colorant without tables falls back to a deterministic value | `go test ./internal/game -run TestOutfitDyeBoundaryInputs -count=1` |
 

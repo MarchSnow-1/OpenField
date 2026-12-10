@@ -68,7 +68,7 @@
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
-| `GuaranteeCount` | `uint32` | 保底计数，第 10 次染色时清零（`outfit_dye.go:38`、`outfit_dye.go:408-410`） |
+| `GuaranteeCount` | `uint32` | 保底计数，先累计到 `Fashion_DyeStuff_Num` 填满进度条，紧随其后的那一次保底染色清零；超过阈值的旧值由登录迁移重置为 0（`outfit_dye.go:34-46`、`outfit_dye.go:604-616`、`outfit_dye.go:387-396`） |
 | `SelectedColorant` | `uint32` | 当前选中的染剂编号 |
 | `PendingColor` | `DyeRGBColor` | 最近一次未保存的颜色 |
 | `PendingOutfitID` / `PendingScheme` | `uint32` | 未保存颜色所属时装与方案索引 |
@@ -187,7 +187,7 @@
 | `Armor.ArmorStrengthen` | `cfgID`，子行 `Level`，材料字段 `ArmorStrengthNeedItem.NeedItemID` / `NeedItemCount` | `armorStrengthCost` 按目标等级取消耗，`equipment.go:760-785` | 配置缺失时 `ok = false`，1964 回 `StatusCode_CFG_NOT_FOUND`，`equipment.go:923-931` |
 | `Weapon.Weapon` / `Armor.Armor` | `ID` | `RollSpellGroupID` / `ArmorPropertyID`、`Durability`、`WeaponType`，`equipment.go:790-823`、`equipment.go:253-257`、`equipment.go:384-386` | 强化组 ID 不可用（为 0）时强化回 `StatusCode_CFG_NOT_FOUND` |
 | `DyeStuff.DyeData` | `ID`，`ColorR` / `ColorG` / `ColorB` 取 0..255，`NewDyeType` 为 1 的行是固定染色剂 | `dyeTableColor` / `dyeTableFixedColor` / `dyeTableColors` 提供行色与真实色板，`outfit_dye.go:114-164`、`outfit_dye.go:252-275` | 无表或越界时 `dyeRandomColor` 用 `(index*37 + addRate*11) % 256` 等确定性公式回退，`outfit_dye.go:282-296` |
-| `GlobalConfig` | 键 `Fashion_ColoringPlan_Count`、`Fashion_ColoringPlan_Price`（值按 `道具编号:数量` 解析） | `dyeUnlockConfigFor` 取方案上限与解锁单价，`outfit_dye.go:23-27`、`outfit_dye.go:346-369` | 表、键或数值非法时回退上限 13、道具 401、按索引计费，`outfit_dye.go:29-33`、`outfit_dye.go:352-361` |
+| `GlobalConfig` | 键 `Fashion_ColoringPlan_Count`、`Fashion_ColoringPlan_Price`（值按 `道具编号:数量` 解析）与 `Fashion_DyeStuff_Num`（保底次数） | `dyeUnlockConfigFor` 取方案上限与解锁单价，`dyeGuaranteeThresholdFor` 取保底次数，`outfit_dye.go:23-45`、`outfit_dye.go:322-335`、`outfit_dye.go:391-414` | 表、键或数值非法时回退上限 13、道具 401、按索引计费与保底 5 次，`outfit_dye.go:39-45`、`outfit_dye.go:397-406` |
 | `Inscription.Inscription.InscriptionGroupInfo` | 铭文编号（经 `itemDetailInscriptionID` 解析） | `inscriptionLevel` 把持久化等级夹到配置等级档，`combat_world_ext.go:279-342` | 配置缺失时沿用持久化等级或回退 1，`combat_world_ext.go:324-329` |
 | `Weapon.WeaponProperty` / `Weapon.WeaponDisassemble`、`Armor.ArmorProperty` / `Armor.ArmorDisassemble` | `DisassembleID`（按等级区间命中 `MinLevel` / `MaxLevel`） | 分解奖励链，`combat_world_ext.go:995-1107` | 任一环缺失返回 nil 并记日志，`combat_world_ext.go:1027-1041`、`combat_world_ext.go:1092-1106` |
 
@@ -276,11 +276,23 @@ graph TD
 | 3 | 成功时在 `invMu` 内重新读状态，写 `UnlockedSchemes[outfitID][index] = true` 并落库 | `outfit_dye.go:407-416` |
 | 4 | 1651 写入 `SelectedColorant` 并落库，同时用 `generateSwirlParams` 生成 1..4 的贴图 ID 与 64 个浮点参数，随 1652 下发 | `outfit_dye.go:438-461`、`outfit_dye.go:421-436` |
 | 5 | 1647 按语义取色：`specifyColor` 出现时用指定 RGB（纯黑同样有效），否则固定染色剂取 `DyeStuff.DyeData` 行色，普通染色剂从色板或确定性回退取色 | `outfit_dye.go:499-532` |
-| 6 | `GuaranteeCount` 自增，达到 10 时清零；保底色只覆盖随机分支，指定色与固定色不被替换；写入 `PendingColor` / `PendingColors`，回 1648 的 `totalGuaranteeDyeNum` | `outfit_dye.go:519-561` |
+| 6 | 先判定 `GuaranteeCount >= Fashion_DyeStuff_Num`：成立时清零并让本次保底产出用户选中的那一项色板颜色，否则计数自增；保底只覆盖随机分支，指定色与固定色不被替换；写入 `PendingColor` / `PendingColors`，回 1648 的 `totalGuaranteeDyeNum`，该值经 `clampDyePity` 收敛在 0..阈值内 | `outfit_dye.go:559-590`、`outfit_dye.go:644` |
 | 7 | 1655 在 `isSaveDyeResult == true` 时校验方案已解锁，写入 `Schemes[outfitID][schemeIdx]`，按 `pos` 覆盖或追加颜色，删除对应 `PendingColors` 项并按需清空 `PendingColor` | `outfit_dye.go:564-614` |
 | 8 | 1656 成功后另发 1400（携带 `buildSinglePackItemWithDye`）、1650 全量快照与 1208 场景更新 | `outfit_dye.go:610-624`、`characters.go:1239`、`characters.go:1356` |
 
 2561 抄作业把请求中的照片染色方案交给 `applyCopiedDyeScheme` 写入 `Schemes`，同一方案的未保存颜色同时清空，重登与 1006 重建都会返回抄到的颜色（`outfit_dye.go:206-244`、`photo_share.go:932-984`）
+
+### 5.7 染色保底计数的旧存档迁移
+
+保底阈值从写死的 10 改为 `Fashion_DyeStuff_Num`（当前为 5）后，旧存档可能记录 6..10 的计数，直接下发会让客户端进度条超出「n/5」范围
+
+| 步骤 | 动作 | 源码位置 |
+| --- | --- | --- |
+| 1 | 登录自检 `repairLoginStateOnLoad` 在挑战星级迁移之后调用 `migrateDyePityOnLogin` | `player_selfheal.go:180-185` |
+| 2 | 迁移读取当前阈值，持 `invMu` 读取染色存档；计数不超过阈值时直接返回，不写库 | `outfit_dye.go:387-396` |
+| 3 | 计数超过阈值时置 0 并 `saveDyeState` 落库，同时打印 `migrate dye pity` 英文日志 | `outfit_dye.go:393-396` |
+| 4 | 重复登录时计数已在阈值内，迁移不再改动，保持幂等 | `outfit_dye.go:392-394` |
+| 5 | 1006 与 1648 两处下发都经 `clampDyePity` 收敛，迁移未跑到的路径也不会下发越界值 | `outfit_dye.go:363-377`、`outfit_dye.go:644` |
 
 ```mermaid
 sequenceDiagram
@@ -364,13 +376,21 @@ sequenceDiagram
 | `TestOutfitDyeUnlockPersists` | 1645 解锁落库、重复解锁回 `StatusCode_OUTFIT_SCHEME_INDEX_HAS_UNLOCKED`、余额不足不落库、越界回 `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK` | `go test ./internal/game -run TestOutfitDyeUnlockPersists -count=1` |
 | `TestOutfitDyeSchemeSave` | 1647 染色后 1655 保存，`Schemes[5001][1]` 落库且 `PendingColor` 被清空 | `go test ./internal/game -run TestOutfitDyeSchemeSave -count=1` |
 | `TestOutfitDyeDescriptorRoundTrip` | 1645–1656 与 1006 的全部字段按 descriptor 严格编码往返，无字段丢弃 | `go test ./internal/game -run TestOutfitDyeDescriptorRoundTrip -count=1` |
-| `TestOutfitDyeTableDrivenColors` | 1653 取色来自 `DyeStuff.DyeData`，连续 10 次 1647 后保底计数归零 | `go test ./internal/game -run TestOutfitDyeTableDrivenColors -count=1` |
+| `TestOutfitDyeTableDrivenColors` | 1653 取色来自 `DyeStuff.DyeData`，保底计数填满配置次数后下一次染色归零并产出选中项 | `go test ./internal/game -run TestOutfitDyeTableDrivenColors -count=1` |
 | `TestOutfitDyeUnlockFollowsGlobalConfig` | 解锁道具与单价来自 `GlobalConfig`，两次扣费后余额为零，超上限被拒 | `go test ./internal/game -run TestOutfitDyeUnlockFollowsGlobalConfig -count=1` |
 | `TestOutfitDyeUnlockDefaultSchemeFree` | 配置生效时 0 号方案不扣道具且仍写入解锁标记 | `go test ./internal/game -run TestOutfitDyeUnlockDefaultSchemeFree -count=1` |
 | `TestOutfitDyeUnlockFallbackWithoutTables` | 无表时按索引扣道具 401，解锁索引 3 后余额为 17，索引 14 被拒 | `go test ./internal/game -run TestOutfitDyeUnlockFallbackWithoutTables -count=1` |
 | `TestOutfitDyeUnlockFallbackOnMissingKeys` | 表存在但两个键被删除时同样回退 401 按索引扣费，索引 14 被拒 | `go test ./internal/game -run TestOutfitDyeUnlockFallbackOnMissingKeys -count=1` |
 | `TestOutfitDyeFixedColorantDeterministic` | 固定染色剂 402/403/404 在 1653 与不带 `specifyColor` 的 1647 中都返回行色 | `go test ./internal/game -run TestOutfitDyeFixedColorantDeterministic -count=1` |
-| `TestOutfitDyeSpecifiedColorOverridesRandomAndPity` | 指定色（含纯黑）优先于随机与保底，第 10 次染色仍返回指定色并清零计数 | `go test ./internal/game -run TestOutfitDyeSpecifiedColorOverridesRandomAndPity -count=1` |
+| `TestOutfitDyeSpecifiedColorOverridesRandomAndPity` | 指定色（含纯黑）优先于随机与保底，保底那一次染色仍返回指定色并清零计数 | `go test ./internal/game -run TestOutfitDyeSpecifiedColorOverridesRandomAndPity -count=1` |
+| `TestOutfitDyeGuaranteeUsesConfiguredThreshold` | 保底次数取自 `Fashion_DyeStuff_Num`，改为 3 后第 4 次染色即触发保底 | `go test ./internal/game -run TestOutfitDyeGuaranteeUsesConfiguredThreshold -count=1` |
+| `TestOutfitDyeGuaranteeFallsBackWithoutKey` | 配置键缺失时保底次数回退到 5，与客户端进度条默认展示一致 | `go test ./internal/game -run TestOutfitDyeGuaranteeFallsBackWithoutKey -count=1` |
+| `TestOutfitDyeReplyNeverExceedsThreshold` | 旧存档越界计数不会让 1648 回包的 `totalGuaranteeDyeNum` 超出阈值 | `go test ./internal/game -run TestOutfitDyeReplyNeverExceedsThreshold -count=1` |
+| `TestMigrateDyePityOnLoginResetsOutOfRange` | 旧计数 6、9、10 迁移为 0，0、3、5 保持不变，且改动落库 | `go test ./internal/game -run TestMigrateDyePityOnLoginResetsOutOfRange -count=1` |
+| `TestMigrateDyePityOnLoginIdempotent` | 重复迁移不再改动已收敛的计数，阈值内的新值不被重置 | `go test ./internal/game -run TestMigrateDyePityOnLoginIdempotent -count=1` |
+| `TestDyePityDownloadStaysWithinThreshold` | 1006 下发的 `totalGuaranteeDyeNum` 在任何旧值下都不超过阈值 | `go test ./internal/game -run TestDyePityDownloadStaysWithinThreshold -count=1` |
+| `TestRepairPlayerDataOnLoginMigratesDyePity` | 登录自检入口 `repairPlayerDataOnLogin` 确实接线到保底迁移 | `go test ./internal/game -run TestRepairPlayerDataOnLoginMigratesDyePity -count=1` |
+| `TestPlayerMainData1006MigratesLegacyDyePity` | 旧存档 9 经 1005 登录迁移后，1006 的 `totalGuaranteeDyeNum` 为 0 或省略，不越界 | `go test ./internal/game -run TestPlayerMainData1006MigratesLegacyDyePity -count=1` |
 | `TestOutfitDyeRandomColorantKeepsPaletteDraw` | 普通染色剂在无 `specifyColor` 时仍从真实色板取色 | `go test ./internal/game -run TestOutfitDyeRandomColorantKeepsPaletteDraw -count=1` |
 | `TestOutfitDyeBoundaryInputs` | 越界分量收敛到 255，空 `specifyColor` 按纯黑处理，未知染剂无表时回退确定性色值 | `go test ./internal/game -run TestOutfitDyeBoundaryInputs -count=1` |
 

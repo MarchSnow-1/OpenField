@@ -112,8 +112,11 @@ func TestPlayerMainData1006StrictLoginFields(t *testing.T) {
 			t.Fatalf("seed %s/%s: %v", namespace, key, err)
 		}
 	}
+	// 保底计数取阈值内的 3，proto3 会省略零值，只有非零计数才能验证该字段真的被下发
+	//
+	// The pity count stays at an in-range 3 because proto3 omits zero values, and only a non-zero count proves the field is really sent
 	seed("outfit_dye", "state_json", game.OutfitDyeState{
-		GuaranteeCount: 7, PendingOutfitID: 5001, PendingScheme: 2, SelectedColorant: 401,
+		GuaranteeCount: 3, PendingOutfitID: 5001, PendingScheme: 2, SelectedColorant: 401,
 		PendingColor: game.DyeRGBColor{Pos: 3, Red: 12, Green: 34, Blue: 56},
 	})
 	seed("life_social", "state_json", game.LifeSocialState{
@@ -136,8 +139,8 @@ func TestPlayerMainData1006StrictLoginFields(t *testing.T) {
 	msg := r3ReadStrict1006(t, c, h.reg)
 
 	guarantee := r3Field(t, msg, "totalGuaranteeDyeNum")
-	if guarantee.IsList() || guarantee.Kind() != protoreflect.Uint32Kind || !msg.Has(guarantee) || msg.Get(guarantee).Uint() != 7 {
-		t.Fatalf("totalGuaranteeDyeNum = %v, want uint32 7", msg.Get(guarantee))
+	if guarantee.IsList() || guarantee.Kind() != protoreflect.Uint32Kind || !msg.Has(guarantee) || msg.Get(guarantee).Uint() != 3 {
+		t.Fatalf("totalGuaranteeDyeNum = %v, want uint32 3", msg.Get(guarantee))
 	}
 	schemeField := r3Field(t, msg, "unSaveOutfitDyeScheme")
 	if schemeField.IsList() || schemeField.Kind() != protoreflect.MessageKind || !msg.Has(schemeField) {
@@ -344,5 +347,39 @@ func TestLoginPackNoticeFiltersUnsafeItemsAndChunks(t *testing.T) {
 	}
 	if !seen[furnitureID] {
 		t.Fatal("tail furniture item missing from login pack")
+	}
+}
+
+// TestPlayerMainData1006MigratesLegacyDyePity 验证旧存档里超过阈值的保底计数在登录后不会原样下发
+// 存档写入旧阈值 10 下的 9，登录 1005 触发迁移后 1006 的 totalGuaranteeDyeNum 要么被省略（零值）要么为 0，不会超出阈值
+//
+// TestPlayerMainData1006MigratesLegacyDyePity verifies a legacy pity counter above the threshold is never forwarded verbatim after login
+// The archive holds 9 from the old threshold of 10, and after the 1005 login migration the 1006 totalGuaranteeDyeNum is either omitted as zero or 0, never out of range
+func TestPlayerMainData1006MigratesLegacyDyePity(t *testing.T) {
+	const pid = uint32(100602)
+	h := newCommerceStoreHarness(t, pid)
+	h.e.SetTables(sharedClientTables(t))
+	c := newMPTestClient(t, h.reg, h.e, 61002, pid, "example")
+
+	raw, err := json.Marshal(game.OutfitDyeState{GuaranteeCount: 9})
+	if err != nil {
+		t.Fatalf("marshal legacy dye state: %v", err)
+	}
+	if err := h.store.SetArchiveKV(context.Background(), pid, "outfit_dye", "state_json", string(raw)); err != nil {
+		t.Fatalf("seed legacy dye state: %v", err)
+	}
+
+	gameDispatch(h.e, c, 1005, map[string]any{})
+	msg := r3ReadStrict1006(t, c, h.reg)
+
+	guarantee := r3Field(t, msg, "totalGuaranteeDyeNum")
+	if guarantee.IsList() || guarantee.Kind() != protoreflect.Uint32Kind {
+		t.Fatalf("totalGuaranteeDyeNum kind = %v, want uint32", guarantee.Kind())
+	}
+	if msg.Has(guarantee) && msg.Get(guarantee).Uint() != 0 {
+		t.Fatalf("totalGuaranteeDyeNum = %v, want 0 or omitted", msg.Get(guarantee))
+	}
+	if got := h.e.DyePityFor1006(pid); got != 0 {
+		t.Fatalf("pity after login = %d, want 0", got)
 	}
 }

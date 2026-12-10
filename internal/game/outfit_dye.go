@@ -10,6 +10,7 @@ package game
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"math/rand"
 	"sort"
 
@@ -28,16 +29,21 @@ const (
 	dyePriceConfigKey = "Fashion_ColoringPlan_Price"
 	dyeCountConfigKey = "Fashion_ColoringPlan_Count"
 
+	// GlobalConfig 中染色保底次数的键：客户端保底进度条按该值显示“n/5”，服务端据此判定保底触发
+	//
+	// GlobalConfig key for the dye pity threshold: the client pity gauge shows "n/5" from it and the server triggers pity at the same value
+	dyeGuaranteeConfigKey = "Fashion_DyeStuff_Num"
+
 	// 表缺失或配置非法时的回退值：上限 13、道具 401、按索引计费
 	//
 	// Fallback values when the table is missing or invalid: limit 13, item 401, and index-based cost
 	dyeFallbackMaxSchemeIndex = 13
 	dyeFallbackUnlockItemID   = 401
 
-	// 保底阈值含义为第 10 次染色触发保底并清零，计数在每次染色后先自增再判断
+	// 保底阈值在表缺失或配置非法时回退到 5，与客户端 UpdateGuaranteeValue 的默认展示一致
 	//
-	// The pity threshold means the tenth dye triggers pity and resets the counter, which increments before the check
-	dyeGuaranteeThreshold = 10
+	// The pity threshold falls back to 5 when the table or value is unavailable, matching what the client UpdateGuaranteeValue shows by default
+	dyeFallbackGuaranteeThreshold = 5
 )
 
 // DyeRGBColor 记录染色部位的 RGB 数值
@@ -274,10 +280,10 @@ func (e *Engine) dyeTableColors() []DyeRGBColor {
 	return colors
 }
 
-// dyeRandomColor 从已加载色板中随机取色，无表时回退到确定性合法 RGB 范围
+// dyeRandomColor 从已加载色板中按染剂与进度序号取色，无表时回退到确定性合法 RGB 范围
 // 回退值由 index 与 addRate 决定，处于 0..255 且可复现，避免伪造随机字节
 //
-// dyeRandomColor picks a random color from the loaded palette, falling back to deterministic legal RGB without a table
+// dyeRandomColor picks a palette color from the colorant and progress index, falling back to a deterministic legal RGB without a table
 // The fallback derives from index and addRate, stays in 0..255, and is reproducible instead of forging random bytes
 func (e *Engine) dyeRandomColor(index uint32, addRate uint32) DyeRGBColor {
 	colors := e.dyeTableColors()
@@ -293,6 +299,41 @@ func (e *Engine) dyeRandomColor(index uint32, addRate uint32) DyeRGBColor {
 		Green: (index*91 + addRate*17) % 256,
 		Blue:  (index*53 + addRate*29) % 256,
 	}
+}
+
+// dyeSelectedColor 取客户端选中的那一项颜色，selectedIndex 为 1647 的 addRateColorIndex
+// 客户端染色界面把选中的序号随请求下发，服务端按同一序号映射到 DyeStuff.DyeData 行，因此同一序号始终对应同一颜色
+// 色板缺失时用序号生成确定性合法 RGB，保证保底分支不会退化为随机字节
+//
+// dyeSelectedColor returns the entry the client selected, where selectedIndex is addRateColorIndex from 1647
+// The client sends the index picked in the dye UI and the server maps it onto the same DyeStuff.DyeData order, so one index always maps to one color
+// Without a palette the index derives a deterministic legal RGB, keeping the pity branch off random bytes
+func (e *Engine) dyeSelectedColor(selectedIndex uint32) DyeRGBColor {
+	colors := e.dyeTableColors()
+	if len(colors) > 0 {
+		return colors[int(selectedIndex%uint32(len(colors)))]
+	}
+	return DyeRGBColor{
+		Red:   (selectedIndex*37 + 11) % 256,
+		Green: (selectedIndex*91 + 17) % 256,
+		Blue:  (selectedIndex*53 + 29) % 256,
+	}
+}
+
+// dyeGuaranteeThresholdFor 读取染色保底次数，表缺失或数值非法时回退到 5
+// 客户端 UpdateGuaranteeValue 用同一个键绘制「n/5」保底进度条，服务端据此判定保底触发，两侧阈值保持一致
+//
+// dyeGuaranteeThresholdFor reads the dye pity threshold, falling back to 5 when the table or value is unavailable
+// The client UpdateGuaranteeValue draws its "n/5" pity gauge from the same key, and the server triggers pity at that value so both sides agree
+func (e *Engine) dyeGuaranteeThresholdFor() uint32 {
+	if e == nil || e.tables == nil {
+		return dyeFallbackGuaranteeThreshold
+	}
+	count := e.tables.GlobalInt(dyeGuaranteeConfigKey, dyeFallbackGuaranteeThreshold)
+	if count <= 0 || count > int64(^uint32(0)) {
+		return dyeFallbackGuaranteeThreshold
+	}
+	return uint32(count)
 }
 
 // DyePendingSchemeFor1006 导出供 1006 组装 unSaveOutfitDyeScheme 的未保存方案
@@ -315,10 +356,49 @@ func (e *Engine) DyePendingSchemeFor1006(pid uint32) map[string]any {
 }
 
 // DyePityFor1006 导出供 1006 组装 totalGuaranteeDyeNum 的保底计数
+// 下发值不超过当前保底阈值，旧存档遗留的越界计数不会让客户端进度条超出「n/5」范围
 //
 // DyePityFor1006 exposes the pity counter used by opcode 1006 to fill totalGuaranteeDyeNum
+// The value never exceeds the current pity threshold, so a legacy counter cannot push the client "n/5" gauge past its range
 func (e *Engine) DyePityFor1006(pid uint32) uint32 {
-	return e.loadDyeState(pid).GuaranteeCount
+	return e.clampDyePity(e.loadDyeState(pid).GuaranteeCount)
+}
+
+// clampDyePity 把保底计数收敛到 0..当前阈值，越界值按 0 处理
+// 越界只可能来自旧存档，重置为 0 让客户端从空进度条重新累计，与登录迁移的结果一致
+//
+// clampDyePity confines the pity counter to 0..the current threshold and treats an out-of-range value as 0
+// Only a legacy archive can exceed the range, and resetting it to 0 restarts the client gauge from empty exactly like the login migration does
+func (e *Engine) clampDyePity(count uint32) uint32 {
+	threshold := e.dyeGuaranteeThresholdFor()
+	if count > threshold {
+		return 0
+	}
+	return count
+}
+
+// migrateDyePityOnLogin 在登录读档时把超过当前保底阈值的旧计数重置为 0
+// 阈值改为 5 之前的存档可能记录到 10，进度条按 5 展示会越界，因此登录时统一收敛并落库
+// 只在确有改动时写回，重复登录保持幂等；整段读改写放在 invMu 内，与染色 handler 共用同一把锁
+//
+// migrateDyePityOnLogin resets a legacy pity counter above the current threshold to 0 on login
+// Archives written before the threshold became 5 may hold up to 10, which overflows the 5-step gauge, so login converges them and persists the result
+// It writes back only when something changes, stays idempotent across repeated logins, and runs the whole read-modify-write under invMu, the same lock the dye handlers use
+func (e *Engine) migrateDyePityOnLogin(pid uint32) {
+	if pid == 0 || e.store == nil {
+		return
+	}
+	threshold := e.dyeGuaranteeThresholdFor()
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	st := e.loadDyeState(pid)
+	if st.GuaranteeCount <= threshold {
+		return
+	}
+	from := st.GuaranteeCount
+	st.GuaranteeCount = 0
+	e.saveDyeState(pid, st)
+	log.Printf("[game] migrate dye pity pid=%d count=%d threshold=%d -> 0", pid, from, threshold)
 }
 
 // dyeUnlockConfig 汇总染色方案解锁的最大索引与花费
@@ -516,19 +596,23 @@ func (e *Engine) handleOutfitDye(sess *netx.Session, pkt netx.Packet) {
 		color = e.dyeRandomColor(st.SelectedColorant, addRateColorIndex)
 	}
 	color.Pos = pos
-	st.GuaranteeCount++
-	if st.GuaranteeCount >= dyeGuaranteeThreshold {
+	// 保底阈值取自 GlobalConfig，与客户端保底进度条使用同一个键
+	// 判定发生在自增之前：计数先累计到阈值即进度条满「n/5」，紧随其后的那一次染色才必定产出选中颜色
+	//
+	// The pity threshold comes from GlobalConfig, the same key the client pity gauge uses
+	// The check runs before the increment, so the counter first fills the "n/5" gauge and only the dye right after it is guaranteed to yield the selected color
+	threshold := e.dyeGuaranteeThresholdFor()
+	if st.GuaranteeCount >= threshold {
 		st.GuaranteeCount = 0
-		// 保底只在随机分支取真实色板颜色，避免覆盖指定颜色或固定染色剂颜色
+		// 保底只在随机分支生效，取用户选中的那一项色板颜色，避免覆盖指定颜色或固定染色剂颜色
 		//
-		// Pity picks a real palette color only in the random branch, so it never overrides a specified or fixed colorant color
+		// Pity only applies to the random branch and takes the palette color the user selected, so it never overrides a specified or fixed colorant color
 		if !deterministic {
-			colors := e.dyeTableColors()
-			if len(colors) > 0 {
-				pick := colors[int(addRateColorIndex)%len(colors)]
-				color.Red, color.Green, color.Blue = pick.Red, pick.Green, pick.Blue
-			}
+			color = e.dyeSelectedColor(addRateColorIndex)
+			color.Pos = pos
 		}
+	} else {
+		st.GuaranteeCount++
 	}
 	st.PendingColor = color
 	st.PendingOutfitID = outfitID
@@ -557,7 +641,7 @@ func (e *Engine) handleOutfitDye(sess *netx.Session, pkt netx.Packet) {
 		"status":               "StatusCode_OK",
 		"outfitId":             outfitID,
 		"posColor":             color.toProtoMap(),
-		"totalGuaranteeDyeNum": cnt,
+		"totalGuaranteeDyeNum": e.clampDyePity(cnt),
 	})
 }
 

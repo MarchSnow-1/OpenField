@@ -8,6 +8,7 @@ package game_test
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"testing"
 
@@ -245,15 +246,21 @@ func TestOutfitDyeDescriptorRoundTrip(t *testing.T) {
 	})
 }
 
-// TestOutfitDyeTableDrivenColors 验证加载 DyeStuff 静态表后随机染色取自合法色板且保底第 10 次清零
+// TestOutfitDyeTableDrivenColors 验证加载 DyeStuff 静态表后随机染色取自合法色板，保底计数在配置次数处填满并在下一次清零
+// 保底次数取自 GlobalConfig 的 Fashion_DyeStuff_Num，与客户端保底进度条使用同一个键
 //
-// TestOutfitDyeTableDrivenColors verifies random dye picks from the loaded palette and the tenth dye resets pity
+// TestOutfitDyeTableDrivenColors verifies random dye picks from the loaded palette, the pity counter fills at the configured count, and the next dye resets it
+// The count comes from Fashion_DyeStuff_Num in GlobalConfig, the same key the client pity gauge uses
 func TestOutfitDyeTableDrivenColors(t *testing.T) {
 	tables := sharedClientTables(t)
 	o := newOutfitDyeHarness(t, 70204)
 	e := o.h.e
 	e.SetTables(tables)
 	c := o.c
+	threshold := uint32(tables.GlobalInt("Fashion_DyeStuff_Num", 5))
+	if threshold == 0 {
+		t.Fatalf("Fashion_DyeStuff_Num unusable")
+	}
 
 	gameDispatch(e, c, 1653, map[string]any{"outfitId": 5001, "uvy": 0.5})
 	rsp := c.readUntil(1654)
@@ -265,19 +272,30 @@ func TestOutfitDyeTableDrivenColors(t *testing.T) {
 		t.Fatalf("random color not from DyeStuff palette: %+v", color)
 	}
 
-	for i := 1; i <= 10; i++ {
+	// 计数逐次累计到阈值即进度条填满，清零发生在其后的那一次保底染色
+	//
+	// The counter fills to the threshold so the gauge is full, and the reset happens on the guaranteed dye after it
+	for i := uint32(1); i <= threshold; i++ {
 		gameDispatch(e, c, 1647, map[string]any{
 			"outfitId": 5001, "uvy": 0.5, "pos": 3, "schemeIndex": 1,
-			"addRateColorIndex": uint32(i),
+			"addRateColorIndex": i,
 		})
 		rsp = c.readUntil(1648)
-		want := uint32(i)
-		if i == 10 {
-			want = 0
+		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != i {
+			t.Fatalf("dye %d guarantee = %d want %d", i, got, i)
 		}
-		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != want {
-			t.Fatalf("dye %d guarantee = %d want %d", i, got, want)
-		}
+	}
+
+	gameDispatch(e, c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 3, "schemeIndex": 1, "addRateColorIndex": 3,
+	})
+	rsp = c.readUntil(1648)
+	if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != 0 {
+		t.Fatalf("guaranteed dye count = %d want 0", got)
+	}
+	pityColor, _ := rsp.body["posColor"].(map[string]any)
+	if want := paletteColorAt(tables, 3); !sameRGB(pityColor, want) {
+		t.Fatalf("guaranteed color = %+v, want the selected index color %+v", pityColor, want)
 	}
 }
 
@@ -312,6 +330,50 @@ func isPaletteColor(tables *gamedata.Tables, color map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// paletteColorAt 按服务端选色顺序取第 index 项色板颜色，用于断言保底色就是用户选中的那一项
+//
+// paletteColorAt returns the palette entry at index in the server selection order, used to assert the pity color is the entry the user picked
+func paletteColorAt(tables *gamedata.Tables, index int) map[string]any {
+	rows, err := tables.LoadSheet("DyeStuff", "DyeData")
+	if err != nil {
+		return nil
+	}
+	ids := make([]int32, 0, len(rows))
+	for id, row := range rows {
+		if row != nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	if len(ids) == 0 {
+		return nil
+	}
+	row := rows[ids[index%len(ids)]]
+	if row == nil {
+		return nil
+	}
+	// 与解码后的 JSON 载荷保持同一数值类型，便于和回包字段直接比较
+	//
+	// Keep the same numeric type as the decoded JSON payload so the value compares directly with reply fields
+	return map[string]any{
+		"red":   float64(dyeFieldInt(row, "ColorR")),
+		"green": float64(dyeFieldInt(row, "ColorG")),
+		"blue":  float64(dyeFieldInt(row, "ColorB")),
+	}
+}
+
+// sameRGB 只比较红绿蓝三个分量，忽略 pos 与缺失字段
+//
+// sameRGB compares only the red, green, and blue components, ignoring pos and missing fields
+func sameRGB(got, want map[string]any) bool {
+	if got == nil || want == nil {
+		return false
+	}
+	return asUint(got["red"]) == asUint(want["red"]) &&
+		asUint(got["green"]) == asUint(want["green"]) &&
+		asUint(got["blue"]) == asUint(want["blue"])
 }
 
 // TestOutfitDyeUnlockFollowsGlobalConfig 验证解锁单价与上限来自 GlobalConfig 而非写死的 401 与 13
@@ -523,19 +585,23 @@ func TestOutfitDyeFixedColorantDeterministic(t *testing.T) {
 }
 
 // TestOutfitDyeSpecifiedColorOverridesRandomAndPity 验证 specifyColor 指定的颜色优先于随机与保底
-// 纯黑 0,0,0 按有效颜色处理，第 10 次染色仍返回指定颜色，保底计数照常清零
+// 纯黑 0,0,0 按有效颜色处理，保底那一次染色仍返回指定颜色，保底计数照常清零
 //
 // TestOutfitDyeSpecifiedColorOverridesRandomAndPity verifies a specifyColor value wins over both the random draw and pity
-// Pure black 0,0,0 counts as a valid color, the tenth dye still returns the specified color, and the pity counter still resets
+// Pure black 0,0,0 counts as a valid color, the pity-triggering dye still returns the specified color, and the pity counter still resets
 func TestOutfitDyeSpecifiedColorOverridesRandomAndPity(t *testing.T) {
 	tables := sharedClientTables(t)
 	o := newOutfitDyeHarness(t, 70211)
 	o.h.e.SetTables(tables)
+	threshold := uint32(tables.GlobalInt("Fashion_DyeStuff_Num", 5))
+	if threshold == 0 {
+		t.Fatalf("Fashion_DyeStuff_Num unusable")
+	}
 
-	for i := 1; i <= 10; i++ {
+	for i := uint32(1); i <= threshold; i++ {
 		gameDispatch(o.h.e, o.c, 1647, map[string]any{
 			"outfitId": 5001, "uvy": 0.5, "pos": 2, "schemeIndex": 0,
-			"addRateColorIndex": uint32(i),
+			"addRateColorIndex": i,
 			"specifyColor":      map[string]any{"pos": 2, "red": 0, "green": 0, "blue": 0},
 		})
 		rsp := o.c.readUntil(1648)
@@ -543,13 +609,25 @@ func TestOutfitDyeSpecifiedColorOverridesRandomAndPity(t *testing.T) {
 		if asUint(color["red"]) != 0 || asUint(color["green"]) != 0 || asUint(color["blue"]) != 0 {
 			t.Fatalf("dye %d specified color = %+v, want 0,0,0", i, color)
 		}
-		want := uint32(i)
-		if i == 10 {
-			want = 0
+		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != i {
+			t.Fatalf("dye %d guarantee = %d, want %d", i, got, i)
 		}
-		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != want {
-			t.Fatalf("dye %d guarantee = %d, want %d", i, got, want)
-		}
+	}
+
+	// 进度条满阈值后的那一次是保底染色，指定颜色仍然生效且计数清零
+	//
+	// The dye after the gauge fills is the guaranteed one, where the specified color still wins and the counter resets
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 2, "schemeIndex": 0, "addRateColorIndex": 1,
+		"specifyColor": map[string]any{"pos": 2, "red": 0, "green": 0, "blue": 0},
+	})
+	rsp := o.c.readUntil(1648)
+	color, _ := rsp.body["posColor"].(map[string]any)
+	if asUint(color["red"]) != 0 || asUint(color["green"]) != 0 || asUint(color["blue"]) != 0 {
+		t.Fatalf("guaranteed specified color = %+v, want 0,0,0", color)
+	}
+	if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != 0 {
+		t.Fatalf("guaranteed specified dye count = %d, want 0", got)
 	}
 }
 
@@ -611,5 +689,101 @@ func TestOutfitDyeBoundaryInputs(t *testing.T) {
 	}
 	if _, ok := rsp.body["posColor"].(map[string]any); !ok {
 		t.Fatalf("unknown colorant dye must still return a color: %+v", rsp.body)
+	}
+}
+
+// TestOutfitDyeGuaranteeUsesConfiguredThreshold 验证保底次数来自 GlobalConfig 的 Fashion_DyeStuff_Num
+// 把该键改成 3 后第 3 次染色即清零计数，说明阈值不是源码里写死的常量
+//
+// TestOutfitDyeGuaranteeUsesConfiguredThreshold verifies the pity count comes from Fashion_DyeStuff_Num in GlobalConfig
+// With the key set to 3 the third dye already resets the counter, proving the threshold is not a constant baked into the source
+func TestOutfitDyeGuaranteeUsesConfiguredThreshold(t *testing.T) {
+	tables := freshClientTables(t)
+	tables.GlobalConfig["Fashion_DyeStuff_Num"] = "3"
+
+	o := newOutfitDyeHarness(t, 70214)
+	o.h.e.SetTables(tables)
+
+	// 计数先填满阈值，下一次保底染色清零并从 1 重新累计，因此 3 次阈值下的序列是 1、2、3、0、1
+	//
+	// The counter fills the threshold first and the guaranteed dye then resets it and restarts at 1, so a threshold of 3 yields 1, 2, 3, 0, 1
+	wantSequence := []uint32{1, 2, 3, 0, 1}
+	for i, want := range wantSequence {
+		gameDispatch(o.h.e, o.c, 1647, map[string]any{
+			"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": uint32(i + 1),
+		})
+		rsp := o.c.readUntil(1648)
+		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != want {
+			t.Fatalf("dye %d guarantee = %d, want %d", i+1, got, want)
+		}
+	}
+}
+
+// TestOutfitDyeGuaranteeFallsBackWithoutKey 验证配置键缺失时保底次数回退到 5
+// 该回退值与客户端 UpdateGuaranteeValue 的默认展示一致，因此进度条走到 5/5 时服务端同样触发保底
+//
+// TestOutfitDyeGuaranteeFallsBackWithoutKey verifies the pity count falls back to 5 when the key is missing
+// The fallback matches the client UpdateGuaranteeValue default, so the server triggers pity when the gauge reaches 5/5
+func TestOutfitDyeGuaranteeFallsBackWithoutKey(t *testing.T) {
+	tables := freshClientTables(t)
+	delete(tables.GlobalConfig, "Fashion_DyeStuff_Num")
+
+	o := newOutfitDyeHarness(t, 70215)
+	o.h.e.SetTables(tables)
+
+	for i := uint32(1); i <= 5; i++ {
+		gameDispatch(o.h.e, o.c, 1647, map[string]any{
+			"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": i,
+		})
+		rsp := o.c.readUntil(1648)
+		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != i {
+			t.Fatalf("dye %d guarantee = %d, want %d", i, got, i)
+		}
+	}
+
+	// 进度条满 5/5 后的下一次染色触发保底并清零
+	//
+	// The dye after the gauge reaches 5/5 triggers pity and resets the counter
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": 2,
+	})
+	rsp := o.c.readUntil(1648)
+	if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != 0 {
+		t.Fatalf("guaranteed dye count = %d, want 0", got)
+	}
+}
+
+// TestOutfitDyeReplyNeverExceedsThreshold 验证 1648 回包的 totalGuaranteeDyeNum 始终落在 0..阈值内
+// 旧存档残留的越界计数即使没经过登录迁移，也不会被染色回包原样下发
+//
+// TestOutfitDyeReplyNeverExceedsThreshold verifies totalGuaranteeDyeNum in 1648 replies always stays within 0..threshold
+// A legacy out-of-range counter is never forwarded verbatim by a dye reply even when no login migration ran first
+func TestOutfitDyeReplyNeverExceedsThreshold(t *testing.T) {
+	tables := freshClientTables(t)
+	o := newOutfitDyeHarness(t, 70216)
+	o.h.e.SetTables(tables)
+	threshold := uint32(tables.GlobalInt("Fashion_DyeStuff_Num", 5))
+	if threshold == 0 {
+		t.Fatalf("Fashion_DyeStuff_Num unusable")
+	}
+
+	// 直接把旧存档写成越界值，模拟阈值还是 10 时留下的计数
+	//
+	// Write the legacy out-of-range value straight into the archive, simulating a counter left when the threshold was still 10
+	raw, err := json.Marshal(game.OutfitDyeState{GuaranteeCount: 9})
+	if err != nil {
+		t.Fatalf("marshal legacy dye state: %v", err)
+	}
+	if err := o.h.store.SetArchiveKV(context.Background(), o.h.pid, "outfit_dye", "state_json", string(raw)); err != nil {
+		t.Fatalf("seed legacy dye state: %v", err)
+	}
+
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": 2,
+	})
+	rsp := o.c.readUntil(1648)
+	got := asUint(rsp.body["totalGuaranteeDyeNum"])
+	if got > threshold {
+		t.Fatalf("1648 totalGuaranteeDyeNum = %d, exceeds threshold %d", got, threshold)
 	}
 }
