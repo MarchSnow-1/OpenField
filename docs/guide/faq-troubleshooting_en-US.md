@@ -152,7 +152,7 @@ gateway:
 ```
 
 Allow inbound TCP 11001 and, on a cloud server, also check the security group
-Confirm the log contains `[game-tcp] TCP server listening`, then test the port from another machine
+Confirm the log contains a listener notice starting with `[game-tcp]`, then test the port from another machine
 When exposing through public NAT, forward public 11001 to internal 11001
 Log port 21001 is an optional channel and usually does not block entering the game when unreachable
 

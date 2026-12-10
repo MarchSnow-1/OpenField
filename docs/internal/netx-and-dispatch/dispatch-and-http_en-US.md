@@ -298,6 +298,8 @@ Default values come from `internal/config/config.go:181-206`; the readers are `i
 | 6 | The handler reads configuration or calls `TokenStore`, then outputs `application/json; charset=utf-8` via `writeJSON` | `internal/dispatch/server.go:1085-1088` |
 | 7 | When `ctx` is canceled, a 5-second timeout context is created and `Shutdown` is called on the HTTP and optional HTTPS services in order | `internal/dispatch/server.go:394-402` |
 
+The HTTP and HTTPS readiness notices inside `Start` prefer the shared `i18n.Runtime` injected through `SetLanguageRuntime`, fall back to `console.language` and then `en-US` when none is injected, while certificate and static-directory errors stay in English (`internal/dispatch/messages.go:55-83`, `internal/dispatch/server.go:399-429`)
+
 ```mermaid
 sequenceDiagram
     participant C as Client

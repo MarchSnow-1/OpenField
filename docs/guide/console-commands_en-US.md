@@ -320,6 +320,7 @@ Language switched to zh-Hans and saved to the config file
 
 `zh-Hans`, `zh-Hant`, `ja-JP`, and `en-US` are supported
 An empty or unrecognized configuration value falls back to `en-US`, and the runtime switch takes priority over `console.language`
+The switch applies to console output and later shutdown notices in the current session without a restart
 
 If write-back fails, the new language stays for this session and a warning is shown:
 

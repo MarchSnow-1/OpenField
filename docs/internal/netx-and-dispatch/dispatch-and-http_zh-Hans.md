@@ -298,6 +298,8 @@ MsgID 索引方式
 | 6 | 处理器读配置或调用 `TokenStore`，经 `writeJSON` 输出 `application/json; charset=utf-8` | `internal/dispatch/server.go:1085-1088` |
 | 7 | `ctx` 取消时起 5 秒超时上下文，依次 `Shutdown` HTTP 与可选 HTTPS 服务 | `internal/dispatch/server.go:394-402` |
 
+`Start` 内的 HTTP 与 HTTPS 就绪提示优先读取 `SetLanguageRuntime` 注入的共享 `i18n.Runtime`，未注入时按 `console.language` 渲染并回落 `en-US`，证书错误与静态目录错误仍为英文（`internal/dispatch/messages.go:55-83`、`internal/dispatch/server.go:399-429`）
+
 ```mermaid
 sequenceDiagram
     participant C as Client

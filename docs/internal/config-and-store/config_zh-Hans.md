@@ -210,7 +210,7 @@
 | 目标文件不存在或为空时创建最小 `console` 配置，缺少段或键时自动补齐 | `config_save.go:65-112`、`config_save.go:115-156` |
 | 落盘使用同目录临时文件、`Sync` 与 `Rename`，目标存在时沿用原权限位 | `config_save.go:203-237` |
 | 读取、解析、编码或落盘失败都返回错误，调用方保留当前会话语言 | `config_save.go:30-56`、`config_save.go:184-237` |
-| `main` 把实际使用的 `*cfgPath` 注册为控制台语言 saver | `cmd/openfield/main.go:164-167` |
+| `main` 把实际使用的 `*cfgPath` 注册为控制台语言 saver | `cmd/openfield/main.go:171-175` |
 | 进程重启时重新执行 `Load`，先构造新的 `Default()` 再按 YAML 覆盖 | `config.go:268-284` |
 
 ### 2.14 `ConsoleConfig`（`config.go:297-299`，1 个字段）
@@ -229,7 +229,7 @@
 
 `console.language` 支持 `zh-Hans`、`zh-Hant`、`ja-JP` 与 `en-US` 四种取值，控制台任意一条消息只输出其中一种语言；`zh-Hant` 与 `ja-JP` 仅按连字符形式解析，其他繁中或日文写法按未支持值回落到 `en-US`
 
-`main` 通过 `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` 把该值传给控制台（`cmd/openfield/main.go:164`）
+`main` 通过 `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` 把该值传给控制台（`cmd/openfield/main.go:171`）
 
 语言选择优先级为运行时 `language` 命令 > `console.language` 配置 > 默认值 `en-US`
 
@@ -239,7 +239,7 @@
 
 写回成功时新语言同时用于当前会话和下次启动，写回失败时当前会话继续使用新语言并输出含错误原因的警告
 
-写回路径由 `cmd/openfield/main.go:164-167` 注册，文件处理由 `internal/config/config_save.go` 完成，控制台包不直接访问文件系统
+写回路径由 `cmd/openfield/main.go:171-175` 注册，文件处理由 `internal/config/config_save.go` 完成，控制台包不直接访问文件系统
 
 ### 2.16 `PermissionConfig`（`config.go:43-50`，1 个字段）
 
@@ -260,7 +260,7 @@
 | `-config` 命令行 flag | `cmd/openfield/main.go:43` | 默认路径 `./configs/config.yaml` | `cmd/openfield/main.go:43` |
 | `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:48` | 加载配置；出错时 `log.Fatalf` 终止启动 | `cmd/openfield/main.go:48-51`、`config.go:268-284` |
 | `config.Default() *Config` | `config.go:198` | 构造本地默认配置；`Load` 内与测试中直接调用 | `config.go:198-261`、`config.go:269` |
-| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:164-167` | 供控制台 saver 调用，只写回 `console.language` | `config_save.go:30-56` |
+| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:171-175` | 供控制台 saver 调用，只写回 `console.language` | `config_save.go:30-56` |
 | `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | 拼接客户端热更校验版本字符串 | `config.go:289-294`、`internal/dispatch/server.go:531` |
 
 ### 3.2 `Load` 分支（`config.go:307-325`）
@@ -311,7 +311,7 @@
 | `Server.MemorialMode` | 纪念服判定 | `e.cfg == nil || e.cfg.Server.MemorialMode` 为真时走纪念服分支 | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | 码类奖励不来自客户端配置表（`config.go:41-47` 注释） | `commerceCodeRewards` 按码类型取配置，跳过 `ItemID == 0` 或 `Count <= 0` 的条目，无有效条目时拒绝兑换 | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | 首次进入的全物品补给邮件 | 为 `false` 时不发该邮件 | `internal/game/mail_energy.go:284` |
-| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguageAndPermissions`，运行时 `language` 命令通过 saver 写回同一配置项 | `cmd/openfield/main.go:165`、`internal/console/console.go:824-842` |
+| `Console.Language` | 交互式控制台输出语言 | 启动时传入 `console.NewWithLanguageAndPermissions`，运行时 `language` 命令通过 saver 写回同一配置项，并同步共享运行时语言 | `cmd/openfield/main.go:171`、`internal/console/console.go:825-843` |
 | `Permission.BootstrapAdminUIDs` | 启动期预置管理员 | 逐项授予 `permission.RootNodeID`，单项失败只记录日志 | `cmd/openfield/main.go:113-118` |
 | `Gateway.SceneSyncTPS` | 场景同步循环速率 | `<= 0` 取 `5`，`> 60` 钳到 `60` | `internal/game/engine.go:139-145` |
 | `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | 1206 单包裁剪 | 关闭后每次 1206 携带该 tick 全部移动玩家；开启时按半径与单包人数上限裁剪 | `internal/game/engine.go:133-152`、`internal/game/scene.go:611-714` |
@@ -389,7 +389,7 @@ graph TD
 | `CurrentVersion()` 对空 `PatchVersion` 不产生尾部下划线 | 空值分支直接返回 `ProgramVersion` | `config.go:290-293` |
 | 三类码奖励的默认值一致 | 三个默认元素均为 `ItemID: 101`、`Count: 100` | `config.go:245-247` |
 | `console.language` 缺省回落到 `en-US` | `Default()` 显式赋值 `en-US`，空值与未支持的值由 `ResolveLanguage` 回落到同一语言 | `config.go:286`、`internal/console/i18n.go:48` |
-| 写回失败不丢当前会话语言 | `cmdLanguage` 先调用 `lang.set`，再调用 saver；错误只影响回执 | `internal/console/console.go:824-842` |
+| 写回失败不丢当前会话语言 | `cmdLanguage` 先调用 `lang.set` 与通知回调，再调用 saver；错误只影响回执 | `internal/console/console.go:825-843` |
 | `update_check` 缺省开启 | `UpdateCheckConfig` 的默认值为 `Enabled: true`，仅当显式写 `false` 时用空地址调用 `Check` 并保持静默；版本未知时仍输出提示 | `config.go:257-259`、`cmd/openfield/main.go:124-128` |
 | API 失败可回退发布页 | 内置 API 失败时 `internal/updatecheck` 用内置发布页地址从 3xx 响应的 `Location` 路径直接取 tag，不请求目标 HTML 页；API 与回退各自有 5 秒超时，只写一条结果日志 | `internal/updatecheck/check.go`、`internal/updatecheck/fetch.go` |
 

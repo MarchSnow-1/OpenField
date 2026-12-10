@@ -286,10 +286,11 @@ tick 路径中 `m.mu` 在 `DrainPendingSync` 与 `Peers` 返回前释放，之�
 | `TestSceneSyncCullMatchesNaive` | 79 名随机坐标下网格结果与全量两两计算的朴素结果逐项一致（`scene_sync_cull_test.go:201-272`） | `go test ./internal/game -run TestSceneSyncCullMatchesNaive -count=1` |
 | `TestSceneSyncCullEmptyBatchOmits1206` | 半径内无同伴时计划为空且 `buildSceneSyncNoticeBatchOrdered` 返回 false，不发空 1206（`scene_sync_cull_test.go:273-291`） | `go test ./internal/game -run TestSceneSyncCullEmptyBatchOmits1206 -count=1` |
 | `TestSceneSyncStartupMessagesBilingual` | 启动提示中英文键集一致，单条只渲染所选语言（`scene_sync_cull_test.go:292-318`） | `go test ./internal/game -run TestSceneSyncStartupMessagesBilingual -count=1` |
+| `TestSceneSyncMessagesAligned` | 四语启动提示键集、非空条目与占位符一致，未支持取值回落 `en-US`（`messages_internal_test.go:24-59`） | `go test ./internal/game -run TestSceneSyncMessagesAligned -count=1` |
 
 ### 7.2 验收记录
 
-上述 15 个测试以 `go test ./internal/game -run 'TestSceneSync|TestSceneTimeSyncNoticeShape|TestSceneProcessList|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1` 合并执行，结果为 `ok openfield/internal/game`
+上述 16 个测试以 `go test ./internal/game -run 'TestSceneSync|TestSceneTimeSyncNoticeShape|TestSceneProcessList|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1` 合并执行，结果为 `ok openfield/internal/game`
 
 包级命令
 

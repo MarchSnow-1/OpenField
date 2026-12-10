@@ -320,6 +320,7 @@ Language switched to zh-Hant and saved to the config file
 
 支援 `zh-Hans`、`zh-Hant`、`ja-JP` 與 `en-US`
 設定值為空或無法識別時回落到 `en-US`，執行期切換優先於 `console.language`
+切換同時作用於目前工作階段的主控台輸出與後續關服提示，無需重新啟動
 
 若寫回失敗，新語言仍會保留於本次工作階段，並顯示警告：
 

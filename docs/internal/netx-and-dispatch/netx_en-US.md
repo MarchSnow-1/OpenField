@@ -142,6 +142,7 @@ Field definitions are at `internal/protocol/registry.go:29-36`, read mappings at
 | Unrestricted | `DebugEnabled() bool` | Returns the state of the debug switch (`internal/netx/session.go:44-46`) |
 | Unrestricted | `NewSession(id, conn, reg, snappyThreshold, readTimeout)` | Constructs a session, configures TCP keep-alive, and initializes the queues (`internal/netx/session.go:85-102`) |
 | Unrestricted | `NewServer(tag, addr, reg, handler, snappyThreshold, readTimeout)` | Constructs the listening service (`internal/netx/server.go:41-50`) |
+| Unrestricted | `SetLanguageRuntime(runtime *i18n.Runtime)` | Injects the shared runtime language read by the readiness notice, falling back to `en-US` when it is nil (`internal/netx/messages.go:57`) |
 | Unrestricted | `(*Server).Start(ctx)` | Listens, accepts connections, and spawns session goroutines (`internal/netx/server.go:55-79`) |
 | Unrestricted | `(*Session).Run(handler)` | Starts the write goroutine and enters the read loop, calling back `OnConnect` / `OnDisconnect` (`internal/netx/session.go:311-324`) |
 | Unrestricted | `(*Session).ID()` | Returns the connection ID (`internal/netx/session.go:107`) |
@@ -334,3 +335,5 @@ Periodic and high-frequency frames are explicitly excluded: `1008` heartbeat rep
 Exclusions take precedence over error responses, and error responses take precedence over key business responses, so `1352` produces no log even with a non-OK status; with `-debug` or `log.debug` enabled all rules are ignored and every frame, including periodic notices, is logged with its full body (`internal/netx/session.go:245-268`)
 
 Related tests are in `internal/netx/outlog_test.go`, covering silent normal non-key responses, error responses with a status code, key responses without a body, silent periodic notices, and full debug output
+
+The `[tag] TCP server listening on addr` readiness notice is rendered by `readyListeningMessage`, which reads the shared `i18n.Runtime` injected through `SetLanguageRuntime` at print time, follows a console language switch, and falls back to `en-US` when nothing was injected (`internal/netx/messages.go:50-77`, `cmd/openfield/main.go:56-58`); session and protocol diagnostics stay in English

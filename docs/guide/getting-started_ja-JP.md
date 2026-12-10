@@ -95,7 +95,7 @@ go run ./cmd/openfield -tables ./tables.ofpd
 
 ### 2.2 起動成功を確認する
 
-次の 4 行の待ち受けログが表示されれば、サーバーは準備完了です：
+既定の en-US では、次の 4 行の待ち受けログが表示されれば、サーバーは準備完了です：
 
 ```text
 [dispatch] HTTP server listening on 0.0.0.0:18881
