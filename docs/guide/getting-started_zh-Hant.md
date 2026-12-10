@@ -95,7 +95,7 @@ go run ./cmd/openfield -tables ./tables.ofpd
 
 ### 2.2 確認啟動成功
 
-看到以下四行監聽日誌，表示伺服器已就緒：
+以預設 en-US 為例，看到以下四行監聽日誌，表示伺服器已就緒：
 
 ```text
 [dispatch] HTTP server listening on 0.0.0.0:18881

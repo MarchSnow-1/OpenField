@@ -95,7 +95,7 @@ go run ./cmd/openfield -tables ./tables.ofpd
 
 ### 2.2 确认启动成功
 
-看到以下四行监听日志，表示服务端已就绪：
+以默认 en-US 为例，看到以下四行监听日志，表示服务端已就绪：
 
 ```text
 [dispatch] HTTP server listening on 0.0.0.0:18881

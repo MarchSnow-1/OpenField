@@ -320,6 +320,7 @@ Language switched to zh-Hans and saved to the config file
 
 `zh-Hans`、`zh-Hant`、`ja-JP`、`en-US` をサポートします
 設定値が空または認識できない場合は `en-US` にフォールバックし、実行時の切り替えは `console.language` より優先されます
+切り替えは再起動なしで、現在のセッションのコンソール出力と以降のシャットダウン通知に反映されます
 
 書き戻しに失敗した場合は、今回のセッションでは新しい言語を維持し、警告を表示します：
 

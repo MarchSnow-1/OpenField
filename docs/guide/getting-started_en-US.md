@@ -95,7 +95,7 @@ If `tables.ofpd` is already in the root of the current working directory, you ca
 
 ### 2.2 Confirm Startup Succeeded
 
-The following four listener log lines indicate that the server is ready:
+With the default en-US, the following four listener log lines indicate that the server is ready:
 
 ```text
 [dispatch] HTTP server listening on 0.0.0.0:18881

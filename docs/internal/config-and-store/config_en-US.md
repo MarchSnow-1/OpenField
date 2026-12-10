@@ -210,7 +210,7 @@ The culling radius approximates the character LODGroup last-stage distance on th
 | A missing or empty target creates a minimal `console` configuration, and a missing section or key is filled in | `config_save.go:65-112`, `config_save.go:115-156` |
 | Writing uses a temporary file in the same directory, `Sync`, and `Rename`, keeping the target permission bits when it exists | `config_save.go:203-237` |
 | Read, parse, encode, or write failures return an error, and the caller keeps the current session language | `config_save.go:30-56`, `config_save.go:184-237` |
-| `main` registers the actual `*cfgPath` as the console language saver | `cmd/openfield/main.go:164-167` |
+| `main` registers the actual `*cfgPath` as the console language saver | `cmd/openfield/main.go:171-175` |
 | On process restart, `Load` runs again: a new `Default()` is constructed first and then overridden by the YAML | `config.go:268-284` |
 
 ### 2.14 `ConsoleConfig` (`config.go:297-299`, 1 field)
@@ -229,7 +229,7 @@ The culling radius approximates the character LODGroup last-stage distance on th
 
 `console.language` accepts `zh-Hans`, `zh-Hant`, `ja-JP`, and `en-US`, and every console message renders in one of those languages; `zh-Hant` and `ja-JP` are recognized only in hyphenated form, and other Traditional Chinese or Japanese spellings fall back to `en-US` as unsupported values
 
-`main` passes the value to the console through `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` (`cmd/openfield/main.go:165`)
+`main` passes the value to the console through `console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)` (`cmd/openfield/main.go:171`)
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
@@ -239,7 +239,7 @@ The `language` command updates the current session language first, then calls th
 
 A successful write applies the new language to both the current session and the next start, while a failed write keeps the new language in the current session and prints a warning with the cause
 
-The write-back path is registered at `cmd/openfield/main.go:164-167` and file handling lives in `internal/config/config_save.go`, so the console package does not access the file system directly
+The write-back path is registered at `cmd/openfield/main.go:171-175` and file handling lives in `internal/config/config_save.go`, so the console package does not access the file system directly
 
 ### 2.16 `PermissionConfig` (`config.go:43-50`, 1 field)
 
@@ -260,7 +260,7 @@ The configuration module does not handle MsgIDs, and protocol entry points are p
 | `-config` command-line flag | `cmd/openfield/main.go:43` | Default path `./configs/config.yaml` | `cmd/openfield/main.go:43` |
 | `config.Load(path string) (*Config, error)` | `cmd/openfield/main.go:48` | Loads the configuration; on error, `log.Fatalf` terminates startup | `cmd/openfield/main.go:48-51`, `config.go:268-284` |
 | `config.Default() *Config` | `config.go:198` | Constructs the local default configuration; called directly inside `Load` and in tests | `config.go:198-261`, `config.go:269` |
-| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:164-167` | Called by the console saver and writes back only `console.language` | `config_save.go:30-56` |
+| `config.SaveConsoleLanguage(path, language string) error` | `cmd/openfield/main.go:171-175` | Called by the console saver and writes back only `console.language` | `config_save.go:30-56` |
 | `(*ServerConfig).CurrentVersion() string` | `cmd/openfield/main.go:114` | Assembles the version string used for client hot-update validation | `config.go:289-294`, `internal/dispatch/server.go:531` |
 
 ### 3.2 `Load` Branches (`config.go:307-325`)
@@ -311,7 +311,7 @@ Configuration items can change where static data is loaded from and continue to 
 | `Server.MemorialMode` | Memorial-server determination | When `e.cfg == nil || e.cfg.Server.MemorialMode` is true, the memorial-server branch is taken | `internal/game/engine.go:1212` |
 | `Commerce.RedemptionCodeReward` / `InheritCodeReward` / `RecallCodeReward` | Code-type rewards do not come from client configuration tables (comment at `config.go:41-47`) | `commerceCodeRewards` selects the configuration by code type, skips entries with `ItemID == 0` or `Count <= 0`, and rejects redemption when there are no valid entries | `internal/game/commerce_generic.go:411-435` |
 | `Gameplay.MemorialSupplyMail` | All-items supply mail on first entry | When `false`, this mail is not sent | `internal/game/mail_energy.go:284` |
-| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguageAndPermissions` at startup, and the runtime `language` command writes the same item back through its saver | `cmd/openfield/main.go:164`, `internal/console/console.go:824-842` |
+| `Console.Language` | Interactive console output language | Passed to `console.NewWithLanguageAndPermissions` at startup, and the runtime `language` command writes the same item back through its saver and synchronizes the shared runtime language | `cmd/openfield/main.go:171`, `internal/console/console.go:825-843` |
 | `Permission.BootstrapAdminUIDs` | Bootstrap administrators at startup | Grants `permission.RootNodeID` per entry and only logs a single failure | `cmd/openfield/main.go:113-118` |
 | `Gateway.SceneSyncTPS` | Scene-sync loop rate | `<= 0` takes `5`; `> 60` is clamped to `60` | `internal/game/engine.go:139-145` |
 | `Gateway.SceneSyncCullEnabled` / `SceneSyncCullRadiusM` / `SceneSyncCullMaxPeers` | Per-packet 1206 culling | Disabled sends every mover per 1206; enabled culls by radius and the per-packet peer cap | `internal/game/engine.go:133-152`, `internal/game/scene.go:611-714` |
@@ -389,7 +389,7 @@ There are no locked objects or lock ordering; no lock protection or atomic repla
 | `CurrentVersion()` does not produce a trailing underscore for an empty `PatchVersion` | The empty-value branch returns `ProgramVersion` directly | `config.go:290-293` |
 | The three code-reward types share the same default values | All three default elements have `ItemID: 101` and `Count: 100` | `config.go:245-247` |
 | A missing `console.language` falls back to `en-US` | `Default()` assigns `en-US`, and `ResolveLanguage` maps empty or unknown values to the same language | `config.go:286`, `internal/console/i18n.go:48` |
-| A failed write-back does not lose the current session language | `cmdLanguage` calls `lang.set` first and then the saver, so the error affects only the receipt | `internal/console/console.go:824-842` |
+| A failed write-back does not lose the current session language | `cmdLanguage` calls `lang.set` and the notification callback first and then the saver, so the error affects only the receipt | `internal/console/console.go:825-843` |
 | `update_check` is on by default | `UpdateCheckConfig` defaults to `Enabled: true`, and only an explicit `false` calls `Check` with empty URLs to stay silent; an unknown version still prints a prompt | `config.go:257-259`, `cmd/openfield/main.go:124-128` |
 | API failure falls back to the release page | When the built-in API fails, `internal/updatecheck` takes the tag directly from the `Location` path of a 3xx response without requesting the target HTML page; the API and fallback each have a 5-second timeout and write one result log line | `internal/updatecheck/check.go`, `internal/updatecheck/fetch.go` |
 

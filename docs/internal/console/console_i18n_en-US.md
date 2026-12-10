@@ -19,9 +19,10 @@ Lookup decouples message text from command implementations, so command functions
 | The Simplified Chinese table `zhHansMessages`, the Traditional Chinese table `zhHantMessages`, the Japanese table `jaJPMessages`, and the English table `enUSMessages` hold 220 entries each | `internal/console/i18n.go:115`, `internal/console/i18n_zh_hant.go:8`, `internal/console/i18n_ja_jp.go:8`, `internal/console/i18n.go:364` |
 | All four tables share one key set, and a missing key fails a test | `internal/console/i18n_internal_test.go:22` |
 | Format-verb sequences are compared entry by entry, so machine-parseable fields such as `uid=` are rendered per language | `internal/console/i18n_internal_test.go:16`, `internal/console/console_language_test.go:129` |
-| `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:105`, `internal/console/i18n.go:68` |
-| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, permission and mute receipts, and node names all come from the tables | `internal/console/console.go:108`, `internal/console/console.go:210-920`, `internal/console/console_permission.go:197-207`, `internal/console/console_moderation.go:21-67` |
+| `Console.t` renders in the current language and formats only the matching entry per call | `internal/console/console.go:106`, `internal/console/i18n.go:68` |
+| The startup banner, help, usage, errors, `ls` pagination, `give char` summaries, permission and mute receipts, and node names all come from the tables | `internal/console/console.go:115`, `internal/console/console.go:210-920`, `internal/console/console_permission.go:197-207`, `internal/console/console_moderation.go:21-67` |
 | Successful and failed persistence use separate keys, and both keys keep identical placeholders across the four tables | `internal/console/i18n.go:123-124`, `internal/console/i18n.go:372-373` |
+| A switch updates the in-memory state and fires the notification callback before the config write-back, so the main program can synchronize the runtime language | `internal/console/console.go:833-843`, `internal/console/language_listener.go:15` |
 
 Adding or removing a message requires edits to all four tables with matching keys and placeholders
 
@@ -40,13 +41,15 @@ Adding or removing a message requires edits to all four tables with matching key
 
 The language priority is the runtime `language` command > the `console.language` configuration > the `en-US` default
 
-`NewWithLanguage` constructs the console from the configured value, while the server entry point calls `NewWithLanguageAndPermissions` with `cfg.Console.Language` and the permission manager at `cmd/openfield/main.go:165`
+`NewWithLanguage` constructs the console from the configured value, while the server entry point calls `NewWithLanguageAndPermissions` with `cfg.Console.Language` and the permission manager at `cmd/openfield/main.go:171`
 
-`New` constructs the console with the `en-US` default for tests and callers that do not read configuration (`internal/console/console.go:68`)
+`New` constructs the console with the `en-US` default for tests and callers that do not read configuration (`internal/console/console.go:70`)
 
 Runtime language state is guarded by a read/write lock, so switching and concurrent command calls do not overwrite each other (`internal/console/i18n.go:79`)
 
-The server entry point then injects a write-back function through `SetLanguageSaver`, targeting the `-config` file actually used for this start (`cmd/openfield/main.go:165-167`)
+The server entry point then injects a write-back function through `SetLanguageSaver`, targeting the `-config` file actually used for this start (`cmd/openfield/main.go:173-175`)
+
+The server entry point also pushes each switch into the shared `i18n.Runtime` through `SetLanguageListener`, and `Language()` returns the current session language, so shutdown and readiness notices follow the new value immediately (`internal/console/language_listener.go:15`, `cmd/openfield/main.go:172`)
 
 A successful write applies the new language to both the current session and the next start, while a failed write keeps the new language in the current session and prints a warning with the cause
 
@@ -63,15 +66,15 @@ File reading, node completion, comment preservation, and temporary-file renaming
 | `language en-US` | Switches to English-only output and attempts to write back the configuration |
 | `language <other>` | Returns an unsupported-value hint, keeps the current language, and does not invoke the saver |
 
-The command alias is `lang`, and its dispatch branch is added after `debug` without reordering existing cases (`internal/console/console.go:185`)
+The command alias is `lang`, and its dispatch branch is added after `debug` without reordering existing cases (`internal/console/console.go:209`)
 
-`help language` documents the values, write-back behavior, and priority, and the root help list includes the command as well (`internal/console/console.go:291-315`)
+`help language` documents the values, write-back behavior, and priority, and the root help list includes the command as well (`internal/console/console.go:292-316`)
 
 Completion candidates reuse the same language constants: the first word includes `language` and `lang`, while the argument position offers `zh-Hans`/`zh-Hant`/`ja-JP`/`en-US` (`internal/console/console_complete.go:43`, `internal/console/console_complete.go:59`)
 
 `cmdLanguage` normalizes and updates the in-memory language first, then reads the optional saver; with a nil saver it keeps the original switch receipt for callers that do not read configuration
 
-When the saver returns an error, the language just switched to is retained, the `language_save_failed` message carries the new language and the original error, the command returns `quit=false`, and the console keeps reading input (`internal/console/console.go:824-842`)
+When the saver returns an error, the language just switched to is retained, the `language_save_failed` message carries the new language and the original error, the command returns `quit=false`, and the console keeps reading input (`internal/console/console.go:825-843`)
 
 ## 5. Associated Tests and Acceptance Commands
 
@@ -88,6 +91,8 @@ When the saver returns an error, the language just switched to is retained, the 
 | `TestConsoleGiveCharRendersOneLanguage` | `give char` renders only the matching language in each supported mode | `go test ./internal/console -run TestConsoleGiveCharRendersOneLanguage -count=1` |
 | `TestCompletionLanguageCommandAndValues` | `language`/`lang` command names and language argument completion | `go test ./internal/console -run TestCompletionLanguageCommandAndValues -count=1` |
 | `TestScenesOutputFollowsLanguage` | `ls scene` titles, column headers, and empty results following the current language | `go test ./internal/console -run TestScenesOutputFollowsLanguage -count=1` |
+| `TestLanguageListenerReceivesNormalizedSwitch` | A valid switch notifies the normalized language, an unsupported argument does not, and `Language()` returns the current language | `go test ./internal/console -run TestLanguageListenerReceivesNormalizedSwitch -count=1` |
+| `TestLanguageListenerFiresBeforeSaveFailure` | The callback still receives the new language when the write-back fails | `go test ./internal/console -run TestLanguageListenerFiresBeforeSaveFailure -count=1` |
 | `TestSaveConsoleLanguagePreservesExistingDocument` | Write-back keeps comments, other fields, and top-level order | `go test ./internal/config -run TestSaveConsoleLanguagePreservesExistingDocument -count=1` |
 | `TestConsoleLanguageDefault` | Configuration default set to `en-US` | `go test ./internal/config -run TestConsoleLanguageDefault -count=1` |
 

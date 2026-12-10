@@ -19,9 +19,10 @@
 | 简体中文表 `zhHansMessages`、繁体中文表 `zhHantMessages`、日文表 `jaJPMessages` 与英文表 `enUSMessages` 各有 220 条 | `internal/console/i18n.go:115`、`internal/console/i18n_zh_hant.go:8`、`internal/console/i18n_ja_jp.go:8`、`internal/console/i18n.go:364` |
 | 四张表共用同一套键名，缺失键在单测中报错 | `internal/console/i18n_internal_test.go:22` |
 | 四语条目的格式占位符序列逐一比对，`uid=` 等机器可解析字段按语言各自渲染 | `internal/console/i18n_internal_test.go:16`、`internal/console/console_language_test.go:129` |
-| `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:105`、`internal/console/i18n.go:68` |
-| 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总、权限与禁言回执及节点名均来自查表 | `internal/console/console.go:108`、`internal/console/console.go:210-920`、`internal/console/console_permission.go:197-207`、`internal/console/console_moderation.go:21-67` |
+| `Console.t` 按当前语言渲染，每次调用只格式化对应一侧 | `internal/console/console.go:106`、`internal/console/i18n.go:68` |
+| 启动横幅、帮助、用法、错误、`ls` 分页、`give char` 汇总、权限与禁言回执及节点名均来自查表 | `internal/console/console.go:115`、`internal/console/console.go:210-920`、`internal/console/console_permission.go:197-207`、`internal/console/console_moderation.go:21-67` |
 | 语言写回成功与失败分别使用独立键，两键在四张表中保持相同占位符 | `internal/console/i18n.go:123-124`、`internal/console/i18n.go:372-373` |
+| 切换语言后先更新内存状态并触发通知回调，再写回配置，主程序据此同步运行时语言 | `internal/console/console.go:833-843`、`internal/console/language_listener.go:15` |
 
 新增或删除文案时必须同时修改四张表，并保持键名与占位符一致
 
@@ -40,13 +41,15 @@
 
 语言选择优先级为运行时 `language` 命令 > 配置文件 `console.language` > 默认值 `en-US`
 
-`NewWithLanguage` 按配置值构造控制台，服务端入口在 `cmd/openfield/main.go:165` 调用 `NewWithLanguageAndPermissions` 并同时传入 `cfg.Console.Language` 与权限管理器
+`NewWithLanguage` 按配置值构造控制台，服务端入口在 `cmd/openfield/main.go:171` 调用 `NewWithLanguageAndPermissions` 并同时传入 `cfg.Console.Language` 与权限管理器
 
-`New` 按默认的 `en-US` 构造控制台，供不读取配置的测试与调用方使用（`internal/console/console.go:68`）
+`New` 按默认的 `en-US` 构造控制台，供不读取配置的测试与调用方使用（`internal/console/console.go:70`）
 
 运行时语言状态由读写锁保护，切换与并发命令调用不会相互覆盖（`internal/console/i18n.go:79`）
 
-服务端入口随后通过 `SetLanguageSaver` 注入写回函数，目标路径是本次启动实际使用的 `-config` 文件（`cmd/openfield/main.go:165-167`）
+服务端入口随后通过 `SetLanguageSaver` 注入写回函数，目标路径是本次启动实际使用的 `-config` 文件（`cmd/openfield/main.go:173-175`）
+
+服务端入口同时通过 `SetLanguageListener` 把切换写入共享的 `i18n.Runtime`，`Language()` 返回当前会话语言，关服与就绪提示因此立即跟随新取值（`internal/console/language_listener.go:15`、`cmd/openfield/main.go:172`）
 
 写回成功时新语言同时用于当前会话和下次启动，写回失败时当前会话继续使用新语言并输出含原因的警告
 
@@ -63,15 +66,15 @@
 | `language en-US` | 切换到仅英文输出，并尝试写回配置文件 |
 | `language <其他>` | 返回未支持提示并保持当前语言不变，不调用写回回调 |
 
-命令别名为 `lang`，分派分支加在 `debug` 之后且不重排既有 case（`internal/console/console.go:185`）
+命令别名为 `lang`，分派分支加在 `debug` 之后且不重排既有 case（`internal/console/console.go:209`）
 
-`help language` 给出取值、写回与优先级说明，根帮助列表同步加入该命令（`internal/console/console.go:291-315`）
+`help language` 给出取值、写回与优先级说明，根帮助列表同步加入该命令（`internal/console/console.go:292-316`）
 
 补全候选复用同一组语言常量：首词包含 `language` 与 `lang`，参数位置给出 `zh-Hans`/`zh-Hant`/`ja-JP`/`en-US`（`internal/console/console_complete.go:43`、`internal/console/console_complete.go:59`）
 
 `cmdLanguage` 先归一化并更新内存语言，再读取可选 saver；saver 为 nil 时保留原有切换回执，便于不读配置的调用方继续使用
 
-saver 返回错误时不清空刚切换的语言，`language_save_failed` 文案带出新语言与原始错误，命令返回 `quit=false` 且控制台继续读取输入（`internal/console/console.go:824-842`）
+saver 返回错误时不清空刚切换的语言，`language_save_failed` 文案带出新语言与原始错误，命令返回 `quit=false` 且控制台继续读取输入（`internal/console/console.go:825-843`）
 
 ## 5. 关联测试与验收命令
 
@@ -88,6 +91,8 @@ saver 返回错误时不清空刚切换的语言，`language_save_failed` 文案
 | `TestConsoleGiveCharRendersOneLanguage` | `give char` 在各支持语言下只输出对应语言 | `go test ./internal/console -run TestConsoleGiveCharRendersOneLanguage -count=1` |
 | `TestCompletionLanguageCommandAndValues` | `language`/`lang` 命令名与语言参数补全 | `go test ./internal/console -run TestCompletionLanguageCommandAndValues -count=1` |
 | `TestScenesOutputFollowsLanguage` | `ls scene` 标题、列头与空结果跟随当前语言 | `go test ./internal/console -run TestScenesOutputFollowsLanguage -count=1` |
+| `TestLanguageListenerReceivesNormalizedSwitch` | 合法切换按归一化语言通知，非法参数不通知，`Language()` 返回当前语言 | `go test ./internal/console -run TestLanguageListenerReceivesNormalizedSwitch -count=1` |
+| `TestLanguageListenerFiresBeforeSaveFailure` | 写回失败时通知回调仍收到新语言 | `go test ./internal/console -run TestLanguageListenerFiresBeforeSaveFailure -count=1` |
 | `TestSaveConsoleLanguagePreservesExistingDocument` | 写回保留注释、其他字段与顶层顺序 | `go test ./internal/config -run TestSaveConsoleLanguagePreservesExistingDocument -count=1` |
 | `TestConsoleLanguageDefault` | 配置默认值为 `en-US` | `go test ./internal/config -run TestConsoleLanguageDefault -count=1` |
 

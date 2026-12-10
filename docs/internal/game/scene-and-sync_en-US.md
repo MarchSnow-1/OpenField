@@ -286,10 +286,11 @@ On the tick path, `m.mu` is released before `DrainPendingSync` and `Peers` retur
 | `TestSceneSyncCullMatchesNaive` | With 79 random positions the grid result matches the brute-force all-pairs result entry by entry (`scene_sync_cull_test.go:201-272`) | `go test ./internal/game -run TestSceneSyncCullMatchesNaive -count=1` |
 | `TestSceneSyncCullEmptyBatchOmits1206` | With no peer inside the radius the plan is empty and `buildSceneSyncNoticeBatchOrdered` returns false, so no empty 1206 is sent (`scene_sync_cull_test.go:273-291`) | `go test ./internal/game -run TestSceneSyncCullEmptyBatchOmits1206 -count=1` |
 | `TestSceneSyncStartupMessagesBilingual` | The Chinese and English startup messages share keys and each line renders only the selected language (`scene_sync_cull_test.go:292-318`) | `go test ./internal/game -run TestSceneSyncStartupMessagesBilingual -count=1` |
+| `TestSceneSyncMessagesAligned` | All four startup tables share keys, non-empty entries, and placeholders, and unsupported values fall back to `en-US` (`messages_internal_test.go:24-59`) | `go test ./internal/game -run TestSceneSyncMessagesAligned -count=1` |
 
 ### 7.2 Acceptance Record
 
-The 15 tests above were run together with `go test ./internal/game -run 'TestSceneSync|TestSceneTimeSyncNoticeShape|TestSceneProcessList|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1`, and the result was `ok openfield/internal/game`
+The 16 tests above were run together with `go test ./internal/game -run 'TestSceneSync|TestSceneTimeSyncNoticeShape|TestSceneProcessList|TestDungeonEnterTimesUnaffectedBySceneProgress|TestBroadcastSceneActionSkipsActor|TestSceneSnapshotAndEnterBroadcast|TestSceneWeaponSnapshotUsesEquippedConfig|TestEquipUpdateBroadcastsEquippedWeapon' -count=1`, and the result was `ok openfield/internal/game`
 
 Package-level commands
 

@@ -1,10 +1,12 @@
 // 本文件提供与具体模块无关的轻量语言类型与解析规则，只描述支持哪些语言，不存放任何文案表
 // 解析把空串、空白与未识别的取值回落到 en-US，bilingual、both、dual 等旧取值也走同一回落分支
 // 需要文案的模块自行维护消息表，本包不依赖 console、game 或 netx
+// runtime.go 另外提供并发安全的运行时语言状态，供控制台切换后其他模块立即读到新值
 //
 // This file provides a lightweight language type and parsing rules shared by modules, without storing any message tables
 // Resolution maps empty, whitespace, and unrecognized values to en-US, and legacy values such as bilingual, both, and dual take the same fallback
 // Modules that render messages keep their own tables, and this package depends on neither console, game, nor netx
+// runtime.go also provides a concurrency-safe runtime language state so other modules see a new value right after the console switches language
 package i18n
 
 import "strings"

@@ -142,6 +142,7 @@
 | 不限定 | `DebugEnabled() bool` | 返回调试开关状态（`internal/netx/session.go:44-46`） |
 | 不限定 | `NewSession(id, conn, reg, snappyThreshold, readTimeout)` | 构造会话，设置 TCP 保活并初始化队列（`internal/netx/session.go:85-102`） |
 | 不限定 | `NewServer(tag, addr, reg, handler, snappyThreshold, readTimeout)` | 构造监听服务（`internal/netx/server.go:41-50`） |
+| 不限定 | `SetLanguageRuntime(runtime *i18n.Runtime)` | 注入就绪提示读取的共享运行时语言，传 nil 时回落到 `en-US`（`internal/netx/messages.go:57`） |
 | 不限定 | `(*Server).Start(ctx)` | 监听、接收连接并派生会话协程（`internal/netx/server.go:55-79`） |
 | 不限定 | `(*Session).Run(handler)` | 启动写协程并执行读循环，回调 `OnConnect` / `OnDisconnect`（`internal/netx/session.go:311-324`） |
 | 不限定 | `(*Session).ID()` | 返回连接编号（`internal/netx/session.go:107`） |
@@ -334,3 +335,5 @@ stateDiagram-v2
 排除规则优先于错误响应，错误响应优先于关键业务响应，例如 `1352` 即使带非 OK 状态也不产生日志；`-debug` 或 `log.debug` 开启时忽略全部规则，包括周期通知在内均输出完整 body（`internal/netx/session.go:245-268`）
 
 相关测试位于 `internal/netx/outlog_test.go`，覆盖非关键正常响应不打、错误响应带状态码、关键业务响应不含 body、周期通知不打与 debug 全量输出
+
+监听成功时的 `[tag] TCP server listening on addr` 就绪提示由 `readyListeningMessage` 在打印时读取 `SetLanguageRuntime` 注入的共享 `i18n.Runtime`，控制台切换语言后随之更新，未注入时回落 `en-US`（`internal/netx/messages.go:50-77`、`cmd/openfield/main.go:56-58`）；会话与协议解析日志保持英文
