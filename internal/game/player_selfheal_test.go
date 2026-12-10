@@ -12,6 +12,164 @@ import (
 	"openfield/internal/store"
 )
 
+// dyePityTestPID 是染色保底迁移用例使用的 example 玩家编号
+//
+// dyePityTestPID is the example player ID used by the dye pity migration cases
+const dyePityTestPID uint32 = 70301
+
+// seedDyePity 直接写入旧存档中的染色保底计数，模拟阈值还是 10 时留下的记录
+//
+// seedDyePity writes a legacy dye pity counter straight into the archive, simulating a record left when the threshold was still 10
+func seedDyePity(t *testing.T, h *worldTestHarness, pid, count uint32) {
+	t.Helper()
+	st := h.engine.loadDyeState(pid)
+	st.GuaranteeCount = count
+	h.engine.saveDyeState(pid, st)
+}
+
+// TestMigrateDyePityOnLoginResetsOutOfRange 验证超过阈值的旧保底计数在登录时重置为 0，未超阈值的保持不变
+// 阈值取自 GlobalConfig 的 Fashion_DyeStuff_Num，回退值为 5，因此 6 与 9 越界、0、3、5 保持原值
+//
+// TestMigrateDyePityOnLoginResetsOutOfRange verifies legacy counters above the threshold reset to 0 on login while values within range stay
+// The threshold comes from Fashion_DyeStuff_Num in GlobalConfig and falls back to 5, so 6 and 9 overflow while 0, 3, and 5 keep their value
+func TestMigrateDyePityOnLoginResetsOutOfRange(t *testing.T) {
+	cases := []struct {
+		name string
+		seed uint32
+		want uint32
+	}{
+		{"zero stays", 0, 0},
+		{"three stays", 3, 3},
+		{"threshold stays", 5, 5},
+		{"six resets", 6, 0},
+		{"nine resets", 9, 0},
+		{"ten resets", 10, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newWorldTestHarness(t)
+			pid := dyePityTestPID
+			seedDyePity(t, h, pid, tc.seed)
+
+			h.engine.migrateDyePityOnLogin(pid)
+
+			if got := h.engine.loadDyeState(pid).GuaranteeCount; got != tc.want {
+				t.Fatalf("in-memory pity = %d, want %d", got, tc.want)
+			}
+			raw, err := h.store.GetArchiveKV(context.Background(), pid, dyeNamespace, dyeStoreKey)
+			if err != nil || raw == "" {
+				t.Fatalf("read persisted dye state: err=%v raw=%q", err, raw)
+			}
+			persisted := h.engine.loadDyeState(pid)
+			if persisted.GuaranteeCount != tc.want {
+				t.Fatalf("persisted pity = %d, want %d", persisted.GuaranteeCount, tc.want)
+			}
+		})
+	}
+}
+
+// TestMigrateDyePityOnLoginIdempotent 验证重复迁移幂等，第二次执行不再改动已收敛的计数
+//
+// TestMigrateDyePityOnLoginIdempotent verifies repeated migration is idempotent and the converged counter is left untouched
+func TestMigrateDyePityOnLoginIdempotent(t *testing.T) {
+	h := newWorldTestHarness(t)
+	pid := dyePityTestPID
+	seedDyePity(t, h, pid, 9)
+
+	h.engine.migrateDyePityOnLogin(pid)
+	first := h.engine.loadDyeState(pid).GuaranteeCount
+	if first != 0 {
+		t.Fatalf("first migration pity = %d, want 0", first)
+	}
+
+	h.engine.migrateDyePityOnLogin(pid)
+	if second := h.engine.loadDyeState(pid).GuaranteeCount; second != 0 {
+		t.Fatalf("second migration pity = %d, want 0", second)
+	}
+
+	// 迁移后再累计到阈值内的值不会被后续迁移重置
+	//
+	// A value accumulated within the threshold after migration is not reset by a later run
+	seedDyePity(t, h, pid, 3)
+	h.engine.migrateDyePityOnLogin(pid)
+	if got := h.engine.loadDyeState(pid).GuaranteeCount; got != 3 {
+		t.Fatalf("in-range pity after migration = %d, want 3", got)
+	}
+}
+
+// TestDyePityDownloadStaysWithinThreshold 验证下发给客户端的 totalGuaranteeDyeNum 不超过当前阈值
+// 旧存档的越界计数在登录迁移前也不会被原样下发，1006 与染色回包都按收敛后的值填充
+//
+// TestDyePityDownloadStaysWithinThreshold verifies the totalGuaranteeDyeNum sent to the client never exceeds the current threshold
+// A legacy counter is never forwarded verbatim before the login migration, because 1006 and dye replies both fill the converged value
+func TestDyePityDownloadStaysWithinThreshold(t *testing.T) {
+	h := newWorldTestHarness(t)
+	pid := dyePityTestPID
+	threshold := h.engine.dyeGuaranteeThresholdFor()
+	if threshold == 0 {
+		t.Fatalf("dye guarantee threshold unusable")
+	}
+
+	for _, seed := range []uint32{0, 3, threshold, threshold + 1, 9} {
+		seedDyePity(t, h, pid, seed)
+		got := h.engine.DyePityFor1006(pid)
+		if got > threshold {
+			t.Fatalf("seed %d downloaded pity = %d, exceeds threshold %d", seed, got, threshold)
+		}
+		want := seed
+		if seed > threshold {
+			want = 0
+		}
+		if got != want {
+			t.Fatalf("seed %d downloaded pity = %d, want %d", seed, got, want)
+		}
+	}
+}
+
+// TestRepairPlayerDataOnLoginMigratesDyePity 验证登录自检入口真的接线到保底迁移
+// 走 repairPlayerDataOnLogin 而不是直接调用迁移函数，确保线上登录路径同样会收敛旧计数
+//
+// TestRepairPlayerDataOnLoginMigratesDyePity verifies the login self-check entry really wires the pity migration
+// It goes through repairPlayerDataOnLogin instead of calling the migration directly, so the production login path converges legacy counters too
+func TestRepairPlayerDataOnLoginMigratesDyePity(t *testing.T) {
+	h := newWorldTestHarness(t)
+	pid := dyePityTestPID
+	seedDyePity(t, h, pid, 9)
+	profile := &store.PlayerProfile{
+		PlayerID: pid, PlayerName: "example", Level: 1,
+		SceneID: DefaultHubSceneID, ChannelID: 1,
+	}
+	if err := h.store.SavePlayer(context.Background(), profile); err != nil {
+		t.Fatalf("save example profile: %v", err)
+	}
+
+	h.engine.repairPlayerDataOnLogin(pid, profile)
+
+	if got := h.engine.loadDyeState(pid).GuaranteeCount; got != 0 {
+		t.Fatalf("pity after login repair = %d, want 0", got)
+	}
+}
+
+// TestDyePityMigrationKeepsWithinRangeValue 验证迁移只处理越界值，阈值内的旧计数原样保留
+// 5 是阈值本身，进度条显示 5/5 且下一次染色保底，因此不能被迁移清掉
+//
+// TestDyePityMigrationKeepsWithinRangeValue verifies the migration only touches out-of-range values and keeps an in-range legacy counter as is
+// The value 5 is the threshold itself and shows a full 5/5 gauge with the next dye guaranteed, so the migration must not clear it
+func TestDyePityMigrationKeepsWithinRangeValue(t *testing.T) {
+	h := newWorldTestHarness(t)
+	pid := dyePityTestPID
+	seedDyePity(t, h, pid, 5)
+
+	h.engine.migrateDyePityOnLogin(pid)
+
+	if got := h.engine.loadDyeState(pid).GuaranteeCount; got != 5 {
+		t.Fatalf("threshold pity after migration = %d, want 5", got)
+	}
+	if got := h.engine.DyePityFor1006(pid); got != 5 {
+		t.Fatalf("threshold pity download = %d, want 5", got)
+	}
+}
+
 // TestRepairPlayerDataOnLoginResetsAbnormalChannel 验证非家园场景的异常频道号回落与家园场景保留房主频道
 //
 // TestRepairPlayerDataOnLoginResetsAbnormalChannel verifies abnormal channel fallback outside home scenes and owner channel retention in home scenes

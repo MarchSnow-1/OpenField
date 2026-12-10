@@ -172,14 +172,15 @@ func (e *Engine) repairLoginWeaponReferences(pid uint32) {
 	}
 }
 
-// repairLoginStateOnLoad 在同一登录入口里先清理 world_ext 残留，再迁移旧挑战星级，最后对齐武器预设
-// 三段检查按固定顺序执行，每段都只在确有改动时写回对应存档
+// repairLoginStateOnLoad 在同一登录入口里先清理 world_ext 残留，再迁移旧挑战星级与越界染色保底计数，最后对齐武器预设
+// 四段检查按固定顺序执行，每段都只在确有改动时写回对应存档
 //
-// repairLoginStateOnLoad clears world_ext residue, migrates legacy challenge stars, then aligns weapon presets from one login entry
-// The three checks run in a fixed order and each persists only when it actually changes state
+// repairLoginStateOnLoad clears world_ext residue, migrates legacy challenge stars and out-of-range dye pity counters, then aligns weapon presets from one login entry
+// The four checks run in a fixed order and each persists only when it actually changes state
 func (e *Engine) repairLoginStateOnLoad(pid uint32) {
 	e.repairWorldExtSceneState(pid)
 	e.migrateChallengeStarsOnLogin(pid)
+	e.migrateDyePityOnLogin(pid)
 	e.repairLoginWeaponReferences(pid)
 }
 

@@ -18,7 +18,7 @@ This module implements the server-side flows for multiplayer teams, beacons, roo
 | In-game events, settlement, and room exit | `mp_room.go:1517-1692` | Event broadcast, automatic GameFinish settlement and reward granting, reward queries, and exit reclaim |
 | Disconnect cleanup and notification fan-out | `mp_room.go:455-567`, `mp_room.go:631-691` | Targeted delivery of notices such as 2458/2430/2415/2418/2424/2467 by player ID |
 | Generic response construction and push | `mp_room.go:1694-1810` | Builds the 2304 duration and 2306 readiness payloads, and pushes 2304 from the game-start and in-game-event paths |
-| Photo share 2551-2564 | `internal/game/photo_share.go:521-931` | WebP upload to disk, search pagination, detail, interactions, copy dye scheme count, and upload-grid expansion |
+| Photo share 2551-2564 | `internal/game/photo_share.go:563-1010` | WebP upload to disk, search pagination, detail, interactions, copy dye scheme persistence and count, and upload-grid expansion |
 
 ### 1.2 Scope of Non-Responsibility
 
@@ -27,16 +27,16 @@ This module implements the server-side flows for multiplayer teams, beacons, roo
 | Does not write multiplayer team or room state to a file or database | `NewMPManager` constructs only two maps in memory (`mp_room.go:161-166`); no `store` write path appears in `mp_room.go`, and room reclaim only sets pointers to `nil` (`mp_room.go:664`, `mp_room.go:1581`, `mp_room.go:1665`) |
 | Does not handle TCP frames, session binding, or codecs | Notifications get a session through `getOnlineSession` and then call `SendJSON` (`mp_room.go:455-462`); the registration entry `BindMPSession` only writes the engine index (`mp_room.go:466-473`) |
 | Does not handle opcode dispatch | Dispatch is done in the `switch` at `internal/game/engine.go:960-1013`; this module only provides handlers |
-| Does not encode photo content or transform images | Uploaded bytes are written verbatim to `photoPath` through `os.WriteFile` (`photo_share.go:571`, `photo_share.go:242-244`); no decode or flip path appears in the source |
-| Does not decide photo audit outcomes | On upload, `Status` is set to the fixed value `photoAuditSuccess` (`photo_share.go:594`); `AuditStatus_ERROR` is used only for visibility checks when reading details (`photo_share.go:813`) |
+| Does not encode photo content or transform images | Uploaded bytes are written verbatim to `photoPath` through `os.WriteFile` (`photo_share.go:613`, `photo_share.go:244-246`); no decode or flip path appears in the source |
+| Does not decide photo audit outcomes | On upload, `Status` is set to the fixed value `photoAuditSuccess` (`photo_share.go:636`); `AuditStatus_ERROR` is used only for visibility checks when reading details (`photo_share.go:855`) |
 
 ### 1.3 Boundaries with Adjacent Modules
 
 | Adjacent Module | Boundary | Source Basis |
 | --- | --- | --- |
-| `internal/protocol` | MP requests are decoded with `decodeReqMap` into `map[string]any`; photo requests are decoded with `photoReq` into `*dynamicpb.Message` | `internal/game/engine.go:1093-1107`, `photo_share.go:332-341` |
-| `internal/gamedata` | Mode information comes from `FindTeamMode`; the daily upload limit comes from `GlobalInt` | `mp_room.go:782-805`, `photo_share.go:246-258`, `internal/gamedata/gamedata.go:1277-1289`, `internal/gamedata/gamedata.go:1184-1194` |
-| `internal/store` | Photo metadata and interaction state go through `ArchiveKVStore`; MP settlement rewards go through `GrantItem`, and player briefs go through `GetPlayer` | `photo_share.go:128`, `photo_share.go:163-237`, `mp_room.go:1595`, `mp_room.go:297-309` |
+| `internal/protocol` | MP requests are decoded with `decodeReqMap` into `map[string]any`; photo requests are decoded with `photoReq` into `*dynamicpb.Message` | `internal/game/engine.go:1093-1107`, `photo_share.go:334-343` |
+| `internal/gamedata` | Mode information comes from `FindTeamMode`; the daily upload limit comes from `GlobalInt` | `mp_room.go:782-805`, `photo_share.go:248-260`, `internal/gamedata/gamedata.go:1277-1289`, `internal/gamedata/gamedata.go:1184-1194` |
+| `internal/store` | Photo metadata and interaction state go through `ArchiveKVStore`; MP settlement rewards go through `GrantItem`, and player briefs go through `GetPlayer` | `photo_share.go:130`, `photo_share.go:165-239`, `mp_room.go:1595`, `mp_room.go:297-309` |
 | `internal/netx` | Notifications go through the session's `SendJSON(msgID, packetID, body)`, deduplicated by `sess.ID()` | `mp_room.go:475-488`, `mp_room.go:459-461` |
 | Scene domain | Beacon notices for non-members in the channel come from `e.scenes.Peers`; the hub check uses `DefaultHubSceneID` | `mp_room.go:540-546`, `mp_room.go:945`, `internal/game/scene.go:27` |
 
@@ -110,23 +110,23 @@ Twelve fields in total
 
 Nine fields in total
 
-### 2.5 `PhotoShareManager` (`photo_share.go:126-136`)
+### 2.5 `PhotoShareManager` (`photo_share.go:128-138`)
 
 | Field | Type | Line | Notes |
 | --- | --- | --- | --- |
 | `mu` | `sync.RWMutex` | 127 | Protects the map fields below |
 | `store` | `store.ArchiveKVStore` | 128 | Persistence backend |
-| `photoDir` | `string` | 129 | Photo binary directory; falls back to `data/photo` when empty (`photo_share.go:142-144`) |
+| `photoDir` | `string` | 129 | Photo binary directory; falls back to `data/photo` when empty (`photo_share.go:144-146`) |
 | `photos` | `map[int64]*PhotoRecord` | 130 | Photo code to metadata |
-| `nextCode` | `atomic.Int64` | 131 | Photo code allocator; initialized with `UnixMilli` at construction (`photo_share.go:154`) |
+| `nextCode` | `atomic.Int64` | 131 | Photo code allocator; initialized with `UnixMilli` at construction (`photo_share.go:156`) |
 | `dailyUploads` | `map[uint32]photoDailyQuota` | 132 | Player's upload count for the day |
 | `extraGrids` | `map[uint32]uint32` | 133 | Extra grid count added by the 2563 expansion |
 | `likes` | `map[int64]map[uint32]bool` | 134 | Photo code to players who liked it |
 | `favorites` | `map[uint32]map[int64]bool` | 135 | Player to favorited photo codes |
 
-Nine fields in total. `NewPhotoShareManager` calls `load` after construction (`photo_share.go:141-158`)
+Nine fields in total. `NewPhotoShareManager` calls `load` after construction (`photo_share.go:143-160`)
 
-### 2.6 `PhotoRecord` (`photo_share.go:89-109`)
+### 2.6 `PhotoRecord` (`photo_share.go:91-111`)
 
 | Field | Type | Line | Notes |
 | --- | --- | --- | --- |
@@ -138,15 +138,15 @@ Nine fields in total. `NewPhotoShareManager` calls `load` after construction (`p
 | `Tag1` | `string` | 95 | First tag |
 | `Tag2` | `string` | 96 | Second tag |
 | `Tag3` | `string` | 97 | Third tag |
-| `UploadTime` | `int64` | 98 | `time.Now().Unix()`, a 10-digit Unix second value (`photo_share.go:588`) |
+| `UploadTime` | `int64` | 98 | `time.Now().Unix()`, a 10-digit Unix second value (`photo_share.go:630`) |
 | `LikesTotal` | `uint32` | 99 | Total likes |
 | `FavoriteTotal` | `uint32` | 100 | Total favorites |
 | `DyeDownloadTotal` | `uint32` | 101 | Copy dye scheme count |
-| `CameraParam` | `json.RawMessage` | 102 | Camera parameter JSON; an empty value is filled with `{}` (`photo_share.go:196-198`) |
+| `CameraParam` | `json.RawMessage` | 102 | Camera parameter JSON; an empty value is filled with `{}` (`photo_share.go:198-200`) |
 | `CharacterID` | `uint32` | 103 | Currently active character ID |
-| `OutfitIDs` | `[]uint32` | 104 | Outfit ID list; an empty value is filled with an empty slice (`photo_share.go:202-204`) |
-| `Outfits` | `json.RawMessage` | 105 | Outfit JSON; an empty value is filled with `[]` (`photo_share.go:199-201`) |
-| `ActivityID` | `uint32` | 106 | Written as 1 when `is_activity` is true (`photo_share.go:575-578`) |
+| `OutfitIDs` | `[]uint32` | 104 | Outfit ID list; an empty value is filled with an empty slice (`photo_share.go:204-206`) |
+| `Outfits` | `json.RawMessage` | 105 | Outfit JSON; an empty value is filled with `[]` (`photo_share.go:201-203`) |
+| `ActivityID` | `uint32` | 106 | Written as 1 when `is_activity` is true (`photo_share.go:617-620`) |
 | `Status` | `int32` | 107 | Audit state; set to the fixed value `photoAuditSuccess` on upload |
 | `FilePath` | `string` | 108 | Binary file path on disk |
 
@@ -157,12 +157,12 @@ Nineteen fields in total
 | Data | Persistence Location | Basis |
 | --- | --- | --- |
 | `MPManager` and team, beacon, and room state | Not persisted; in-process maps; empty after a service restart | `mp_room.go:161-166`, `mp_room.go:741-765`, `mp_room.go:1423-1442` |
-| Photo metadata and interaction state | One `photoShareState` JSON in `player_kv(namespace="photo_share", key="all")` | `photo_share.go:44-46`, `photo_share.go:114-121`, `photo_share.go:222-237` |
-| Photo binary | `photoDir/<code>.webp`, permissions `0644` | `photo_share.go:242-244`, `photo_share.go:567-574` |
-| Daily quota `photoDailyQuota` | Written to KV with `photoShareState.DailyUploads` | `photo_share.go:81-84`, `photo_share.go:229`, `photo_share.go:556-599` |
-| Photo code recovery | `max(nextCode, st.NextCode, max photo code + 1)` | `photo_share.go:190-216` |
+| Photo metadata and interaction state | One `photoShareState` JSON in `player_kv(namespace="photo_share", key="all")` | `photo_share.go:46-48`, `photo_share.go:116-123`, `photo_share.go:224-239` |
+| Photo binary | `photoDir/<code>.webp`, permissions `0644` | `photo_share.go:244-246`, `photo_share.go:609-616` |
+| Daily quota `photoDailyQuota` | Written to KV with `photoShareState.DailyUploads` | `photo_share.go:83-86`, `photo_share.go:231`, `photo_share.go:598-641` |
+| Photo code recovery | `max(nextCode, st.NextCode, max photo code + 1)` | `photo_share.go:192-218` |
 
-`load` and `save` calling conventions are described at `photo_share.go:160-163` and `photo_share.go:219-222`
+`load` and `save` calling conventions are described at `photo_share.go:162-165` and `photo_share.go:221-224`
 
 ## 3. Protocol and Entry-Point Inventory
 
@@ -223,34 +223,34 @@ Nineteen fields in total
 | 2517 | MPPlayRoomExitReq | Client → Server | `HandleRoomExit` (`mp_room.go:1639`) | No business fields |
 | 2518 | MPPlayRoomExitRsp | Server → Client | None (sent by `HandleRoomExit`) | `status:enum`, `team_id:uint32` |
 | 2519 | MPPlayRoomExitNotice | Server → Client | None (sent by `HandleRoomExit`) | `status:enum`, `team_id:uint32`, `player_id:uint32` |
-| 2551 | UploadPhotoShareReq | Client → Server | `HandleUpload` (`photo_share.go:524`) | `file:bytes`, `title:string`, `tag1:string`, `tag2:string`, `tag3:string`, `camera_param:message`, `is_activity:bool` |
-| 2552 | UploadPhotoShareRsp | Server → Client | None (sent by `HandleUpload`) | `status:enum`; `info:message` is `PhotoDetailInfo` (`photo_share.go:525-531`, `photo_share.go:601`) |
-| 2553 | ChangePhotoShareTitleReq | Client → Server | `HandleChangeTitle` (`photo_share.go:607`) | `code:int64`, `title:string`, `tag1:string`, `tag2:string` |
+| 2551 | UploadPhotoShareReq | Client → Server | `HandleUpload` (`photo_share.go:566`) | `file:bytes`, `title:string`, `tag1:string`, `tag2:string`, `tag3:string`, `camera_param:message`, `is_activity:bool` |
+| 2552 | UploadPhotoShareRsp | Server → Client | None (sent by `HandleUpload`) | `status:enum`; `info:message` is `PhotoDetailInfo` (`photo_share.go:567-573`, `photo_share.go:643`) |
+| 2553 | ChangePhotoShareTitleReq | Client → Server | `HandleChangeTitle` (`photo_share.go:649`) | `code:int64`, `title:string`, `tag1:string`, `tag2:string` |
 | 2554 | ChangePhotoShareTitleRsp | Server → Client | None (sent by `HandleChangeTitle`) | `status:enum`, `title:string`, `tag1:string`, `tag2:string` |
-| 2555 | PhotoShareSearchReq | Client → Server | `HandleSearch` (`photo_share.go:677`) | `search_type:enum`, `text_type:enum`, `text:string`, `startIndex:uint32`, `endIndex:uint32` |
+| 2555 | PhotoShareSearchReq | Client → Server | `HandleSearch` (`photo_share.go:719`) | `search_type:enum`, `text_type:enum`, `text:string`, `startIndex:uint32`, `endIndex:uint32` |
 | 2556 | PhotoShareSearchRsp | Server → Client | None (sent by `HandleSearch`) | `status:enum`, `photos:message[]`, `totalNum:uint32`, `endIndex:uint32`, `todayUploadLimit:uint32`, `uploadMaxNum:uint32` |
-| 2557 | PhotoShareDetailReq | Client → Server | `HandleDetail` (`photo_share.go:802`) | `code:int64`, `search_type:enum`; the field actually read is `code` (`photo_share.go:809`) |
+| 2557 | PhotoShareDetailReq | Client → Server | `HandleDetail` (`photo_share.go:844`) | `code:int64`, `search_type:enum`; the field actually read is `code` (`photo_share.go:851`) |
 | 2558 | PhotoShareDetailRsp | Server → Client | None (sent by `HandleDetail`) | `status:enum`; `info:message` is `PhotoDetailInfo` |
-| 2559 | OperatePhotoShareReq | Client → Server | `HandleOperate` (`photo_share.go:826`) | `code:int64`, `operate_type:enum`, `activity_id:uint32`; the fields actually read are `code` and `operate_type` (`photo_share.go:836-837`) |
+| 2559 | OperatePhotoShareReq | Client → Server | `HandleOperate` (`photo_share.go:868`) | `code:int64`, `operate_type:enum`, `activity_id:uint32`; the fields actually read are `code` and `operate_type` (`photo_share.go:878-879`) |
 | 2560 | OperatePhotoShareRsp | Server → Client | None (sent by `HandleOperate`) | `status:enum`, `code:int64` |
-| 2561 | PhotoShareCopyFashionDyeReq | Client → Server | `HandleCopyFashionDye` (`photo_share.go:888`) | `code:int64`, `outfit:message`, `activity_id:uint32`; the field actually read is `code` (`photo_share.go:894`) |
-| 2562 | PhotoShareCopyFashionDyeRsp | Server → Client | None (sent by `HandleCopyFashionDye`) | `status:enum` only (`photo_share.go:904`) |
-| 2563 | PhotoSharePaymentAddUploadGridReq | Client → Server | `HandleAddUploadGrid` (`photo_share.go:910`) | No business fields |
+| 2561 | PhotoShareCopyFashionDyeReq | Client → Server | `HandleCopyFashionDye` (`photo_share.go:932`) | `code:int64`, `outfit:message`, `activity_id:uint32`; the fields actually read are `code` and `outfit.dyeSchemes` (`photo_share.go:939-958`) |
+| 2562 | PhotoShareCopyFashionDyeRsp | Server → Client | None (sent by `HandleCopyFashionDye`) | `status:enum` only: `StatusCode_OK` on success, `StatusCode_BAD_REQ` for an out-of-range scheme index, and `StatusCode_PS_NOT_EXIST` for a missing photo (`photo_share.go:935`, `photo_share.go:983`) |
+| 2563 | PhotoSharePaymentAddUploadGridReq | Client → Server | `HandleAddUploadGrid` (`photo_share.go:989`) | No business fields |
 | 2564 | PhotoSharePaymentAddUploadGridRsp | Server → Client | None (sent by `HandleAddUploadGrid`) | `status:enum` |
 
-Photo requests are strictly decoded through `photoReq` with `DecodeBody(msgID, 0, payload)`; on failure, each handler returns `StatusCode_BAD_REQ` or `StatusCode_PS_NOT_EXIST` (`photo_share.go:332-341`)
+Photo requests are strictly decoded through `photoReq` with `DecodeBody(msgID, 0, payload)`; on failure, each handler returns `StatusCode_BAD_REQ` or `StatusCode_PS_NOT_EXIST` (`photo_share.go:334-343`)
 
 ## 4. Configuration Table Dependencies
 
 | Table Name | Primary Key | Purpose | Behavior When Missing |
 | --- | --- | --- | --- |
 | `TeamGameplay.Mode` (`TeamGameplay.bytes`) | `ID`, expanded by `ModeItems` into `ModeID` and `SubModeID` | `FindTeamMode` provides `PlayMode` and `GameplayID`, written into `MPGameModeInfoState` (`gamedata/gamedata.go:1291-1320`, `mp_room.go:790-805`) | When both the mode ID and sub-mode ID are non-zero and no match is found, team creation returns `StatusCode_MP_INVALID_TEAM_TYPE` (`mp_room.go:720-725`); on other paths `mpModeFor` returns zero-value mode information |
-| `GlobalConfig` | Key `PhotoWall_Daily_Limit` | `GlobalInt` reads the daily upload limit; when the key is missing or unparseable, it falls back to `DefaultDailyUploadLimit=20` (`photo_share.go:72-76`, `photo_share.go:246-258`, `gamedata/gamedata.go:1184-1194`) | A key value less than or equal to 0 also falls back to 20 (`photo_share.go:254-257`); tests override the key with `gamedata.Empty()` (`photo_share_test.go:351-352`) |
+| `GlobalConfig` | Key `PhotoWall_Daily_Limit` | `GlobalInt` reads the daily upload limit; when the key is missing or unparseable, it falls back to `DefaultDailyUploadLimit=20` (`photo_share.go:74-78`, `photo_share.go:248-260`, `gamedata/gamedata.go:1184-1194`) | A key value less than or equal to 0 also falls back to 20 (`photo_share.go:256-259`); tests override the key with `gamedata.Empty()` (`photo_share_test.go:351-352`) |
 | `TeamModeLimits` callback | `modeID`, `subModeID` | Returns member-count bounds by mode; written into `MinMembers` / `MaxMembers` at team creation and mode change (`mp_room.go:76-78`, `mp_room.go:727-739`, `mp_room.go:857-862`) | When the callback is `nil`, team creation uses 1 and 4; when it returns 0, the bounds fall back to 1 and 4 respectively, and when the lower bound exceeds the upper bound, the lower bound is clamped to the upper bound (`mp_room.go:727-739`) |
 
 The production constructor `NewEngine` only calls `NewMPManager()` and `NewPhotoShareManager()`; no assignment to `TeamModeLimits` appears in the source (`internal/game/engine.go:125-126`); the callback is assigned in `mp_room_test.go:679` to verify that the upper bound takes effect
 
-Other values come from constants rather than configuration tables: the default upload grids `DefaultUploadMaxNum=50` (`photo_share.go:42`), the per-expansion increment `photoGridGrowth=5` (`photo_share.go:47`), the per-photo limit `MaxPhotoBytes=8*1024*1024` (`photo_share.go:32`), settlement reward item 101 in quantity 100 (`mp_room.go:71-74`), and the default match duration `genericRoomDurationSeconds=600` (`internal/game/commerce_generic.go:51`)
+Other values come from constants rather than configuration tables: the default upload grids `DefaultUploadMaxNum=50` (`photo_share.go:44`), the per-expansion increment `photoGridGrowth=5` (`photo_share.go:49`), the per-photo limit `MaxPhotoBytes=8*1024*1024` (`photo_share.go:34`), settlement reward item 101 in quantity 100 (`mp_room.go:71-74`), and the default match duration `genericRoomDurationSeconds=600` (`internal/game/commerce_generic.go:51`)
 
 ## 5. Key Call Chains and State Machines
 
@@ -347,16 +347,16 @@ Triggers for a member-roster refresh include placement, movement, call-in (`mp_r
 
 | Path | Entry and Response | Key Handling |
 | --- | --- | --- |
-| Upload | 2551 → `HandleUpload` → 2552 | Decode the request; `file` is non-empty; `len(file) <= MaxPhotoBytes`; WebP magic number; daily quota; after `nextCode.Add(1)`, write to disk, construct a `PhotoRecord`, and write KV (`photo_share.go:524-601`) |
-| Search | 2555 → `HandleSearch` → 2556 | Filters and sorts by `search_type`, paginates by `startIndex`/`endIndex`; both the success and failure branches return `todayUploadLimit` and `uploadMaxNum` (`photo_share.go:677-796`) |
-| Detail | 2557 → `HandleDetail` → 2558 | When `Status == photoAuditError` and the viewer is not the author, returns `StatusCode_PS_NOT_EXIST`; `detailMap` computes `likes_status` and `favorite_status` for the viewer (`photo_share.go:802-821`, `photo_share.go:449-487`) |
-| Like and unlike | 2559 `photoOperateLike` / `photoOperateLikeCancel` → 2560 | A repeated like returns `StatusCode_PS_LIKE_FAIL`; on unlike, the count decreases by one only when `LikesTotal > 0` (`photo_share.go:846-856`) |
-| Favorite and unfavorite | 2559 `photoOperateFavorite` / `photoOperateFavoriteCancel` → 2560 | When the photo is not yet favorited, adds an entry and increments by one; on unfavorite, the count decreases by one only when `FavoriteTotal > 0` (`photo_share.go:857-865`) |
-| Delete | 2559 `photoOperateDelete` → 2560 | Only the author may delete; clears the entries in `photos`, `likes`, and each player's `favorites`, then saves after `os.Remove` of the on-disk file (`photo_share.go:866-879`) |
-| Copy dye scheme | 2561 → `HandleCopyFashionDye` → 2562 | Increments `DyeDownloadTotal` for the target photo only; after saving, returns a payload containing `status` only (`photo_share.go:888-905`) |
-| Expansion | 2563 → `HandleAddUploadGrid` → 2564 | `extraGrids[pid] += photoGridGrowth`; after saving, returns `StatusCode_OK` (`photo_share.go:910-917`) |
+| Upload | 2551 → `HandleUpload` → 2552 | Decode the request; `file` is non-empty; `len(file) <= MaxPhotoBytes`; WebP magic number; daily quota; after `nextCode.Add(1)`, write to disk, construct a `PhotoRecord`, and write KV (`photo_share.go:566-643`) |
+| Search | 2555 → `HandleSearch` → 2556 | Filters and sorts by `search_type`, paginates by `startIndex`/`endIndex`; both the success and failure branches return `todayUploadLimit` and `uploadMaxNum` (`photo_share.go:719-838`) |
+| Detail | 2557 → `HandleDetail` → 2558 | When `Status == photoAuditError` and the viewer is not the author, returns `StatusCode_PS_NOT_EXIST`; `detailMap` computes `likes_status` and `favorite_status` for the viewer (`photo_share.go:844-863`, `photo_share.go:491-529`) |
+| Like and unlike | 2559 `photoOperateLike` / `photoOperateLikeCancel` → 2560 | A repeated like returns `StatusCode_PS_LIKE_FAIL`; on unlike, the count decreases by one only when `LikesTotal > 0` (`photo_share.go:888-898`) |
+| Favorite and unfavorite | 2559 `photoOperateFavorite` / `photoOperateFavoriteCancel` → 2560 | When the photo is not yet favorited, adds an entry and increments by one; on unfavorite, the count decreases by one only when `FavoriteTotal > 0` (`photo_share.go:899-907`) |
+| Delete | 2559 `photoOperateDelete` → 2560 | Only the author may delete; clears the entries in `photos`, `likes`, and each player's `favorites`, then saves after `os.Remove` of the on-disk file (`photo_share.go:908-921`) |
+| Copy dye scheme | 2561 → `HandleCopyFashionDye` → 2562 | Validates the `outfit.dyeSchemes` scheme index first, then increments `DyeDownloadTotal` for the target photo and writes the colors into `Schemes`, clearing the pending colors of the same scheme (`photo_share.go:932-984`) |
+| Expansion | 2563 → `HandleAddUploadGrid` → 2564 | `extraGrids[pid] += photoGridGrowth`; after saving, returns `StatusCode_OK` (`photo_share.go:989-996`) |
 
-Search sort order: `HandleSearch` first sorts all records by `UploadTime` descending, and by `Code` descending when `UploadTime` values are equal (`photo_share.go:706-711`); `photoSearchTotal` and `photoSearchActivityRank` then re-sort by `LikesTotal` descending (`photo_share.go:725-729`, `photo_share.go:753-757`)
+Search sort order: `HandleSearch` first sorts all records by `UploadTime` descending, and by `Code` descending when `UploadTime` values are equal (`photo_share.go:748-753`); `photoSearchTotal` and `photoSearchActivityRank` then re-sort by `LikesTotal` descending (`photo_share.go:767-771`, `photo_share.go:795-799`)
 
 ## 6. Concurrency, Lock Ordering, and Invariants
 
@@ -365,10 +365,10 @@ Search sort order: `HandleSearch` first sorts all records by `UploadTime` descen
 | Lock | Protected Objects | Basis |
 | --- | --- | --- |
 | `MPManager.mu` | `teams`, `byPID`, and the mutable fields of `MPTeam`, `MPBeaconState`, and `MPRoomState` inside handler critical sections | Write-lock entry points at `mp_room.go:741`, `mp_room.go:952`, `mp_room.go:1319`, `mp_room.go:1382`, `mp_room.go:1567`, `mp_room.go:1641`; read-lock entry points at `mp_room.go:621`, `mp_room.go:877`, `mp_room.go:1104`, `mp_room.go:1616`, `mp_room.go:1771` |
-| `PhotoShareManager.mu` | `photos`, `dailyUploads`, `extraGrids`, `likes`, `favorites` | Write locks at `photo_share.go:554`, `photo_share.go:615`, `photo_share.go:838`, `photo_share.go:895`, `photo_share.go:912`, `photo_share.go:923`; read locks at `photo_share.go:269`, `photo_share.go:288`, `photo_share.go:700`, `photo_share.go:810` |
+| `PhotoShareManager.mu` | `photos`, `dailyUploads`, `extraGrids`, `likes`, `favorites` | Write locks at `photo_share.go:596`, `photo_share.go:657`, `photo_share.go:880`, `photo_share.go:963`, `photo_share.go:991`, `photo_share.go:1002`; read locks at `photo_share.go:271`, `photo_share.go:290`, `photo_share.go:742`, `photo_share.go:852` |
 | `Engine.sessionsMu` | `onlineByPID` session index | `BindMPSession` write lock at `mp_room.go:470-472` |
 
-`nextCode` is an `atomic.Int64` (`photo_share.go:131`), and `nextTeamID` / `nextRoomID` are `atomic.Uint32` (`mp_room.go:154-155`); their increments do not go through the two locks above
+`nextCode` is an `atomic.Int64` (`photo_share.go:133`), and `nextTeamID` / `nextRoomID` are `atomic.Uint32` (`mp_room.go:154-155`); their increments do not go through the two locks above
 
 ### 6.2 Lock Ordering and Critical Sections
 
@@ -377,12 +377,12 @@ Search sort order: `HandleSearch` first sorts all records by `UploadTime` descen
 | 1 | `mp.mu.Lock()` → read the team snapshot and member IDs → unlock → then send the network frame | `mp_room.go:1382-1470`, `mp_room.go:1520-1559`, `mp_room.go:1641-1682` |
 | 2 | `mp.mu.Lock()` → set the settlement flag and ledger → unlock → `GrantItem` one by one → send 2514 | `mp_room.go:1567-1609` |
 | 3 | `mp.mu.Lock()` → delete the team and indexes → unlock → broadcast the removal based on the pre-disbandment snapshot | `mp_room.go:1284-1313`, `mp_room.go:640-690` |
-| 4 | `m.mu.Lock()` → validate the quota → write to disk and write metadata and quota → `save()` → unlock | `photo_share.go:554-601` |
-| 5 | `m.mu.RLock()` → construct `all` and the page → unlocking is done by `defer` → return 2556 | `photo_share.go:700-796` |
+| 4 | `m.mu.Lock()` → validate the quota → write to disk and write metadata and quota → `save()` → unlock | `photo_share.go:596-643` |
+| 5 | `m.mu.RLock()` → construct `all` and the page → unlocking is done by `defer` → return 2556 | `photo_share.go:742-838` |
 
 `HandleRoomEvent` and `settleRoom` both move network writes to after unlocking; the comments record that the purpose is to keep slow clients from blocking the room (`mp_room.go:1534-1536`, `mp_room.go:1587-1589`)
 
-`uploadMaxNum` takes its own read lock internally, so call sites cannot hold `m.mu`; the locked path uses `uploadMaxNumLocked` instead (`photo_share.go:282-298`, `photo_share.go:795`). `load` and `save` likewise require the caller to hold the write lock or to be in the initialization phase (`photo_share.go:160-163`, `photo_share.go:219-222`)
+`uploadMaxNum` takes its own read lock internally, so call sites cannot hold `m.mu`; the locked path uses `uploadMaxNumLocked` instead (`photo_share.go:284-300`, `photo_share.go:837`). `load` and `save` likewise require the caller to hold the write lock or to be in the initialization phase (`photo_share.go:162-165`, `photo_share.go:221-224`)
 
 ### 6.3 Deduplication and Idempotence
 
@@ -391,7 +391,7 @@ Search sort order: `HandleSearch` first sorts all records by `UploadTime` descen
 | Notification deduplication by session | `sendMPNotices` uses `seen[sess.ID()]` to skip repeated delivery to the same session | `mp_room.go:475-488` |
 | Settlement ledger | The double check of `team.settledRooms[room.RoomID]` and `room.Settled` means a given room ID enters the reward-granting flow once | `mp_room.go:143-145`, `mp_room.go:1569-1579` |
 | Duplicate game-start interception | Returns `StatusCode_FAIL` when `team.Room != nil || team.SettledRoom != nil` | `mp_room.go:1395-1404` |
-| Like and favorite deduplication | `likes[code][pid]` and `favorites[pid][code]` are boolean sets, so repeated operations do not accumulate counts | `photo_share.go:408-444`, `photo_share.go:846-865` |
+| Like and favorite deduplication | `likes[code][pid]` and `favorites[pid][code]` are boolean sets, so repeated operations do not accumulate counts | `photo_share.go:450-486`, `photo_share.go:888-907` |
 | Team index consistency | `byPID` and `teams` are added and removed together in the team-creation, joining, quitting, kicking, disbandment, and disconnect paths | `mp_room.go:761-762`, `mp_room.go:1185-1186`, `mp_room.go:1230-1231`, `mp_room.go:1267-1268`, `mp_room.go:1300-1303`, `mp_room.go:653-659` |
 
 ### 6.4 Invariants
@@ -402,8 +402,8 @@ Search sort order: `HandleSearch` first sorts all records by `UploadTime` descen
 | 2418 and 2424 have disjoint audiences | 2418 targets `teamMemberPIDs`; 2424 skips team members and the requester (`mp_room.go:523-547`, `mp_room.go:1093-1098`) |
 | A settled room grants rewards once | `GrantItem` is called only after both the ledger entry and the room flag are set (`mp_room.go:1574-1599`) |
 | A team can start a new game after room reclaim | When the last member exits, `Room` and `SettledRoom` are both set to `nil` and all members' `Ready` flags are reset (`mp_room.go:1662-1680`) |
-| Photo codes increase and skip used codes | `nextCode.Add(1)`; on load, the larger of the snapshot value and the maximum photo code plus one is taken (`photo_share.go:565`, `photo_share.go:190-216`) |
-| Disk files and records are added and removed together | A successful upload writes the file and then the record; a deletion is followed by `os.Remove` (`photo_share.go:571-597`, `photo_share.go:871-877`) |
+| Photo codes increase and skip used codes | `nextCode.Add(1)`; on load, the larger of the snapshot value and the maximum photo code plus one is taken (`photo_share.go:607`, `photo_share.go:192-218`) |
+| Disk files and records are added and removed together | A successful upload writes the file and then the record; a deletion is followed by `os.Remove` (`photo_share.go:613-639`, `photo_share.go:913-919`) |
 
 ## 7. Related Tests and Acceptance Commands
 
@@ -437,6 +437,7 @@ Test files: `internal/game/mp_room_test.go` (`package game_test`, sessions built
 | `TestPhotoShareWebPRawStorage` | The bytes written to disk match the original upload; `weaponId` and `badge` take default values (`photo_share_test.go:409-442`) | `go test ./internal/game -run TestPhotoShareWebPRawStorage -count=1` |
 | `TestPhotoSearchTodayUploadLimitConsistency` | The 2556 success and failure branches return the same `todayUploadLimit` (`photo_share_test.go:447-482`) | `go test ./internal/game -run TestPhotoSearchTodayUploadLimitConsistency -count=1` |
 | `TestPhotoShareUploadUsesPlayerHead` | Upload uses the player's avatar, falling back to 9005 when the avatar is 0 (`photo_share_test.go:487-529`) | `go test ./internal/game -run TestPhotoShareUploadUsesPlayerHead -count=1` |
+| `TestPhotoShareCopyFashionDyePersistsScheme` | The dye scheme carried by 2561 lands in the archive, and an out-of-range scheme index returns `StatusCode_BAD_REQ` without counting | `go test ./internal/game -run TestPhotoShareCopyFashionDyePersistsScheme -count=1` |
 | `TestR3Generic2304DurationIntValue` | 2304 `Params[0].int_value` and `gid=1` are readable under the strict descriptor (`r3_generic_test.go:132-151`) | `go test ./internal/game -run TestR3Generic2304DurationIntValue -count=1` |
 | `TestR3Generic2306ReadyBoolValue` | 2306 `Params[0].bool_value` and `gid=3` are readable under the strict descriptor (`r3_generic_test.go:156-185`) | `go test ./internal/game -run TestR3Generic2306ReadyBoolValue -count=1` |
 | `TestR3Generic2304DurationPushFrame` | `PushGenericDurationNotice` actually emits a 2304 frame that can be strictly decoded (`r3_generic_test.go:278-337`) | `go test ./internal/game -run TestR3Generic2304DurationPushFrame -count=1` |

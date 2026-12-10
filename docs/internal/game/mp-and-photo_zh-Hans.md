@@ -18,7 +18,7 @@
 | 局内事件、结算与退房 | `mp_room.go:1517-1692` | 事件广播、GameFinish 自动结算与发奖、奖励查询、退出回收 |
 | 断线清理与通知扇出 | `mp_room.go:455-567`、`mp_room.go:631-691` | 按玩家编号定向投递 2458/2430/2415/2418/2424/2467 等通知 |
 | 通用回包构造与推送 | `mp_room.go:1694-1810` | 构造 2304 时长与 2306 准备态载荷，并由开局与局内事件路径推送 2304 |
-| 摄影分享 2551-2564 | `internal/game/photo_share.go:521-931` | WebP 上传落盘、检索分页、详情、互动、染色抄作业计数、扩容上传格 |
+| 摄影分享 2551-2564 | `internal/game/photo_share.go:563-1010` | WebP 上传落盘、检索分页、详情、互动、染色抄作业落库与计数、扩容上传格 |
 
 ### 1.2 不负责的范围
 
@@ -27,16 +27,16 @@
 | 不把联机队伍与房间状态写入文件或数据库 | `NewMPManager` 只在内存构造两张映射（`mp_room.go:161-166`）；`mp_room.go` 全文无 `store` 写入路径，房间回收仅把指针置 nil（`mp_room.go:664`、`mp_room.go:1581`、`mp_room.go:1665`） |
 | 不负责 TCP 帧、会话绑定与编解码 | 通知通过 `getOnlineSession` 取会话后 `SendJSON`（`mp_room.go:455-462`），登记入口 `BindMPSession` 只写引擎索引（`mp_room.go:466-473`） |
 | 不负责 opcode 分派 | 分派在 `internal/game/engine.go:960-1013` 的 `switch` 中完成，本模块只提供 handler |
-| 不负责照片内容编码或图片变换 | 上传字节经 `os.WriteFile` 原样写入 `photoPath`（`photo_share.go:571`、`photo_share.go:242-244`），源码中未见解码或翻转路径 |
-| 不负责照片审核判定 | 上传时 `Status` 固定写为 `photoAuditSuccess`（`photo_share.go:594`）；`AuditStatus_ERROR` 只在详情读取时用于可见性判断（`photo_share.go:813`） |
+| 不负责照片内容编码或图片变换 | 上传字节经 `os.WriteFile` 原样写入 `photoPath`（`photo_share.go:613`、`photo_share.go:244-246`），源码中未见解码或翻转路径 |
+| 不负责照片审核判定 | 上传时 `Status` 固定写为 `photoAuditSuccess`（`photo_share.go:636`）；`AuditStatus_ERROR` 只在详情读取时用于可见性判断（`photo_share.go:855`） |
 
 ### 1.3 与相邻模块的边界
 
 | 相邻模块 | 边界 | 源码依据 |
 | --- | --- | --- |
-| `internal/protocol` | MP 请求用 `decodeReqMap` 解码为 `map[string]any`；摄影请求用 `photoReq` 解码为 `*dynamicpb.Message` | `internal/game/engine.go:1093-1107`、`photo_share.go:332-341` |
-| `internal/gamedata` | 模式信息取自 `FindTeamMode`，每日上传上限取自 `GlobalInt` | `mp_room.go:782-805`、`photo_share.go:246-258`、`internal/gamedata/gamedata.go:1277-1289`、`internal/gamedata/gamedata.go:1184-1194` |
-| `internal/store` | 照片元数据与互动态走 `ArchiveKVStore`；MP 结算发奖走 `GrantItem`，玩家简述走 `GetPlayer` | `photo_share.go:128`、`photo_share.go:163-237`、`mp_room.go:1595`、`mp_room.go:297-309` |
+| `internal/protocol` | MP 请求用 `decodeReqMap` 解码为 `map[string]any`；摄影请求用 `photoReq` 解码为 `*dynamicpb.Message` | `internal/game/engine.go:1093-1107`、`photo_share.go:334-343` |
+| `internal/gamedata` | 模式信息取自 `FindTeamMode`，每日上传上限取自 `GlobalInt` | `mp_room.go:782-805`、`photo_share.go:248-260`、`internal/gamedata/gamedata.go:1277-1289`、`internal/gamedata/gamedata.go:1184-1194` |
+| `internal/store` | 照片元数据与互动态走 `ArchiveKVStore`；MP 结算发奖走 `GrantItem`，玩家简述走 `GetPlayer` | `photo_share.go:130`、`photo_share.go:165-239`、`mp_room.go:1595`、`mp_room.go:297-309` |
 | `internal/netx` | 通知经会话 `SendJSON(msgID, packetID, body)`，按 `sess.ID()` 去重 | `mp_room.go:475-488`、`mp_room.go:459-461` |
 | 场景域 | 频道内非队员信标通知取 `e.scenes.Peers`，主城判断用 `DefaultHubSceneID` | `mp_room.go:540-546`、`mp_room.go:945`、`internal/game/scene.go:27` |
 
@@ -110,23 +110,23 @@
 
 共 9 个字段
 
-### 2.5 `PhotoShareManager`（`photo_share.go:126-136`）
+### 2.5 `PhotoShareManager`（`photo_share.go:128-138`）
 
 | 字段 | 类型 | 行号 | 说明 |
 | --- | --- | --- | --- |
 | `mu` | `sync.RWMutex` | 127 | 保护下列映射字段 |
 | `store` | `store.ArchiveKVStore` | 128 | 持久化后端 |
-| `photoDir` | `string` | 129 | 照片二进制目录，空值时回退 `data/photo`（`photo_share.go:142-144`） |
+| `photoDir` | `string` | 129 | 照片二进制目录，空值时回退 `data/photo`（`photo_share.go:144-146`） |
 | `photos` | `map[int64]*PhotoRecord` | 130 | 照片码到元数据 |
-| `nextCode` | `atomic.Int64` | 131 | 照片码分配器，构造时写入 `UnixMilli`（`photo_share.go:154`） |
+| `nextCode` | `atomic.Int64` | 131 | 照片码分配器，构造时写入 `UnixMilli`（`photo_share.go:156`） |
 | `dailyUploads` | `map[uint32]photoDailyQuota` | 132 | 玩家当日上传计数 |
 | `extraGrids` | `map[uint32]uint32` | 133 | 2563 扩容的额外格数 |
 | `likes` | `map[int64]map[uint32]bool` | 134 | 照片码到点赞玩家 |
 | `favorites` | `map[uint32]map[int64]bool` | 135 | 玩家到收藏照片码 |
 
-共 9 个字段。`NewPhotoShareManager` 构造后调用 `load`（`photo_share.go:141-158`）
+共 9 个字段。`NewPhotoShareManager` 构造后调用 `load`（`photo_share.go:143-160`）
 
-### 2.6 `PhotoRecord`（`photo_share.go:89-109`）
+### 2.6 `PhotoRecord`（`photo_share.go:91-111`）
 
 | 字段 | 类型 | 行号 | 说明 |
 | --- | --- | --- | --- |
@@ -138,15 +138,15 @@
 | `Tag1` | `string` | 95 | 标签一 |
 | `Tag2` | `string` | 96 | 标签二 |
 | `Tag3` | `string` | 97 | 标签三 |
-| `UploadTime` | `int64` | 98 | `time.Now().Unix()`，10 位 Unix 秒（`photo_share.go:588`） |
+| `UploadTime` | `int64` | 98 | `time.Now().Unix()`，10 位 Unix 秒（`photo_share.go:630`） |
 | `LikesTotal` | `uint32` | 99 | 点赞总数 |
 | `FavoriteTotal` | `uint32` | 100 | 收藏总数 |
 | `DyeDownloadTotal` | `uint32` | 101 | 染色抄作业计数 |
-| `CameraParam` | `json.RawMessage` | 102 | 相机参数 JSON，空值补 `{}`（`photo_share.go:196-198`） |
+| `CameraParam` | `json.RawMessage` | 102 | 相机参数 JSON，空值补 `{}`（`photo_share.go:198-200`） |
 | `CharacterID` | `uint32` | 103 | 当前出战角色编号 |
-| `OutfitIDs` | `[]uint32` | 104 | 外观编号列表，空值补空切片（`photo_share.go:202-204`） |
-| `Outfits` | `json.RawMessage` | 105 | 外观 JSON，空值补 `[]`（`photo_share.go:199-201`） |
-| `ActivityID` | `uint32` | 106 | `is_activity` 为真时写 1（`photo_share.go:575-578`） |
+| `OutfitIDs` | `[]uint32` | 104 | 外观编号列表，空值补空切片（`photo_share.go:204-206`） |
+| `Outfits` | `json.RawMessage` | 105 | 外观 JSON，空值补 `[]`（`photo_share.go:201-203`） |
+| `ActivityID` | `uint32` | 106 | `is_activity` 为真时写 1（`photo_share.go:617-620`） |
 | `Status` | `int32` | 107 | 审核态，上传固定为 `photoAuditSuccess` |
 | `FilePath` | `string` | 108 | 二进制落盘路径 |
 
@@ -157,12 +157,12 @@
 | 数据 | 持久化位置 | 依据 |
 | --- | --- | --- |
 | `MPManager` 与队伍、信标、房间状态 | 不持久化，进程内映射；服务重启后为空 | `mp_room.go:161-166`、`mp_room.go:741-765`、`mp_room.go:1423-1442` |
-| 照片元数据与互动态 | `player_kv(namespace="photo_share", key="all")` 中的一个 `photoShareState` JSON | `photo_share.go:44-46`、`photo_share.go:114-121`、`photo_share.go:222-237` |
-| 照片二进制 | `photoDir/<code>.webp`，权限 `0644` | `photo_share.go:242-244`、`photo_share.go:567-574` |
-| 每日配额 `photoDailyQuota` | 随 `photoShareState.DailyUploads` 写入 KV | `photo_share.go:81-84`、`photo_share.go:229`、`photo_share.go:556-599` |
-| 照片码恢复 | `max(nextCode, st.NextCode, 最大照片码+1)` | `photo_share.go:190-216` |
+| 照片元数据与互动态 | `player_kv(namespace="photo_share", key="all")` 中的一个 `photoShareState` JSON | `photo_share.go:46-48`、`photo_share.go:116-123`、`photo_share.go:224-239` |
+| 照片二进制 | `photoDir/<code>.webp`，权限 `0644` | `photo_share.go:244-246`、`photo_share.go:609-616` |
+| 每日配额 `photoDailyQuota` | 随 `photoShareState.DailyUploads` 写入 KV | `photo_share.go:83-86`、`photo_share.go:231`、`photo_share.go:598-641` |
+| 照片码恢复 | `max(nextCode, st.NextCode, 最大照片码+1)` | `photo_share.go:192-218` |
 
-`load` 与 `save` 的调用约定见 `photo_share.go:160-163` 与 `photo_share.go:219-222`
+`load` 与 `save` 的调用约定见 `photo_share.go:162-165` 与 `photo_share.go:221-224`
 
 ## 3. 协议与入口清单
 
@@ -223,34 +223,34 @@
 | 2517 | MPPlayRoomExitReq | 客户端→服务端 | `HandleRoomExit`（`mp_room.go:1639`） | 无业务字段 |
 | 2518 | MPPlayRoomExitRsp | 服务端→客户端 | 无（由 `HandleRoomExit` 发送） | `status:enum`、`team_id:uint32` |
 | 2519 | MPPlayRoomExitNotice | 服务端→客户端 | 无（由 `HandleRoomExit` 发送） | `status:enum`、`team_id:uint32`、`player_id:uint32` |
-| 2551 | UploadPhotoShareReq | 客户端→服务端 | `HandleUpload`（`photo_share.go:524`） | `file:bytes`、`title:string`、`tag1:string`、`tag2:string`、`tag3:string`、`camera_param:message`、`is_activity:bool` |
-| 2552 | UploadPhotoShareRsp | 服务端→客户端 | 无（由 `HandleUpload` 发送） | `status:enum`、`info:message` 为 `PhotoDetailInfo`（`photo_share.go:525-531`、`photo_share.go:601`） |
-| 2553 | ChangePhotoShareTitleReq | 客户端→服务端 | `HandleChangeTitle`（`photo_share.go:607`） | `code:int64`、`title:string`、`tag1:string`、`tag2:string` |
+| 2551 | UploadPhotoShareReq | 客户端→服务端 | `HandleUpload`（`photo_share.go:566`） | `file:bytes`、`title:string`、`tag1:string`、`tag2:string`、`tag3:string`、`camera_param:message`、`is_activity:bool` |
+| 2552 | UploadPhotoShareRsp | 服务端→客户端 | 无（由 `HandleUpload` 发送） | `status:enum`、`info:message` 为 `PhotoDetailInfo`（`photo_share.go:567-573`、`photo_share.go:643`） |
+| 2553 | ChangePhotoShareTitleReq | 客户端→服务端 | `HandleChangeTitle`（`photo_share.go:649`） | `code:int64`、`title:string`、`tag1:string`、`tag2:string` |
 | 2554 | ChangePhotoShareTitleRsp | 服务端→客户端 | 无（由 `HandleChangeTitle` 发送） | `status:enum`、`title:string`、`tag1:string`、`tag2:string` |
-| 2555 | PhotoShareSearchReq | 客户端→服务端 | `HandleSearch`（`photo_share.go:677`） | `search_type:enum`、`text_type:enum`、`text:string`、`startIndex:uint32`、`endIndex:uint32` |
+| 2555 | PhotoShareSearchReq | 客户端→服务端 | `HandleSearch`（`photo_share.go:719`） | `search_type:enum`、`text_type:enum`、`text:string`、`startIndex:uint32`、`endIndex:uint32` |
 | 2556 | PhotoShareSearchRsp | 服务端→客户端 | 无（由 `HandleSearch` 发送） | `status:enum`、`photos:message[]`、`totalNum:uint32`、`endIndex:uint32`、`todayUploadLimit:uint32`、`uploadMaxNum:uint32` |
-| 2557 | PhotoShareDetailReq | 客户端→服务端 | `HandleDetail`（`photo_share.go:802`） | `code:int64`、`search_type:enum`；实际读取 `code`（`photo_share.go:809`） |
+| 2557 | PhotoShareDetailReq | 客户端→服务端 | `HandleDetail`（`photo_share.go:844`） | `code:int64`、`search_type:enum`；实际读取 `code`（`photo_share.go:851`） |
 | 2558 | PhotoShareDetailRsp | 服务端→客户端 | 无（由 `HandleDetail` 发送） | `status:enum`、`info:message` 为 `PhotoDetailInfo` |
-| 2559 | OperatePhotoShareReq | 客户端→服务端 | `HandleOperate`（`photo_share.go:826`） | `code:int64`、`operate_type:enum`、`activity_id:uint32`；实际读取 `code` 与 `operate_type`（`photo_share.go:836-837`） |
+| 2559 | OperatePhotoShareReq | 客户端→服务端 | `HandleOperate`（`photo_share.go:868`） | `code:int64`、`operate_type:enum`、`activity_id:uint32`；实际读取 `code` 与 `operate_type`（`photo_share.go:878-879`） |
 | 2560 | OperatePhotoShareRsp | 服务端→客户端 | 无（由 `HandleOperate` 发送） | `status:enum`、`code:int64` |
-| 2561 | PhotoShareCopyFashionDyeReq | 客户端→服务端 | `HandleCopyFashionDye`（`photo_share.go:888`） | `code:int64`、`outfit:message`、`activity_id:uint32`；实际读取 `code`（`photo_share.go:894`） |
-| 2562 | PhotoShareCopyFashionDyeRsp | 服务端→客户端 | 无（由 `HandleCopyFashionDye` 发送） | 仅 `status:enum`（`photo_share.go:904`） |
-| 2563 | PhotoSharePaymentAddUploadGridReq | 客户端→服务端 | `HandleAddUploadGrid`（`photo_share.go:910`） | 无业务字段 |
+| 2561 | PhotoShareCopyFashionDyeReq | 客户端→服务端 | `HandleCopyFashionDye`（`photo_share.go:932`） | `code:int64`、`outfit:message`、`activity_id:uint32`；实际读取 `code` 与 `outfit.dyeSchemes`（`photo_share.go:939-958`） |
+| 2562 | PhotoShareCopyFashionDyeRsp | 服务端→客户端 | 无（由 `HandleCopyFashionDye` 发送） | 仅 `status:enum`，成功回 `StatusCode_OK`，方案索引越界回 `StatusCode_BAD_REQ`，照片不存在回 `StatusCode_PS_NOT_EXIST`（`photo_share.go:935`、`photo_share.go:983`） |
+| 2563 | PhotoSharePaymentAddUploadGridReq | 客户端→服务端 | `HandleAddUploadGrid`（`photo_share.go:989`） | 无业务字段 |
 | 2564 | PhotoSharePaymentAddUploadGridRsp | 服务端→客户端 | 无（由 `HandleAddUploadGrid` 发送） | `status:enum` |
 
-摄影请求经 `photoReq` 用 `DecodeBody(msgID, 0, payload)` 严格解码，失败时各 handler 回 `StatusCode_BAD_REQ` 或 `StatusCode_PS_NOT_EXIST`（`photo_share.go:332-341`）
+摄影请求经 `photoReq` 用 `DecodeBody(msgID, 0, payload)` 严格解码，失败时各 handler 回 `StatusCode_BAD_REQ` 或 `StatusCode_PS_NOT_EXIST`（`photo_share.go:334-343`）
 
 ## 4. 配置表依赖
 
 | 表名 | 主键 | 用途 | 缺失时行为 |
 | --- | --- | --- | --- |
 | `TeamGameplay.Mode`（`TeamGameplay.bytes`） | `ID`，按 `ModeItems` 展开为 `ModeID` 与 `SubModeID` | `FindTeamMode` 提供 `PlayMode` 与 `GameplayID`，写入 `MPGameModeInfoState`（`gamedata/gamedata.go:1291-1320`、`mp_room.go:790-805`） | 模式 ID 与子模式 ID 均非 0 且查不到时，建队回 `StatusCode_MP_INVALID_TEAM_TYPE`（`mp_room.go:720-725`）；其余路径 `mpModeFor` 返回零值模式信息 |
-| `GlobalConfig` | 键 `PhotoWall_Daily_Limit` | `GlobalInt` 读取每日上传上限，缺失或解析失败回退 `DefaultDailyUploadLimit=20`（`photo_share.go:72-76`、`photo_share.go:246-258`、`gamedata/gamedata.go:1184-1194`） | 键值小于等于 0 时也回退 20（`photo_share.go:254-257`）；测试以 `gamedata.Empty()` 覆盖该键（`photo_share_test.go:351-352`） |
+| `GlobalConfig` | 键 `PhotoWall_Daily_Limit` | `GlobalInt` 读取每日上传上限，缺失或解析失败回退 `DefaultDailyUploadLimit=20`（`photo_share.go:74-78`、`photo_share.go:248-260`、`gamedata/gamedata.go:1184-1194`） | 键值小于等于 0 时也回退 20（`photo_share.go:256-259`）；测试以 `gamedata.Empty()` 覆盖该键（`photo_share_test.go:351-352`） |
 | `TeamModeLimits` 回调 | `modeID`、`subModeID` | 按模式返回人数上下限，建队与改模式时写入 `MinMembers` / `MaxMembers`（`mp_room.go:76-78`、`mp_room.go:727-739`、`mp_room.go:857-862`） | 回调为 nil 时建队用 1 与 4；回调返回 0 时分别回退 1 与 4，下限大于上限时把下限压到上限（`mp_room.go:727-739`） |
 
 生产构造 `NewEngine` 只调用 `NewMPManager()` 与 `NewPhotoShareManager()`，源码中未见对 `TeamModeLimits` 赋值（`internal/game/engine.go:125-126`）；该回调在 `mp_room_test.go:679` 中被赋值用于验证上限生效
 
-其他数值来自常量而非配置表：默认上传格 `DefaultUploadMaxNum=50`（`photo_share.go:42`）、每次扩容 `photoGridGrowth=5`（`photo_share.go:47`）、单张照片上限 `MaxPhotoBytes=8*1024*1024`（`photo_share.go:32`）、结算奖励道具 `101` 数量 `100`（`mp_room.go:71-74`）、默认对局时长 `genericRoomDurationSeconds=600`（`internal/game/commerce_generic.go:51`）
+其他数值来自常量而非配置表：默认上传格 `DefaultUploadMaxNum=50`（`photo_share.go:44`）、每次扩容 `photoGridGrowth=5`（`photo_share.go:49`）、单张照片上限 `MaxPhotoBytes=8*1024*1024`（`photo_share.go:34`）、结算奖励道具 `101` 数量 `100`（`mp_room.go:71-74`）、默认对局时长 `genericRoomDurationSeconds=600`（`internal/game/commerce_generic.go:51`）
 
 ## 5. 关键调用链与状态机
 
@@ -347,16 +347,16 @@ sequenceDiagram
 
 | 路径 | 入口与回包 | 关键处理 |
 | --- | --- | --- |
-| 上传 | 2551 → `HandleUpload` → 2552 | 解码请求、`file` 非空、`len(file) <= MaxPhotoBytes`、WebP 魔数、当日配额；`nextCode.Add(1)` 后写盘、构造 `PhotoRecord`、写 KV（`photo_share.go:524-601`） |
-| 检索 | 2555 → `HandleSearch` → 2556 | 按 `search_type` 过滤与排序，按 `startIndex`/`endIndex` 分页，成功与失败分支都返回 `todayUploadLimit` 与 `uploadMaxNum`（`photo_share.go:677-796`） |
-| 详情 | 2557 → `HandleDetail` → 2558 | `Status == photoAuditError` 且非作者时回 `StatusCode_PS_NOT_EXIST`；`detailMap` 按查看者计算 `likes_status` 与 `favorite_status`（`photo_share.go:802-821`、`photo_share.go:449-487`） |
-| 点赞与取消 | 2559 `photoOperateLike` / `photoOperateLikeCancel` → 2560 | 重复点赞回 `StatusCode_PS_LIKE_FAIL`；取消时 `LikesTotal > 0` 才减一（`photo_share.go:846-856`） |
-| 收藏与取消 | 2559 `photoOperateFavorite` / `photoOperateFavoriteCancel` → 2560 | 未收藏时新增并加一；取消时 `FavoriteTotal > 0` 才减一（`photo_share.go:857-865`） |
-| 删除 | 2559 `photoOperateDelete` → 2560 | 仅作者可删，清 `photos`、`likes` 与各玩家的 `favorites` 条目，`os.Remove` 磁盘文件后保存（`photo_share.go:866-879`） |
-| 染色抄作业 | 2561 → `HandleCopyFashionDye` → 2562 | 仅对目标照片 `DyeDownloadTotal++`，保存后回只含 `status` 的载荷（`photo_share.go:888-905`） |
-| 扩容 | 2563 → `HandleAddUploadGrid` → 2564 | `extraGrids[pid] += photoGridGrowth`，保存后回 `StatusCode_OK`（`photo_share.go:910-917`） |
+| 上传 | 2551 → `HandleUpload` → 2552 | 解码请求、`file` 非空、`len(file) <= MaxPhotoBytes`、WebP 魔数、当日配额；`nextCode.Add(1)` 后写盘、构造 `PhotoRecord`、写 KV（`photo_share.go:566-643`） |
+| 检索 | 2555 → `HandleSearch` → 2556 | 按 `search_type` 过滤与排序，按 `startIndex`/`endIndex` 分页，成功与失败分支都返回 `todayUploadLimit` 与 `uploadMaxNum`（`photo_share.go:719-838`） |
+| 详情 | 2557 → `HandleDetail` → 2558 | `Status == photoAuditError` 且非作者时回 `StatusCode_PS_NOT_EXIST`；`detailMap` 按查看者计算 `likes_status` 与 `favorite_status`（`photo_share.go:844-863`、`photo_share.go:491-529`） |
+| 点赞与取消 | 2559 `photoOperateLike` / `photoOperateLikeCancel` → 2560 | 重复点赞回 `StatusCode_PS_LIKE_FAIL`；取消时 `LikesTotal > 0` 才减一（`photo_share.go:888-898`） |
+| 收藏与取消 | 2559 `photoOperateFavorite` / `photoOperateFavoriteCancel` → 2560 | 未收藏时新增并加一；取消时 `FavoriteTotal > 0` 才减一（`photo_share.go:899-907`） |
+| 删除 | 2559 `photoOperateDelete` → 2560 | 仅作者可删，清 `photos`、`likes` 与各玩家的 `favorites` 条目，`os.Remove` 磁盘文件后保存（`photo_share.go:908-921`） |
+| 染色抄作业 | 2561 → `HandleCopyFashionDye` → 2562 | 先校验 `outfit.dyeSchemes` 的方案索引，再对目标照片 `DyeDownloadTotal++` 并把颜色写入 `Schemes`，同一方案的未保存颜色同时清空（`photo_share.go:932-984`） |
+| 扩容 | 2563 → `HandleAddUploadGrid` → 2564 | `extraGrids[pid] += photoGridGrowth`，保存后回 `StatusCode_OK`（`photo_share.go:989-996`） |
 
-检索排序口径：`HandleSearch` 先把全部记录按 `UploadTime` 降序、`UploadTime` 相同时按 `Code` 降序排列（`photo_share.go:706-711`）；`photoSearchTotal` 与 `photoSearchActivityRank` 随后再按 `LikesTotal` 降序重排（`photo_share.go:725-729`、`photo_share.go:753-757`）
+检索排序口径：`HandleSearch` 先把全部记录按 `UploadTime` 降序、`UploadTime` 相同时按 `Code` 降序排列（`photo_share.go:748-753`）；`photoSearchTotal` 与 `photoSearchActivityRank` 随后再按 `LikesTotal` 降序重排（`photo_share.go:767-771`、`photo_share.go:795-799`）
 
 ## 6. 并发、锁顺序与不变量
 
@@ -365,10 +365,10 @@ sequenceDiagram
 | 锁 | 保护对象 | 依据 |
 | --- | --- | --- |
 | `MPManager.mu` | `teams`、`byPID`，以及 handler 临界区内的 `MPTeam`、`MPBeaconState`、`MPRoomState` 可变字段 | 写锁入口见 `mp_room.go:741`、`mp_room.go:952`、`mp_room.go:1319`、`mp_room.go:1382`、`mp_room.go:1567`、`mp_room.go:1641`；读锁入口见 `mp_room.go:621`、`mp_room.go:877`、`mp_room.go:1104`、`mp_room.go:1616`、`mp_room.go:1771` |
-| `PhotoShareManager.mu` | `photos`、`dailyUploads`、`extraGrids`、`likes`、`favorites` | 写锁见 `photo_share.go:554`、`photo_share.go:615`、`photo_share.go:838`、`photo_share.go:895`、`photo_share.go:912`、`photo_share.go:923`；读锁见 `photo_share.go:269`、`photo_share.go:288`、`photo_share.go:700`、`photo_share.go:810` |
+| `PhotoShareManager.mu` | `photos`、`dailyUploads`、`extraGrids`、`likes`、`favorites` | 写锁见 `photo_share.go:596`、`photo_share.go:657`、`photo_share.go:880`、`photo_share.go:963`、`photo_share.go:991`、`photo_share.go:1002`；读锁见 `photo_share.go:271`、`photo_share.go:290`、`photo_share.go:742`、`photo_share.go:852` |
 | `Engine.sessionsMu` | `onlineByPID` 会话索引 | `BindMPSession` 写锁见 `mp_room.go:470-472` |
 
-`nextCode` 为 `atomic.Int64`（`photo_share.go:131`），`nextTeamID` / `nextRoomID` 为 `atomic.Uint32`（`mp_room.go:154-155`），三者的自增不经过上述两把锁
+`nextCode` 为 `atomic.Int64`（`photo_share.go:133`），`nextTeamID` / `nextRoomID` 为 `atomic.Uint32`（`mp_room.go:154-155`），三者的自增不经过上述两把锁
 
 ### 6.2 锁顺序与临界区
 
@@ -377,12 +377,12 @@ sequenceDiagram
 | 1 | `mp.mu.Lock()` → 读取队伍快照与成员编号 → 解锁 → 再发网络帧 | `mp_room.go:1382-1470`、`mp_room.go:1520-1559`、`mp_room.go:1641-1682` |
 | 2 | `mp.mu.Lock()` → 置结算标记与账本 → 解锁 → 逐个 `GrantItem` → 发 2514 | `mp_room.go:1567-1609` |
 | 3 | `mp.mu.Lock()` → 删队伍与索引 → 解锁 → 按解散前快照广播撤除 | `mp_room.go:1284-1313`、`mp_room.go:640-690` |
-| 4 | `m.mu.Lock()` → 校验配额 → 写盘、写元数据与配额 → `save()` → 解锁 | `photo_share.go:554-601` |
-| 5 | `m.mu.RLock()` → 构造 `all` 与分页 → 解锁由 `defer` 完成 → 回 2556 | `photo_share.go:700-796` |
+| 4 | `m.mu.Lock()` → 校验配额 → 写盘、写元数据与配额 → `save()` → 解锁 | `photo_share.go:596-643` |
+| 5 | `m.mu.RLock()` → 构造 `all` 与分页 → 解锁由 `defer` 完成 → 回 2556 | `photo_share.go:742-838` |
 
 `HandleRoomEvent` 与 `settleRoom` 都把网络写移到解锁之后，注释记录的目的是避免慢客户端阻塞房间（`mp_room.go:1534-1536`、`mp_room.go:1587-1589`）
 
-`uploadMaxNum` 内部自行加读锁，调用点不得已持有 `m.mu`；持锁路径改用 `uploadMaxNumLocked`（`photo_share.go:282-298`、`photo_share.go:795`）。`load` 与 `save` 同样要求调用方持写锁或处于初始化阶段（`photo_share.go:160-163`、`photo_share.go:219-222`）
+`uploadMaxNum` 内部自行加读锁，调用点不得已持有 `m.mu`；持锁路径改用 `uploadMaxNumLocked`（`photo_share.go:284-300`、`photo_share.go:837`）。`load` 与 `save` 同样要求调用方持写锁或处于初始化阶段（`photo_share.go:162-165`、`photo_share.go:221-224`）
 
 ### 6.3 去重与幂等
 
@@ -391,7 +391,7 @@ sequenceDiagram
 | 通知按会话去重 | `sendMPNotices` 用 `seen[sess.ID()]` 跳过同一会话的重复投递 | `mp_room.go:475-488` |
 | 结算账本 | `team.settledRooms[room.RoomID]` 与 `room.Settled` 双重判断，同一房间编号只进入一次发奖流程 | `mp_room.go:143-145`、`mp_room.go:1569-1579` |
 | 重复开局拦截 | `team.Room != nil || team.SettledRoom != nil` 时回 `StatusCode_FAIL` | `mp_room.go:1395-1404` |
-| 点赞与收藏去重 | `likes[code][pid]` 与 `favorites[pid][code]` 为布尔集合，重复操作不累加计数 | `photo_share.go:408-444`、`photo_share.go:846-865` |
+| 点赞与收藏去重 | `likes[code][pid]` 与 `favorites[pid][code]` 为布尔集合，重复操作不累加计数 | `photo_share.go:450-486`、`photo_share.go:888-907` |
 | 队伍索引一致性 | `byPID` 与 `teams` 在建队、加入、退出、踢人、解散与断线路径中同步增删 | `mp_room.go:761-762`、`mp_room.go:1185-1186`、`mp_room.go:1230-1231`、`mp_room.go:1267-1268`、`mp_room.go:1300-1303`、`mp_room.go:653-659` |
 
 ### 6.4 不变量
@@ -402,8 +402,8 @@ sequenceDiagram
 | 2418 与 2424 受众互斥 | 2418 只发 `teamMemberPIDs`，2424 跳过队员与发起者（`mp_room.go:523-547`、`mp_room.go:1093-1098`） |
 | 结算房间只发奖一次 | 账本与房间标记同时置位后才 `GrantItem`（`mp_room.go:1574-1599`） |
 | 房间回收后队伍可再次开局 | 最后一人退出时 `Room` 与 `SettledRoom` 同时置 nil，并重置全员 `Ready`（`mp_room.go:1662-1680`） |
-| 照片码递增且跳过已用码 | `nextCode.Add(1)`，加载时取快照值与最大照片码加一中的较大者（`photo_share.go:565`、`photo_share.go:190-216`） |
-| 磁盘文件与记录同增同删 | 上传成功写文件后写记录，删除记录后 `os.Remove`（`photo_share.go:571-597`、`photo_share.go:871-877`） |
+| 照片码递增且跳过已用码 | `nextCode.Add(1)`，加载时取快照值与最大照片码加一中的较大者（`photo_share.go:607`、`photo_share.go:192-218`） |
+| 磁盘文件与记录同增同删 | 上传成功写文件后写记录，删除记录后 `os.Remove`（`photo_share.go:613-639`、`photo_share.go:913-919`） |
 
 ## 7. 关联测试与验收命令
 
@@ -437,6 +437,7 @@ sequenceDiagram
 | `TestPhotoShareWebPRawStorage` | 落盘字节与原始上传一致，`weaponId` 与 `badge` 取默认值（`photo_share_test.go:409-442`） | `go test ./internal/game -run TestPhotoShareWebPRawStorage -count=1` |
 | `TestPhotoSearchTodayUploadLimitConsistency` | 2556 成功与失败分支返回相同的 `todayUploadLimit`（`photo_share_test.go:447-482`） | `go test ./internal/game -run TestPhotoSearchTodayUploadLimitConsistency -count=1` |
 | `TestPhotoShareUploadUsesPlayerHead` | 上传使用玩家头像，头像为 0 回退 9005（`photo_share_test.go:487-529`） | `go test ./internal/game -run TestPhotoShareUploadUsesPlayerHead -count=1` |
+| `TestPhotoShareCopyFashionDyePersistsScheme` | 2561 携带的染色方案落库，越界方案索引回 `StatusCode_BAD_REQ` 且不计入抄作业次数 | `go test ./internal/game -run TestPhotoShareCopyFashionDyePersistsScheme -count=1` |
 | `TestR3Generic2304DurationIntValue` | 2304 `Params[0].int_value` 与 `gid=1` 在严格描述符下可读（`r3_generic_test.go:132-151`） | `go test ./internal/game -run TestR3Generic2304DurationIntValue -count=1` |
 | `TestR3Generic2306ReadyBoolValue` | 2306 `Params[0].bool_value` 与 `gid=3` 在严格描述符下可读（`r3_generic_test.go:156-185`） | `go test ./internal/game -run TestR3Generic2306ReadyBoolValue -count=1` |
 | `TestR3Generic2304DurationPushFrame` | `PushGenericDurationNotice` 真的发出可严格解码的 2304 帧（`r3_generic_test.go:278-337`） | `go test ./internal/game -run TestR3Generic2304DurationPushFrame -count=1` |
