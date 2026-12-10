@@ -301,6 +301,35 @@ func TestSceneSpawnPointFallback(t *testing.T) {
 	}
 }
 
+// TestBornPointExactLookup 验证 BornPoint 只返回精确命中的出生点，未知编号不为主城兜底
+//
+// TestBornPointExactLookup verifies BornPoint returns only an exact hit and never substitutes the main city spawn for an unknown ID
+func TestBornPointExactLookup(t *testing.T) {
+	tables := Empty()
+	if _, ok := tables.BornPoint(99030001); ok {
+		t.Fatalf("expected no exact born point from empty tables")
+	}
+
+	tables.SceneConfigs[9999] = &SceneConfigEntry{
+		ID:    9999,
+		Borns: []SceneBornPoint{{PosX: 2415, PosY: -1, PosZ: 960, RotY: 4436}},
+	}
+	tables.SceneConfigs[99030001] = &SceneConfigEntry{
+		ID:    99030001,
+		Borns: []SceneBornPoint{{PosX: 784, PosY: 897, PosZ: 0, RotY: 27000}},
+	}
+
+	if got, ok := tables.BornPoint(99030001); !ok || got.PosX != 784 || got.PosY != 897 || got.PosZ != 0 || got.RotY != 27000 {
+		t.Fatalf("expected exact dungeon born point, got %+v ok=%v", got, ok)
+	}
+	if _, ok := tables.BornPoint(7777); ok {
+		t.Fatalf("expected no born point for an unknown ID instead of the main city fallback")
+	}
+	if got, ok := tables.SceneSpawnPoint(7777); !ok || got.PosX != 2415 || got.PosY != -1 || got.PosZ != 960 {
+		t.Fatalf("expected SceneSpawnPoint to keep the main city fallback, got %+v ok=%v", got, ok)
+	}
+}
+
 func TestEmptySafeDegradation(t *testing.T) {
 	tables := Empty()
 	if got := tables.GlobalInt("Example_Key", 7); got != 7 {
@@ -386,6 +415,39 @@ func TestBundledSceneSpawnAndNewTables(t *testing.T) {
 	}
 	if len(tables.Weathers) == 0 {
 		t.Fatalf("expected non-empty weathers")
+	}
+}
+
+// TestBundledDungeonBornPoints 验证外部容器按副本编号提供深渊与模拟战场的真实出生点
+// 深渊 99030001 与元素模拟 220101 的坐标来自容器场景段，未知编号不返回主城坐标
+//
+// TestBundledDungeonBornPoints verifies the external container exposes the real Abyss and simulated-field born points by dungeon ID
+// The coordinates of Abyss 99030001 and element simulation 220101 come from the container scene section, and an unknown ID never returns the main city coordinates
+func TestBundledDungeonBornPoints(t *testing.T) {
+	tables := bundledTables(t)
+	cases := []struct {
+		name string
+		id   uint32
+		want SceneBornPoint
+	}{
+		{"abyss dusk", 99030001, SceneBornPoint{PosX: 784, PosY: 897, PosZ: 0, RotY: 27000}},
+		{"element fire simulation", 220101, SceneBornPoint{PosX: 0, PosY: 0, PosZ: -794, RotY: 0}},
+		{"record drill", 120101, SceneBornPoint{PosX: 0, PosY: 0, PosZ: -794, RotY: 0}},
+	}
+	for _, tc := range cases {
+		got, ok := tables.BornPoint(tc.id)
+		if !ok {
+			t.Fatalf("%s: expected a born point for dungeon %d", tc.name, tc.id)
+		}
+		if got != tc.want {
+			t.Fatalf("%s: born point of dungeon %d = %+v, want %+v", tc.name, tc.id, got, tc.want)
+		}
+	}
+	if _, ok := tables.BornPoint(7777); ok {
+		t.Fatalf("expected no born point for an unknown ID in the container")
+	}
+	if got, ok := tables.SceneSpawnPoint(9999); !ok || got.PosX != 2415 || got.PosY != -1 || got.PosZ != 960 || got.RotY != 4436 {
+		t.Fatalf("expected the main city spawn point to stay unchanged, got %+v ok=%v", got, ok)
 	}
 }
 

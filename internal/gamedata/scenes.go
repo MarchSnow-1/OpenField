@@ -181,20 +181,29 @@ func rowInt32(row map[string]any, name string) int32 {
 	}
 }
 
+// BornPoint 按编号精确返回场景或副本行集的第一个出生点，找不到时返回零值与 false
+// 与 SceneSpawnPoint 不同，这里不回退到主城，副本因此能按副本编号取到自己的出生点而不会被主城坐标顶替
+//
+// BornPoint returns the first born point of the scene or dungeon row with the given ID, or a zero value and false when absent
+// Unlike SceneSpawnPoint it does not fall back to the main city, so a dungeon resolves its own spawn by dungeon ID instead of inheriting the main city coordinates
+func (t *Tables) BornPoint(id uint32) (SceneBornPoint, bool) {
+	if t == nil {
+		return SceneBornPoint{}, false
+	}
+	if entry := t.SceneConfigs[id]; entry != nil && len(entry.Borns) > 0 {
+		return entry.Borns[0], true
+	}
+	return SceneBornPoint{}, false
+}
+
 // SceneSpawnPoint 返回指定场景的第一个出生点，找不到时回退到主城 9999 的第一个出生点
 // 两者都不存在时返回零值与 false
 //
 // SceneSpawnPoint returns the first spawn point of the given scene, falling back to the first spawn point of main city 9999
 // It returns a zero value and false when neither scene has a spawn point
 func (t *Tables) SceneSpawnPoint(sceneID uint32) (SceneBornPoint, bool) {
-	if t == nil {
-		return SceneBornPoint{}, false
+	if point, ok := t.BornPoint(sceneID); ok {
+		return point, true
 	}
-	if entry := t.SceneConfigs[sceneID]; entry != nil && len(entry.Borns) > 0 {
-		return entry.Borns[0], true
-	}
-	if entry := t.SceneConfigs[9999]; entry != nil && len(entry.Borns) > 0 {
-		return entry.Borns[0], true
-	}
-	return SceneBornPoint{}, false
+	return t.BornPoint(9999)
 }
