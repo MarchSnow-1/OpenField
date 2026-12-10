@@ -527,3 +527,66 @@ func TestPhotoShareUploadUsesPlayerHead(t *testing.T) {
 		})
 	}
 }
+
+// TestPhotoShareCopyFashionDyePersistsScheme 验证 2561 携带的照片染色方案写入玩家存档，越界方案索引回 BAD_REQ 且不计数
+//
+// TestPhotoShareCopyFashionDyePersistsScheme verifies the photo dye scheme carried by 2561 lands in the player archive, and an out-of-range scheme index replies BAD_REQ without counting
+func TestPhotoShareCopyFashionDyePersistsScheme(t *testing.T) {
+	env := newPhotoTestEnv(t)
+	env.sess.BindPlayer(1001, "example")
+	env.engine.store = env.st
+
+	env.mgr.HandleUpload(env.engine, env.sess, photoPacket(env, 2551, map[string]any{
+		"file": sampleWebP("example"), "title": "example",
+	}))
+	_ = photoResponse(t, env, 2552)
+	var code int64
+	for c := range env.mgr.photos {
+		code = c
+	}
+
+	env.mgr.HandleCopyFashionDye(env.engine, env.sess, photoPacket(env, 2561, map[string]any{
+		"code": code,
+		"outfit": map[string]any{
+			"outfitId": 5001,
+			"dyeSchemes": map[string]any{
+				"schemeIndex": 0,
+				"colors": []map[string]any{
+					{"pos": 0, "red": 10, "green": 20, "blue": 30},
+					{"pos": 1, "red": 40, "green": 50, "blue": 60},
+				},
+			},
+		},
+	}))
+	if rsp := photoResponse(t, env, 2562); rsp["status"] != "StatusCode_OK" {
+		t.Fatalf("copy dye status = %+v, want OK", rsp)
+	}
+	st := env.engine.loadDyeState(1001)
+	colors := st.Schemes[5001][0]
+	if len(colors) != 2 || colors[0].Pos != 0 || colors[0].Red != 10 || colors[0].Green != 20 || colors[0].Blue != 30 {
+		t.Fatalf("copied scheme colors = %+v", colors)
+	}
+	if colors[1].Pos != 1 || colors[1].Red != 40 || colors[1].Green != 50 || colors[1].Blue != 60 {
+		t.Fatalf("copied scheme second color = %+v", colors[1])
+	}
+	if got := env.mgr.photos[code].DyeDownloadTotal; got != 1 {
+		t.Fatalf("dye copy counter = %d, want 1", got)
+	}
+
+	env.mgr.HandleCopyFashionDye(env.engine, env.sess, photoPacket(env, 2561, map[string]any{
+		"code": code,
+		"outfit": map[string]any{
+			"outfitId": 5001,
+			"dyeSchemes": map[string]any{
+				"schemeIndex": 99,
+				"colors":      []map[string]any{{"pos": 0, "red": 1, "green": 2, "blue": 3}},
+			},
+		},
+	}))
+	if rsp := photoResponse(t, env, 2562); rsp["status"] != "StatusCode_BAD_REQ" {
+		t.Fatalf("out-of-range scheme status = %+v, want BAD_REQ", rsp)
+	}
+	if got := env.mgr.photos[code].DyeDownloadTotal; got != 1 {
+		t.Fatalf("rejected copy must not count, counter = %d", got)
+	}
+}

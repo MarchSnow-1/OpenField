@@ -1,7 +1,9 @@
-// 本文件实现摄影分享域 2551–2564 协议，负责 WebP 照片上传、检索、详情、互动与染色抄作业计数
+// 本文件实现摄影分享域 2551–2564 协议，负责 WebP 照片上传、检索、详情、互动与染色抄作业
+// 染色抄作业把请求携带的照片染色方案写入玩家染色存档，并照常递增照片的抄作业计数
 // 照片二进制落盘至 photoDir/<code>.webp，元数据与互动状态以 JSON 持久化到 player_kv(namespace="photo_share"，key="all")
 //
-// This file implements the photo sharing domain (2551-2564) covering WebP uploads, search, detail, interactions, and dye-copy counting
+// This file implements the photo sharing domain (2551-2564) covering WebP uploads, search, detail, interactions, and dye copying
+// Dye copying persists the photo dye scheme carried by the request into the player dye archive and still increments the photo copy counter
 // Photo bytes are stored at photoDir/<code>.webp while metadata and interaction state are persisted as JSON in player_kv (namespace="photo_share", key="all")
 package game
 
@@ -403,6 +405,46 @@ func photoMessageJSON(msg *dynamicpb.Message, name, fallback string) json.RawMes
 		return json.RawMessage(fallback)
 	}
 	return raw
+}
+
+// photoNestedMessage 读取指定的嵌套消息字段，字段缺失或类型不符时返回 nil
+//
+// photoNestedMessage reads the named nested message field and returns nil when it is absent or not a message
+func photoNestedMessage(msg *dynamicpb.Message, name string) *dynamicpb.Message {
+	fd := photoField(msg, name)
+	if fd == nil || !msg.Has(fd) {
+		return nil
+	}
+	nested, ok := msg.Get(fd).Message().(*dynamicpb.Message)
+	if !ok {
+		return nil
+	}
+	return nested
+}
+
+// photoPosColors 把 PosColor 列表转换为染色颜色列表，非消息元素会被跳过
+//
+// photoPosColors converts a PosColor list into dye colors and skips elements that are not messages
+func photoPosColors(msg *dynamicpb.Message, name string) []DyeRGBColor {
+	fd := photoField(msg, name)
+	if fd == nil || !fd.IsList() {
+		return nil
+	}
+	list := msg.Get(fd).List()
+	colors := make([]DyeRGBColor, 0, list.Len())
+	for i := 0; i < list.Len(); i++ {
+		item, ok := list.Get(i).Message().(*dynamicpb.Message)
+		if !ok {
+			continue
+		}
+		colors = append(colors, DyeRGBColor{
+			Pos:   photoUint32Field(item, "pos"),
+			Red:   photoUint32Field(item, "red"),
+			Green: photoUint32Field(item, "green"),
+			Blue:  photoUint32Field(item, "blue"),
+		})
+	}
+	return colors
 }
 
 func (m *PhotoShareManager) liked(code int64, pid uint32) bool {
@@ -882,25 +924,62 @@ func (m *PhotoShareManager) HandleOperate(e *Engine, sess *netx.Session, pkt net
 	reply("StatusCode_OK", code)
 }
 
-// HandleCopyFashionDye 处理 2561 PhotoShareCopyFashionDyeReq 并返回 2562，仅递增目标照片的染色抄作业计数
+// HandleCopyFashionDye 处理 2561 PhotoShareCopyFashionDyeReq 并返回 2562，递增照片抄作业计数并把请求携带的染色方案写入玩家存档
+// 请求未携带方案或方案为空时只计数，方案索引越界回 BAD_REQ，照片不存在回 PS_NOT_EXIST
 //
-// HandleCopyFashionDye serves 2561 PhotoShareCopyFashionDyeReq and replies with 2562, incrementing only the dye-copy counter of the target photo
+// HandleCopyFashionDye serves 2561 PhotoShareCopyFashionDyeReq and replies with 2562, incrementing the photo copy counter and persisting the requested dye scheme into the player archive
+// A request without a scheme or with an empty scheme only counts, an out-of-range scheme index replies BAD_REQ, and a missing photo replies PS_NOT_EXIST
 func (m *PhotoShareManager) HandleCopyFashionDye(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	msg := photoReq(e, pkt)
 	if msg == nil {
 		_ = sess.SendJSON(2562, pkt.Head.PacketID, map[string]any{"status": "StatusCode_PS_NOT_EXIST"})
 		return
 	}
+	pid, _ := sess.PlayerInfo()
 	code := photoInt64Field(msg, "code")
+
+	// 先解析并校验照片方案，非法方案在计数前拒绝，避免坏请求留下错误的抄作业计数
+	//
+	// The photo scheme is parsed and validated first, so a malformed scheme is rejected before counting and cannot leave a wrong copy counter
+	var (
+		outfitID   uint32
+		schemeIdx  uint32
+		copiedDye  []DyeRGBColor
+		hasDyePlan bool
+	)
+	if outfit := photoNestedMessage(msg, "outfit"); outfit != nil {
+		outfitID = photoUint32Field(outfit, "outfitId")
+		if scheme := photoNestedMessage(outfit, "dyeSchemes"); scheme != nil && outfitID != 0 {
+			schemeIdx = photoUint32Field(scheme, "schemeIndex")
+			copiedDye = photoPosColors(scheme, "colors")
+			hasDyePlan = len(copiedDye) > 0
+		}
+	}
+	if hasDyePlan && schemeIdx > e.dyeUnlockConfigFor().maxIndex {
+		_ = sess.SendJSON(2562, pkt.Head.PacketID, map[string]any{"status": "StatusCode_BAD_REQ"})
+		return
+	}
+
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	rec := m.photos[code]
 	if rec == nil {
+		m.mu.Unlock()
 		_ = sess.SendJSON(2562, pkt.Head.PacketID, map[string]any{"status": "StatusCode_PS_NOT_EXIST"})
 		return
 	}
 	rec.DyeDownloadTotal++
 	m.save()
+	m.mu.Unlock()
+
+	// 照片方案来自客户端请求，落库后重登与 1006 重建都会返回抄到的颜色，而不是服务器上一次的随机待保存色
+	// 染色存档写入在照片元数据解锁之后进行，避免两把锁交叉持有
+	//
+	// The photo scheme comes from the client request, and persisting it makes relogin and 1006 rebuild return the copied colors instead of the server's previous random pending color
+	// The dye archive write runs after the photo metadata lock is released so the two locks are never held at the same time
+	if hasDyePlan && !e.applyCopiedDyeScheme(pid, outfitID, schemeIdx, copiedDye) {
+		_ = sess.SendJSON(2562, pkt.Head.PacketID, map[string]any{"status": "StatusCode_BAD_REQ"})
+		return
+	}
 	_ = sess.SendJSON(2562, pkt.Head.PacketID, map[string]any{"status": "StatusCode_OK"})
 }
 
