@@ -47,7 +47,9 @@ type Target interface {
 	ServerStats() game.ServerStats
 	ResetPhotoQuota(playerID uint32) error
 	MutePlayer(ctx context.Context, playerID uint32, duration time.Duration, forever bool) (game.MuteRecord, error)
+	MutePlayerAs(ctx context.Context, actorUID, playerID uint32, duration time.Duration, forever bool) (game.MuteRecord, error)
 	UnmutePlayer(ctx context.Context, playerID uint32) (bool, error)
+	UnmutePlayerAs(ctx context.Context, actorUID, playerID uint32) (bool, error)
 }
 
 // Console 封装命令分派器与帮助文档
@@ -159,10 +161,19 @@ func (c *Console) runLines(ctx context.Context, r io.Reader, w io.Writer, onQuit
 	}
 }
 
-// Execute 解析并执行单行控制台命令，返回展示文本以及是否请求退出服务端
+// Execute 以服务端本地控制台的最高权限解析并执行单行命令，返回展示文本以及是否请求退出服务端
 //
-// Execute parses and runs a single console command line, returning formatted output and whether shutdown was requested
+// Execute parses and runs one command line with the local server console's privileged access, returning formatted output and whether shutdown was requested
 func (c *Console) Execute(line string) (string, bool) {
+	return c.execute(0, line)
+}
+
+// execute 按操作者身份分派单行命令，actorUID 为 0 表示服务端本地控制台
+// 只有禁言与解除禁言需要操作者身份，其余命令沿用法不变
+//
+// execute dispatches one command line for the given actor, where a zero actorUID marks the local server console
+// Only mute and unmute use the actor identity, and every other command keeps its previous behaviour
+func (c *Console) execute(actorUID uint32, line string) (string, bool) {
 	fields := strings.Fields(strings.TrimSpace(line))
 	if len(fields) == 0 {
 		return "", false
@@ -197,11 +208,13 @@ func (c *Console) Execute(line string) (string, bool) {
 	case "perm", "perms", "permissions":
 		return c.cmdPerm(args), false
 	case "mute":
-		return c.cmdMute(args), false
+		return c.cmdMute(args, actorUID), false
 	case "unmute":
-		return c.cmdUnmute(args), false
+		return c.cmdUnmute(args, actorUID), false
 	case "photoreset":
 		return c.cmdPhoto(append([]string{"reset"}, args...)), false
+	case "ping":
+		return c.cmdPing(), false
 	case "tps", "status":
 		return c.cmdTPS(), false
 	case "debug":
@@ -301,6 +314,9 @@ func (c *Console) cmdHelp(args []string) string {
 		case "unmute":
 			return strings.Join([]string{c.t("help_unmute_usage"), c.t("help_unmute_desc")}, "\n")
 
+		case "ping":
+			return strings.Join([]string{c.t("help_ping_usage"), c.t("help_ping_desc")}, "\n")
+
 		default:
 			return c.t("help_unknown", args[0])
 		}
@@ -308,7 +324,7 @@ func (c *Console) cmdHelp(args []string) string {
 
 	return strings.Join([]string{
 		c.t("help_title"),
-		c.t("help_help"), c.t("help_online"), c.t("help_give"), c.t("help_ls"),
+		c.t("help_help"), c.t("help_ping"), c.t("help_online"), c.t("help_give"), c.t("help_ls"),
 		c.t("help_root_tp_world"), c.t("help_root_tp_channel"), c.t("help_root_tp_short"),
 		c.t("help_account"), c.t("help_photo"), c.t("help_tps"),
 		c.t("help_op"), c.t("help_deop"), c.t("help_perm"),
@@ -361,6 +377,13 @@ func (c *Console) cmdDebug(args []string) string {
 		return c.t("debug_on")
 	}
 	return c.t("debug_off")
+}
+
+// cmdPing 返回控制台存活回执，本地控制台与游戏内聊天控制台共用同一文案
+//
+// cmdPing returns the console liveness reply shared by the local console and the in-game chat console
+func (c *Console) cmdPing() string {
+	return c.t("ping_pong")
 }
 
 func (c *Console) cmdTPS() string {

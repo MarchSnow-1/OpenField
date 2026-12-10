@@ -146,7 +146,7 @@ func (c *Console) runRaw(ctx context.Context, r io.Reader, file *os.File, fd int
 				draw()
 			case '\t':
 				text, caret := editor.Text(), editor.Caret()
-				comp := CompleteAtWithGiveItems(text, caret, c.giveItemCompletionCandidates(text))
+				comp := CompleteAtWithDynamicCandidates(text, caret, c.giveItemCompletionCandidates(text), c.permissionGroupCompletionCandidates(text))
 				next, nextCaret := ApplyCompletion(text, caret, comp)
 				if next != text {
 					editor.SetText(next)

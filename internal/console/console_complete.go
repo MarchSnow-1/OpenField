@@ -41,7 +41,7 @@ var commandAliases = map[string]string{
 //
 // completionCatalog describes the values that can be completed at the second word of each primary command
 var completionCatalog = map[string][]string{
-	"help":       {"give", "tp", "ls", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "acc", "photoreset", "status", "exit", "stop", "op", "deop", "perm", "perms", "permissions"},
+	"help":       {"give", "tp", "ls", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "acc", "photoreset", "status", "exit", "stop", "op", "deop", "perm", "perms", "permissions", "ping"},
 	"online":     {},
 	"give":       {"all"},
 	"tp":         {"world", "channel", "ch", "list", "worlds", "scenes", "all"},
@@ -51,7 +51,8 @@ var completionCatalog = map[string][]string{
 	"photoreset": {"all"},
 	"op":         {},
 	"deop":       {},
-	"perm":       {"grant", "revoke"},
+	"perm":       {"ls", "check", "node", "group", "help"},
+	"ping":       {},
 	"mute":       {},
 	"unmute":     {},
 	"tps":        {},
@@ -62,8 +63,54 @@ var completionCatalog = map[string][]string{
 
 var permissionNodeCandidates = []string{
 	permission.RootNodeID,
-	permission.ChatNodeID,
+	permission.PermNodeID,
+	permission.PermNodeAddNodeID,
+	permission.PermNodeDelNodeID,
+	permission.PermGroupAddNodeID,
+	permission.PermGroupDelNodeID,
+	permission.PermCheckAllNodeID,
+	permission.AdminChatNodeID,
 	permission.ChatMuteNodeID,
+	permission.ChatUnmuteNodeID,
+	permission.GiveNodeID,
+	permission.TpNodeID,
+	permission.AccountNodeID,
+	permission.PhotoNodeID,
+	permission.DebugNodeID,
+	permission.OpNodeID,
+	permission.OnlineNodeID,
+	permission.LsNodeID,
+	permission.TpsNodeID,
+	permission.HelpNodeID,
+	permission.PingNodeID,
+	permission.PermCheckNodeID,
+}
+
+// permSubcommandCandidates 返回 perm 的子命令候选
+//
+// permSubcommandCandidates returns the perm subcommand candidates
+var permSubcommandCandidates = []string{"ls", "check", "node", "group", "help"}
+
+// permGroupSubcommandCandidates 返回 perm group 的子命令候选
+//
+// permGroupSubcommandCandidates returns the perm group subcommand candidates
+var permGroupSubcommandCandidates = []string{"list", "show", "create", "delete", "node", "add", "del"}
+
+// permNodeSubcommandCandidates 返回 perm node 与 perm group node 的子命令候选
+//
+// permNodeSubcommandCandidates returns the subcommand candidates of perm node and perm group node
+var permNodeSubcommandCandidates = []string{"add", "del", "remove"}
+
+// isGroupIDSubcommand 判断 perm group 的哪个子命令后面需要组标识参数
+//
+// isGroupIDSubcommand reports which perm group subcommands take a group ID argument
+func isGroupIDSubcommand(word string) bool {
+	switch strings.ToLower(word) {
+	case "add", "del", "remove", "show", "info", "create", "delete", "drop":
+		return true
+	default:
+		return false
+	}
 }
 
 var muteDurationCandidates = []string{"10m", "1h", "1d", "forever"}
@@ -125,7 +172,16 @@ type messageRenderer func(key string, args ...any) string
 // CompleteAtWithGiveItems adds common item ID candidates at the give item position
 // An empty itemIDs slice keeps the result identical to CompleteAt
 func CompleteAtWithGiveItems(line string, caret int, itemIDs []string) Completion {
-	return completeAt(line, caret, itemIDs)
+	return completeAt(line, caret, itemIDs, nil)
+}
+
+// CompleteAtWithDynamicCandidates 在 give item 与权限组位置追加动态候选
+// itemIDs 只作用于 give item 位置，groupIDs 只作用于 perm group 的组标识位置
+//
+// CompleteAtWithDynamicCandidates adds dynamic candidates at the give item and group positions
+// itemIDs applies only to the give item position, and groupIDs only to group ID positions under perm group
+func CompleteAtWithDynamicCandidates(line string, caret int, itemIDs, groupIDs []string) Completion {
+	return completeAt(line, caret, itemIDs, groupIDs)
 }
 
 // Completion 描述一次补全的输入位置、匹配结果、公共前缀与最近建议
@@ -145,15 +201,15 @@ type Completion struct {
 // CompleteAt parses the text before a rune-indexed caret and builds a completion result
 // The first word offers command candidates, the second word offers subcommand candidates, and give target and type positions offer fixed type words
 func CompleteAt(line string, caret int) Completion {
-	return completeAt(line, caret, nil)
+	return completeAt(line, caret, nil, nil)
 }
 
 // completeAt 是补全生成的内部实现
-// giveItemIDs 只在 give item 位置追加，避免影响其他命令的候选
+// giveItemIDs 只在 give item 位置追加，groupIDs 只在 perm group 的组标识位置追加
 //
 // completeAt is the internal completion builder
-// giveItemIDs is appended only at the give item position so other command candidates stay unchanged
-func completeAt(line string, caret int, giveItemIDs []string) Completion {
+// giveItemIDs is appended only at the give item position, and groupIDs only at group ID positions under perm group
+func completeAt(line string, caret int, giveItemIDs, groupIDs []string) Completion {
 	runes := []rune(line)
 	if caret < 0 {
 		caret = 0
@@ -179,7 +235,26 @@ func completeAt(line string, caret int, giveItemIDs []string) Completion {
 		candidates = append([]string{"all"}, giveItemIDs...)
 	case len(tokens) == 2 && strings.EqualFold(tokens[0], "mute"):
 		candidates = muteDurationCandidates
-	case len(tokens) == 3 && strings.EqualFold(tokens[0], "perm") && (strings.EqualFold(tokens[1], "grant") || strings.EqualFold(tokens[1], "revoke")):
+	case len(tokens) == 2 && strings.EqualFold(tokens[0], "perm"):
+		switch strings.ToLower(tokens[1]) {
+		case "group":
+			candidates = permGroupSubcommandCandidates
+		case "node":
+			candidates = permNodeSubcommandCandidates
+		}
+	case len(tokens) == 3 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "node"):
+		candidates = permNodeSubcommandCandidates
+	case len(tokens) == 3 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "group") && strings.EqualFold(tokens[2], "node"):
+		candidates = permNodeSubcommandCandidates
+	case len(tokens) == 3 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "group") && isGroupIDSubcommand(tokens[2]):
+		candidates = groupIDs
+	case len(tokens) == 4 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "node") && (strings.EqualFold(tokens[2], "add") || strings.EqualFold(tokens[2], "del") || strings.EqualFold(tokens[2], "remove")):
+		candidates = permissionNodeCandidates
+	case len(tokens) == 4 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "group") && strings.EqualFold(tokens[2], "node") && (strings.EqualFold(tokens[3], "add") || strings.EqualFold(tokens[3], "del")):
+		candidates = groupIDs
+	case len(tokens) == 4 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "group") && isGroupIDSubcommand(tokens[2]):
+		candidates = groupIDs
+	case len(tokens) == 5 && strings.EqualFold(tokens[0], "perm") && strings.EqualFold(tokens[1], "group") && strings.EqualFold(tokens[2], "node") && (strings.EqualFold(tokens[3], "add") || strings.EqualFold(tokens[3], "del")):
 		candidates = permissionNodeCandidates
 	}
 

@@ -56,6 +56,7 @@ func main() {
 	runtime := i18n.NewRuntime(cfg.Console.Language)
 	netx.SetLanguageRuntime(runtime)
 	dispatch.SetLanguageRuntime(runtime)
+	game.SetLanguageRuntime(runtime)
 	if cfg.Log.Debug || *debugFlag {
 		netx.SetDebug(true)
 	}
@@ -170,6 +171,10 @@ func main() {
 
 	cons := console.NewWithLanguageAndPermissions(engine, cfg.Console.Language, permManager)
 	cons.SetLanguageListener(runtime.Set)
+	// 游戏内聊天控制台复用同一控制台实例，私聊命令与本地命令行共享命令实现与权限树
+	//
+	// The in-game chat console reuses the same console instance, so private-chat commands share the command implementations and permission tree with the local command line
+	engine.SetChatConsoleExecutor(cons)
 	cons.SetLanguageSaver(func(language string) error {
 		return config.SaveConsoleLanguage(*cfgPath, language)
 	})
