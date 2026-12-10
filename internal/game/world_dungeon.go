@@ -2534,6 +2534,20 @@ func dungeonTransformFromReq(req map[string]any) (ScenePos, SceneRot) {
 	return pos, rot
 }
 
+// dungeonSpawnPoint 按副本编号取容器场景行的 Born[0]，容器没有该副本时沿用请求携带的落点
+// 副本进场不能回退主城坐标，否则玩家会以开放世界坐标出现在副本场景里
+//
+// dungeonSpawnPoint resolves Born[0] of the container scene row for a dungeon and keeps the requested transform when the container has no such dungeon
+// A dungeon must not fall back to the main city coordinates, or the player would appear in the dungeon scene at an open-field position
+func (e *Engine) dungeonSpawnPoint(dungeonID uint32, reqPos ScenePos, reqRot SceneRot) (ScenePos, SceneRot) {
+	if e != nil && e.tables != nil {
+		if born, ok := e.tables.BornPoint(dungeonID); ok {
+			return ScenePos{X: born.PosX, Y: born.PosY, Z: born.PosZ}, SceneRot{X: born.RotX, Y: born.RotY, Z: born.RotZ}
+		}
+	}
+	return reqPos, reqRot
+}
+
 // dungeonGatherLimits 返回副本响应通用的采集上限列表
 // 列表由 Gather.Gather 中配置的工具类型与 Gather.GatherRule 的默认配额生成，不再写死单一采矿锤类型
 //
@@ -2574,6 +2588,10 @@ func (e *Engine) handleDungeonEnter(sess *netx.Session, pkt netx.Packet) {
 		team.Char3 = c
 	}
 	pos, rot := dungeonTransformFromReq(req)
+	// 1335 的落点是玩家当前开放世界坐标，副本出生点必须取副本配置，容器缺失时才保留请求落点
+	//
+	// The 1335 transform is the player's current open-field position, so the dungeon spawn must come from the dungeon configuration and only falls back to the request when the container lacks it
+	pos, rot = e.dungeonSpawnPoint(did, pos, rot)
 	curScene, curChannel := sess.Location()
 	if curScene == 0 {
 		curScene = DefaultHubSceneID

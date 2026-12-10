@@ -922,6 +922,10 @@ func (e *Engine) handleDungeonRepeatEnter(sess *netx.Session, pkt netx.Packet) {
 		team.Char3 = c
 	}
 	pos, rot := dungeonTransformFromReq(req)
+	// 1331 不携带落点，重复进入同样按副本配置取出生点，避免整队回到坐标原点
+	//
+	// 1331 carries no transform, so a repeated entry also resolves the configured spawn instead of putting the team at the origin
+	pos, rot = e.dungeonSpawnPoint(did, pos, rot)
 	_ = sess.SendJSON(1332, pkt.Head.PacketID, map[string]any{
 		"status":               "StatusCode_OK",
 		"team":                 e.buildDungeonSceneTeam(pid, team, pos, rot),

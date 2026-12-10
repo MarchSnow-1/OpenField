@@ -1757,13 +1757,7 @@ func (e *Engine) buildLiveScenePlayer(sess *netx.Session) map[string]any {
 	}
 	if !hasPos || !hasRot {
 		sceneID, _ := sess.Location()
-		fallbackPos, fallbackRot := ResolveDefaultSpawn(sceneID)
-		if e.tables != nil {
-			if born, ok := e.tables.SceneSpawnPoint(sceneID); ok {
-				fallbackPos = ScenePos{X: born.PosX, Y: born.PosY, Z: born.PosZ}
-				fallbackRot = SceneRot{X: born.RotX, Y: born.RotY, Z: born.RotZ}
-			}
-		}
+		fallbackPos, fallbackRot := e.resolveSceneSpawn(sceneID)
 		if !hasPos {
 			pos = fallbackPos
 			hasPos = true
@@ -1821,8 +1815,25 @@ func (e *Engine) buildLiveScenePlayer(sess *netx.Session) map[string]any {
 	return sp
 }
 
+// enterSceneAndBroadcast 在未携带落点时使用场景出生点进入目标频道
+//
+// enterSceneAndBroadcast enters the target channel using the scene spawn when no position is supplied
 func (e *Engine) enterSceneAndBroadcast(sess *netx.Session, sceneID, channelID uint32) {
 	e.enterSceneAndBroadcastAt(sess, sceneID, channelID, ScenePos{}, false, SceneRot{}, false)
+}
+
+// resolveSceneSpawn 优先使用容器场景行的出生点，容器缺失该场景时回退到内置场景表
+// gamedata.SceneSpawnPoint 自身保留主城 9999 兜底，未知场景因此仍与旧行为一致
+//
+// resolveSceneSpawn prefers the container scene row and falls back to the built-in scene table when the container lacks the scene
+// gamedata.SceneSpawnPoint keeps its own main city 9999 fallback, so an unknown scene still behaves as before
+func (e *Engine) resolveSceneSpawn(sceneID uint32) (ScenePos, SceneRot) {
+	if e != nil && e.tables != nil {
+		if born, ok := e.tables.SceneSpawnPoint(sceneID); ok {
+			return ScenePos{X: born.PosX, Y: born.PosY, Z: born.PosZ}, SceneRot{X: born.RotX, Y: born.RotY, Z: born.RotZ}
+		}
+	}
+	return ResolveDefaultSpawn(sceneID)
 }
 
 // enterSceneAndBroadcastAt 在 Join 成功后写入请求携带的传送落点再构造 1016 快照
@@ -1942,7 +1953,7 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 // Both branches write HasPos so a newly joined or idle player never enters culling without coordinates
 func (e *Engine) writeSceneEntryLiveState(sess *netx.Session, sceneID uint32, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool) {
 	if !hasPos {
-		pos, rot = ResolveDefaultSpawn(sceneID)
+		pos, rot = e.resolveSceneSpawn(sceneID)
 		hasPos, hasRot = true, true
 	}
 	e.scenes.UpdateLiveState(sess.ID(), pos, hasPos, rot, hasRot, 0, nil)
