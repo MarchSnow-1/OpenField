@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -581,6 +580,12 @@ func (e *Engine) handleFriendSearch(sess *netx.Session, pkt netx.Packet) {
 // buildOtherPlayerInfo builds another player's card from real profile data, deriving isOnline only from the live session table and lastLoginTime from persisted profile time
 // Writing the current time into lastLoginTime would make an offline friend look recently active, so no fabricated activity time is generated here
 func (e *Engine) buildOtherPlayerInfo(targetPID uint32) map[string]any {
+	// 内置虚拟好友使用固定资料，不读取也不创建玩家档案，避免打开名片时落库出虚假账号
+	//
+	// The built-in virtual friend uses fixed profile data and neither reads nor creates a player profile, so opening its card never persists a fake account
+	if isVirtualFriendPID(targetPID) {
+		return e.virtualFriendBrief()
+	}
 	prof := e.loadOrCreateProfile(targetPID, fmt.Sprintf("Player_%d", targetPID))
 	_, online := e.getOnlineSession(targetPID)
 	charID := DefaultStarterCharID
@@ -621,6 +626,7 @@ func (e *Engine) handleFriendList(sess *netx.Session, pkt netx.Packet) {
 	// The apply list merges incoming and outgoing requests, with outgoing ones tracked in SentApplies
 	// Clients use the canonical FriendListType_APPLY enum for all requests and APPLY_MY for outgoing ones only
 	var source map[uint32]bool
+	injectVirtual := false
 	switch listType {
 	case "FriendListType_APPLY":
 		source = make(map[uint32]bool, len(st.Applies)+len(st.SentApplies))
@@ -636,13 +642,13 @@ func (e *Engine) handleFriendList(sess *netx.Session, pkt netx.Packet) {
 		source = st.Blocked
 	default:
 		source = st.Friends
+		// 内置虚拟好友在默认好友列表中排在最前，且不写入 social_ext，避免把虚拟编号持久化成真实好友关系
+		//
+		// The built-in virtual friend is listed first in the default friend list without touching social_ext, so the virtual ID never becomes a persisted friendship
+		injectVirtual = true
 	}
 
-	ids := make([]uint32, 0, len(source))
-	for fid := range source {
-		ids = append(ids, fid)
-	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	ids := friendListIDs(source, injectVirtual)
 
 	// FriendBriefInfo 的主体字段名为 info，亲密度字段名为 friend_intimacy
 	// 写错的名称会被 EncodeJSON 的 DiscardUnknown 静默丢弃，导致好友列表空白
@@ -666,6 +672,22 @@ func (e *Engine) handleOtherPlayerInfo(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	targetPID := readUint32Field(req, "playerId")
+
+	// 虚拟好友的名片固定为好友状态，亲密度为 0，读取时既不查好友存档也不创建玩家档案
+	//
+	// The virtual friend's card is always in the friend state with zero intimacy, and this read path neither loads friend archives nor creates a player profile
+	if isVirtualFriendPID(targetPID) {
+		_ = sess.SendJSON(1966, pkt.Head.PacketID, map[string]any{
+			"status":            "StatusCode_OK",
+			"otherInfo":         e.virtualFriendBrief(),
+			"friendStatus":      uint32(2),
+			"alias":             "",
+			"friend_tag":        uint32(0),
+			"friend_background": uint32(0),
+			"friend_intimacy":   uint32(0),
+		})
+		return
+	}
 
 	mySt := e.loadSocialExt(pid)
 	targetSt := e.loadSocialExt(targetPID)

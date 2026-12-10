@@ -103,6 +103,8 @@ type Engine struct {
 	tokens         *dispatch.TokenStore
 	store          store.Store
 	permissions    PermissionChecker
+	chatConsole    ChatConsoleExecutor
+	lang           i18n.Language
 	tables         *gamedata.Tables
 	scenes         *SceneManager
 	playerLocks    *PlayerLockTable
@@ -165,11 +167,16 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 	if cfg != nil {
 		photoDir = cfg.Dispatch.PhotoDir
 	}
+	lang := i18n.LangEnUS
+	if cfg != nil {
+		lang = i18n.ResolveLanguage(cfg.Console.Language)
+	}
 	e := &Engine{
 		cfg:            cfg,
 		reg:            reg,
 		tokens:         tokens,
 		store:          st,
+		lang:           lang,
 		tables:         gamedata.Empty(),
 		scenes:         NewSceneManager(),
 		playerLocks:    NewPlayerLockTable(),
@@ -193,10 +200,6 @@ func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.Toke
 		sceneCullR:     cullRadius,
 		sceneCullMax:   cullMaxPeers,
 		shopNow:        time.Now,
-	}
-	lang := i18n.LangEnUS
-	if cfg != nil {
-		lang = i18n.ResolveLanguage(cfg.Console.Language)
 	}
 	if cullEnabled {
 		log.Printf("%s", sceneSyncMessage(lang, "scene_sync_cull_enabled", targetTPS, int(cullRadius/100), cullMaxPeers))
@@ -2519,6 +2522,13 @@ func (e *Engine) handleSendChatMsg(sess *netx.Session, pkt netx.Packet) {
 			pk := privateChatKey(pid, targetPID)
 			e.privChatHist[pk] = appendChatHistory(e.privChatHist[pk], msgData)
 			e.chatMu.Unlock()
+			// 发往内置虚拟好友的私聊不投递给真实会话，而是转交聊天控制台执行并以其名义回发结果
+			//
+			// A private message to the built-in virtual friend is not delivered to a real session, but handed to the chat console whose replies come back under that name
+			if isVirtualFriendPID(targetPID) {
+				e.handleChatConsoleCommand(sess, pid, text)
+				return
+			}
 			if targetPID != pid {
 				if targetSess, ok := e.getOnlineSession(targetPID); ok && targetSess != nil {
 					_ = targetSess.SendJSON(1936, 0, chatNotice)
