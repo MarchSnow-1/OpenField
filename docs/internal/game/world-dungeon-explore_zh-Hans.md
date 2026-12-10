@@ -133,7 +133,7 @@
 | 1841 | FriendIntervalInitReq | 客户端→服务端 | `handleFriendIntervalInit`（engine.go:716） | 无请求字段 |
 | 1843 | SelfIntervalInitReq | 客户端→服务端 | `handleSelfIntervalInit`（engine.go:718） | 无请求字段 |
 | 1333 | DungeonViewReq | 客户端→服务端 | `handleDungeonView`（engine.go:488） | `dungeon_id`:uint32 |
-| 1335 | DungeonEnterReq | 客户端→服务端 | `handleDungeonEnter`（engine.go:490） | `dungeon_id`:uint32、`char1/2/3`:uint32、`Pos`/`Rot`:定点坐标与朝向 |
+| 1335 | DungeonEnterReq | 客户端→服务端 | `handleDungeonEnter`（world_dungeon.go:2576） | `dungeon_id`:uint32、`char1/2/3`:uint32、`Pos`/`Rot`:玩家当前开放世界坐标，仅在容器缺失该副本时作为回退 |
 | 1337 | DungeonExitReq | 客户端→服务端 | `handleDungeonExit`（engine.go:492） | `isForceExit`:bool |
 | 1339 | DungeonFinishReq | 客户端→服务端 | `handleDungeonFinish`（engine.go:494） | 无请求字段 |
 | 1341 | CollectCoinReq | 客户端→服务端 | `handleCollectCoin`（engine.go:496） | `coinIndex`:uint32 |
@@ -166,7 +166,7 @@
 | 1842 | FriendIntervalInitRsp | 服务端→客户端 | `handleFriendIntervalInit`（world_dungeon.go:2246） | `status`、`friendInfos`、`joinInfos` |
 | 1844 | SelfIntervalInitRsp | 服务端→客户端 | `handleSelfIntervalInit`（world_dungeon.go:2290） | `status`、`intervalId`、`endTime`、`isStart`、`interval` |
 | 1334 | DungeonViewRsp | 服务端→客户端 | `handleDungeonView`（world_dungeon.go:2397） | `status`、`dungeon_data` |
-| 1336 | DungeonEnterRsp | 服务端→客户端 | `handleDungeonEnter`（world_dungeon.go:2450） | `status`、`team`、`dungeon_data`、`treasureBoxes`、`gatherLimits`、`currentGatherGroupId` |
+| 1336 | DungeonEnterRsp | 服务端→客户端 | `handleDungeonEnter`（world_dungeon.go:2576） | `status`、`team`、`dungeon_data`（`pos`/`rot` 取副本编号对应的容器 `Born[0]`，见 `world_dungeon.go:2542-2550`）、`treasureBoxes`、`gatherLimits`、`currentGatherGroupId` |
 | 1338 | DungeonExitRsp | 服务端→客户端 | `handleDungeonExit`（world_dungeon.go:2472） | `status`、`scene_id` |
 | 1340 | DungeonFinishRsp | 服务端→客户端 | `handleDungeonFinish`（world_dungeon.go:2510） | `status`、`scene_id`、`dungeon_data`、`rewards` |
 | 1354 | DungeonSweepRsp | 服务端→客户端 | `handleDungeonSweep`（world_dungeon.go:2548） | `status`、`rewards` |
@@ -189,7 +189,7 @@
 | 1325 | FlagBattleStateUpdateReq | 客户端→服务端 | `handleFlagBattleStateUpdate`（engine.go:480） | `battle_id`:uint32、`battle_state`:enum、`mission_type`:enum |
 | 1327 | BattleEncounterStateUpdateReq | 客户端→服务端 | `handleBattleEncounterStateUpdate`（engine.go:482） | `encounter_id`:uint32、`battleState`:enum |
 | 1329 | BattleEncounterInfoReq | 客户端→服务端 | `handleBattleEncounterInfo`（engine.go:484） | `encounter_ids`:uint32[] |
-| 1331 | DungeonRepeatEnterReq | 客户端→服务端 | `handleDungeonRepeatEnter`（engine.go:486） | `char1/2/3`:uint32、`dungeon_id`:uint32、`Pos`/`Rot`:定点坐标与朝向 |
+| 1331 | DungeonRepeatEnterReq | 客户端→服务端 | `handleDungeonRepeatEnter`（combat_world_ext.go:906） | `char1/2/3`:uint32、`dungeon_id`:uint32；客户端不填 `Pos`/`Rot`，出生点同样按副本编号取容器 `Born[0]` |
 | 1343 | DungeonTaskFinishRewardReq | 客户端→服务端 | `handleDungeonTaskFinishReward`（engine.go:498） | `dungeon_id`:uint32 |
 | 1345 | DungeonStarRewardReq | 客户端→服务端 | `handleDungeonStarReward`（engine.go:500） | `dungeon_id`:uint32 |
 | 1347 | DungeonOperateReq | 客户端→服务端 | `handleDungeonOperate`（engine.go:502） | `operateType`:enum（START/END）、`bonusType`:enum |
@@ -311,7 +311,7 @@
 
 ### 5.1 副本进入、计时与结算
 
-`1335 DungeonEnterReq` 读取 `char1/2/3`、定点落点与朝向，在 `invMu` 内写 `ActiveDungeonID`、`ReturnSceneID`、`ReturnChannelID` 并把 `DungeonEnterCounts[did]` 加一（`internal/game/world_dungeon.go:2403-2434`）；随后按 `Dungeon.Dungeon.SceneID` 生成 `gatherLimits` 并回 1336（`internal/game/world_dungeon.go:2436-2457`）。`1339` 与 `1353` 分别用 `dungeon-finish:<did>:<enterTimes>` 与 `dungeon-sweep:<activeID>:<enterTimes>` 登记一次性账本，结算后清空 `ActiveDungeonID` 并回到存档中的场景与频道（`internal/game/world_dungeon.go:2483-2552`）。`1347` 的 START/END 只影响 1348 的 `consumeTime`/`star`，不直接触发发奖（`internal/game/combat_world_ext.go:742-780`）
+`1335 DungeonEnterReq` 读取 `char1/2/3` 与定点落点，落点先交给 `dungeonSpawnPoint` 按副本编号取容器 `Born[0]`（`internal/game/world_dungeon.go:2542-2550`、`internal/game/world_dungeon.go:2590-2594`），再在 `invMu` 内写 `ActiveDungeonID`、`ReturnSceneID`、`ReturnChannelID` 并把 `DungeonEnterCounts[did]` 加一（`internal/game/world_dungeon.go:2603-2611`）；随后按 `Dungeon.Dungeon.SceneID` 生成 `gatherLimits` 并回 1336（`internal/game/world_dungeon.go:2613-2635`）。`1331` 重复进入不携带落点，同样按副本配置取出生点（`internal/game/combat_world_ext.go:906-937`）。`1339` 与 `1353` 分别用 `dungeon-finish:<did>:<enterTimes>` 与 `dungeon-sweep:<activeID>:<enterTimes>` 登记一次性账本，结算后清空 `ActiveDungeonID` 并回到存档中的场景与频道（`internal/game/world_dungeon.go:2660-2729`）。`1347` 的 START/END 只影响 1348 的 `consumeTime`/`star`，不直接触发发奖（`internal/game/combat_world_ext.go:742-780`）
 
 ```mermaid
 graph TD
@@ -459,5 +459,13 @@ graph TD
 | `TestR2TreasureDigRejectsForgedIDAndReplay` | 4521 拒绝伪造考古编号与重复挖掘（`internal/game/r2_world_test.go:650`） | `go test ./internal/game -run TestR2TreasureDigRejectsForgedIDAndReplay -count=1` |
 | `TestR2BossRushUint64DamageAndCharacterOverwrite` | 2709 按字符串读 `total_damage_hp`，2705 覆盖历史角色列表（`internal/game/r2_world_test.go:707`） | `go test ./internal/game -run TestR2BossRushUint64DamageAndCharacterOverwrite -count=1` |
 | `TestR2FieldNamesSurviveStrictDescriptorRoundTrip` | 三块相关回包字段在严格解码下无丢弃（`internal/game/r2_world_test.go:797`） | `go test ./internal/game -run TestR2FieldNamesSurviveStrictDescriptorRoundTrip -count=1` |
+
+### 7.5 `dungeon_spawn_test.go`（169 行）
+
+| 测试函数 | 验证内容 | 命令 |
+| --- | --- | --- |
+| `TestDungeonEnterUsesConfiguredBornPoint` | 1336 的 `team` 与 `dungeon_data` 对深渊 `99030001` 与元素模拟 `220101` 使用容器 `Born[0]`，忽略请求携带的主城坐标（`internal/game/dungeon_spawn_test.go:101`） | `go test ./internal/game -run TestDungeonEnterUsesConfiguredBornPoint -count=1` |
+| `TestDungeonRepeatEnterUsesConfiguredBornPoint` | 无落点的 1331 重复进入按副本编号取 `Born[0]`，不再回到坐标原点（`internal/game/dungeon_spawn_test.go:134`） | `go test ./internal/game -run TestDungeonRepeatEnterUsesConfiguredBornPoint -count=1` |
+| `TestDungeonSpawnPointWithoutContainerKeepsRequest` | 容器没有该副本时沿用请求落点，保持无容器部署的旧行为（`internal/game/dungeon_spawn_test.go:161`） | `go test ./internal/game -run TestDungeonSpawnPointWithoutContainerKeepsRequest -count=1` |
 
 整体回归命令：`go test ./internal/game -count=1`

@@ -133,7 +133,7 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 | 1841 | FriendIntervalInitReq | Client → Server | `handleFriendIntervalInit` (engine.go:716) | No request fields |
 | 1843 | SelfIntervalInitReq | Client → Server | `handleSelfIntervalInit` (engine.go:718) | No request fields |
 | 1333 | DungeonViewReq | Client → Server | `handleDungeonView` (engine.go:488) | `dungeon_id`:uint32 |
-| 1335 | DungeonEnterReq | Client → Server | `handleDungeonEnter` (engine.go:490) | `dungeon_id`:uint32, `char1/2/3`:uint32, `Pos`/`Rot`:fixed-point coordinates and orientation |
+| 1335 | DungeonEnterReq | Client → Server | `handleDungeonEnter` (world_dungeon.go:2576) | `dungeon_id`:uint32, `char1/2/3`:uint32, `Pos`/`Rot`:the player's current open-field coordinates, used only as a fallback when the container lacks the dungeon |
 | 1337 | DungeonExitReq | Client → Server | `handleDungeonExit` (engine.go:492) | `isForceExit`:bool |
 | 1339 | DungeonFinishReq | Client → Server | `handleDungeonFinish` (engine.go:494) | No request fields |
 | 1341 | CollectCoinReq | Client → Server | `handleCollectCoin` (engine.go:496) | `coinIndex`:uint32 |
@@ -166,7 +166,7 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 | 1842 | FriendIntervalInitRsp | Server → Client | `handleFriendIntervalInit` (world_dungeon.go:2246) | `status`, `friendInfos`, `joinInfos` |
 | 1844 | SelfIntervalInitRsp | Server → Client | `handleSelfIntervalInit` (world_dungeon.go:2290) | `status`, `intervalId`, `endTime`, `isStart`, `interval` |
 | 1334 | DungeonViewRsp | Server → Client | `handleDungeonView` (world_dungeon.go:2397) | `status`, `dungeon_data` |
-| 1336 | DungeonEnterRsp | Server → Client | `handleDungeonEnter` (world_dungeon.go:2450) | `status`, `team`, `dungeon_data`, `treasureBoxes`, `gatherLimits`, `currentGatherGroupId` |
+| 1336 | DungeonEnterRsp | Server → Client | `handleDungeonEnter` (world_dungeon.go:2576) | `status`, `team`, `dungeon_data` (`pos`/`rot` use the container `Born[0]` of the dungeon ID, see `world_dungeon.go:2542-2550`), `treasureBoxes`, `gatherLimits`, `currentGatherGroupId` |
 | 1338 | DungeonExitRsp | Server → Client | `handleDungeonExit` (world_dungeon.go:2472) | `status`, `scene_id` |
 | 1340 | DungeonFinishRsp | Server → Client | `handleDungeonFinish` (world_dungeon.go:2510) | `status`, `scene_id`, `dungeon_data`, `rewards` |
 | 1354 | DungeonSweepRsp | Server → Client | `handleDungeonSweep` (world_dungeon.go:2548) | `status`, `rewards` |
@@ -189,7 +189,7 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 | 1325 | FlagBattleStateUpdateReq | Client → Server | `handleFlagBattleStateUpdate` (engine.go:480) | `battle_id`:uint32, `battle_state`:enum, `mission_type`:enum |
 | 1327 | BattleEncounterStateUpdateReq | Client → Server | `handleBattleEncounterStateUpdate` (engine.go:482) | `encounter_id`:uint32, `battleState`:enum |
 | 1329 | BattleEncounterInfoReq | Client → Server | `handleBattleEncounterInfo` (engine.go:484) | `encounter_ids`:uint32[] |
-| 1331 | DungeonRepeatEnterReq | Client → Server | `handleDungeonRepeatEnter` (engine.go:486) | `char1/2/3`:uint32, `dungeon_id`:uint32, `Pos`/`Rot`:fixed-point coordinates and orientation |
+| 1331 | DungeonRepeatEnterReq | Client → Server | `handleDungeonRepeatEnter` (combat_world_ext.go:906) | `char1/2/3`:uint32, `dungeon_id`:uint32; the client sends no `Pos`/`Rot`, and the spawn likewise comes from the container `Born[0]` of the dungeon ID |
 | 1343 | DungeonTaskFinishRewardReq | Client → Server | `handleDungeonTaskFinishReward` (engine.go:498) | `dungeon_id`:uint32 |
 | 1345 | DungeonStarRewardReq | Client → Server | `handleDungeonStarReward` (engine.go:500) | `dungeon_id`:uint32 |
 | 1347 | DungeonOperateReq | Client → Server | `handleDungeonOperate` (engine.go:502) | `operateType`:enum (START/END), `bonusType`:enum |
@@ -311,7 +311,7 @@ Request routing for the three modules is handled uniformly by `Engine.OnPacket` 
 
 ### 5.1 Dungeon Entry, Timing, and Settlement
 
-`1335 DungeonEnterReq` reads `char1/2/3`, the fixed-point landing position, and orientation; under `invMu` it writes `ActiveDungeonID`, `ReturnSceneID`, and `ReturnChannelID` and increments `DungeonEnterCounts[did]` (`internal/game/world_dungeon.go:2403-2434`); then it generates `gatherLimits` from `Dungeon.Dungeon.SceneID` and responds with 1336 (`internal/game/world_dungeon.go:2436-2457`). `1339` and `1353` register one-time ledger entries with `dungeon-finish:<did>:<enterTimes>` and `dungeon-sweep:<activeID>:<enterTimes>` respectively; after settlement, `ActiveDungeonID` is cleared and the saved scene and channel are restored (`internal/game/world_dungeon.go:2483-2552`). The START/END of `1347` only affect `consumeTime`/`star` in 1348 and do not directly trigger reward granting (`internal/game/combat_world_ext.go:742-780`)
+`1335 DungeonEnterReq` reads `char1/2/3` and the fixed-point transform, and `dungeonSpawnPoint` first resolves the container `Born[0]` by dungeon ID (`internal/game/world_dungeon.go:2542-2550`, `internal/game/world_dungeon.go:2590-2594`); under `invMu` it then writes `ActiveDungeonID`, `ReturnSceneID`, and `ReturnChannelID` and increments `DungeonEnterCounts[did]` (`internal/game/world_dungeon.go:2603-2611`), after which it generates `gatherLimits` from `Dungeon.Dungeon.SceneID` and responds with 1336 (`internal/game/world_dungeon.go:2613-2635`). A repeated `1331` carries no transform and resolves the same configured spawn (`internal/game/combat_world_ext.go:906-937`). `1339` and `1353` register one-time ledger entries with `dungeon-finish:<did>:<enterTimes>` and `dungeon-sweep:<activeID>:<enterTimes>` respectively; after settlement, `ActiveDungeonID` is cleared and the saved scene and channel are restored (`internal/game/world_dungeon.go:2660-2729`). The START/END of `1347` only affect `consumeTime`/`star` in 1348 and do not directly trigger reward granting (`internal/game/combat_world_ext.go:742-780`)
 
 ```mermaid
 graph TD
@@ -459,5 +459,13 @@ All four test files use `package game`, built-in static tables, and in-memory `n
 | `TestR2TreasureDigRejectsForgedIDAndReplay` | 4521 rejects forged archaeology IDs and repeated digs (`internal/game/r2_world_test.go:650`) | `go test ./internal/game -run TestR2TreasureDigRejectsForgedIDAndReplay -count=1` |
 | `TestR2BossRushUint64DamageAndCharacterOverwrite` | 2709 reads `total_damage_hp` as a string; 2705 overwrites the historical character list (`internal/game/r2_world_test.go:707`) | `go test ./internal/game -run TestR2BossRushUint64DamageAndCharacterOverwrite -count=1` |
 | `TestR2FieldNamesSurviveStrictDescriptorRoundTrip` | Response fields related to the three modules are not dropped under strict decoding (`internal/game/r2_world_test.go:797`) | `go test ./internal/game -run TestR2FieldNamesSurviveStrictDescriptorRoundTrip -count=1` |
+
+### 7.5 `dungeon_spawn_test.go` (169 lines)
+
+| Test Function | Verification | Command |
+| --- | --- | --- |
+| `TestDungeonEnterUsesConfiguredBornPoint` | The `team` and `dungeon_data` of 1336 use the container `Born[0]` for Abyss `99030001` and element simulation `220101`, ignoring the hub coordinates carried by the request (`internal/game/dungeon_spawn_test.go:101`) | `go test ./internal/game -run TestDungeonEnterUsesConfiguredBornPoint -count=1` |
+| `TestDungeonRepeatEnterUsesConfiguredBornPoint` | A repeated 1331 entry without a transform resolves `Born[0]` by dungeon ID instead of returning to the origin (`internal/game/dungeon_spawn_test.go:134`) | `go test ./internal/game -run TestDungeonRepeatEnterUsesConfiguredBornPoint -count=1` |
+| `TestDungeonSpawnPointWithoutContainerKeepsRequest` | When the container lacks the dungeon, the requested transform is kept, preserving the previous behavior of container-less deployments (`internal/game/dungeon_spawn_test.go:161`) | `go test ./internal/game -run TestDungeonSpawnPointWithoutContainerKeepsRequest -count=1` |
 
 Overall regression command: `go test ./internal/game -count=1`

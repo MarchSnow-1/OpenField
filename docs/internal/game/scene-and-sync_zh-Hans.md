@@ -26,7 +26,7 @@
 | 不驱动同步节拍，不直接发出批量 1206 | 全局 ticker 在 `runSceneSyncLoop`（`engine.go:243-314`），批量组包在 `buildSceneSyncNoticeBatch`（`engine.go:2188`），发送在 `engine.go:344` 与 `engine.go:1805` |
 | 不负责 TCP 帧、压缩与 `flag` 位掩码 | 由 `internal/netx/session.go` 完成（`session.go:157-227`、`session.go:397-418`） |
 | 不负责玩家主档持久化 | `SceneManager` 的五张 map 在 `NewSceneManager` 中初始化（`scene.go:117-125`）；场景与频道写盘在 `handleChangeSceneChannel`（`engine.go:1900-1906`） |
-| 不加载运行时静态游戏表 | 出生点是 `ResolveDefaultSpawn` 内置常量（`scene.go:616-641`），`scene.go` 中无表加载代码 |
+| 不加载运行时静态游戏表 | `SceneManager` 不读表；场景出生点由 `Engine.resolveSceneSpawn` 优先查容器行（`engine.go:1830-1837`），再回退 `ResolveDefaultSpawn` 内置常量（`scene.go:616-641`） |
 
 ### 1.3 与相邻模块的边界
 
@@ -129,7 +129,7 @@
 | `SetMultiActionGroup` / `DissolveMultiActionGroup` | `scene.go:496` / `scene.go:517` | 记录与解散多人动作参与组 |
 | `GetLiveState` / `PeerSnapshots` / `Peers` / `ActiveChannels` | `scene.go:540` / `scene.go:553` / `scene.go:592` / `scene.go:583` | 读取缓存、快照、会话列表与活跃频道数 |
 | `planSceneSyncCull` | `scene.go:611` | 每频道构建一次网格，为一批收件人返回半径内按距离升序截断的 `topN` 列表 |
-| `ResolveDefaultSpawn` | `scene.go:616` | 按场景编号返回内置出生点 |
+| `ResolveDefaultSpawn` | `scene.go:616` | 按场景编号返回内置出生点，容器缺失或未命中时由 `Engine.resolveSceneSpawn` 调用（`engine.go:1830-1837`） |
 | `BroadcastSceneAction` | `scene.go:648` | 向 peers 广播 1208 |
 | `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:688` / `scene.go:754` | 构造 1016 / 1208 玩家快照与 1006 初始角色；`BuildScenePlayerAt` 显式接收武器配置 ID 与星级，避免底层回退覆盖调用方解析结果 |
 
@@ -139,7 +139,7 @@
 
 | 表名 | 主键 | 用途 | 缺失时行为 |
 | --- | --- | --- | --- |
-| `ScenesConfigAsset.json`（`ResolveDefaultSpawn` 内置副本） | `sceneID` | 按场景返回 `Born[0]×100` 定点出生坐标与朝向，供 1016 与 `gamedata.SceneSpawnPoint` 共用（`scene.go:611-616`） | 未知 `sceneID` 走 `default` 分支，返回场景 9999 的 `ScenePos{X:2415, Y:-1, Z:960}` / `SceneRot{Y:4436}`（`scene.go:638-639`） |
+| `ScenesConfigAsset.json`（容器场景行与 `ResolveDefaultSpawn` 内置副本） | `sceneID` | 按场景返回 `Born[0]×100` 定点出生坐标与朝向；`Engine.resolveSceneSpawn` 先查容器再回退内置表（`engine.go:1830-1837`、`scene.go:616-641`） | 容器与内置表都未命中时走 `default` 分支，返回场景 9999 的 `ScenePos{X:2415, Y:-1, Z:960}` / `SceneRot{Y:4436}`（`scene.go:638-639`） |
 
 `scene.go` 不调用 `protocoldata.LoadFrom`，也不直接读取 OFPD 容器（`scene.go:8-16` 的导入列表）
 

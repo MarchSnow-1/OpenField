@@ -16,7 +16,7 @@ All line numbers refer to the corresponding files relative to the repository roo
 | Activity type filtering and open time | `activity.go:628-684`, `activity.go:691-699` | `ActiveActivitiesOfTypes` filters and sorts by `NewActivityType`, `activityWindowContains` judges using a forced open window, and `ActivityTimeMillis` parses table times using a fixed UTC+8 |
 | Life profession recipes, levels, and spell indexes | `life.go:165-184`, `life.go:186-315` | Six `LifeType` categories each have three tables, written into the three-tier maps `LifeRecipes`, `LifeLevels`, and `LifeSpells` |
 | Laplace Tree reward table and index | `laplace_tree.go:45-250`, `laplace_tree.go:257-278` | Flat reward rows `laplaceTreeRewardRows` in the source; a `Tables.LaplaceTreeNodes` composite-key index is built at runtime |
-| Scene and minigame spawn points | `scenes.go:45-104`, `scenes.go:184-195` | Builds `SceneConfigs` and `MiniGames` from built-in protocol data scene row sets; `SceneSpawnPoint` provides spawn points and a main-city fallback |
+| Scene and minigame spawn points | `scenes.go:45-104`, `scenes.go:189-209` | Builds `SceneConfigs` and `MiniGames` from built-in protocol data scene row sets; `BornPoint` resolves an exact spawn by ID, and `SceneSpawnPoint` adds the main-city fallback |
 
 ### 1.2 Out of scope
 
@@ -136,7 +136,7 @@ This module has no protocol entry point; none of the four files appears in the `
 | 1397 | `FishingReq` | Client→server | `HandleFishing` (`engine.go:529`) | reads `LifeRecipes[LifeTypeFishing]` (`life_skill.go:454`) |
 | 1633 | `AbilityBadgePageBoxActiveReq` | Client→server | `handleAbilityBadgePageBoxActive` (`engine.go:611`) | `page`, `boxId`, forming `LaplaceTreeNode` (`profile_ability.go:482-483`, `profile_ability.go:530`) |
 | 1634 | `AbilityBadgePageBoxActiveRsp` | Server→client | `handleAbilityBadgePageBoxActive` | `status`, `page`, `boxId`, `items` (`profile_ability.go:538-543`) |
-| 1016 | `SceneDataNotice` | Server→client | `buildLiveScenePlayer` (`engine.go:1535`) | spawn point taken from `SceneSpawnPoint`'s `PosX/Y/Z` and `RotX/Y/Z` (`engine.go:1559-1562`) |
+| 1016 | `SceneDataNotice` | Server→client | `buildLiveScenePlayer` (`engine.go:1738`) | spawn point resolved through `resolveSceneSpawn` from `SceneSpawnPoint`'s `PosX/Y/Z` and `RotX/Y/Z` (`engine.go:1830-1837`) |
 
 ## 4. Configuration table dependencies
 
@@ -251,7 +251,7 @@ When a node has no reward row, `LaplaceTreeNodes` yields an empty slice; the loo
 
 ### 5.4 Scene spawn point fallback
 
-`SceneSpawnPoint` first checks `SceneConfigs[sceneID].Borns[0]`; on a miss it checks `SceneConfigs[9999].Borns[0]`; if neither exists it returns a zero value and `false` (`scenes.go:184-195`); `buildLiveScenePlayer` uses it to fill in missing position and orientation (`engine.go:1555-1563`)
+`BornPoint` resolves the exact `SceneConfigs[id].Borns[0]` and returns a zero value and `false` on a miss (`scenes.go:189-193`); `SceneSpawnPoint` adds the `SceneConfigs[9999].Borns[0]` fallback after an exact miss (`scenes.go:204-209`); `resolveSceneSpawn` makes scene entry and the 1016 snapshot prefer the container row (`engine.go:1830-1837`), while dungeon 1336/1332 responses use the same row through `dungeonSpawnPoint` by dungeon ID (`world_dungeon.go:2542-2550`)
 
 ## 6. Concurrency, lock order, and invariants
 
@@ -288,10 +288,12 @@ Test files: `internal/gamedata/gamedata_test.go` (package `gamedata`), `internal
 | `TestLaplaceTreeNodesWithoutRewards` | No rewards for `page2/box2`, `page4/box38`, `page4/box39`, and `page4/box40` | `go test ./internal/gamedata -run TestLaplaceTreeNodesWithoutRewards -count=1` |
 | `TestLaplaceTreeNodeWithoutRewardGrantsNothing` | Activating a node without rewards via 1633 deducts only the cost, and the response `items` is empty | `go test ./internal/game -run TestLaplaceTreeNodeWithoutRewardGrantsNothing -count=1` |
 | `TestSceneSpawnPointFallback` | An exact scene spawn point hits; an unknown scene falls back to main city `9999`; if neither exists, a zero value and `false` are returned | `go test ./internal/gamedata -run TestSceneSpawnPointFallback -count=1` |
+| `TestBornPointExactLookup` | An exact dungeon born point hits; an unknown ID does not fall back to the main city, while `SceneSpawnPoint` keeps the main-city fallback | `go test ./internal/gamedata -run TestBornPointExactLookup -count=1` |
+| `TestBundledDungeonBornPoints` | With an external container, Abyss `99030001` and element simulation `220101` return their real born coordinates | `go test ./internal/gamedata -run TestBundledDungeonBornPoints -count=1` |
 | `TestBundledSceneSpawnAndNewTables` | With an external container, the main city `9999` spawn point is loaded | `go test ./internal/gamedata -run TestBundledSceneSpawnAndNewTables -count=1` |
 | `TestLoadSheetConcurrentFirstAccessDecodesOnce` | Concurrent first access to the same subsheet decodes only once | `go test ./internal/gamedata -run TestLoadSheetConcurrentFirstAccessDecodesOnce -count=1` |
 
-14 top-level test functions in total
+16 top-level test functions in total
 
 ### 7.2 Supplementary commands
 

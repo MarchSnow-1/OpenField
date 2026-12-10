@@ -140,7 +140,7 @@
 | `AbyssStages` | `map[uint32]AbyssStageDef` | `Abyss.AbyssStage` | 深渊关卡与四个编队副本 ID（`gamedata.go:1404-1417`） |
 | `FishInfos` | `map[uint32]FishInfoDef` | `Fishing.FishingInfo` | 鱼类尺寸与图鉴配置（`gamedata.go:1425-1445`） |
 | `Weathers` | `[]uint32` | `Weather.Weather` | 天气 ID 升序列表（`gamedata.go:1347-1358`） |
-| `SceneConfigs` | `map[uint32]*SceneConfigEntry` | `protocoldata.SceneRows` | 场景出生点配置（`scenes.go:70-94`） |
+| `SceneConfigs` | `map[uint32]*SceneConfigEntry` | `protocoldata.SceneRows` | 场景与副本出生点配置（`scenes.go:70-94`），`BornPoint` 按编号精确取 `Borns[0]`（`scenes.go:189-193`） |
 | `MiniGames` | `map[uint32]*MiniGameConfigEntry` | `protocoldata.MiniGameRows` | 小游戏与所属场景（`scenes.go:95-103`） |
 
 活动与生活职业索引
@@ -567,6 +567,8 @@ sequenceDiagram
 | `TestLoadSheetConcurrentFirstAccessDecodesOnce` | 16 个协程同时首访未缓存子表，全部读到一行且无错误 | `go test ./internal/gamedata -run TestLoadSheetConcurrentFirstAccessDecodesOnce -count=1` |
 | `TestBundledProtocolDataTables` | 外部容器预热无告警，道具、角色、卡池、商店、场景索引非空且道具标签正确 | `go test ./internal/gamedata -run TestBundledProtocolDataTables -count=1` |
 | `TestSceneSpawnPointFallback` | 指定场景返回自身出生点，未知场景回退主城 `9999`，空表无出生点 | `go test ./internal/gamedata -run TestSceneSpawnPointFallback -count=1` |
+| `TestBornPointExactLookup` | 精确命中副本出生点，未知编号不回退主城，`SceneSpawnPoint` 仍保留主城兜底 | `go test ./internal/gamedata -run TestBornPointExactLookup -count=1` |
+| `TestBundledDungeonBornPoints` | 外部容器下深渊与元素模拟副本返回真实出生坐标，未知编号不返回主城坐标 | `go test ./internal/gamedata -run TestBundledDungeonBornPoints -count=1` |
 | `TestEmptySafeDegradation` | 空表下各查询返回零值或 `false`，映射表已初始化且告警为 0 | `go test ./internal/gamedata -run TestEmptySafeDegradation -count=1` |
 | `TestBundledSceneSpawnAndNewTables` | 主城出生点坐标、全局配置 `Player_Level_Max=50`、战令、组队模式、天气索引非空 | `go test ./internal/gamedata -run TestBundledSceneSpawnAndNewTables -count=1` |
 | `TestBundledStaticPlayTables` | 副本、深渊赛季、深渊关卡与鱼类索引的具体字段值 | `go test ./internal/gamedata -run TestBundledStaticPlayTables -count=1` |

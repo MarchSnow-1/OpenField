@@ -140,7 +140,7 @@ Global, gameplay, and dungeon indexes
 | `AbyssStages` | `map[uint32]AbyssStageDef` | `Abyss.AbyssStage` | Abyss stages and the four formation dungeon IDs (`gamedata.go:1404-1417`) |
 | `FishInfos` | `map[uint32]FishInfoDef` | `Fishing.FishingInfo` | Fish size and catalog configuration (`gamedata.go:1425-1445`) |
 | `Weathers` | `[]uint32` | `Weather.Weather` | Ascending list of weather IDs (`gamedata.go:1347-1358`) |
-| `SceneConfigs` | `map[uint32]*SceneConfigEntry` | `protocoldata.SceneRows` | Scene spawn point configuration (`scenes.go:70-94`) |
+| `SceneConfigs` | `map[uint32]*SceneConfigEntry` | `protocoldata.SceneRows` | Scene and dungeon spawn point configuration (`scenes.go:70-94`); `BornPoint` resolves an exact `Borns[0]` by ID (`scenes.go:189-193`) |
 | `MiniGames` | `map[uint32]*MiniGameConfigEntry` | `protocoldata.MiniGameRows` | Mini-games and their owning scenes (`scenes.go:95-103`) |
 
 Activity and life-profession indexes
@@ -567,6 +567,8 @@ The test files are `internal/gamedata/gamedata_test.go`, `internal/gamedata/lapl
 | `TestLoadSheetConcurrentFirstAccessDecodesOnce` | 16 goroutines concurrently access an uncached sub-table for the first time; all read one row with no errors | `go test ./internal/gamedata -run TestLoadSheetConcurrentFirstAccessDecodesOnce -count=1` |
 | `TestBundledProtocolDataTables` | Preheating the external container produces no warnings; item, character, gacha pool, shop, and scene indexes are non-empty and item tags are correct | `go test ./internal/gamedata -run TestBundledProtocolDataTables -count=1` |
 | `TestSceneSpawnPointFallback` | A specified scene returns its own spawn point, an unknown scene falls back to the main city `9999`, and an empty table has no spawn point | `go test ./internal/gamedata -run TestSceneSpawnPointFallback -count=1` |
+| `TestBornPointExactLookup` | An exact dungeon born point hits; an unknown ID does not fall back to the main city, while `SceneSpawnPoint` keeps the main-city fallback | `go test ./internal/gamedata -run TestBornPointExactLookup -count=1` |
+| `TestBundledDungeonBornPoints` | With an external container, Abyss and element-simulation dungeons return real born coordinates, and an unknown ID returns no main-city coordinates | `go test ./internal/gamedata -run TestBundledDungeonBornPoints -count=1` |
 | `TestEmptySafeDegradation` | With empty tables, queries return zero values or `false`; map tables are initialized and warnings are 0 | `go test ./internal/gamedata -run TestEmptySafeDegradation -count=1` |
 | `TestBundledSceneSpawnAndNewTables` | Main-city spawn coordinates, global config `Player_Level_Max=50`, and Battle Pass, team mode, and weather indexes are non-empty | `go test ./internal/gamedata -run TestBundledSceneSpawnAndNewTables -count=1` |
 | `TestBundledStaticPlayTables` | Specific field values of dungeon, abyss season, abyss stage, and fish indexes | `go test ./internal/gamedata -run TestBundledStaticPlayTables -count=1` |
