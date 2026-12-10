@@ -452,7 +452,7 @@ MemorialMode（纪念服）差异：
 | `MoonStone.StoneAreaData` | 行 `ID`，按 `SceneID` 建 `BadgeAreas` | 登录 1400 追加徽章区解锁道具 `UnlockItemID` | 无追加；不返回错误状态 | `gamedata.go:2006-2029`、`unlock.go:187-202` |
 | `Level.PlayerLevel` | 行 `ID` 最大值 | `maxPlayerLevel()` 上限 | 回退 50 | `engine.go:1198-1203`、`gamedata.go:1786-1792` |
 | `Level.WorldLevel` | 行字段 `Level` 最大值（ID 为 1..6，Level 为 0..5） | `maxWorldLevel()` 上限 | 回退 5 | `engine.go:1205-1210`、`gamedata.go:1793-1801` |
-| `SceneConfigs`（`ScenesConfigAsset.json`） | 场景 ID；取 `Borns[0]` | 1016 玩家出生点 | 先回退 `ResolveDefaultSpawn` 的 11 个内置场景，未知场景再回退主城 9999 `(2415,-1,960)` | `engine.go:1563-1570`、`scenes.go:179-195`、`scene.go:616-640` |
+| `SceneConfigs`（`ScenesConfigAsset.json`） | 场景或副本 ID；取 `Borns[0]` | 1016 玩家出生点与 1336/1332 副本出生点 | `BornPoint` 按编号精确取行，`SceneSpawnPoint` 允许主城回退；均缺失时回退 `ResolveDefaultSpawn` 的 11 个内置场景，未知场景再回退主城 9999 `(2415,-1,960)` | `engine.go:1830-1837`、`world_dungeon.go:2542-2550`、`scenes.go:189-209`、`scene.go:616-640` |
 | `Item.Item`（`ItemTagForID` 判标签） | 道具 `ID` | 过滤 1400 中不能仅凭静态配置渲染的装备类道具 | `e.tables == nil` 时 `itemDetailPushSafe` 返回 false，道具被过滤；不改变状态码 | `engine.go:1420-1425`、`inventory.go:810-825` |
 
 间接依赖（由 `engine.go` 调用的跨文件 helper 读取，不在本文展开）：`Shop*` 表经 `buildShopInitNoticePayload` 影响 1706 的 `playerShop`（`shop.go:107-127`）；活动主表与 `ActivitySign` / `ActivityQuest` / `ActivityRegular` / `ActivityGift` / 战令 / 转盘子表决定 1984/1990/1994/2124/2138/2634 六条通知的内容（`ext_routes.go:76-97`、`ext_routes.go:239-250`）；成就条件表决定 1720 回填范围（`progression.go:1556-1559`）。

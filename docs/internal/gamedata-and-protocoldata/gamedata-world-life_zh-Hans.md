@@ -16,7 +16,7 @@
 | 活动类型筛选与开放时间 | `activity.go:628-684`、`activity.go:691-699` | `ActiveActivitiesOfTypes` 按 `NewActivityType` 筛选并排序，`activityWindowContains` 用强制开放窗口判定，`ActivityTimeMillis` 按固定 UTC+8 解析表内时间 |
 | 生活职业配方、等级与技能索引 | `life.go:165-184`、`life.go:186-315` | 六类 `LifeType` 各三张表，分别写入 `LifeRecipes`、`LifeLevels`、`LifeSpells` 三层 map |
 | 星云树节点奖励表与索引 | `laplace_tree.go:45-250`、`laplace_tree.go:257-278` | 源码内扁平奖励行 `laplaceTreeRewardRows`，运行期构建 `Tables.LaplaceTreeNodes` 复合键索引 |
-| 场景与小游戏出生点 | `scenes.go:45-104`、`scenes.go:184-195` | 由外部协议数据的场景行集构建 `SceneConfigs` 与 `MiniGames`，`SceneSpawnPoint` 提供出生点与主城回退 |
+| 场景与小游戏出生点 | `scenes.go:45-104`、`scenes.go:189-209` | 由外部协议数据的场景行集构建 `SceneConfigs` 与 `MiniGames`，`BornPoint` 按编号精确取出生点，`SceneSpawnPoint` 再提供主城回退 |
 
 ### 1.2 不负责的范围
 
@@ -136,7 +136,7 @@
 | 1397 | `FishingReq` | 客户端→服务端 | `HandleFishing`（`engine.go:529`） | 读取 `LifeRecipes[LifeTypeFishing]`（`life_skill.go:454`） |
 | 1633 | `AbilityBadgePageBoxActiveReq` | 客户端→服务端 | `handleAbilityBadgePageBoxActive`（`engine.go:611`） | `page`、`boxId`，组成 `LaplaceTreeNode`（`profile_ability.go:482-483`、`profile_ability.go:530`） |
 | 1634 | `AbilityBadgePageBoxActiveRsp` | 服务端→客户端 | `handleAbilityBadgePageBoxActive` | `status`、`page`、`boxId`、`items`（`profile_ability.go:538-543`） |
-| 1016 | `SceneDataNotice` | 服务端→客户端 | `buildLiveScenePlayer`（`engine.go:1535`） | 出生点取 `SceneSpawnPoint` 的 `PosX/Y/Z`、`RotX/Y/Z`（`engine.go:1559-1562`） |
+| 1016 | `SceneDataNotice` | 服务端→客户端 | `buildLiveScenePlayer`（`engine.go:1738`） | 出生点经 `resolveSceneSpawn` 取 `SceneSpawnPoint` 的 `PosX/Y/Z`、`RotX/Y/Z`（`engine.go:1830-1837`） |
 
 ## 4. 配置表依赖
 
@@ -251,7 +251,7 @@ sequenceDiagram
 
 ### 5.4 场景出生点回退
 
-`SceneSpawnPoint` 先查 `SceneConfigs[sceneID].Borns[0]`，未命中时查 `SceneConfigs[9999].Borns[0]`，两者都不存在返回零值与 `false`（`scenes.go:184-195`）；`buildLiveScenePlayer` 用它补齐缺失的位置与朝向（`engine.go:1555-1563`）
+`BornPoint` 按编号精确取 `SceneConfigs[id].Borns[0]`，未命中返回零值与 `false`（`scenes.go:189-193`）；`SceneSpawnPoint` 在精确命中后回退 `SceneConfigs[9999].Borns[0]`（`scenes.go:204-209`）；`resolveSceneSpawn` 让场景进场与 1016 快照优先使用容器行（`engine.go:1830-1837`），副本 1336/1332 由 `dungeonSpawnPoint` 按副本编号取同一行（`world_dungeon.go:2542-2550`）
 
 ## 6. 并发、锁顺序与不变量
 
@@ -288,10 +288,12 @@ sequenceDiagram
 | `TestLaplaceTreeNodesWithoutRewards` | `page2/box2`、`page4/box38`、`page4/box39`、`page4/box40` 无奖励 | `go test ./internal/gamedata -run TestLaplaceTreeNodesWithoutRewards -count=1` |
 | `TestLaplaceTreeNodeWithoutRewardGrantsNothing` | 1633 激活无奖励节点只扣成本，回包 `items` 为空 | `go test ./internal/game -run TestLaplaceTreeNodeWithoutRewardGrantsNothing -count=1` |
 | `TestSceneSpawnPointFallback` | 精确场景出生点命中，未知场景回退主城 `9999`，均无则零值与 `false` | `go test ./internal/gamedata -run TestSceneSpawnPointFallback -count=1` |
+| `TestBornPointExactLookup` | 精确命中副本出生点，未知编号不回退主城，`SceneSpawnPoint` 仍保留主城兜底 | `go test ./internal/gamedata -run TestBornPointExactLookup -count=1` |
+| `TestBundledDungeonBornPoints` | 外部容器下深渊 `99030001` 与元素模拟 `220101` 返回真实出生坐标 | `go test ./internal/gamedata -run TestBundledDungeonBornPoints -count=1` |
 | `TestBundledSceneSpawnAndNewTables` | 外部容器下主城 `9999` 出生点已加载 | `go test ./internal/gamedata -run TestBundledSceneSpawnAndNewTables -count=1` |
 | `TestLoadSheetConcurrentFirstAccessDecodesOnce` | 同一子表并发首访只解码一次 | `go test ./internal/gamedata -run TestLoadSheetConcurrentFirstAccessDecodesOnce -count=1` |
 
-共 14 个顶层测试函数
+共 16 个顶层测试函数
 
 ### 7.2 补充命令
 

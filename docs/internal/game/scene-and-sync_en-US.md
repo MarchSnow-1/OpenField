@@ -26,7 +26,7 @@
 | Does not drive the sync tick and does not directly send batched 1206 | The global ticker is in `runSceneSyncLoop` (`engine.go:243-314`), batch assembly is in `buildSceneSyncNoticeBatch` (`engine.go:2188`), and sending happens at `engine.go:344` and `engine.go:1805` |
 | Does not handle TCP framing, compression, or the `flag` bitmask | Handled by `internal/netx/session.go` (`session.go:157-227`, `session.go:397-418`) |
 | Does not persist the player's main profile | The five maps of `SceneManager` are initialized in `NewSceneManager` (`scene.go:117-125`); scene and channel are written to disk in `handleChangeSceneChannel` (`engine.go:1900-1906`) |
-| Does not load runtime static game tables | The spawn point is a built-in constant of `ResolveDefaultSpawn` (`scene.go:616-641`), and `scene.go` contains no table-loading code |
+| Does not load runtime static game tables | `SceneManager` reads no tables; `Engine.resolveSceneSpawn` prefers the container row (`engine.go:1830-1837`) and then falls back to the built-in `ResolveDefaultSpawn` constants (`scene.go:616-641`) |
 
 ### 1.3 Boundaries with Adjacent Modules
 
@@ -129,7 +129,7 @@
 | `SetMultiActionGroup` / `DissolveMultiActionGroup` | `scene.go:496` / `scene.go:517` | Records and dissolves multi-player action participant groups |
 | `GetLiveState` / `PeerSnapshots` / `Peers` / `ActiveChannels` | `scene.go:540` / `scene.go:553` / `scene.go:592` / `scene.go:583` | Reads caches, snapshots, session lists, and the active channel count |
 | `planSceneSyncCull` | `scene.go:611` | Builds the channel grid once and returns each recipient's distance-sorted `topN` list inside the radius |
-| `ResolveDefaultSpawn` | `scene.go:616` | Returns the built-in spawn point for a given scene ID |
+| `ResolveDefaultSpawn` | `scene.go:616` | Returns the built-in spawn point for a given scene ID and is used by `Engine.resolveSceneSpawn` when the container is absent or misses (`engine.go:1830-1837`) |
 | `BroadcastSceneAction` | `scene.go:648` | Broadcasts 1208 to peers |
 | `BuildScenePlayer` / `BuildScenePlayerAt` / `BuildStarterCharacter` | `scene.go:678` / `scene.go:688` / `scene.go:754` | Constructs 1016 / 1208 player snapshots and the 1006 starting character; `BuildScenePlayerAt` receives the weapon config ID and star explicitly so the base payload cannot overwrite the caller's resolution |
 
@@ -139,7 +139,7 @@
 
 | Table name | Primary key | Purpose | Behavior when missing |
 | --- | --- | --- | --- |
-| `ScenesConfigAsset.json` (built-in copy in `ResolveDefaultSpawn`) | `sceneID` | Returns `Born[0]×100` fixed-point spawn coordinates and orientation per scene, shared by 1016 and `gamedata.SceneSpawnPoint` (`scene.go:611-616`) | An unknown `sceneID` falls into the `default` branch and returns scene 9999's `ScenePos{X:2415, Y:-1, Z:960}` / `SceneRot{Y:4436}` (`scene.go:638-639`) |
+| `ScenesConfigAsset.json` (container scene rows and the built-in copy in `ResolveDefaultSpawn`) | `sceneID` | Returns `Born[0]×100` fixed-point spawn coordinates and orientation per scene; `Engine.resolveSceneSpawn` reads the container first and falls back to the built-in table (`engine.go:1830-1837`, `scene.go:616-641`) | When both the container and the built-in table miss, the `default` branch returns scene 9999's `ScenePos{X:2415, Y:-1, Z:960}` / `SceneRot{Y:4436}` (`scene.go:638-639`) |
 
 `scene.go` does not call `protocoldata.LoadFrom` and does not read an OFPD container directly (see the import list at `scene.go:8-16`)
 
