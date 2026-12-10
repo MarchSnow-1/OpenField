@@ -6,7 +6,7 @@
 
 ## 1. Module Positioning and Responsibility Boundaries
 
-`characters.go` implements character roster persistence, team management, character progression, and outfit preset handlers, with character and team states stored as JSON in `player_kv` (`characters.go:1-5`, `characters.go:23-25`); `equipment.go` implements the creation, paginated query, equipping, strengthen, locking, and star up of independent weapon, armor, and poster (Poster) instances, with instances stored as JSON in `player_kv` (`equipment.go:1-5`, `equipment.go:21-22`); `outfit_dye.go` implements the full outfit dye chain 1645–1656 of dye scheme slot unlocking, colorant selection, random color picking, dyeing, and saving, with the guarantee count and color palette stored as JSON in `player_kv` (`outfit_dye.go:1-5`, `outfit_dye.go:20-21`)
+`characters.go` implements character roster persistence, team management, character progression, and outfit preset handlers, with character and team states stored as JSON in `player_kv` (`characters.go:1-5`, `characters.go:23-25`); `equipment.go` implements the creation, paginated query, equipping, strengthen, locking, and star up of independent weapon, armor, and poster (Poster) instances, with instances stored as JSON in `player_kv` (`equipment.go:1-5`, `equipment.go:21-22`); `outfit_dye.go` implements the full outfit dye chain 1645–1656 of dye scheme slot unlocking, colorant selection, color resolution, dyeing, and saving, resolves a dye result from one of three sources (the `specifyColor` custom color, a fixed colorant row color, or an ordinary colorant random color), and stores the guarantee count and color palette as JSON in `player_kv` (`outfit_dye.go:1-7`, `outfit_dye.go:22-23`)
 
 | Responsibility | Implementation location | Evidence |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | Outfit preset update, switch, hide toggle, and the 1650 snapshot | `handleOutfitPresetUpdate` / `handleOutfitPresetSwitch` / `handleOutfitHideSwitch` / `notifyOutfitPresetUpdate` | `characters.go:1124`, `characters.go:1167`, `characters.go:1196`, `characters.go:1239` |
 | Equipment instance creation, paginated query, equipping, locking, and star up | `grantEquipmentInstancesIfApplicable` / `handleGetWeapon` / `handleGetArmor` / `handleGetPoster` / `handleGetAllCharacterEquip` / `handleLockEquip` / `handlePosterStarUp` / `handleCharacterEquipUpdate` / `handleCharacterEquipPresetSwitch` | `equipment.go:455`, `equipment.go:562`, `equipment.go:587`, `equipment.go:610`, `equipment.go:633`, `equipment.go:661`, `equipment.go:962`, `equipment.go:1011`, `equipment.go:1108` |
 | Weapon and armor strengthen | `handleWeaponStrength` / `handleArmorStrength` and their respective `*StrengthCost` / `*StrengthConfigID` | `equipment.go:838`, `equipment.go:900`, `equipment.go:730`, `equipment.go:760`, `equipment.go:790`, `equipment.go:809` |
-| Dye unlock, colorant selection, random color picking, dyeing, and saving | `handleOutfitDyeUnlockIndex` / `handleOutfitColorantSelect` / `handleOutfitRandomColor` / `handleOutfitDye` / `handleOutFitDyeSave` | `outfit_dye.go:269`, `outfit_dye.go:331`, `outfit_dye.go:357`, `outfit_dye.go:387`, `outfit_dye.go:450` |
+| Dye unlock, colorant selection, fixed and custom color resolution, dyeing, and saving | `handleOutfitDyeUnlockIndex` / `handleOutfitColorantSelect` / `handleOutfitRandomColor` / `handleOutfitDye` / `handleOutFitDyeSave` | `outfit_dye.go:376`, `outfit_dye.go:438`, `outfit_dye.go:464`, `outfit_dye.go:499`, `outfit_dye.go:564` |
 | Coordination between characters, equipment, and appearance | `ensureDefaultEquipment` fills in the default weapon and life tools when reading equipment or a character snapshot; `buildSceneOutfitPreset` converts the active preset and saved palette into a scene synchronization structure; `sceneWeaponForCharacter` resolves the scene weapon config ID and star from the active preset, worn instance, and static default; `broadcastScenePlayerUpdateIfCharacter` broadcasts 1208 only when the equipment change belongs to the character currently shown in the scene | `equipment.go:317`, `characters.go:1390`, `equipment.go:1157`, `characters.go:1492` |
 | Weapon preset alignment on login load | `repairLoginWeaponReferences` aligns the active preset with `wearer_id` before 1005 without creating equipment instances | `player_selfheal.go:120-173` |
 
@@ -186,12 +186,12 @@ The handlers for 1701 / 1702 / 1703 / 1704 (inscription) and 1957 / 1958 (disass
 | `Weapon.WeaponStrengthen` | `cfgID`, subrow `Level`, material fields `WeaponStrengthNeedItem.NeedItemID` / `NeedItemCount` | `weaponStrengthCost` takes the cost by target level, `equipment.go:730-755`, `equipment.go:706-725` | When the config is missing, `ok = false` and 1962 returns `StatusCode_CFG_NOT_FOUND`, `equipment.go:861-869` |
 | `Armor.ArmorStrengthen` | `cfgID`, subrow `Level`, material fields `ArmorStrengthNeedItem.NeedItemID` / `NeedItemCount` | `armorStrengthCost` takes the cost by target level, `equipment.go:760-785` | When the config is missing, `ok = false` and 1964 returns `StatusCode_CFG_NOT_FOUND`, `equipment.go:923-931` |
 | `Weapon.Weapon` / `Armor.Armor` | `ID` | `RollSpellGroupID` / `ArmorPropertyID`, `Durability`, `WeaponType`, `equipment.go:790-823`, `equipment.go:253-257`, `equipment.go:384-386` | When the strengthen group ID is unavailable (0), strengthen returns `StatusCode_CFG_NOT_FOUND` |
-| `DyeStuff.DyeData` | `ID`, with `ColorR` / `ColorG` / `ColorB` in 0..255 | `dyeTableColor` / `dyeTableColors` provide the real palette, `outfit_dye.go:112-168` | When the table is absent or out of range, `dyeRandomColor` falls back to deterministic formulas such as `(index*37 + addRate*11) % 256`, `outfit_dye.go:175-189` |
-| `GlobalConfig` | Keys `Fashion_ColoringPlan_Count` and `Fashion_ColoringPlan_Price` (values parsed as `item ID:quantity`) | `dyeUnlockConfigFor` takes the scheme cap and per-unlock price, `outfit_dye.go:23-27`, `outfit_dye.go:239-262` | When the table, key, or value is invalid, fall back to cap 13, item 401, and per-index pricing, `outfit_dye.go:29-33`, `outfit_dye.go:245-249` |
+| `DyeStuff.DyeData` | `ID`, with `ColorR` / `ColorG` / `ColorB` in 0..255 and `NewDyeType` 1 marking a fixed colorant | `dyeTableColor` / `dyeTableFixedColor` / `dyeTableColors` provide the row color and the real palette, `outfit_dye.go:114-164`, `outfit_dye.go:252-275` | When the table is absent or out of range, `dyeRandomColor` falls back to deterministic formulas such as `(index*37 + addRate*11) % 256`, `outfit_dye.go:282-296` |
+| `GlobalConfig` | Keys `Fashion_ColoringPlan_Count` and `Fashion_ColoringPlan_Price` (values parsed as `item ID:quantity`) | `dyeUnlockConfigFor` takes the scheme cap and per-unlock price, `outfit_dye.go:23-27`, `outfit_dye.go:346-369` | When the table, key, or value is invalid, fall back to cap 13, item 401, and per-index pricing, `outfit_dye.go:29-33`, `outfit_dye.go:352-361` |
 | `Inscription.Inscription.InscriptionGroupInfo` | Inscription ID (resolved via `itemDetailInscriptionID`) | `inscriptionLevel` clamps the persisted level to the configured level tier, `combat_world_ext.go:279-342` | When the config is missing, keep the persisted level or fall back to 1, `combat_world_ext.go:324-329` |
 | `Weapon.WeaponProperty` / `Weapon.WeaponDisassemble`, `Armor.ArmorProperty` / `Armor.ArmorDisassemble` | `DisassembleID` (matched by level range against `MinLevel` / `MaxLevel`) | Disassemble reward chain, `combat_world_ext.go:995-1107` | Returns nil and logs when any link is missing, `combat_world_ext.go:1027-1041`, `combat_world_ext.go:1092-1106` |
 
-`GlobalConfig` is a bare-named table appearing in the source (`outfit_dye.go:244`); `GlobalInt` takes the first integer, and `GlobalInts` splits on colons or commas (`gamedata/gamedata.go:1184-1215`)
+`GlobalConfig` is a bare-named table appearing in the source (`outfit_dye.go:351`); `GlobalInt` takes the first integer, and `GlobalInts` splits on colons or commas (`gamedata/gamedata.go:1184-1215`)
 
 ## 5. Key Call Chains and State Machines
 
@@ -271,14 +271,16 @@ The disassemble handler is not in these three files, but it directly rewrites `E
 
 | Step | Action | Source location |
 | --- | --- | --- |
-| 1 | 1645 takes `outfitId` / `index`, and `dyeUnlockConfigFor` reads the cap and unit price; `index > cfg.maxIndex` returns `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`, and an already-unlocked index returns `StatusCode_OUTFIT_SCHEME_INDEX_HAS_UNLOCKED` | `outfit_dye.go:269-282`, `outfit_dye.go:244-262` |
-| 2 | Scheme 0 is free; others deduct `cfg.itemID` according to `cfg.cost`, falling back to per-index charging when the table is absent or config is invalid; a deduction failure returns `StatusCode_ITEM_NOT_ENOUGH` without persisting | `outfit_dye.go:283-298` |
-| 3 | On success, re-read the state under `invMu`, write `UnlockedSchemes[outfitID][index] = true`, and persist it | `outfit_dye.go:299-308` |
-| 4 | 1651 writes `SelectedColorant` and persists it, while `generateSwirlParams` generates texture IDs 1..4 and 64 floating-point parameters, sent with 1652 | `outfit_dye.go:331-355`, `outfit_dye.go:314-329` |
-| 5 | 1647 reads `outfitId` / `pos` / `schemeIndex` / `addRateColorIndex`, picks a color from the palette or a deterministic fallback, and overrides RGB when `specifyColor` is non-zero | `outfit_dye.go:387-404` |
-| 6 | `GuaranteeCount` increments, and on reaching 10 it resets to zero and takes the guarantee color from the real palette by index; write `PendingColor` / `PendingColors` and return `totalGuaranteeDyeNum` in 1648 | `outfit_dye.go:406-447` |
-| 7 | When `isSaveDyeResult == true`, 1655 verifies the scheme is unlocked, writes `Schemes[outfitID][schemeIdx]`, overwrites or appends the color by `pos`, deletes the corresponding `PendingColors` entry, and clears `PendingColor` as needed | `outfit_dye.go:450-491` |
-| 8 | After a successful 1656, 1400 (carrying `buildSinglePackItemWithDye`), the full 1650 snapshot, and the 1208 scene update are sent separately | `outfit_dye.go:493-507`, `characters.go:1239`, `characters.go:1356` |
+| 1 | 1645 takes `outfitId` / `index`, and `dyeUnlockConfigFor` reads the cap and unit price; `index > cfg.maxIndex` returns `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`, and an already-unlocked index returns `StatusCode_OUTFIT_SCHEME_INDEX_HAS_UNLOCKED` | `outfit_dye.go:376-390`, `outfit_dye.go:346-369` |
+| 2 | Scheme 0 is free; others deduct `cfg.itemID` according to `cfg.cost`, falling back to per-index charging when the table is absent or config is invalid; a deduction failure returns `StatusCode_ITEM_NOT_ENOUGH` without persisting | `outfit_dye.go:391-406` |
+| 3 | On success, re-read the state under `invMu`, write `UnlockedSchemes[outfitID][index] = true`, and persist it | `outfit_dye.go:407-416` |
+| 4 | 1651 writes `SelectedColorant` and persists it, while `generateSwirlParams` generates texture IDs 1..4 and 64 floating-point parameters, sent with 1652 | `outfit_dye.go:438-461`, `outfit_dye.go:421-436` |
+| 5 | 1647 resolves the color by semantics: a present `specifyColor` uses the specified RGB (pure black included), a fixed colorant uses its `DyeStuff.DyeData` row color, and an ordinary colorant draws from the palette or the deterministic fallback | `outfit_dye.go:499-532` |
+| 6 | `GuaranteeCount` increments, and on reaching 10 it resets to zero; the pity color only overrides the random branch, so specified and fixed colors stay unchanged; write `PendingColor` / `PendingColors` and return `totalGuaranteeDyeNum` in 1648 | `outfit_dye.go:519-561` |
+| 7 | When `isSaveDyeResult == true`, 1655 verifies the scheme is unlocked, writes `Schemes[outfitID][schemeIdx]`, overwrites or appends the color by `pos`, deletes the corresponding `PendingColors` entry, and clears `PendingColor` as needed | `outfit_dye.go:564-614` |
+| 8 | After a successful 1656, 1400 (carrying `buildSinglePackItemWithDye`), the full 1650 snapshot, and the 1208 scene update are sent separately | `outfit_dye.go:610-624`, `characters.go:1239`, `characters.go:1356` |
+
+2561 dye copying hands the photo dye scheme in the request to `applyCopiedDyeScheme`, which writes `Schemes` and clears the pending colors of the same scheme, so relogin and 1006 rebuild return the copied colors (`outfit_dye.go:206-244`, `photo_share.go:932-984`)
 
 ```mermaid
 sequenceDiagram
@@ -303,7 +305,7 @@ sequenceDiagram
 
 | Lock | Protected objects | Usage points |
 | --- | --- | --- |
-| `e.invMu` | Critical section for read-modify-write of character saves, equipment bags, dye state, and inventory balances | `characters.go:576-585`, `characters.go:619-636`, `equipment.go:483-537`, `equipment.go:1049-1098`, `outfit_dye.go:300-307`, `outfit_dye.go:458-491` |
+| `e.invMu` | Critical section for read-modify-write of character saves, equipment bags, dye state, and inventory balances | `characters.go:576-585`, `characters.go:619-636`, `equipment.go:483-537`, `equipment.go:1049-1098`, `outfit_dye.go:407-416`, `outfit_dye.go:572-614` |
 | `e.playerLocks` sharded lock | Serializes progression chains for the same player, indexed by `pid & 63` | `lock_seq.go:20-22`, `lock_seq.go:34-43`, `lock_seq.go:88-103` |
 | `invMu` inside `ConsumeItem` | Balance check and persistence for a single deduction | `inventory.go:616-630` |
 
@@ -316,7 +318,7 @@ Character level up, breakthrough, star up, and skill level up hold `lockPlayer(p
 | 1 | `lockPlayer(pid)` → `invMu.Lock()` → read the save to get current values → `invMu.Unlock()` | `characters.go:574-585`, `characters.go:733-742` |
 | 2 | Call `ConsumeItem` **without holding** `invMu`; it takes the lock itself to deduct | `characters.go:768-776`, `inventory.go:616` |
 | 3 | Call `invMu.Lock()` again → re-read the save → re-check conditions → write state and save → `invMu.Unlock()` → `defer unlockPlayer(pid)` | `characters.go:619-636`, `characters.go:777-801`, `characters.go:922-933` |
-| 4 | Chains using only `invMu`: lock → read state → modify → save → unlock, with deduction placed before locking | `equipment.go:843-891`, `outfit_dye.go:293-308` |
+| 4 | Chains using only `invMu`: lock → read state → modify → save → unlock, with deduction placed before locking | `equipment.go:843-891`, `outfit_dye.go:391-416` |
 
 `ensureDefaultEquipment` takes `invMu` internally, so callers need to release that lock before entering (`equipment.go:306-322`, `equipment.go:568-572`); `GrantItem` is called only after `invMu` is released (`inventory.go:665-685`)
 
@@ -330,13 +332,13 @@ Character level up, breakthrough, star up, and skill level up hold `lockPlayer(p
 | Star level does not exceed the configured cap | When `star >= cap`, return current values with OK; when the table is missing, cap falls back to 6, `characters.go:824-825`, `characters.go:904-910` |
 | Concurrent breakthroughs do not raise the cap twice | Re-read the save after deducting materials; `MaxLevel` is written only when `stillValid` matches the same tier, `characters.go:785-799` |
 | Strengthen level increases only after materials are successfully deducted | A deduction failure returns early; `StrengthLevel++` is applied only on the subsequently re-read bag, `equipment.go:871-891` |
-| A failed dye-unlock deduction does not write `UnlockedSchemes` | The write happens inside the `status == "StatusCode_OK"` branch, `outfit_dye.go:293-308` |
-| A palette cannot be saved to a scheme that is not unlocked | When `saveFlag && (outfitID == 0 || !st.UnlockedSchemes[outfitID][schemeIdx])`, return `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`, `outfit_dye.go:463-465` |
+| A failed dye-unlock deduction does not write `UnlockedSchemes` | The write happens inside the `status == "StatusCode_OK"` branch, `outfit_dye.go:391-416` |
+| A palette cannot be saved to a scheme that is not unlocked | When `saveFlag && (outfitID == 0 || !st.UnlockedSchemes[outfitID][schemeIdx])`, return `StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK`, `outfit_dye.go:580` |
 | Instance IDs only increase, and old IDs are not reused | On load, `NextID` is raised to the maximum instance ID, and new instances pre-increment it, `equipment.go:104-137`, `equipment.go:486-488` |
 | The login self-check leaves instances referenced by others unchanged | Only an unclaimed instance gains a `wearer_id`, while an instance referenced by another character's preset stays untouched, `player_selfheal.go:157-165` |
 | Scene weapon fields carry only config IDs | `sceneWeaponForCharacter` reads `WeaponState.WeaponID` from the active preset instance and falls back to the static default only when the instance is missing; the instance ID never enters `char1.weaponId`, `equipment.go:1157-1184` |
 
-Equipment and dye handlers do not use `lockPlayer` (compare `characters.go:574-575` with `outfit_dye.go:269-312`)
+Equipment and dye handlers do not use `lockPlayer` (compare `characters.go:574-575` with `outfit_dye.go:376-419`)
 
 ## 7. Associated Tests and Acceptance Commands
 
@@ -367,6 +369,10 @@ The test files are `internal/game/characters_test.go` (package `game_test`, `cha
 | `TestOutfitDyeUnlockDefaultSchemeFree` | When the config is effective, scheme 0 deducts no items and still writes the unlock flag | `go test ./internal/game -run TestOutfitDyeUnlockDefaultSchemeFree -count=1` |
 | `TestOutfitDyeUnlockFallbackWithoutTables` | Without the table, item 401 is charged by index; after unlocking index 3 the balance is 17, and index 14 is rejected | `go test ./internal/game -run TestOutfitDyeUnlockFallbackWithoutTables -count=1` |
 | `TestOutfitDyeUnlockFallbackOnMissingKeys` | When the table exists but both keys are deleted, it likewise falls back to charging item 401 by index, and index 14 is rejected | `go test ./internal/game -run TestOutfitDyeUnlockFallbackOnMissingKeys -count=1` |
+| `TestOutfitDyeFixedColorantDeterministic` | Fixed colorants 402/403/404 return their row color in both 1653 and 1647 without `specifyColor` | `go test ./internal/game -run TestOutfitDyeFixedColorantDeterministic -count=1` |
+| `TestOutfitDyeSpecifiedColorOverridesRandomAndPity` | A specified color (pure black included) wins over random and pity, and the tenth dye still returns it while resetting the counter | `go test ./internal/game -run TestOutfitDyeSpecifiedColorOverridesRandomAndPity -count=1` |
+| `TestOutfitDyeRandomColorantKeepsPaletteDraw` | An ordinary colorant still draws from the real palette when `specifyColor` is absent | `go test ./internal/game -run TestOutfitDyeRandomColorantKeepsPaletteDraw -count=1` |
+| `TestOutfitDyeBoundaryInputs` | Out-of-range components clamp to 255, an empty `specifyColor` means pure black, and an unknown colorant without tables falls back to a deterministic value | `go test ./internal/game -run TestOutfitDyeBoundaryInputs -count=1` |
 
 The cross-file chains in sections 5.4 and 5.5 have the following additional acceptance points:
 

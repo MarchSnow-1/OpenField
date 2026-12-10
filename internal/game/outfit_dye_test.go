@@ -268,7 +268,7 @@ func TestOutfitDyeTableDrivenColors(t *testing.T) {
 	for i := 1; i <= 10; i++ {
 		gameDispatch(e, c, 1647, map[string]any{
 			"outfitId": 5001, "uvy": 0.5, "pos": 3, "schemeIndex": 1,
-			"addRateColorIndex": uint32(i), "specifyColor": map[string]any{},
+			"addRateColorIndex": uint32(i),
 		})
 		rsp = c.readUntil(1648)
 		want := uint32(i)
@@ -479,5 +479,137 @@ func TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock(t *testing.T) {
 	})
 	if got := statusOf(o.c.readUntil(1656)); got != "StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK" {
 		t.Fatalf("locked scheme 1 save status = %q, want StatusCode_OUTFIT_SCHEME_INDEX_NOT_UNLOCK", got)
+	}
+}
+
+// TestOutfitDyeFixedColorantDeterministic 验证固定染色剂按 DyeStuff.DyeData 的行色产出结果
+// 402 纯白返回 255,255,255，403 纯黑返回 0,0,0，404 返回表中的粉色，1653 与不带 specifyColor 的 1647 都不再走随机色
+//
+// TestOutfitDyeFixedColorantDeterministic verifies a fixed colorant yields its DyeStuff.DyeData row color
+// Colorant 402 returns 255,255,255, 403 returns 0,0,0, and 404 returns the table pink, and neither 1653 nor 1647 without specifyColor falls back to a random color
+func TestOutfitDyeFixedColorantDeterministic(t *testing.T) {
+	tables := sharedClientTables(t)
+	o := newOutfitDyeHarness(t, 70210)
+	o.h.e.SetTables(tables)
+
+	cases := []struct {
+		colorant                     uint32
+		wantRed, wantGreen, wantBlue uint32
+	}{
+		{402, 255, 255, 255},
+		{403, 0, 0, 0},
+		{404, 255, 135, 182},
+	}
+	for _, tc := range cases {
+		gameDispatch(o.h.e, o.c, 1651, map[string]any{"outfitId": 5001, "colorantItemId": tc.colorant})
+		_ = o.c.readUntil(1652)
+
+		gameDispatch(o.h.e, o.c, 1653, map[string]any{"outfitId": 5001, "uvy": 0.5})
+		rsp := o.c.readUntil(1654)
+		color, _ := rsp.body["posColor"].(map[string]any)
+		if asUint(color["red"]) != tc.wantRed || asUint(color["green"]) != tc.wantGreen || asUint(color["blue"]) != tc.wantBlue {
+			t.Fatalf("1653 colorant %d color = %+v, want %d,%d,%d", tc.colorant, color, tc.wantRed, tc.wantGreen, tc.wantBlue)
+		}
+
+		gameDispatch(o.h.e, o.c, 1647, map[string]any{
+			"outfitId": 5001, "uvy": 0.5, "pos": 1, "schemeIndex": 0, "addRateColorIndex": 0,
+		})
+		rsp = o.c.readUntil(1648)
+		color, _ = rsp.body["posColor"].(map[string]any)
+		if asUint(color["red"]) != tc.wantRed || asUint(color["green"]) != tc.wantGreen || asUint(color["blue"]) != tc.wantBlue {
+			t.Fatalf("1647 colorant %d color = %+v, want %d,%d,%d", tc.colorant, color, tc.wantRed, tc.wantGreen, tc.wantBlue)
+		}
+	}
+}
+
+// TestOutfitDyeSpecifiedColorOverridesRandomAndPity 验证 specifyColor 指定的颜色优先于随机与保底
+// 纯黑 0,0,0 按有效颜色处理，第 10 次染色仍返回指定颜色，保底计数照常清零
+//
+// TestOutfitDyeSpecifiedColorOverridesRandomAndPity verifies a specifyColor value wins over both the random draw and pity
+// Pure black 0,0,0 counts as a valid color, the tenth dye still returns the specified color, and the pity counter still resets
+func TestOutfitDyeSpecifiedColorOverridesRandomAndPity(t *testing.T) {
+	tables := sharedClientTables(t)
+	o := newOutfitDyeHarness(t, 70211)
+	o.h.e.SetTables(tables)
+
+	for i := 1; i <= 10; i++ {
+		gameDispatch(o.h.e, o.c, 1647, map[string]any{
+			"outfitId": 5001, "uvy": 0.5, "pos": 2, "schemeIndex": 0,
+			"addRateColorIndex": uint32(i),
+			"specifyColor":      map[string]any{"pos": 2, "red": 0, "green": 0, "blue": 0},
+		})
+		rsp := o.c.readUntil(1648)
+		color, _ := rsp.body["posColor"].(map[string]any)
+		if asUint(color["red"]) != 0 || asUint(color["green"]) != 0 || asUint(color["blue"]) != 0 {
+			t.Fatalf("dye %d specified color = %+v, want 0,0,0", i, color)
+		}
+		want := uint32(i)
+		if i == 10 {
+			want = 0
+		}
+		if got := asUint(rsp.body["totalGuaranteeDyeNum"]); got != want {
+			t.Fatalf("dye %d guarantee = %d, want %d", i, got, want)
+		}
+	}
+}
+
+// TestOutfitDyeRandomColorantKeepsPaletteDraw 验证普通染色剂在没有 specifyColor 时仍从真实色板取色
+//
+// TestOutfitDyeRandomColorantKeepsPaletteDraw verifies an ordinary colorant still draws from the real palette when specifyColor is absent
+func TestOutfitDyeRandomColorantKeepsPaletteDraw(t *testing.T) {
+	tables := sharedClientTables(t)
+	o := newOutfitDyeHarness(t, 70212)
+	o.h.e.SetTables(tables)
+
+	gameDispatch(o.h.e, o.c, 1651, map[string]any{"outfitId": 5001, "colorantItemId": 401})
+	_ = o.c.readUntil(1652)
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 4, "schemeIndex": 0, "addRateColorIndex": 3,
+	})
+	rsp := o.c.readUntil(1648)
+	color, _ := rsp.body["posColor"].(map[string]any)
+	if !isPaletteColor(tables, color) {
+		t.Fatalf("ordinary colorant color not from DyeStuff palette: %+v", color)
+	}
+	if got := asUint(color["pos"]); got != 4 {
+		t.Fatalf("random dye pos = %d, want 4", got)
+	}
+}
+
+// TestOutfitDyeBoundaryInputs 验证越界颜色分量收敛到 255，空 specifyColor 按纯黑处理，未知染剂无表时回退到确定性色值
+//
+// TestOutfitDyeBoundaryInputs verifies out-of-range components clamp to 255, an empty specifyColor means pure black, and an unknown colorant without tables falls back to a deterministic value
+func TestOutfitDyeBoundaryInputs(t *testing.T) {
+	o := newOutfitDyeHarness(t, 70213)
+
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": 0,
+		"specifyColor": map[string]any{"red": 300, "green": 260, "blue": 999},
+	})
+	rsp := o.c.readUntil(1648)
+	color, _ := rsp.body["posColor"].(map[string]any)
+	if asUint(color["red"]) != 255 || asUint(color["green"]) != 255 || asUint(color["blue"]) != 255 {
+		t.Fatalf("clamped color = %+v, want 255,255,255", color)
+	}
+
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": 0,
+		"specifyColor": map[string]any{},
+	})
+	rsp = o.c.readUntil(1648)
+	color, _ = rsp.body["posColor"].(map[string]any)
+	if asUint(color["red"]) != 0 || asUint(color["green"]) != 0 || asUint(color["blue"]) != 0 {
+		t.Fatalf("empty specifyColor color = %+v, want 0,0,0", color)
+	}
+
+	gameDispatch(o.h.e, o.c, 1647, map[string]any{
+		"outfitId": 5001, "uvy": 0.5, "pos": 0, "schemeIndex": 0, "addRateColorIndex": 0,
+	})
+	rsp = o.c.readUntil(1648)
+	if got := statusOf(rsp); got != "StatusCode_OK" {
+		t.Fatalf("unknown colorant dye status = %q", got)
+	}
+	if _, ok := rsp.body["posColor"].(map[string]any); !ok {
+		t.Fatalf("unknown colorant dye must still return a color: %+v", rsp.body)
 	}
 }

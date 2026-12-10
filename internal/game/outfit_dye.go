@@ -1,7 +1,9 @@
 // 本文件实现时装染色全链路协议（1645–1656）：方案槽位解锁、选染剂、随机取色、染色与保存
+// 染色结果按请求语义分三种来源：specifyColor 指定的自定义颜色、固定染色剂的静态表颜色、普通染色剂的随机颜色
 // 染色保底进度与各时装各槽位的保存色板持久化在 player_kv（namespace="outfit_dye"）
 //
 // This file implements outfit dyeing handlers (1645-1656): scheme slot unlock, colorant selection, random color, dye, and save
+// A dye result comes from one of three sources per request semantics: the specifyColor custom color, a fixed colorant's static table color, or a random color for ordinary colorants
 // Dye pity counts and per-outfit scheme palettes are persisted in player_kv (namespace="outfit_dye")
 package game
 
@@ -135,6 +137,111 @@ func (e *Engine) dyeTableColor(id uint32) (DyeRGBColor, bool) {
 	return DyeRGBColor{
 		Red: get("ColorR"), Green: get("ColorG"), Blue: get("ColorB"),
 	}, true
+}
+
+// dyeTableFixedColor 读取固定染色剂在 DyeStuff.DyeData 中的目标颜色
+// 仅当该行 NewDyeType 为 1 时按固定染色剂处理，缺失的颜色分量按 0 处理，因此纯黑染色剂返回 0,0,0 且 ok 为真
+//
+// dyeTableFixedColor reads the target color of a fixed colorant from the DyeStuff.DyeData table
+// A row counts as a fixed colorant only when its NewDyeType is 1, and absent color components read as 0, so a pure black colorant returns 0,0,0 with ok true
+func (e *Engine) dyeTableFixedColor(id uint32) (DyeRGBColor, bool) {
+	if e == nil || e.tables == nil || id == 0 {
+		return DyeRGBColor{}, false
+	}
+	rows, err := e.tables.LoadSheet("DyeStuff", "DyeData")
+	if err != nil {
+		return DyeRGBColor{}, false
+	}
+	row := rows[int32(id)]
+	if row == nil {
+		return DyeRGBColor{}, false
+	}
+	fd := row.Descriptor().Fields().ByName("NewDyeType")
+	if fd == nil || row.Get(fd).Int() != 1 {
+		return DyeRGBColor{}, false
+	}
+	return e.dyeTableColor(id)
+}
+
+// dyeClampColorByte 把颜色分量收敛到 0..255，越界值取上限 255
+// 客户端按 0..255 发送颜色分量，越界输入来自异常报文，收敛后仍写入合法色值
+//
+// dyeClampColorByte confines a color component to 0..255 and clamps out-of-range values to 255
+// The client sends components in 0..255, and an out-of-range value only comes from a malformed packet, which still persists as a legal color
+func dyeClampColorByte(v uint32) uint32 {
+	if v > 255 {
+		return 255
+	}
+	return v
+}
+
+// dyeRequestedColor 解析一次染色请求的目标颜色
+// specifyColor 存在时按客户端指定颜色处理，纯黑 0,0,0 同样有效，因此不会回落到随机取色
+// 未指定颜色且所选染剂为固定染色剂时取静态表颜色，两者都不满足时 ok 为假交由随机分支
+//
+// dyeRequestedColor resolves the target color of one dye request
+// A present specifyColor is treated as the client-specified color and pure black 0,0,0 stays valid, so it never falls back to a random draw
+// Without a specified color a fixed colorant uses its static table color, and anything else returns ok false so the random branch runs
+func (e *Engine) dyeRequestedColor(req map[string]any, colorantID uint32) (DyeRGBColor, bool) {
+	if spec, ok := req["specifyColor"].(map[string]any); ok {
+		return DyeRGBColor{
+			Red:   dyeClampColorByte(readUint32Field(spec, "red")),
+			Green: dyeClampColorByte(readUint32Field(spec, "green")),
+			Blue:  dyeClampColorByte(readUint32Field(spec, "blue")),
+		}, true
+	}
+	if fixed, ok := e.dyeTableFixedColor(colorantID); ok {
+		return fixed, true
+	}
+	return DyeRGBColor{}, false
+}
+
+// applyCopiedDyeScheme 把照片抄作业带回的染色方案写入玩家存档
+// outfitID 为 0、颜色列表为空或方案索引超过 GlobalConfig 上限时返回 false，调用方按非法请求处理
+// 颜色按 Pos 去重后写入对应方案，并清掉同一方案的未保存颜色，避免后续 1655 保存覆盖抄作业结果
+//
+// applyCopiedDyeScheme writes a dye scheme copied from a photo into the player archive
+// It returns false when the outfit ID is zero, the color list is empty, or the scheme index exceeds the GlobalConfig limit, so callers treat it as a bad request
+// Colors are merged by Pos into the target scheme, and pending colors of the same scheme are cleared so a later 1655 save cannot overwrite the copied result
+func (e *Engine) applyCopiedDyeScheme(pid, outfitID, schemeIndex uint32, colors []DyeRGBColor) bool {
+	if e == nil || pid == 0 || outfitID == 0 || len(colors) == 0 {
+		return false
+	}
+	if schemeIndex > e.dyeUnlockConfigFor().maxIndex {
+		return false
+	}
+	merged := make([]DyeRGBColor, 0, len(colors))
+	for _, color := range colors {
+		color.Red = dyeClampColorByte(color.Red)
+		color.Green = dyeClampColorByte(color.Green)
+		color.Blue = dyeClampColorByte(color.Blue)
+		replaced := false
+		for i := range merged {
+			if merged[i].Pos == color.Pos {
+				merged[i] = color
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			merged = append(merged, color)
+		}
+	}
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	st := e.loadDyeState(pid)
+	if st.Schemes[outfitID] == nil {
+		st.Schemes[outfitID] = make(map[uint32][]DyeRGBColor)
+	}
+	st.Schemes[outfitID][schemeIndex] = merged
+	if st.PendingOutfitID == outfitID && st.PendingScheme == schemeIndex {
+		st.PendingColor = DyeRGBColor{}
+		st.PendingOutfitID = 0
+		st.PendingScheme = 0
+		delete(st.PendingColors[outfitID], schemeIndex)
+	}
+	e.saveDyeState(pid, st)
+	return true
 }
 
 // dyeTableColors 返回全部合法色号的 RGB 列表，供随机染色与保底从真实色板中抽取
@@ -362,10 +469,15 @@ func (e *Engine) handleOutfitRandomColor(sess *netx.Session, pkt netx.Packet) {
 
 	e.invMu.Lock()
 	st := e.loadDyeState(pid)
-	// 随机取色从已选染剂或色板中取值，避免用 rand.Intn(256) 伪造非法色值
+	// 固定染色剂直接产出静态表颜色，普通染色剂才从已选染剂或色板中随机取值
+	// 取色始终落在 DyeStuff.DyeData 的合法色值内，避免用 rand.Intn(256) 伪造非法色值
 	//
-	// Random color comes from the selected colorant or the loaded palette, avoiding forged rand.Intn(256) values
-	color := e.dyeRandomColor(st.SelectedColorant, addRate)
+	// A fixed colorant yields its static table color directly, and only an ordinary colorant draws randomly from the selected colorant or the loaded palette
+	// The draw always lands on a legal DyeStuff.DyeData value, avoiding forged rand.Intn(256) values
+	color, fixed := e.dyeTableFixedColor(st.SelectedColorant)
+	if !fixed {
+		color = e.dyeRandomColor(st.SelectedColorant, addRate)
+	}
 	color.Pos = 0
 	st.PendingColor = color
 	st.PendingOutfitID = outfitID
@@ -392,28 +504,30 @@ func (e *Engine) handleOutfitDye(sess *netx.Session, pkt netx.Packet) {
 	schemeIdx := readUint32Field(req, "schemeIndex")
 	addRateColorIndex := readUint32Field(req, "addRateColorIndex")
 
-	color := e.dyeRandomColor(stSelectedColorant(e, pid), addRateColorIndex)
-	color.Pos = pos
-	if spec, ok := req["specifyColor"].(map[string]any); ok {
-		r := readUint32Field(spec, "red")
-		g := readUint32Field(spec, "green")
-		b := readUint32Field(spec, "blue")
-		if r != 0 || g != 0 || b != 0 {
-			color.Red, color.Green, color.Blue = r, g, b
-		}
-	}
-
 	e.invMu.Lock()
 	st := e.loadDyeState(pid)
+	// 指定颜色与固定染色剂产出确定结果，普通染色剂保持原有的随机取色与保底逻辑
+	// 保底计数照常自增与清零，但只覆盖随机分支的颜色，因此使用星石选色或固定染色剂时结果不会被保底色替换
+	//
+	// Specified colors and fixed colorants produce a deterministic result, while an ordinary colorant keeps the existing random draw and pity logic
+	// The pity counter still increments and resets as before but only overrides the random branch color, so a starstone custom color or fixed colorant is never replaced by the pity color
+	color, deterministic := e.dyeRequestedColor(req, st.SelectedColorant)
+	if !deterministic {
+		color = e.dyeRandomColor(st.SelectedColorant, addRateColorIndex)
+	}
+	color.Pos = pos
 	st.GuaranteeCount++
 	if st.GuaranteeCount >= dyeGuaranteeThreshold {
 		st.GuaranteeCount = 0
-		// 保底取色来自真实色板，避免保底色也由随机数伪造
+		// 保底只在随机分支取真实色板颜色，避免覆盖指定颜色或固定染色剂颜色
 		//
-		// Pity color also comes from the real palette so it is not forged by random bytes
-		if colors := e.dyeTableColors(); len(colors) > 0 {
-			pick := colors[int(addRateColorIndex)%len(colors)]
-			color.Red, color.Green, color.Blue = pick.Red, pick.Green, pick.Blue
+		// Pity picks a real palette color only in the random branch, so it never overrides a specified or fixed colorant color
+		if !deterministic {
+			colors := e.dyeTableColors()
+			if len(colors) > 0 {
+				pick := colors[int(addRateColorIndex)%len(colors)]
+				color.Red, color.Green, color.Blue = pick.Red, pick.Green, pick.Blue
+			}
 		}
 	}
 	st.PendingColor = color
@@ -508,14 +622,4 @@ func (e *Engine) handleOutFitDyeSave(sess *netx.Session, pkt netx.Packet) {
 		e.notifyOutfitPresetUpdate(sess, pid)
 		e.broadcastScenePlayerUpdate(sess, "SceneActionType_UPDATE_FASHION")
 	}
-}
-
-// stSelectedColorant 读取当前选中的染剂 ID，读取失败时返回 0 以触发色板回退
-//
-// stSelectedColorant reads the currently selected colorant ID and returns zero to trigger palette fallback on failure
-func stSelectedColorant(e *Engine, pid uint32) uint32 {
-	if e == nil || e.store == nil || pid == 0 {
-		return 0
-	}
-	return e.loadDyeState(pid).SelectedColorant
 }
