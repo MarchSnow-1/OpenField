@@ -819,6 +819,9 @@ func (e *Engine) handleFlagBattleStateUpdate(sess *netx.Session, pkt netx.Packet
 	}
 	if missionType != nil {
 		bdata["type"] = missionType
+	} else if bid != 0 {
+		owners := combatSceneOwnersFor(e)
+		bdata["type"] = flagMissionTypeValue(owners.flagTypes[bid])
 	}
 	out := map[string]any{
 		"status":      "StatusCode_OK",
