@@ -21,11 +21,11 @@ jobs:
         run: go vet ./...
 
       # 限制内存上限并串行执行各包测试，避免时序敏感用例在并发调度下偶发失败
-      # Cap heap memory and run package tests sequentially to avoid flaky timing-sensitive cases under parallel scheduling
+      # Cap heap memory; tests run in parallel inside packages, with only the log-capturing and global-state cases kept sequential
       - name: Test
         env:
           GOMEMLIMIT: 2GiB
-        run: go test -p=1 ./...
+        run: go test ./...
 
   build:
     runs-on: ${{ matrix.os }}

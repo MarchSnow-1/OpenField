@@ -91,11 +91,20 @@ func abyssQuestConfigFixture(t *testing.T, h *worldTestHarness) (seasonID, condi
 	if err != nil {
 		t.Fatalf("load Abyss.SeasonAchieve: %v", err)
 	}
-	poolID := achieveGroupRewardPoolID(groupRows[groupID], "SeasonAchieveGroupInfo", 17100101)
-	if poolID == 0 {
-		t.Fatalf("season %d group %d has no reward for 17100101", seasonID, groupID)
+	// 当前赛季随运行日期变化，固定条件 ID 只对个别赛季成立，因此从分组子表中取第一条带奖励池的成就
+	//
+	// The active season moves with the run date and a fixed condition ID only holds for particular seasons, so pick the first achieve with a reward pool from the group rows
+	var poolID uint32
+	for _, sub := range abyssTableRowsOfMessage(groupRows[groupID], "SeasonAchieveGroupInfo") {
+		if rid := uint32(abyssTableInt32(sub, "RewardID")); rid != 0 {
+			conditionID = uint32(abyssTableInt32(sub, "AchieveID"))
+			poolID = rid
+			break
+		}
 	}
-	conditionID = 17100101
+	if poolID == 0 {
+		t.Fatalf("season %d group %d has no achieve with a reward pool", seasonID, groupID)
+	}
 	want = h.engine.tables.PoolRewards(poolID)
 	if len(want) == 0 {
 		t.Fatalf("reward pool %d is empty", poolID)
@@ -107,6 +116,7 @@ func abyssQuestConfigFixture(t *testing.T, h *worldTestHarness) (seasonID, condi
 //
 // TestAbyssQuestRewardUsesConfiguredPool verifies 2114 grants rewards from SeasonAchieveGroupInfo.RewardID instead of fixed 102x100
 func TestAbyssQuestRewardUsesConfiguredPool(t *testing.T) {
+	t.Parallel()
 	h := newB2TestHarnessWithTables(t)
 	const pid uint32 = 10021
 	h.engine.loadOrCreateProfile(pid, "example")
@@ -155,6 +165,7 @@ func TestAbyssQuestRewardUsesConfiguredPool(t *testing.T) {
 //
 // TestBossRushQuestRewardUsesConfiguredPool verifies 2718 grants rewards from BossRushAchieveGroupInfo.RewardID instead of fixed 102x100
 func TestBossRushQuestRewardUsesConfiguredPool(t *testing.T) {
+	t.Parallel()
 	h := newB2TestHarnessWithTables(t)
 	const pid uint32 = 10022
 	const seasonID, achieveID uint32 = 1001, 18100101
@@ -210,6 +221,7 @@ func TestBossRushQuestRewardUsesConfiguredPool(t *testing.T) {
 //
 // TestQuestRewardFallbackWhenConfigMissing verifies the legacy fixed 102x100 reward is kept when the table or row is missing
 func TestQuestRewardFallbackWhenConfigMissing(t *testing.T) {
+	t.Parallel()
 	t.Run("abyss without tables", func(t *testing.T) {
 		h := newWorldTestHarness(t)
 		const pid uint32 = 10023

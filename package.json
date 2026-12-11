@@ -3,7 +3,7 @@
   "version": "0.6.6",
   "scripts": {
     "vet": "go vet ./...",
-    "test": "go test -p=1 ./...",
+    "test": "go test ./...",
     "vulncheck": "go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...",
     "check": "npm run vet && npm run test && npm run vulncheck",
     "version": "auto-changelog -p --commit-limit false --append-git-tag \"--merged HEAD\" && git add CHANGELOG.md"
