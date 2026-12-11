@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"math/rand"
 	"sort"
 	"strconv"
 	"strings"
@@ -345,28 +346,122 @@ func (e *Engine) buildConfigRewardItems(rewards []gamedata.RewardItem) []map[str
 	return out
 }
 
-// buildTreasureRewardItems 按协议约定形态构造宝箱物品条目
-// 1746 的暂存区条目都带 PackType_TempStorageArea，1748 的临时背包条目除货币外带 PackType_TempPack
-// 货币类物品在 1748 不带 packType，避免客户端把它当成待拾取实体
-// 临时背包条目按非货币物品顺序填 mainItem.tempPackIndex，按非货币条目从 1 递增编号
+// stagedTreasureReward 记录开箱时抽定的一条宝箱奖励及其装备实例
+// 1746 要在拾取入袋前展示装备，客户端按 ArmorInstance 与 WeaponInstance 的 instanceId 索引装备条目
+// 缺实例号的装备条目会被客户端丢弃，导致领奖弹窗不出现且不发拾取请求，因此装备实例号必须在开箱时分配并暂存
 //
-// buildTreasureRewardItems builds treasure box entries in the expected protocol reply shape
-// The 1746 staging entries all carry PackType_TempStorageArea while the 1748 pack entries carry PackType_TempPack except for currency
-// Currency entries in 1748 omit packType so the client does not treat them as pending entities
-// Temp pack entries fill mainItem.tempPackIndex by non-currency order starting from 1
-func (e *Engine) buildTreasureRewardItems(rewards []gamedata.RewardItem, packType string) []map[string]any {
-	out := make([]map[string]any, 0, len(rewards))
-	tempIndex := uint32(0)
+// stagedTreasureReward records one treasure reward drawn at open time together with its equipment instances
+// The 1746 reply shows equipment before pickup credits the bag, and the client indexes equipment entries by the instanceId of ArmorInstance and WeaponInstance
+// Equipment entries without an instance ID get dropped by the client, so the reward popup never appears and no pickup request follows; instance IDs must therefore be allocated and staged at open time
+type stagedTreasureReward struct {
+	ItemID  uint32        `json:"item_id"`
+	Count   uint32        `json:"count"`
+	Weapons []WeaponState `json:"weapons,omitempty"`
+	Armors  []ArmorState  `json:"armors,omitempty"`
+	Posters []PosterState `json:"posters,omitempty"`
+}
+
+func (s stagedTreasureReward) isEquipment() bool {
+	return len(s.Weapons) > 0 || len(s.Armors) > 0 || len(s.Posters) > 0
+}
+
+// prepareStagedTreasureRewards 把抽定的配置奖励转成暂存条目，装备奖励在此分配实例号
+// 实例本体只暂存不入袋，拾取时由 grantStagedTreasureRewards 按同一批实例入袋，保证 1746 与 1748 展示同一批装备
+//
+// prepareStagedTreasureRewards converts drawn config rewards into staged entries, allocating instance IDs for equipment rewards here
+// The instances stay staged without entering the bag until pickup, where grantStagedTreasureRewards bags exactly those instances so 1746 and 1748 show the same equipment
+func (e *Engine) prepareStagedTreasureRewards(pid uint32, rewards []gamedata.RewardItem) []stagedTreasureReward {
+	out := make([]stagedTreasureReward, 0, len(rewards))
 	for _, rw := range rewards {
 		if rw.ItemID == 0 || rw.Count == 0 {
 			continue
 		}
-		entry := e.buildSinglePackItem(rw.ItemID, int64(rw.Count))
-		tag := ""
-		if e.tables != nil {
-			tag = e.tables.ItemTagForID(rw.ItemID)
+		entry := stagedTreasureReward{ItemID: rw.ItemID, Count: rw.Count}
+		if _, _, weapons, armors, posters, ok := e.allocateEquipmentInstances(pid, rw.ItemID, int64(rw.Count)); ok {
+			entry.Weapons = weapons
+			entry.Armors = armors
+			entry.Posters = posters
 		}
-		isCurrency := tag == "EBagItemTag_Currency"
+		out = append(out, entry)
+	}
+	return out
+}
+
+// stageTreasureRewards 抽定并暂存开箱奖励到防重键下，供同键拾取按原批发放
+// 旧实现开箱与拾取各抽一次，拾取会重新掷点发出与 1746 展示不一致的另一批奖励
+//
+// stageTreasureRewards draws and stages open rewards under the dedup key so the matching pickup grants that exact batch
+// The previous flow drew separately at open and pickup, so pickup re-rolled a different batch than the one shown in 1746
+func (e *Engine) stageTreasureRewards(pid uint32, key string, rewards []gamedata.RewardItem) []stagedTreasureReward {
+	staged := e.prepareStagedTreasureRewards(pid, rewards)
+	e.invMu.Lock()
+	st := e.loadWorldState(pid)
+	if st.StagedBoxRewards == nil {
+		st.StagedBoxRewards = make(map[string][]stagedTreasureReward)
+	}
+	st.StagedBoxRewards[key] = staged
+	e.saveWorldState(pid, st)
+	e.invMu.Unlock()
+	return staged
+}
+
+// loadStagedTreasureRewards 读取指定防重键下暂存的开箱奖励
+//
+// loadStagedTreasureRewards reads the open rewards staged under a dedup key
+func (e *Engine) loadStagedTreasureRewards(pid uint32, key string) ([]stagedTreasureReward, bool) {
+	staged, ok := e.loadWorldState(pid).StagedBoxRewards[key]
+	return staged, ok
+}
+
+// deleteStagedTreasureRewards 删除已消费的暂存开箱奖励
+//
+// deleteStagedTreasureRewards removes consumed staged open rewards
+func (e *Engine) deleteStagedTreasureRewards(pid uint32, key string) {
+	e.invMu.Lock()
+	st := e.loadWorldState(pid)
+	delete(st.StagedBoxRewards, key)
+	e.saveWorldState(pid, st)
+	e.invMu.Unlock()
+}
+
+// stagedEquipmentEntries 为一条带实例的装备奖励逐实例构造条目，条目标签按实例种类填
+//
+// stagedEquipmentEntries builds one entry per instance for an equipment reward carrying instances, tagging each entry by instance kind
+func (e *Engine) stagedEquipmentEntries(s stagedTreasureReward) []map[string]any {
+	out := make([]map[string]any, 0, len(s.Weapons)+len(s.Armors)+len(s.Posters))
+	for _, w := range s.Weapons {
+		out = append(out, map[string]any{"mainItem": map[string]any{
+			"itemId": s.ItemID, "itemTag": "EBagItemTag_Weapon", "weapon": w.toProtoMap(),
+		}})
+	}
+	for _, a := range s.Armors {
+		out = append(out, map[string]any{"mainItem": map[string]any{
+			"itemId": s.ItemID, "itemTag": "EBagItemTag_Armor", "armor": a.toProtoMap(),
+		}})
+	}
+	for _, p := range s.Posters {
+		out = append(out, map[string]any{"mainItem": map[string]any{
+			"itemId": s.ItemID, "itemTag": "EBagItemTag_Poster", "poster": p.toProtoMap(),
+		}})
+	}
+	return out
+}
+
+// buildStagedTreasureItems 按协议约定形态构造宝箱物品条目
+// 1746 的暂存区条目都带 PackType_TempStorageArea，1748 的临时背包条目除货币外带 PackType_TempPack
+// 货币类物品在 1748 不带 packType，避免客户端把它当成待拾取实体
+// 临时背包条目按非货币物品顺序填 mainItem.tempPackIndex，按非货币条目从 1 递增编号
+// 装备奖励逐实例出条目并携带分配好的 instanceId，普通奖励沿用静态构造器
+//
+// buildStagedTreasureItems builds treasure box entries in the expected protocol reply shape
+// The 1746 staging entries all carry PackType_TempStorageArea while the 1748 pack entries carry PackType_TempPack except for currency
+// Currency entries in 1748 omit packType so the client does not treat them as pending entities
+// Temp pack entries fill mainItem.tempPackIndex by non-currency order starting from 1
+// Equipment rewards emit one entry per instance carrying the allocated instanceId, while plain rewards reuse the static builder
+func (e *Engine) buildStagedTreasureItems(staged []stagedTreasureReward, packType string) []map[string]any {
+	out := make([]map[string]any, 0, len(staged))
+	tempIndex := uint32(0)
+	appendEntry := func(entry map[string]any, isCurrency bool) {
 		if packType != "" && !(packType == "PackType_TempPack" && isCurrency) {
 			entry["packType"] = packType
 		}
@@ -378,21 +473,165 @@ func (e *Engine) buildTreasureRewardItems(rewards []gamedata.RewardItem, packTyp
 		}
 		out = append(out, entry)
 	}
+	for _, s := range staged {
+		if s.ItemID == 0 || s.Count == 0 {
+			continue
+		}
+		if s.isEquipment() {
+			for _, entry := range e.stagedEquipmentEntries(s) {
+				appendEntry(entry, false)
+			}
+			continue
+		}
+		tag := ""
+		if e.tables != nil {
+			tag = e.tables.ItemTagForID(s.ItemID)
+		}
+		appendEntry(e.buildSinglePackItem(s.ItemID, int64(s.Count)), tag == "EBagItemTag_Currency")
+	}
 	return out
 }
 
-// dungeonConfigRewards 按副本 ID 从 Dungeon.Dungeon.RewardID 展开结算奖励
-// 该字段指向 Reward.RewardPool 两级池，星级与任务领奖也复用它
+// grantStagedTreasureRewards 把暂存奖励真正入袋：装备实例先入装备袋再累加背包计数，普通奖励走完整发放
+// 装备计数只累加背包映射避免 GrantItem 再生成一批实例号不一致的装备，1400 按暂存实例推送
 //
-// dungeonConfigRewards expands settlement rewards from Dungeon.Dungeon.RewardID by dungeon ID
-// The field points into the two-level Reward.RewardPool, and star and task claims reuse it
-func (e *Engine) dungeonConfigRewards(did uint32, source string) []gamedata.RewardItem {
-	poolID, ok := e.configInt32("Dungeon", "Dungeon", int32(did), "RewardID")
-	if !ok {
-		log.Printf("[game] dungeon %d has no RewardID for %s", did, source)
+// grantStagedTreasureRewards truly credits staged rewards: equipment instances enter the equipment bag first, then inventory counts increase, while plain rewards use the full grant path
+// Equipment counts only add to the inventory map so GrantItem cannot mint a second set of mismatched instances, and 1400 pushes the staged instances
+func (e *Engine) grantStagedTreasureRewards(pid uint32, staged []stagedTreasureReward) {
+	var weapons []WeaponState
+	var armors []ArmorState
+	var posters []PosterState
+	for _, s := range staged {
+		weapons = append(weapons, s.Weapons...)
+		armors = append(armors, s.Armors...)
+		posters = append(posters, s.Posters...)
+	}
+	e.appendEquipmentInstances(pid, weapons, armors, posters)
+
+	for _, s := range staged {
+		if s.ItemID == 0 || s.Count == 0 {
+			continue
+		}
+		if s.isEquipment() {
+			if _, err := e.grantItemCountOnly(pid, s.ItemID, int64(s.Count)); err != nil {
+				log.Printf("[game] staged treasure equipment count grant failed for pid %d item %d: %v", pid, s.ItemID, err)
+				continue
+			}
+			if sess, online := e.getOnlineSession(pid); online {
+				_ = sess.SendJSON(1400, 0, map[string]any{
+					"status":          "StatusCode_OK",
+					"tempPackMaxSize": 50,
+					"items":           e.stagedEquipmentEntries(s),
+				})
+			}
+			continue
+		}
+		_, _, _ = e.GrantItem(pid, s.ItemID, int64(s.Count))
+	}
+}
+
+// dungeonConfigRewards 按副本 ID 从 Dungeon.Dungeon.RewardID 抽取结算奖励
+// 该字段经 WorldLevelPool 恒等行进入 Reward.RewardPool 两级池，星级与任务领奖也复用它；StarRewardID 全表为零不可用
+//
+// dungeonConfigRewards draws settlement rewards from Dungeon.Dungeon.RewardID by dungeon ID
+// The field enters the two-level Reward.RewardPool through its identity WorldLevelPool row, and star and task claims reuse it while StarRewardID stays zero for every row
+func (e *Engine) dungeonConfigRewards(pid, did uint32, source string) []gamedata.RewardItem {
+	if e.tables == nil {
+		log.Printf("[game] reward config unavailable for %s dungeon %d", source, did)
 		return nil
 	}
-	return e.configPoolRewards(uint32(poolID), source)
+	def, ok := e.dungeonDef(did)
+	if ok && def.RewardID != 0 {
+		if rewards := e.drawPoolRewards(pid, def.RewardID, source); len(rewards) > 0 {
+			return rewards
+		}
+	}
+	log.Printf("[game] dungeon %d has no usable RewardID pool for %s, using preview-derived pool", did, source)
+	return e.previewDerivedRewards(pid, did, "story-normal", source)
+}
+
+// dungeonDef 读取副本静态配置行，表缺失或无表时逐表回退 configInt32 读取
+//
+// dungeonDef reads one dungeon config row, falling back to per-field config reads when tables are absent
+func (e *Engine) dungeonDef(did uint32) (gamedata.DungeonDef, bool) {
+	if e.tables != nil {
+		if def, ok := e.tables.Dungeons[did]; ok {
+			return def, true
+		}
+	}
+	if e.tables == nil {
+		return gamedata.DungeonDef{}, false
+	}
+	poolID, ok := e.configInt32("Dungeon", "Dungeon", int32(did), "RewardID")
+	def := gamedata.DungeonDef{ID: did, RewardID: uint32(poolID)}
+	if v, vok := e.configInt32("Dungeon", "Dungeon", int32(did), "ItemID"); vok {
+		def.ItemID = uint32(v)
+	}
+	if v, vok := e.configInt32("Dungeon", "Dungeon", int32(did), "ItemNum"); vok {
+		def.ItemNum = uint32(v)
+	}
+	if v, vok := e.configInt32("Dungeon", "Dungeon", int32(did), "NewConsumptionMode"); vok {
+		def.NewConsumptionMode = v
+	}
+	if v, vok := e.configInt32("Dungeon", "Dungeon", int32(did), "NewTreasureBoxRewardType"); vok {
+		def.NewTreasureBoxRewardType = v
+	}
+	return def, ok || def.ItemID != 0 || def.ItemNum != 0
+}
+
+// drawContextFor 构造奖励抽取上下文，玩家等级缺失时按满级处理，持有判定读当前背包快照
+//
+// drawContextFor builds a reward draw context where a missing player level counts as max level and ownership reads the current inventory snapshot
+func (e *Engine) drawContextFor(pid, seedID uint32) gamedata.PoolDrawContext {
+	playerLv := uint32(100)
+	if e.store != nil && pid != 0 {
+		if p, err := e.store.GetPlayer(context.Background(), pid); err == nil && p != nil && p.Level > 0 {
+			playerLv = p.Level
+		}
+	}
+	inv := e.loadInventory(pid)
+	return gamedata.PoolDrawContext{
+		PlayerLevel: playerLv,
+		WorldLevel:  e.loadProfileExt(pid).WorldLevel,
+		Owned: func(itemID uint32) bool {
+			return inv[itemID] > 0
+		},
+		Rand: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(pid)<<32 ^ int64(seedID))),
+	}
+}
+
+// drawPoolRewards 按玩家等级、世界等级与持有道具上下文抽取一个奖励池，表缺失时回空
+//
+// drawPoolRewards draws one reward pool with the player level, world level, and owned-item context, returning empty without tables
+func (e *Engine) drawPoolRewards(pid, poolID uint32, source string) []gamedata.RewardItem {
+	if e.tables == nil || poolID == 0 {
+		if poolID == 0 {
+			log.Printf("[game] reward draw unavailable for %s pool %d", source, poolID)
+		}
+		return nil
+	}
+	rewards := e.tables.DrawPoolRewards(poolID, e.drawContextFor(pid, poolID))
+	if len(rewards) == 0 {
+		log.Printf("[game] reward draw empty for %s pool %d", source, poolID)
+	}
+	return rewards
+}
+
+// previewDerivedRewards 在无真实奖励池时按 UI 预览推导自建池发奖并打来源日志
+// 先按副本 ShowRewardID 查 ManualShowReward 预览行抽取，无预览行时按类别取通用近似池；该路径无官服发奖抓包证实
+//
+// previewDerivedRewards grants from a preview-derived self-built pool with a source log when no real reward pool exists
+// It draws from ManualShowReward preview rows by the dungeon ShowRewardID first, then falls back to the category generic pool, with no official grant capture confirming this path
+func (e *Engine) previewDerivedRewards(pid, did uint32, genericKind, source string) []gamedata.RewardItem {
+	if def, ok := e.dungeonDef(did); ok && def.ShowRewardID != 0 {
+		if rewards := gamedata.DrawPreviewRewards(def.ShowRewardID, e.drawContextFor(pid, def.ShowRewardID)); len(rewards) > 0 {
+			log.Printf("[game] preview-derived reward pool used for dungeon %d (%s show=%d, unproven)", did, source, def.ShowRewardID)
+			return rewards
+		}
+	}
+	rewards := gamedata.PreviewGenericPool(genericKind)
+	log.Printf("[game] preview-derived generic reward pool used for dungeon %d (%s kind=%s, unproven)", did, source, genericKind)
+	return rewards
 }
 
 // collectionConfigReward 从收集物所属 CollectionItem 子表读取奖励物品 ID
@@ -639,10 +878,26 @@ type WorldState struct {
 	BlessTreeNodes      map[uint32][]uint32     `json:"bless_tree_nodes"`
 	SceneProgressMap    map[uint32]uint32       `json:"scene_progress_map"`
 	DungeonEnterCounts  map[uint32]uint32       `json:"dungeon_enter_counts"`
-	DynBoxSeq           uint32                  `json:"dyn_box_seq"`
-	Interval            IntervalState           `json:"interval"`
-	IntervalClosed      IntervalState           `json:"interval_closed"`
-	IntervalDone        uint32                  `json:"interval_done"`
+	// DungeonFinishCounts 与 DungeonLastFinishTimes 记录各副本的通关次数与最近通关时间（Unix 秒），客户端据此判定已通关并解锁 DungeonID 指向其前置关的后继副本
+	// DungeonExitCounts 记录各副本的退出次数，1337 离开副本时递增
+	//
+	// DungeonFinishCounts and DungeonLastFinishTimes record clears and last-clear times (Unix seconds) per dungeon, and the client uses them to mark a dungeon cleared and unlock the successor whose DungeonID names it as predecessor
+	// DungeonExitCounts records exits per dungeon, incremented when 1337 leaves a dungeon
+	DungeonFinishCounts    map[uint32]uint32 `json:"dungeon_finish_counts"`
+	DungeonExitCounts      map[uint32]uint32 `json:"dungeon_exit_counts"`
+	DungeonLastFinishTimes map[uint32]int64  `json:"dungeon_last_finish_times"`
+	DynBoxSeq              uint32            `json:"dyn_box_seq"`
+	// DynBoxes 记录动态宝箱实例键到宝箱配置编号的映射，键含副本与进入轮次，1451 发号时登记、1745/1747 按序号反查奖励池
+	//
+	// DynBoxes maps dynamic treasure box instance keys to configured box IDs, with dungeon and enter round in the key, registered by 1451 and resolved by 1745/1747 to find the reward pool
+	DynBoxes       map[string]uint32 `json:"dyn_boxes"`
+	// StagedBoxRewards 按开箱防重键记录已抽定待拾取的宝箱奖励，含装备实例号，拾取消费后删除
+	//
+	// StagedBoxRewards records drawn treasure rewards awaiting pickup by open dedup key, including equipment instance IDs, and entries are deleted once pickup consumes them
+	StagedBoxRewards map[string][]stagedTreasureReward `json:"staged_box_rewards"`
+	Interval       IntervalState     `json:"interval"`
+	IntervalClosed IntervalState     `json:"interval_closed"`
+	IntervalDone   uint32            `json:"interval_done"`
 }
 
 // migrateLegacyTreasurePickKey 按场景与索引补登记箱子粒度的拾取账本
@@ -666,15 +921,20 @@ func (e *Engine) migrateLegacyTreasurePickKey(pid uint32, key string) {
 
 func (e *Engine) loadWorldState(pid uint32) WorldState {
 	st := WorldState{
-		CollectedItems:      make(map[uint32]bool),
-		RewardedCollections: make(map[uint32]bool),
-		CollectedMoons:      make(map[uint32]bool),
-		Explores:            make(map[uint32]ExploreEntry),
-		ClaimedBoxes:        make(map[string]bool),
-		ReturnSceneID:       DefaultHubSceneID,
-		BlessTreeNodes:      make(map[uint32][]uint32),
-		SceneProgressMap:    make(map[uint32]uint32),
-		DungeonEnterCounts:  make(map[uint32]uint32),
+		CollectedItems:         make(map[uint32]bool),
+		RewardedCollections:    make(map[uint32]bool),
+		CollectedMoons:         make(map[uint32]bool),
+		Explores:               make(map[uint32]ExploreEntry),
+		ClaimedBoxes:           make(map[string]bool),
+		ReturnSceneID:          DefaultHubSceneID,
+		BlessTreeNodes:         make(map[uint32][]uint32),
+		SceneProgressMap:       make(map[uint32]uint32),
+		DungeonEnterCounts:     make(map[uint32]uint32),
+		DungeonFinishCounts:    make(map[uint32]uint32),
+		DungeonExitCounts:      make(map[uint32]uint32),
+		DungeonLastFinishTimes: make(map[uint32]int64),
+		DynBoxes:               make(map[string]uint32),
+		StagedBoxRewards:       make(map[string][]stagedTreasureReward),
 	}
 	if e.store != nil && pid != 0 {
 		if raw, err := e.store.GetArchiveKV(context.Background(), pid, worldNamespace, worldStoreKey); err == nil && raw != "" {
@@ -732,6 +992,21 @@ func (e *Engine) loadWorldState(pid uint32) WorldState {
 				}
 				if st.DungeonEnterCounts == nil {
 					st.DungeonEnterCounts = make(map[uint32]uint32)
+				}
+				if st.DungeonFinishCounts == nil {
+					st.DungeonFinishCounts = make(map[uint32]uint32)
+				}
+				if st.DungeonExitCounts == nil {
+					st.DungeonExitCounts = make(map[uint32]uint32)
+				}
+				if st.DungeonLastFinishTimes == nil {
+					st.DungeonLastFinishTimes = make(map[uint32]int64)
+				}
+				if st.DynBoxes == nil {
+					st.DynBoxes = make(map[string]uint32)
+				}
+				if st.StagedBoxRewards == nil {
+					st.StagedBoxRewards = make(map[string][]stagedTreasureReward)
 				}
 				// DungeonEnterCounts 为空且 SceneProgressMap 有数据时，把进入次数迁移到 DungeonEnterCounts
 				// 迁移后保留原有进入次数
@@ -814,6 +1089,58 @@ func (e *Engine) claimOnceLocked(pid uint32, key string) bool {
 	return true
 }
 
+// claimTreasurePickupOnce 按校验键与登记键原子处理宝箱拾取账本，任一校验键已登记时整体拒绝且不写新键
+// 副本拾取只登记副本实例键，避免旧场景键拦住下一轮进入的新实例发奖
+// 场景拾取在副本内同样校验并登记副本实例键，换地点重放仍会命中已登记的实例键
+//
+// claimTreasurePickupOnce atomically handles treasure pickup registration from check keys and register keys, rejecting the whole claim when any check key is present
+// Dungeon pickups register only the dungeon instance key so the legacy scene key cannot block the next entry's fresh instance
+// Scene pickups inside a dungeon also check and register the instance key, so replays through another location still hit the registered instance key
+func (e *Engine) claimTreasurePickupOnce(pid uint32, checkKeys, registerKeys []string) bool {
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	st := e.loadWorldState(pid)
+	for _, key := range checkKeys {
+		if st.ClaimedBoxes[key] {
+			return false
+		}
+	}
+	for _, key := range registerKeys {
+		st.ClaimedBoxes[key] = true
+	}
+	e.saveWorldState(pid, st)
+	return true
+}
+
+// releaseClaim 撤销一次性领奖键，副本开箱扣体力失败时回滚本次开登记以便重试
+//
+// releaseClaim removes a one-shot claim key so a dungeon box open can be retried after a failed stamina deduction
+func (e *Engine) releaseClaim(pid uint32, key string) {
+	e.invMu.Lock()
+	defer e.invMu.Unlock()
+	st := e.loadWorldState(pid)
+	delete(st.ClaimedBoxes, key)
+	e.saveWorldState(pid, st)
+}
+
+// dungeonCostDef 返回带消耗配置的副本行，ItemID 或 ItemNum 为零时返回未命中
+//
+// dungeonCostDef returns the dungeon row carrying a cost, reporting a miss when ItemID or ItemNum is zero
+func (e *Engine) dungeonCostDef(did uint32) (gamedata.DungeonDef, bool) {
+	def, ok := e.dungeonDef(did)
+	if !ok || def.ItemID == 0 || def.ItemNum == 0 {
+		return gamedata.DungeonDef{}, false
+	}
+	return def, true
+}
+
+// dungeonCostBalance 读取玩家某道具余额供进本与开箱门禁预判
+//
+// dungeonCostBalance reads one item balance for the entry and box-open gates
+func (e *Engine) dungeonCostBalance(pid, itemID uint32) int64 {
+	return e.loadInventory(pid)[itemID]
+}
+
 // claimMarkedLocked 把一次性领奖键登记到调用方已经载入的 WorldState 快照上
 // 调用方负责在修改完快照后统一落库，避免同一临界区内多次读取覆盖先前的领奖登记
 //
@@ -887,6 +1214,17 @@ func boxDedupKey(prefix string, sceneID uint32, req map[string]any, indexKey str
 	boxType := enumFieldName(req, "boxType")
 	locType := enumFieldName(req, "loc_type")
 	return prefix + ":" + strconv.FormatUint(uint64(sceneID), 10) + ":" + boxType + ":" + strconv.FormatUint(uint64(readUint32Field(req, indexKey)), 10) + ":" + locType + ":" + strconv.FormatInt(extra, 10)
+}
+
+// dungeonBoxDedupKey 用副本编号、进入轮次与报文字段构造副本宝箱防重键
+// 会话所在的返回场景在副本内不变且会污染场景账本，因此副本键只认副本实例而不是会话场景
+//
+// dungeonBoxDedupKey builds a dungeon treasure box dedup key from the dungeon ID, enter round, and request fields
+// The session return scene does not change inside a dungeon and would pollute the scene ledger, so dungeon keys only recognize the dungeon instance
+func dungeonBoxDedupKey(prefix string, dungeonID, enterCount uint32, req map[string]any, indexKey string) string {
+	boxType := enumFieldName(req, "boxType")
+	locType := enumFieldName(req, "loc_type")
+	return prefix + ":dungeon:" + strconv.FormatUint(uint64(dungeonID), 10) + ":" + strconv.FormatUint(uint64(enterCount), 10) + ":" + boxType + ":" + strconv.FormatUint(uint64(readUint32Field(req, indexKey)), 10) + ":" + locType
 }
 
 func (e *Engine) saveWorldState(pid uint32, st WorldState) {
@@ -1129,6 +1467,22 @@ func (e *Engine) treasureBoxRewardPoolID(req map[string]any, indexKey, source st
 	//
 	// World requests carry a scene-local index rather than a box config ID, and dynamic boxes have no separate instance table
 	// In that case fall back to the smallest configured box with a non-empty pool so every granted item still comes from config
+	poolID := e.smallestConfiguredTreasureBoxPoolID()
+	if poolID == 0 {
+		log.Printf("[game] %s has no configured treasure box reward pool", source)
+	}
+	return poolID
+}
+
+// smallestConfiguredTreasureBoxPoolID 返回静态表中编号最小且奖励池非空的宝箱奖励池编号
+// 表中没有任何可发奖励池时返回零
+//
+// smallestConfiguredTreasureBoxPoolID returns the reward pool of the smallest configured box with a non-empty pool
+// It returns zero when no box in the tables has a grantable reward pool
+func (e *Engine) smallestConfiguredTreasureBoxPoolID() uint32 {
+	if e.tables == nil {
+		return 0
+	}
 	minID := uint32(0)
 	for id, box := range e.tables.TreasureBoxes {
 		if box == nil || box.RewardPoolID == 0 || (minID != 0 && id >= minID) {
@@ -1140,7 +1494,6 @@ func (e *Engine) treasureBoxRewardPoolID(req map[string]any, indexKey, source st
 		minID = id
 	}
 	if minID == 0 {
-		log.Printf("[game] %s has no configured treasure box reward pool", source)
 		return 0
 	}
 	return e.tables.TreasureBoxes[minID].RewardPoolID
@@ -1155,24 +1508,188 @@ func (e *Engine) treasureBoxConfigRewards(req map[string]any, indexKey, source s
 	return e.configPoolRewards(e.treasureBoxRewardPoolID(req, indexKey, source), source)
 }
 
+// dynBoxKey 构造动态宝箱序号的实例映射键，含副本编号与进入轮次
+//
+// dynBoxKey builds the instance mapping key for a dynamic box sequence from the dungeon ID and enter round
+func dynBoxKey(dungeonID, enterCount, seq uint32) string {
+	return strconv.FormatUint(uint64(dungeonID), 10) + ":" + strconv.FormatUint(uint64(enterCount), 10) + ":" + strconv.FormatUint(uint64(seq), 10)
+}
+
+// treasureBoxConfigRewardsFor 按地点与箱型定位奖励池并抽取奖励
+// 动态箱先于种子解析以免序号与副本内种子索引撞号；副本箱按奖励类型走本副本 RewardID 池，类型零的资源本箱优先取副本号直查池再走 WorldLevelPool 链
+// 场景箱经种子反查配置编号后走 WorldLevelPool 链；种子未命中时沿用原有按索引直查与最小池回退
+// 任何真实池都不可解析时改走 UI 预览推导自建池并打来源日志，不再用最小配置池兜底；自建池属未证近似，仅为保证开箱有奖
+//
+// treasureBoxConfigRewardsFor resolves the reward pool by location and box type and draws rewards
+// Dynamic boxes resolve before seeds so sequence numbers cannot collide with dungeon seed indices; dungeon boxes follow the dungeon RewardID pool by reward type with type-zero farm boxes preferring the dungeon-ID pool before the WorldLevelPool chain
+// Scene boxes resolve through the WorldLevelPool chain from the seeded config ID, while seed misses keep the legacy index-direct and smallest-pool fallback
+// Whenever no real pool resolves, a preview-derived self-built pool grants instead with a source log, never the smallest-pool fallback; self-built pools stay unproven approximations that only keep box opening rewarding
+func (e *Engine) treasureBoxConfigRewardsFor(pid, sceneID uint32, req map[string]any, indexKey, source string) []gamedata.RewardItem {
+	idx := readUint32Field(req, indexKey)
+	if e.tables == nil {
+		return e.treasureBoxConfigRewards(req, indexKey, source)
+	}
+	locType := enumFieldName(req, "loc_type")
+	if enumFieldName(req, "boxType") == "TREASURE_BOX_TYPE_DYNAMIC" {
+		st := e.loadWorldState(pid)
+		did := st.ActiveDungeonID
+		boxID := st.DynBoxes[dynBoxKey(did, st.DungeonEnterCounts[did], idx)]
+		if boxID == 0 {
+			boxID = st.DynBoxes[strconv.FormatUint(uint64(idx), 10)]
+		}
+		if boxID == 0 {
+			log.Printf("[game] warn: dynamic box sequence %d has no mapping, using preview-derived pool for %s", idx, source)
+			return e.previewDerivedRewards(pid, did, "dynamic", source)
+		}
+		poolID, ok := e.tables.BoxPoolID(boxID, e.loadProfileExt(pid).WorldLevel)
+		if !ok {
+			log.Printf("[game] warn: dynamic box %d has no resolvable reward pool, using preview-derived pool for %s", boxID, source)
+			return e.previewDerivedRewards(pid, did, "dynamic", source)
+		}
+		if rewards := e.drawPoolRewards(pid, poolID, source); len(rewards) > 0 {
+			return rewards
+		}
+		return e.previewDerivedRewards(pid, did, "dynamic", source)
+	}
+	if locType == "TreasureBoxLocType_DUNGEON" {
+		did := e.loadWorldState(pid).ActiveDungeonID
+		if did == 0 {
+			log.Printf("[game] warn: dungeon loc box index %d without an active dungeon, using preview-derived pool for %s", idx, source)
+			return e.previewDerivedRewards(pid, 0, "story-normal", source)
+		}
+		boxID, ok := dungeonTreasureBoxIDFor(did, idx)
+		if !ok {
+			log.Printf("[game] warn: dungeon %d index %d has no treasure box seed, using preview-derived pool for %s", did, idx, source)
+			return e.previewDerivedRewards(pid, did, "story-normal", source)
+		}
+		tb := e.tables.TreasureBoxes[boxID]
+		if tb == nil {
+			log.Printf("[game] warn: dungeon %d box %d has no config row, using preview-derived pool for %s", did, boxID, source)
+			return e.previewDerivedRewards(pid, did, "story-normal", source)
+		}
+		def, _ := e.dungeonDef(did)
+		switch tb.RewardType {
+		case 2, 3:
+			if rewards := e.drawPoolRewards(pid, def.RewardID, source); len(rewards) > 0 {
+				return rewards
+			}
+			return e.previewDerivedRewards(pid, did, "story-boss", source)
+		case 1, 4:
+			log.Printf("[game] warn: dungeon %d box %d reward type %d uses the dungeon RewardID pool without direct table proof for %s", did, boxID, tb.RewardType, source)
+			if rewards := e.drawPoolRewards(pid, def.RewardID, source); len(rewards) > 0 {
+				return rewards
+			}
+			kind := "story-normal"
+			if tb.RewardType == 4 {
+				kind = "story-special"
+			}
+			return e.previewDerivedRewards(pid, did, kind, source)
+		default:
+			if e.tables.HasItemPool(did) {
+				if rewards := e.drawPoolRewards(pid, did, source); len(rewards) > 0 {
+					return rewards
+				}
+			}
+			if poolID, hit := e.tables.BoxPoolID(boxID, e.loadProfileExt(pid).WorldLevel); hit {
+				if rewards := e.drawPoolRewards(pid, poolID, source); len(rewards) > 0 {
+					return rewards
+				}
+			}
+			log.Printf("[game] warn: dungeon %d box %d has no resolvable reward pool, using preview-derived pool for %s", did, boxID, source)
+			return e.previewDerivedRewards(pid, did, "story-normal", source)
+		}
+	}
+	if boxID, ok := sceneTreasureBoxIDFor(sceneID, idx); ok {
+		if poolID, hit := e.tables.BoxPoolID(boxID, e.loadProfileExt(pid).WorldLevel); hit {
+			if rewards := e.drawPoolRewards(pid, poolID, source); len(rewards) > 0 {
+				return rewards
+			}
+		}
+		log.Printf("[game] warn: scene %d box %d (index %d) has no resolvable reward pool, using preview-derived scene pool for %s", sceneID, boxID, idx, source)
+		return gamedata.PreviewGenericPool("scene")
+	}
+	return e.treasureBoxConfigRewards(req, indexKey, source)
+}
+
 func (e *Engine) handleTreasureBoxOpen(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	sceneID, _ := sess.Location()
 	index := readUint32Field(req, "treasureBoxIndex")
+	// loc_type 为 DUNGEON 的请求用副本实例键防重，场景请求保持原有按会话场景入键
+	// The claim key uses the dungeon instance for loc_type=DUNGEON requests and keeps the session-scene key for scene requests
+	isDungeon := enumFieldName(req, "loc_type") == "TreasureBoxLocType_DUNGEON"
+	var dungeonID, enterCount uint32
 	key := boxDedupKey("open", sceneID, req, "treasureBoxIndex", "", 0)
+	if isDungeon {
+		st := e.loadWorldState(pid)
+		dungeonID = st.ActiveDungeonID
+		enterCount = st.DungeonEnterCounts[dungeonID]
+		key = dungeonBoxDedupKey("open", dungeonID, enterCount, req, "treasureBoxIndex")
+	}
+	// 带消耗副本的开箱模式：模式2在首次开箱时扣整轮一次，模式3在首次开启指定类型箱时扣一次
+	// 余额预判必须早于开箱登记，不足时整次开箱拒绝且不占用任何账本键
+	//
+	// Cost-carrying dungeon opens deduct once per run for mode 2 at the first open and once for mode 3 at the first matching-type open
+	// The balance pre-check runs before the open claim so an insufficient balance rejects the whole open without occupying any ledger key
+	var costItemID, costNum uint32
+	var costKey string
+	if isDungeon && dungeonID != 0 {
+		if def, hasCost := e.dungeonCostDef(dungeonID); hasCost {
+			applies := def.NewConsumptionMode == 2
+			if def.NewConsumptionMode == 3 && def.NewTreasureBoxRewardType != 0 {
+				if boxID, seedOk := dungeonTreasureBoxIDFor(dungeonID, index); seedOk && e.tables != nil {
+					if tb := e.tables.TreasureBoxes[boxID]; tb != nil && tb.RewardType == def.NewTreasureBoxRewardType {
+						applies = true
+					}
+				}
+			}
+			if applies {
+				costKey = "cost-open:" + strconv.FormatUint(uint64(dungeonID), 10) + ":" + strconv.FormatUint(uint64(enterCount), 10)
+				// 本轮已扣过费时跳过余额预判，让重复开箱走防重拒收而不是余额不足
+				//
+				// A run that already paid skips the balance pre-check so a replayed open hits dedup instead of the insufficient-balance reply
+				if !e.loadWorldState(pid).ClaimedBoxes[costKey] {
+					if e.dungeonCostBalance(pid, def.ItemID) < int64(def.ItemNum) {
+						_ = sess.SendJSON(1746, pkt.Head.PacketID, map[string]any{
+							"status": "StatusCode_ITEM_NOT_ENOUGH",
+						})
+						return
+					}
+					costItemID = def.ItemID
+					costNum = def.ItemNum
+				}
+			}
+		}
+	}
 	if !e.claimOnce(pid, key) {
 		_ = sess.SendJSON(1746, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_REPEAT_GET_REWARD",
 		})
 		return
 	}
+	if costItemID != 0 && e.claimOnce(pid, costKey) {
+		if ok, _ := e.ConsumeItem(pid, costItemID, int64(costNum)); !ok {
+			e.releaseClaim(pid, costKey)
+			e.releaseClaim(pid, key)
+			_ = sess.SendJSON(1746, pkt.Head.PacketID, map[string]any{
+				"status": "StatusCode_ITEM_NOT_ENOUGH",
+			})
+			return
+		}
+	}
 	// 开箱成功后立即写场景宝箱账本，1016 快照从同一份账本回显 Open 状态
 	// 种子缺失时仍按场景与索引登记，等配置补齐后即可回显，并打一条日志说明原因
+	// 副本内开箱额外登记副本实例键，供 1332/1336 快照回显本次进入的已开状态
 	//
 	// A successful open writes the scene box ledger at once so the 1016 snapshot reads the same Open state
 	// A missing seed still records the scene and index so the state appears once config is supplied, with a log explaining why
-	if _, ok := sceneTreasureBoxIDFor(sceneID, index); !ok {
+	// Dungeon opens additionally record the dungeon instance key so the 1332/1336 snapshot reports this entry's opened state
+	if isDungeon {
+		if _, ok := dungeonTreasureBoxIDFor(dungeonID, index); !ok {
+			log.Printf("[game] warn: dungeon %d index %d has no treasure box seed, open state is recorded but cannot be displayed", dungeonID, index)
+		}
+	} else if _, ok := sceneTreasureBoxIDFor(sceneID, index); !ok {
 		log.Printf("[game] warn: scene %d index %d has no treasure box seed, open state is recorded but cannot be displayed", sceneID, index)
 	}
 	// 客户端用 DateTimeUtils.ServerTimeMilliStamp2DataTime 解析该字段，必须回毫秒而非秒
@@ -1180,13 +1697,17 @@ func (e *Engine) handleTreasureBoxOpen(sess *netx.Session, pkt netx.Packet) {
 	nextRefreshTime := time.Now().Add(24 * time.Hour).UnixMilli()
 	e.invMu.Lock()
 	e.markSceneBoxOpened(pid, sceneID, index, nextRefreshTime)
+	if isDungeon && dungeonID != 0 {
+		e.markDungeonBoxOpened(pid, dungeonOpenedBoxKey(dungeonID, enterCount, index), nextRefreshTime)
+	}
 	e.invMu.Unlock()
 	// 官服 1746 只把奖励放进暂存区，不带 packType 的 1748 之前不入包
-	// 这里按真实回包形态返回条目，真实发货推迟到 1747 拾取时执行
+	// 开箱时抽定并暂存整批奖励（含装备实例号），真实发货推迟到 1747 拾取时按暂存批执行
 	//
 	// The official 1746 reply only stages rewards and does not credit the bag until the 1748 pickup
-	// Entries are built in the official shape and the actual grant happens in the 1747 pickup handler
-	items := e.buildTreasureRewardItems(e.treasureBoxConfigRewards(req, "treasureBoxIndex", "TreasureBoxOpen"), "PackType_TempStorageArea")
+	// The whole batch is drawn and staged at open time, including equipment instance IDs, and the actual grant uses that staged batch in the 1747 pickup handler
+	staged := e.stageTreasureRewards(pid, key, e.treasureBoxConfigRewardsFor(pid, sceneID, req, "treasureBoxIndex", "TreasureBoxOpen"))
+	items := e.buildStagedTreasureItems(staged, "PackType_TempStorageArea")
 	_ = sess.SendJSON(1746, pkt.Head.PacketID, map[string]any{
 		"status":          "StatusCode_OK",
 		"items":           items,
@@ -1199,18 +1720,48 @@ func (e *Engine) handleTreasureBoxPickup(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	sceneID, _ := sess.Location()
 	index := readUint32Field(req, "boxIndex")
-	// 校验必须早于 claimOnce，未开箱的拾取不能先占掉账本键
-	// The open-state check must run before claimOnce so an unopened pickup cannot occupy the ledger key
-	if !e.loadWorldExt(pid).SceneOpenedBoxes[sceneOpenedBoxKey(sceneID, index)] {
+	// loc_type 为 DUNGEON 的拾取同时认副本实例键，离开副本后的补领因无当前副本而被场景键之外的校验拒绝
+	// Dungeon pickups also accept the dungeon instance key, while post-exit retries without an active dungeon fail beyond the scene key
+	isDungeon := enumFieldName(req, "loc_type") == "TreasureBoxLocType_DUNGEON"
+	ws := e.loadWorldState(pid)
+	dungeonID := ws.ActiveDungeonID
+	enterCount := ws.DungeonEnterCounts[dungeonID]
+	// 校验必须早于拾取账本登记，未开箱的拾取不能先占掉账本键
+	// The open-state check must run before pickup registration so an unopened pickup cannot occupy the ledger keys
+	ext := e.loadWorldExt(pid)
+	opened := ext.SceneOpenedBoxes[sceneOpenedBoxKey(sceneID, index)]
+	if isDungeon && dungeonID != 0 && ext.SceneOpenedBoxes[dungeonOpenedBoxKey(dungeonID, enterCount, index)] {
+		opened = true
+	}
+	if !opened {
 		_ = sess.SendJSON(1748, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_REPEAT_GET_REWARD",
 		})
 		return
 	}
 	// 防重键按箱子粒度，pickIndex 不入键，避免改包客户端换索引重复领
+	// 副本拾取校验双键但只登记副本实例键，场景拾取在副本内双键校验并双键登记
+	//
 	// The dedup key is box scoped and excludes pickIndex so a modified client cannot replay with new indices
-	key := "pick:" + strconv.FormatUint(uint64(sceneID), 10) + ":" + strconv.FormatUint(uint64(index), 10)
-	if !e.claimOnce(pid, key) {
+	// Dungeon pickups check both keys but register only the dungeon instance key, while scene pickups inside a dungeon check and register both keys
+	legacyPickKey := "pick:" + strconv.FormatUint(uint64(sceneID), 10) + ":" + strconv.FormatUint(uint64(index), 10)
+	var instancePickKey string
+	if dungeonID != 0 {
+		instancePickKey = "pick:dungeon:" + strconv.FormatUint(uint64(dungeonID), 10) + ":" + strconv.FormatUint(uint64(enterCount), 10) + ":" + strconv.FormatUint(uint64(index), 10)
+	}
+	var checkKeys, registerKeys []string
+	if isDungeon && dungeonID != 0 {
+		checkKeys = []string{instancePickKey}
+		registerKeys = []string{instancePickKey}
+	} else {
+		checkKeys = []string{legacyPickKey}
+		registerKeys = []string{legacyPickKey}
+		if instancePickKey != "" {
+			checkKeys = append(checkKeys, instancePickKey)
+			registerKeys = append(registerKeys, instancePickKey)
+		}
+	}
+	if !e.claimTreasurePickupOnce(pid, checkKeys, registerKeys) {
 		_ = sess.SendJSON(1748, pkt.Head.PacketID, map[string]any{
 			"status": "StatusCode_REPEAT_GET_REWARD",
 		})
@@ -1218,17 +1769,32 @@ func (e *Engine) handleTreasureBoxPickup(sess *netx.Session, pkt netx.Packet) {
 	}
 	// 官服在 1748 一侧真正入包，回包条目与 1400 使用 PackType_TempPack，货币条目不带 packType
 	// 开箱账本已经写明该箱可领，拾取账本只负责让同一箱不重复发奖
+	// 拾取按开箱时暂存的原批奖励（含装备实例号）入袋，不再重新抽取
 	//
 	// The official flow credits the bag on 1748, and both the reply and 1400 use PackType_TempPack while currency entries omit packType
 	// The scene ledger already marks the box as opened, and the pickup ledger only prevents a second grant
-	rewards := e.treasureBoxConfigRewards(req, "boxIndex", "TreasureBoxPickup")
-	for _, rw := range rewards {
-		if rw.ItemID == 0 || rw.Count == 0 {
-			continue
-		}
-		_, _, _ = e.GrantItem(pid, rw.ItemID, int64(rw.Count))
+	// Pickup credits the batch staged at open time, including equipment instance IDs, without drawing again
+	stageKey := boxDedupKey("open", sceneID, req, "boxIndex", "", 0)
+	if isDungeon && dungeonID != 0 {
+		stageKey = dungeonBoxDedupKey("open", dungeonID, enterCount, req, "boxIndex")
 	}
-	items := e.buildTreasureRewardItems(rewards, "PackType_TempPack")
+	staged, found := e.loadStagedTreasureRewards(pid, stageKey)
+	if !found && isDungeon {
+		sceneStageKey := boxDedupKey("open", sceneID, req, "boxIndex", "", 0)
+		if alt, ok := e.loadStagedTreasureRewards(pid, sceneStageKey); ok {
+			staged, stageKey, found = alt, sceneStageKey, true
+		}
+	}
+	if !found {
+		// 旧存档在本改动前已开箱无暂存批时按当次抽取补批，装备实例在拾取当场分配并直接入袋
+		//
+		// Saves opened before this change have no staged batch, so their pickup draws one batch on the spot and allocates equipment instances at pickup
+		staged = e.prepareStagedTreasureRewards(pid, e.treasureBoxConfigRewardsFor(pid, sceneID, req, "boxIndex", "TreasureBoxPickup"))
+	} else {
+		e.deleteStagedTreasureRewards(pid, stageKey)
+	}
+	e.grantStagedTreasureRewards(pid, staged)
+	items := e.buildStagedTreasureItems(staged, "PackType_TempPack")
 	_ = sess.SendJSON(1748, pkt.Head.PacketID, map[string]any{
 		"status": "StatusCode_OK",
 		"items":  items,
@@ -1348,17 +1914,35 @@ func (e *Engine) handleGamePlayReward(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	rewardID := readUint32Field(req, "rewardId")
 
+	// 动态宝箱配置编号优先用请求奖励编号本身，其次沿用加两千的历史形态，都不存在时保持原值回报
+	// 无静态表时不做存在性校验，沿用历史加两千形态以保证无容器回退行为不变
+	//
+	// The dynamic box config ID prefers the request reward ID itself, then the legacy plus-two-thousand form, keeping the legacy value when neither exists
+	// Without static tables no existence check runs and the legacy form keeps the no-container fallback unchanged
+	boxID := rewardID + 2000
+	if e.tables != nil {
+		if _, ok := e.tables.TreasureBoxes[rewardID]; ok {
+			boxID = rewardID
+		} else if _, ok := e.tables.TreasureBoxes[rewardID+2000]; ok {
+			boxID = rewardID + 2000
+		}
+	}
+
 	e.invMu.Lock()
 	st := e.loadWorldState(pid)
 	st.DynBoxSeq++
 	seq := st.DynBoxSeq
+	if st.DynBoxes == nil {
+		st.DynBoxes = make(map[string]uint32)
+	}
+	st.DynBoxes[dynBoxKey(st.ActiveDungeonID, st.DungeonEnterCounts[st.ActiveDungeonID], seq)] = boxID
 	e.saveWorldState(pid, st)
 	e.invMu.Unlock()
 
 	_ = sess.SendJSON(1452, pkt.Head.PacketID, map[string]any{
 		"status": "StatusCode_OK",
 		"dynamicTreasureBoxInfo": map[string]any{
-			"boxId": rewardID + 2000,
+			"boxId": boxID,
 			"index": seq,
 		},
 	})
@@ -2490,22 +3074,36 @@ func (e *Engine) buildDungeonSceneTeam(pid uint32, team TeamState, pos ScenePos,
 }
 
 // buildDungeonDataProto 按 DungeonData 完整结构构造副本进度快照
-// char1/2/3、进入次数、最近进入时间与请求落点均按协议字段填写，缺失的进度项保留零值
+// 进入、退出与通关次数及最近通关时间从持久化 WorldState 读取，客户端据 finishTimes 判定通关并解锁后继副本
+// char1/2/3、最近进入时间与请求落点同样按协议字段填写
 //
 // buildDungeonDataProto builds a DungeonData snapshot with all descriptor fields
-// Team slots, enter counts, last enter time, and requested transform are filled in, while unused progress stays at zero
-func (e *Engine) buildDungeonDataProto(did uint32, team TeamState, pos ScenePos, rot SceneRot, enterTimes uint32) map[string]any {
+// Enter, exit, and finish counts plus the last finish time come from the persisted WorldState, and the client reads finishTimes to mark clears and unlock successor dungeons
+// Team slots, last enter time, and the requested transform are filled in the same way
+func (e *Engine) buildDungeonDataProto(pid, did uint32, team TeamState, pos ScenePos, rot SceneRot) map[string]any {
+	return dungeonDataProtoFromState(e.loadWorldState(pid), did, team, pos, rot)
+}
+
+// dungeonDataProtoFromState 用已载入的 WorldState 快照构造单条 DungeonData
+// 调用方已持有快照时复用，避免逐条重读存档
+//
+// dungeonDataProtoFromState builds one DungeonData entry from an already loaded WorldState snapshot
+// Callers that already hold a snapshot reuse it instead of rereading the archive per entry
+func dungeonDataProtoFromState(st WorldState, did uint32, team TeamState, pos ScenePos, rot SceneRot) map[string]any {
 	return map[string]any{
-		"dungeonId":     did,
-		"enterTimes":    enterTimes,
-		"char1":         team.Char1,
-		"char2":         team.Char2,
-		"char3":         team.Char3,
-		"lastEnterTime": time.Now().Unix(),
-		"coins":         []uint32{},
-		"monsters":      []uint32{},
-		"pos":           map[string]any{"x": pos.X, "y": pos.Y, "z": pos.Z},
-		"rot":           map[string]any{"x": rot.X, "y": rot.Y, "z": rot.Z},
+		"dungeonId":      did,
+		"enterTimes":     st.DungeonEnterCounts[did],
+		"exitTimes":      st.DungeonExitCounts[did],
+		"finishTimes":    st.DungeonFinishCounts[did],
+		"char1":          team.Char1,
+		"char2":          team.Char2,
+		"char3":          team.Char3,
+		"lastEnterTime":  time.Now().Unix(),
+		"lastFinishTime": st.DungeonLastFinishTimes[did],
+		"coins":          []uint32{},
+		"monsters":       []uint32{},
+		"pos":            map[string]any{"x": pos.X, "y": pos.Y, "z": pos.Z},
+		"rot":            map[string]any{"x": rot.X, "y": rot.Y, "z": rot.Z},
 	}
 }
 
@@ -2566,10 +3164,9 @@ func (e *Engine) handleDungeonView(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	did := readUint32Field(req, "dungeon_id")
-	st := e.loadWorldState(pid)
 	_ = sess.SendJSON(1334, pkt.Head.PacketID, map[string]any{
 		"status":       "StatusCode_OK",
-		"dungeon_data": e.buildDungeonDataProto(did, e.loadTeam(pid), ScenePos{}, SceneRot{}, st.DungeonEnterCounts[did]),
+		"dungeon_data": e.buildDungeonDataProto(pid, did, e.loadTeam(pid), ScenePos{}, SceneRot{}),
 	})
 }
 
@@ -2592,6 +3189,31 @@ func (e *Engine) handleDungeonEnter(sess *netx.Session, pkt netx.Packet) {
 	//
 	// The 1335 transform is the player's current open-field position, so the dungeon spawn must come from the dungeon configuration and only falls back to the request when the container lacks it
 	pos, rot = e.dungeonSpawnPoint(did, pos, rot)
+	// 带消耗的副本进本先做余额门禁：模式1在进本时直接扣减，其余模式只校验进本资格
+	// 消耗数量取副本表 ItemNum，客户端从不发送数量，请求里的 cost_item_id 不参与判定
+	//
+	// Cost-carrying dungeons gate on balance at entry, with mode 1 deducting immediately and other modes only checking entry eligibility
+	// The amount comes from the dungeon table ItemNum because the client never sends a quantity, so the request cost_item_id plays no part in the decision
+	var entryCostItem, entryCostLeft uint32
+	if def, hasCost := e.dungeonCostDef(did); hasCost {
+		if e.dungeonCostBalance(pid, def.ItemID) < int64(def.ItemNum) {
+			_ = sess.SendJSON(1336, pkt.Head.PacketID, map[string]any{
+				"status": "StatusCode_ITEM_NOT_ENOUGH",
+			})
+			return
+		}
+		entryCostItem = def.ItemID
+		if def.NewConsumptionMode == 1 {
+			ok, _ := e.ConsumeItem(pid, def.ItemID, int64(def.ItemNum))
+			if !ok {
+				_ = sess.SendJSON(1336, pkt.Head.PacketID, map[string]any{
+					"status": "StatusCode_ITEM_NOT_ENOUGH",
+				})
+				return
+			}
+			entryCostLeft = uint32(e.dungeonCostBalance(pid, def.ItemID))
+		}
+	}
 	curScene, curChannel := sess.Location()
 	if curScene == 0 {
 		curScene = DefaultHubSceneID
@@ -2606,7 +3228,6 @@ func (e *Engine) handleDungeonEnter(sess *netx.Session, pkt netx.Packet) {
 	st.ReturnSceneID = curScene
 	st.ReturnChannelID = curChannel
 	st.DungeonEnterCounts[did] = st.DungeonEnterCounts[did] + 1
-	enterTimes := st.DungeonEnterCounts[did]
 	e.saveWorldState(pid, st)
 	e.invMu.Unlock()
 
@@ -2624,14 +3245,18 @@ func (e *Engine) handleDungeonEnter(sess *netx.Session, pkt netx.Packet) {
 	}
 	gatherLimits := e.sceneGatherLimits(sceneID)
 	sceneTeam := e.buildDungeonSceneTeam(pid, team, pos, rot)
-	_ = sess.SendJSON(1336, pkt.Head.PacketID, map[string]any{
+	rsp1336 := map[string]any{
 		"status":               "StatusCode_OK",
 		"team":                 sceneTeam,
-		"dungeon_data":         e.buildDungeonDataProto(did, team, pos, rot, enterTimes),
-		"treasureBoxes":        []map[string]any{},
+		"dungeon_data":         e.buildDungeonDataProto(pid, did, team, pos, rot),
+		"treasureBoxes":        e.buildDungeonTreasureBoxSnapshot(pid, did),
 		"gatherLimits":         gatherLimits,
 		"currentGatherGroupId": uint32(0),
-	})
+	}
+	if entryCostItem != 0 {
+		rsp1336["updateItem"] = []map[string]any{e.buildSinglePackItem(entryCostItem, int64(entryCostLeft))}
+	}
+	_ = sess.SendJSON(1336, pkt.Head.PacketID, rsp1336)
 }
 
 func (e *Engine) handleDungeonExit(sess *netx.Session, pkt netx.Packet) {
@@ -2641,6 +3266,17 @@ func (e *Engine) handleDungeonExit(sess *netx.Session, pkt netx.Packet) {
 	retScene := st.ReturnSceneID
 	if retScene == 0 {
 		retScene = DefaultHubSceneID
+	}
+	// 1337 是副本会话的正常关闭点，在此登记退出次数并清当前副本，随后回大世界快照下发同份进度
+	// 退出次数只在确有当前副本时递增，副本外误发退出不虚增
+	//
+	// 1337 is where the dungeon session closes normally, so exit counts register here and the active dungeon clears before the overworld snapshot carries the same progress
+	// Exit counts only increase with an active dungeon present, so stray exits outside a dungeon add nothing
+	if exitedID := st.ActiveDungeonID; exitedID != 0 {
+		if st.DungeonExitCounts == nil {
+			st.DungeonExitCounts = make(map[uint32]uint32)
+		}
+		st.DungeonExitCounts[exitedID]++
 	}
 	st.ActiveDungeonID = 0
 	e.saveWorldState(pid, st)
@@ -2657,6 +3293,25 @@ func (e *Engine) handleDungeonExit(sess *netx.Session, pkt netx.Packet) {
 	e.enterSceneAndBroadcast(sess, retScene, retChannel)
 }
 
+// markDungeonFinishedLocked 在调用方已持有 invMu 与 WorldState 快照的前提下登记一次通关
+// 通关次数加一并刷新最近通关时间，该进度经 1340、1334 与 1016 下发后客户端据以解锁后继副本
+//
+// markDungeonFinishedLocked registers one clear on a WorldState snapshot while the caller holds invMu
+// The clear count increments and the last-clear time refreshes, and carrying that progress through 1340, 1334, and 1016 lets the client unlock successor dungeons
+func markDungeonFinishedLocked(st *WorldState, did uint32) {
+	if did == 0 {
+		return
+	}
+	if st.DungeonFinishCounts == nil {
+		st.DungeonFinishCounts = make(map[uint32]uint32)
+	}
+	if st.DungeonLastFinishTimes == nil {
+		st.DungeonLastFinishTimes = make(map[uint32]int64)
+	}
+	st.DungeonFinishCounts[did]++
+	st.DungeonLastFinishTimes[did] = time.Now().Unix()
+}
+
 func (e *Engine) handleDungeonFinish(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	e.invMu.Lock()
@@ -2667,6 +3322,18 @@ func (e *Engine) handleDungeonFinish(sess *netx.Session, pkt netx.Packet) {
 	//
 	// Settlement requires an active dungeon instance, and the claimOnce ledger blocks a second settlement of the same instance
 	// The check and claim registration share one critical section so concurrent settlements cannot each grant 101/102
+	// 通关成功扣费模式在结算登记前校验余额，登记成功后在同锁内扣减，任一步失败都不发奖
+	//
+	// The success-mode cost validates balance before the settlement claim and deducts inside the same lock after claiming, granting nothing on either failure
+	costDef, hasCost := e.dungeonCostDef(did)
+	mode4Cost := hasCost && costDef.NewConsumptionMode == 4
+	if did != 0 && mode4Cost && e.dungeonCostBalance(pid, costDef.ItemID) < int64(costDef.ItemNum) {
+		e.invMu.Unlock()
+		_ = sess.SendJSON(1340, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_ITEM_NOT_ENOUGH",
+		})
+		return
+	}
 	claimKey := "dungeon-finish:" + strconv.FormatUint(uint64(did), 10) + ":" + strconv.FormatUint(uint64(st.DungeonEnterCounts[did]), 10)
 	if did == 0 || !claimMarkedLocked(&st, claimKey) {
 		e.invMu.Unlock()
@@ -2675,26 +3342,43 @@ func (e *Engine) handleDungeonFinish(sess *netx.Session, pkt netx.Packet) {
 		})
 		return
 	}
+	if mode4Cost && !e.consumeItemLocked(pid, costDef.ItemID, int64(costDef.ItemNum)) {
+		e.invMu.Unlock()
+		_ = sess.SendJSON(1340, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_ITEM_NOT_ENOUGH",
+		})
+		return
+	}
 	retScene := st.ReturnSceneID
 	if retScene == 0 {
 		retScene = DefaultHubSceneID
 	}
-	st.ActiveDungeonID = 0
+	// 结算只登记通关进度，不在此清当前副本也不推回大世界快照
+	// 玩家结算后仍在副本内开终局箱（1745/1747 按当前副本定位奖励池并触发模式2扣费），1337 退出时才清当前副本并回大世界
+	// 再次进本（1335）会直接覆盖当前副本，同一副本实例的重复结算由上行账本拦截
+	//
+	// Settlement only registers clear progress and neither clears the active dungeon nor pushes the overworld snapshot here
+	// The player stays in the dungeon to open the final box after settlement, with 1745/1747 resolving the pool by the active dungeon and triggering the mode-2 deduction, and 1337 exit alone clears the instance before returning to the overworld
+	// A fresh entry (1335) overwrites the active dungeon directly, while the claim ledger above blocks a second settlement of the same instance
+	markDungeonFinishedLocked(&st, did)
 	e.saveWorldState(pid, st)
 	e.invMu.Unlock()
 
-	granted := e.grantConfigRewards(pid, e.dungeonConfigRewards(did, "DungeonFinish"))
+	// 模式2副本全表均无 RewardID，其奖励由终局箱在 1745/1747 承担，结算侧再发预览池会与开箱重复发奖
+	// 其余模式仍按 Dungeon.RewardID 在结算时发奖
+	//
+	// Every mode-2 dungeon row lacks RewardID and its reward belongs to the final box at 1745/1747, so a settlement-side preview grant would pay twice
+	// Other modes keep granting their Dungeon.RewardID pool at settlement
+	granted := []map[string]any{}
+	if def, ok := e.dungeonDef(did); !ok || def.NewConsumptionMode != 2 {
+		granted = e.grantConfigRewards(pid, e.dungeonConfigRewards(pid, did, "DungeonFinish"))
+	}
 	_ = sess.SendJSON(1340, pkt.Head.PacketID, map[string]any{
 		"status":       "StatusCode_OK",
 		"scene_id":     retScene,
-		"dungeon_data": e.buildDungeonDataProto(did, e.loadTeam(pid), ScenePos{}, SceneRot{}, st.DungeonEnterCounts[did]),
+		"dungeon_data": e.buildDungeonDataProto(pid, did, e.loadTeam(pid), ScenePos{}, SceneRot{}),
 		"rewards":      granted,
 	})
-	retChannel := st.ReturnChannelID
-	if retChannel == 0 {
-		retChannel = 1
-	}
-	e.enterSceneAndBroadcast(sess, retScene, retChannel)
 }
 
 func (e *Engine) handleDungeonSweep(sess *netx.Session, pkt netx.Packet) {
@@ -2709,6 +3393,17 @@ func (e *Engine) handleDungeonSweep(sess *netx.Session, pkt netx.Packet) {
 	e.invMu.Lock()
 	st := e.loadWorldState(pid)
 	activeID := st.ActiveDungeonID
+	// 带消耗副本的扫荡与单次通关同额扣减，余额校验与扣减在登记前完成，不足时不登记不发奖
+	//
+	// Sweeping a cost-carrying dungeon deducts the single-run amount, with the balance check and deduction completing before registration so an insufficient balance neither registers nor grants
+	costDef, hasCost := e.dungeonCostDef(activeID)
+	if activeID != 0 && hasCost && e.dungeonCostBalance(pid, costDef.ItemID) < int64(costDef.ItemNum) {
+		e.invMu.Unlock()
+		_ = sess.SendJSON(1354, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_ITEM_NOT_ENOUGH",
+		})
+		return
+	}
 	claimKey := "dungeon-sweep:" + strconv.FormatUint(uint64(activeID), 10) + ":" + strconv.FormatUint(uint64(st.DungeonEnterCounts[activeID]), 10)
 	if activeID == 0 || (did != 0 && did != activeID) || !claimMarkedLocked(&st, claimKey) {
 		e.invMu.Unlock()
@@ -2717,11 +3412,22 @@ func (e *Engine) handleDungeonSweep(sess *netx.Session, pkt netx.Packet) {
 		})
 		return
 	}
+	if hasCost && !e.consumeItemLocked(pid, costDef.ItemID, int64(costDef.ItemNum)) {
+		e.invMu.Unlock()
+		_ = sess.SendJSON(1354, pkt.Head.PacketID, map[string]any{
+			"status": "StatusCode_ITEM_NOT_ENOUGH",
+		})
+		return
+	}
+	// 扫荡与正常通关记同一份通关进度，客户端在快照中看到 finishTimes 后解锁后继副本
+	//
+	// Sweeping records the same clear progress as a normal finish, so the client unlocks successor dungeons from finishTimes in the snapshot
+	markDungeonFinishedLocked(&st, activeID)
 	st.ActiveDungeonID = 0
 	e.saveWorldState(pid, st)
 	e.invMu.Unlock()
 
-	granted := e.grantConfigRewards(pid, e.dungeonConfigRewards(activeID, "DungeonSweep"))
+	granted := e.grantConfigRewards(pid, e.dungeonConfigRewards(pid, activeID, "DungeonSweep"))
 	_ = sess.SendJSON(1354, pkt.Head.PacketID, map[string]any{
 		"status":  "StatusCode_OK",
 		"rewards": granted,
