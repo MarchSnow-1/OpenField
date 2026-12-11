@@ -19,6 +19,7 @@ import (
 )
 
 func TestCompare(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		a         string
@@ -55,6 +56,7 @@ func TestCompare(t *testing.T) {
 }
 
 func TestFetchUsesOneRequestAndParsesTag(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -82,6 +84,7 @@ func TestFetchUsesOneRequestAndParsesTag(t *testing.T) {
 }
 
 func TestFetchErrorBranches(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		handler http.HandlerFunc
@@ -102,6 +105,7 @@ func TestFetchErrorBranches(t *testing.T) {
 }
 
 func TestCheckSkipsRequestForDevVersion(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -122,6 +126,7 @@ func TestCheckSkipsRequestForDevVersion(t *testing.T) {
 }
 
 func TestCheckSkipsRequestForEmptyURL(t *testing.T) {
+	t.Parallel()
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	updatecheck.Check(context.Background(), "", "", "0.1.4-beta5-gabc1234", "en-US", logf)
@@ -136,6 +141,7 @@ func TestCheckSkipsRequestForEmptyURL(t *testing.T) {
 // This test covers the three-behavior matrix when an empty URL is passed with the switch off, using a counting server to confirm no request
 // A dev version with an empty URL prints the manual-check prompt, a known version with an empty URL stays silent, and a known version with a valid URL checks normally
 func TestCheckSwitchOnlyControlsNetwork(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -176,6 +182,7 @@ func TestCheckSwitchOnlyControlsNetwork(t *testing.T) {
 }
 
 func TestCheckLogsNewerVersion(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"tag_name":"0.2.0"}`)
 	}))
@@ -196,6 +203,7 @@ func TestCheckLogsNewerVersion(t *testing.T) {
 }
 
 func TestCheckNetworkFailureOnlyLogs(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -220,6 +228,7 @@ func TestCheckNetworkFailureOnlyLogs(t *testing.T) {
 }
 
 func TestCheckCancelledContextMakesNoRequest(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -241,6 +250,7 @@ func TestCheckCancelledContextMakesNoRequest(t *testing.T) {
 // This group verifies release-page fallback with local httptest servers and example-only paths
 // It covers fallback after API throttling and connection failure, redirects without a tag, cross-host redirects, and silence when both endpoints fail
 func TestFetchTagFromReleasePage(t *testing.T) {
+	t.Parallel()
 	var targetCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("User-Agent"); got != "OpenField" {
@@ -304,6 +314,7 @@ func TestFetchTagFromReleasePage(t *testing.T) {
 }
 
 func TestFetchTagFromReleasePageRejectsDifferentHost(t *testing.T) {
+	t.Parallel()
 	var otherCalls atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		otherCalls.Add(1)
@@ -324,6 +335,7 @@ func TestFetchTagFromReleasePageRejectsDifferentHost(t *testing.T) {
 }
 
 func TestCheckFallsBackAfterAPIThrottled(t *testing.T) {
+	t.Parallel()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
@@ -343,6 +355,7 @@ func TestCheckFallsBackAfterAPIThrottled(t *testing.T) {
 }
 
 func TestCheckFallsBackAfterAPIConnectionFailure(t *testing.T) {
+	t.Parallel()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	apiURL := api.URL
 	api.Close()
@@ -366,6 +379,7 @@ func TestCheckFallsBackAfterAPIConnectionFailure(t *testing.T) {
 // This test blocks the API request until the client times out and confirms the release-page fallback still finishes with its own timeout
 // The target tag page must receive no request, and exactly one newer-version log from the fallback is expected
 func TestCheckFallsBackAfterAPITimeout(t *testing.T) {
+	t.Parallel()
 	var apiCalls, pageCalls, targetCalls atomic.Int32
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		apiCalls.Add(1)
@@ -385,7 +399,10 @@ func TestCheckFallsBackAfterAPITimeout(t *testing.T) {
 
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	updatecheck.Check(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", "en-US", logf)
+	// 用短单次超时注入代替生产默认的五秒等待，验证的仍是同一条超时回退路径
+	//
+	// Inject a short per-request timeout instead of waiting out the five-second production default, while exercising the same timeout-fallback path
+	updatecheck.CheckWithTimeout(context.Background(), api.URL, page.URL, "0.1.4-beta5-gabc1234", "en-US", logf, 200*time.Millisecond)
 
 	if len(logs) != 1 || !strings.Contains(logs[0], "0.2.0") {
 		t.Errorf("logs = %v, want one newer-version line from the fallback", logs)
@@ -402,6 +419,7 @@ func TestCheckFallsBackAfterAPITimeout(t *testing.T) {
 }
 
 func TestCheckBothEndpointsFailWritesOneLog(t *testing.T) {
+	t.Parallel()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
@@ -421,6 +439,7 @@ func TestCheckBothEndpointsFailWritesOneLog(t *testing.T) {
 }
 
 func TestCheckPageOnlySkipsAPI(t *testing.T) {
+	t.Parallel()
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/releases/tag/v0.2.0", http.StatusFound)
 	}))
@@ -441,6 +460,7 @@ func TestCheckPageOnlySkipsAPI(t *testing.T) {
 // This test confirms the production entry only prompts for a dev version without making a network request
 // Built-in endpoints point to external services, and a dev version takes the early return branch so no traffic is produced
 func TestCheckDefaultWithDevVersionMakesNoRequest(t *testing.T) {
+	t.Parallel()
 	var logs []string
 	logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	updatecheck.CheckDefault(context.Background(), updatecheck.DevVersion, "en-US", logf)
@@ -455,6 +475,7 @@ func TestCheckDefaultWithDevVersionMakesNoRequest(t *testing.T) {
 // This group verifies that update check logs render one language and unsupported values fall back to English
 // Chinese output must not contain common English words, English output must not contain Han characters, and tests only use example fixtures
 func TestCheckLogLanguage(t *testing.T) {
+	t.Parallel()
 	collectDev := func(language string) string {
 		var logs []string
 		logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
@@ -494,6 +515,7 @@ func TestCheckLogLanguage(t *testing.T) {
 }
 
 func TestCheckNewerVersionLogLanguage(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"tag_name":"0.2.0"}`)
 	}))
@@ -528,6 +550,7 @@ func TestCheckNewerVersionLogLanguage(t *testing.T) {
 }
 
 func TestCheckFailureLogsAreLocalized(t *testing.T) {
+	t.Parallel()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}))

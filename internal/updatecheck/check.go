@@ -68,6 +68,25 @@ func CheckDefault(ctx context.Context, current, language string, logf Logger) {
 // A successful fallback writes no intermediate log, a final failure writes one line, and this function does not panic, retry, or return errors
 // The language is the raw value from configuration or a command, and unsupported values fall back to en-US through i18n
 func Check(ctx context.Context, url, pageURL, current, language string, logf Logger) {
+	checkWithTimeout(ctx, url, pageURL, current, language, logf, DefaultTimeout)
+}
+
+// CheckWithTimeout 与 Check 相同，但两个端点各使用传入的单次超时，测试借此把等待缩短到毫秒级
+// 超时非正时回落到 DefaultTimeout，生产路径仍走 Check 的默认超时
+//
+// CheckWithTimeout behaves like Check except each endpoint uses the given per-request timeout, letting tests shrink the wait to milliseconds
+// A non-positive timeout falls back to DefaultTimeout, and production keeps using Check with the default timeout
+func CheckWithTimeout(ctx context.Context, url, pageURL, current, language string, logf Logger, timeout time.Duration) {
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	checkWithTimeout(ctx, url, pageURL, current, language, logf, timeout)
+}
+
+// checkWithTimeout 按给定单次超时执行 API 优先、发布页回退的检查流程
+//
+// checkWithTimeout runs the API-first, release-page-fallback flow with the given per-request timeout
+func checkWithTimeout(ctx context.Context, url, pageURL, current, language string, logf Logger, timeout time.Duration) {
 	if logf == nil {
 		return
 	}
@@ -85,12 +104,12 @@ func Check(ctx context.Context, url, pageURL, current, language string, logf Log
 		return
 	}
 
-	client := &http.Client{Timeout: DefaultTimeout}
+	client := &http.Client{Timeout: timeout}
 
 	var latest string
 	var err error
 	if url != "" {
-		apiCtx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+		apiCtx, cancel := context.WithTimeout(ctx, timeout)
 		latest, err = Fetch(apiCtx, client, url)
 		cancel()
 	}
@@ -101,7 +120,7 @@ func Check(ctx context.Context, url, pageURL, current, language string, logf Log
 			}
 			return
 		}
-		pageCtx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+		pageCtx, cancel := context.WithTimeout(ctx, timeout)
 		latest, err = FetchTagFromReleasePage(pageCtx, client, pageURL)
 		cancel()
 		if err != nil {

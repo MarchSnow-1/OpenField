@@ -26,7 +26,6 @@ func NewTestEngine(t *testing.T, cfg *config.Config, reg *protocol.Registry, tok
 	t.Helper()
 	e := NewEngine(cfg, reg, tokens, st)
 	t.Cleanup(e.Close)
-	t.Cleanup(func() { fishingResultDelayOverride.Store(0) })
 	return e
 }
 
@@ -72,6 +71,7 @@ func TestEngineCloseStopsSceneSyncLoop(t *testing.T) {
 // TestEngineCloseCancelsFishingResults verifies that Close removes pending fishing results and waits for their goroutines
 // The delay override is hour-scale, so cancellation happens before delivery and no store write races with the later close
 func TestEngineCloseCancelsFishingResults(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(context.Background(), store.Config{
 		Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db"),
 	})
@@ -84,8 +84,11 @@ func TestEngineCloseCancelsFishingResults(t *testing.T) {
 		ID: 1, OutputItemID: 101, ProficiencyGain: 1,
 	}, 101, 1, 3)
 	e.Close()
-	if got := len(fishingResultPending[e]); got != 0 {
-		t.Fatalf("pending fishing results after close = %d, want 0", got)
+	fishingResultMu.Lock()
+	gotPending := len(fishingResultPending[e])
+	fishingResultMu.Unlock()
+	if gotPending != 0 {
+		t.Fatalf("pending fishing results after close = %d, want 0", gotPending)
 	}
 	_ = st.Close()
 }

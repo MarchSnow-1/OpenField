@@ -36,6 +36,20 @@ const (
 	challengeStarMigrationVersion uint32 = 1
 )
 
+// effectiveVoicePlaybackMillis 返回当前引擎生效的语音播放窗口毫秒数
+// 单测可通过引擎上的覆盖值把窗口缩到毫秒级，覆盖值非正时使用生产默认三秒
+//
+// effectiveVoicePlaybackMillis returns the voice playback window in milliseconds in effect for this engine
+// Tests can shrink the window through the engine override, and a non-positive value keeps the three-second production default
+func (e *Engine) effectiveVoicePlaybackMillis() int64 {
+	if e != nil {
+		if v := e.voicePlaybackMs.Load(); v > 0 {
+			return v
+		}
+	}
+	return voicePlaybackDurationMillis
+}
+
 // riddleConfigRewards 按谜题 ID 从 Riddle 表读取奖励池 ID
 // 首通用 RewardPoolID，重复完成用 RepeatRewardPoolID，两者都经 PoolRewards 展开为配置物品
 //
@@ -1161,7 +1175,7 @@ func (e *Engine) handleCollectVoiceRegion(sess *netx.Session, pkt netx.Packet) {
 		if now >= st.VoicePlayingUntil {
 			out["voiceId"] = vid
 			st.VoicePlayingID = vid
-			st.VoicePlayingUntil = now + voicePlaybackDurationMillis
+			st.VoicePlayingUntil = now + e.effectiveVoicePlaybackMillis()
 		}
 		e.saveWorldExt(pid, st)
 	}
