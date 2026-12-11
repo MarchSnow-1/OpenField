@@ -16,6 +16,7 @@ import (
 //
 // activityLoginDaysCondType matches the client eAchieveCondition.LoginDays (82), so tests assert condition semantics
 func TestActivityLoginCondTypeMatchesLoginDays(t *testing.T) {
+	t.Parallel()
 	if activityLoginDaysCondType != 82 {
 		t.Fatalf("activityLoginDaysCondType = %d want 82 (client eAchieveCondition.LoginDays)", activityLoginDaysCondType)
 	}
@@ -50,6 +51,7 @@ func findRegularDailyLoginActivity(t *testing.T, tables *gamedata.Tables) (uint3
 }
 
 func TestActivityDailyLoginProgressOnLogin(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(920001)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -81,6 +83,7 @@ func TestActivityDailyLoginProgressOnLogin(t *testing.T) {
 }
 
 func TestActivityRegularDailyLoginRewardClaimOnce(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(920002)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -132,6 +135,7 @@ func TestActivityRegularDailyLoginRewardClaimOnce(t *testing.T) {
 // TestActivityRegularSnapshotCarriesClaimState verifies the 1994 snapshot isReward turns true after a claim
 // The client renders claimed achieves as claimed after relogin instead of re-prompting
 func TestActivityRegularSnapshotCarriesClaimState(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(920003)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -185,6 +189,7 @@ func TestActivityRegularSnapshotCarriesClaimState(t *testing.T) {
 // TestActivityCumulativeLoginDaysAdvanceByDistinctDays verifies cumulative achieves advance by distinct days
 // Repeated logins on one day count once, and a new day increments and pushes the change
 func TestActivityCumulativeLoginDaysAdvanceByDistinctDays(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(920004)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -226,6 +231,7 @@ func TestActivityCumulativeLoginDaysAdvanceByDistinctDays(t *testing.T) {
 // TestActivityCumulativeRewardNeedsProgress verifies cumulative achieve claims respect the progress gate
 // An unmet target returns Quest_Not_Finish, a met target claims once, and a second claim returns REPEAT
 func TestActivityCumulativeRewardNeedsProgress(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(920005)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)

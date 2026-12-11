@@ -24,6 +24,7 @@ func writeExampleConfig(t *testing.T, path, raw string) {
 }
 
 func TestSaveConsoleLanguagePreservesExistingDocument(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "example.yaml")
 	raw := `# example configuration
 server:
@@ -93,6 +94,7 @@ log:
 }
 
 func TestSaveConsoleLanguageAddsMissingSectionAndKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string
@@ -122,6 +124,7 @@ func TestSaveConsoleLanguageAddsMissingSectionAndKey(t *testing.T) {
 }
 
 func TestSaveConsoleLanguageHandlesMissingOrEmptyFile(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		prepare func(t *testing.T, path string)

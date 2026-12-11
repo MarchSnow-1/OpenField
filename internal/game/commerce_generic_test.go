@@ -119,6 +119,7 @@ func findBufferedFrame(c *mpTestClient, msgID uint32) (mpFrame, bool) {
 }
 
 func TestGenericGameAChannel(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 20, 601, "example")
@@ -189,6 +190,7 @@ func TestGenericGameAChannel(t *testing.T) {
 }
 
 func TestGenericGameBSceneAAndSceneB(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -275,6 +277,7 @@ func TestGenericGameBSceneAAndSceneB(t *testing.T) {
 }
 
 func TestGmCode(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	cfg := testConfig(t)
 	cfg.Server.OpenGM = false
@@ -308,6 +311,7 @@ func TestGmCode(t *testing.T) {
 }
 
 func TestCommerceFlows(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	cfg := testConfig(t)
 	e := game.NewTestEngine(t, cfg, reg, nil, nil)
@@ -372,6 +376,7 @@ func TestCommerceFlows(t *testing.T) {
 }
 
 func TestRedemptionCodes(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 50, 901, "example")
@@ -418,6 +423,7 @@ func TestRedemptionCodes(t *testing.T) {
 // TestRedemptionCodesGrantItems verifies redemption, inherit and recall codes grant items before replying
 // Repeated redemption does not append inventory again and the used marker stays unset when delivery fails
 func TestRedemptionCodesGrantItems(t *testing.T) {
+	t.Parallel()
 	// 三类码注入不同的配置快照，期望数量从配置累加而不是从源码常量推导
 	// The three code kinds use distinct config snapshots and expected counts accumulate from config rather than source constants
 	redemptionGrants := []config.RewardGrant{{ItemID: 101, Count: 40}, {ItemID: 102, Count: 7}}
@@ -475,6 +481,7 @@ func TestRedemptionCodesGrantItems(t *testing.T) {
 // TestRedemptionGrantFailureDoesNotMarkUsed verifies a failed grant leaves the used marker unset and replies with a failure status
 // An invalid player ID triggers the missing-player branch in GrantItem without adding new dependencies
 func TestRedemptionGrantFailureDoesNotMarkUsed(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Commerce.RedemptionCodeReward = []config.RewardGrant{{ItemID: 101, Count: 25}}
 	h := newCommerceStoreHarnessWithConfig(t, 502, cfg)
@@ -494,6 +501,7 @@ func TestRedemptionGrantFailureDoesNotMarkUsed(t *testing.T) {
 // TestMonthCardRewardFollowsGlobalConfig verifies that the month card daily reward follows the GlobalConfig snapshot and reaches inventory
 // The server does not preselect the month card item or count in code, so the test expectation reads the same config
 func TestMonthCardRewardFollowsGlobalConfig(t *testing.T) {
+	t.Parallel()
 	tables := commerceClientTables(t)
 	const key = "MoonCard_Rveryday_Currency"
 	values := tables.GlobalInts(key)
@@ -517,6 +525,7 @@ func TestMonthCardRewardFollowsGlobalConfig(t *testing.T) {
 //
 // TestEmotionMoonGenericMsgID verifies the 2304 emotion-moon reply restores generic_msg_id so callbacks stay correlated
 func TestEmotionMoonGenericMsgID(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 50103, 503, "example")
@@ -540,6 +549,7 @@ func TestEmotionMoonGenericMsgID(t *testing.T) {
 //
 // TestGmGotoSceneBroadcasts1016 verifies GM goto_scene pushes 1016 through enterSceneAndBroadcast
 func TestGmGotoSceneBroadcasts1016(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	cfg := testConfig(t)
 	cfg.Server.OpenGM = true
@@ -584,6 +594,7 @@ func TestGmGotoSceneBroadcasts1016(t *testing.T) {
 // TestChangeHideTypeStringEnum verifies 2317.hide_type accepts both string enum names and numbers
 // A protojson-style name such as HideType_SIGN_Type must toggle the matching privacy bit
 func TestChangeHideTypeStringEnum(t *testing.T) {
+	t.Parallel()
 	h := newCommerceStoreHarness(t, 505)
 	c := newMPTestClient(t, h.reg, h.e, 50105, h.pid, "example")
 
@@ -613,6 +624,7 @@ func TestChangeHideTypeStringEnum(t *testing.T) {
 //
 // TestAbilityAndBadgeRejectInsufficientBalance verifies ability level-up and badge activation reject insufficient balance with ITEM_NOT_ENOUGH
 func TestAbilityAndBadgeRejectInsufficientBalance(t *testing.T) {
+	t.Parallel()
 	h := newCommerceStoreHarness(t, 506)
 	tables := gamedata.Empty()
 	const costItemID uint32 = 9001
@@ -645,6 +657,7 @@ func TestAbilityAndBadgeRejectInsufficientBalance(t *testing.T) {
 // TestBattlePassBuyExpConfiguredCap verifies the purchase cap comes from the BattlePass table
 // The case reads BP10007 MaxExp and max level from real tables, buys up to the configured cap, then expects the next request to be rejected
 func TestBattlePassBuyExpConfiguredCap(t *testing.T) {
+	t.Parallel()
 	tables := commerceClientTables(t)
 	const bpID uint32 = 10007
 	def, ok := tables.BattlePasses[bpID]
@@ -708,6 +721,7 @@ func TestBattlePassBuyExpConfiguredCap(t *testing.T) {
 //
 // TestBattlePassLevelCapFromConfig verifies the level cap comes from the maximum LevelUps level
 func TestBattlePassLevelCapFromConfig(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	const bpID uint32 = 10007
 	const maxLevel uint32 = 3
@@ -744,6 +758,7 @@ func TestBattlePassLevelCapFromConfig(t *testing.T) {
 // TestBattlePassBuyExpFallbackWithoutConfig verifies the default caps apply when the table or entry is missing
 // An engine with empty tables finds no battle-pass entry, so the sixteenth purchase after fifteen successful ones must be rejected
 func TestBattlePassBuyExpFallbackWithoutConfig(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	c := newMPTestClient(t, reg, e, 813, 813, "example")

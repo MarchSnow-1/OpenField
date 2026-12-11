@@ -64,6 +64,7 @@ func runPerLanguage(t *testing.T, line, chinese, english string, check func(t *t
 }
 
 func TestConsoleSingleLanguageHelpAndLists(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, line, chinese, english string
 	}{
@@ -95,6 +96,7 @@ func TestConsoleSingleLanguageHelpAndLists(t *testing.T) {
 }
 
 func TestConsoleSingleLanguageErrorsAndUsage(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, line, chinese, english string
 	}{
@@ -127,6 +129,7 @@ func TestConsoleSingleLanguageErrorsAndUsage(t *testing.T) {
 }
 
 func TestConsoleSingleLanguageKeepsMachineFields(t *testing.T) {
+	t.Parallel()
 	checkFields := func(wants ...string) func(t *testing.T, name, out string) {
 		return func(t *testing.T, name, out string) {
 			for _, want := range wants {
@@ -152,6 +155,7 @@ func TestConsoleSingleLanguageKeepsMachineFields(t *testing.T) {
 // TestScenesOutputFollowsLanguage verifies that ls scene titles, column headers, and empty results follow the current language
 // Scene names come from Target, so the test asserts only fixed console labels and does not require rewriting names from game configuration
 func TestScenesOutputFollowsLanguage(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, raw string
 		want      []string
@@ -200,6 +204,7 @@ func TestScenesOutputFollowsLanguage(t *testing.T) {
 }
 
 func TestConsoleSingleLanguageStartupBanner(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, raw string
 		wantZh    bool
@@ -218,6 +223,7 @@ func TestConsoleSingleLanguageStartupBanner(t *testing.T) {
 //
 // TestTraditionalChineseConsoleOutput verifies that help, grant receipts, lists, status, and error hints render only Traditional Chinese in zh-Hant mode
 func TestTraditionalChineseConsoleOutput(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "zh-Hant")
 	cases := []struct {
 		name, line, want string
@@ -256,6 +262,7 @@ func TestTraditionalChineseConsoleOutput(t *testing.T) {
 //
 // TestJapaneseConsoleOutput verifies that help, grant receipts, lists, status, and error hints render only Japanese in ja-JP mode
 func TestJapaneseConsoleOutput(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "ja-JP")
 	cases := []struct {
 		name, line, want string

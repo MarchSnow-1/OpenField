@@ -114,6 +114,7 @@ func sceneSync1206PlayerIDs(t *testing.T, e *Engine, raw []byte) []uint32 {
 }
 
 func TestSceneSyncCullTopNOrder(t *testing.T) {
+	t.Parallel()
 	m := NewSceneManager()
 	addSceneCullPeer(t, m, 9000, 1000, ScenePos{})
 	pids := make([]uint32, 0, 35)
@@ -158,6 +159,7 @@ func TestSceneSyncCullTopNOrder(t *testing.T) {
 }
 
 func TestSceneSyncCullExcludesOutsideRadius(t *testing.T) {
+	t.Parallel()
 	m := NewSceneManager()
 	addSceneCullPeer(t, m, 9100, 1000, ScenePos{})
 	addSceneCullPeer(t, m, 9101, 1001, ScenePos{X: 1000})
@@ -179,6 +181,7 @@ func TestSceneSyncCullExcludesOutsideRadius(t *testing.T) {
 // TestSceneSyncCullKeepsCoordinateLessCandidates verifies a mover without reported coordinates still enters the recipient's plan
 // The old path kept only positioned movers and silently dropped the rest, so both peers must appear here
 func TestSceneSyncCullKeepsCoordinateLessCandidates(t *testing.T) {
+	t.Parallel()
 	m := NewSceneManager()
 	addSceneCullPeer(t, m, 9500, 1000, ScenePos{})
 	addSceneCullPeer(t, m, 9501, 1001, ScenePos{X: 1000})
@@ -199,6 +202,7 @@ func TestSceneSyncCullKeepsCoordinateLessCandidates(t *testing.T) {
 //
 // TestWriteSceneEntryLiveStateSeedsSpawn verifies entry live-state writing without a target position immediately uses the scene spawn
 func TestWriteSceneEntryLiveStateSeedsSpawn(t *testing.T) {
+	t.Parallel()
 	m := NewSceneManager()
 	e := &Engine{scenes: m}
 	sess := newSceneCullTestSession(t, 9510, 1000)
@@ -219,6 +223,7 @@ func TestWriteSceneEntryLiveStateSeedsSpawn(t *testing.T) {
 }
 
 func TestSceneSyncCullDisabledKeepsLegacyBatch(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Gateway.SceneSyncCullEnabled = false
 	e := NewTestEngine(t, cfg, sharedClientRegistry(t), nil, nil)
@@ -244,6 +249,7 @@ func TestSceneSyncCullDisabledKeepsLegacyBatch(t *testing.T) {
 }
 
 func TestSceneSyncCullMatchesNaive(t *testing.T) {
+	t.Parallel()
 	const (
 		recipientPID = 1000
 		radius       = int32(5000)
@@ -316,6 +322,7 @@ func naiveSceneCullOrder(recipientPID uint32, positions map[uint32]ScenePos, rad
 }
 
 func TestSceneSyncCullEmptyBatchOmits1206(t *testing.T) {
+	t.Parallel()
 	m := NewSceneManager()
 	addSceneCullPeer(t, m, 9400, 1000, ScenePos{})
 	addSceneCullPeer(t, m, 9401, 1001, ScenePos{X: 9000})
@@ -335,6 +342,7 @@ func TestSceneSyncCullEmptyBatchOmits1206(t *testing.T) {
 }
 
 func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
+	t.Parallel()
 	if len(zhHansMessages) != len(enUSMessages) || len(zhHansMessages) != len(zhHantMessages) || len(zhHansMessages) != len(jaJPMessages) {
 		t.Fatalf("message table sizes differ: zh=%d hant=%d ja=%d en=%d", len(zhHansMessages), len(zhHantMessages), len(jaJPMessages), len(enUSMessages))
 	}
@@ -371,6 +379,7 @@ func TestSceneSyncStartupMessagesBilingual(t *testing.T) {
 //
 // TestSceneLeaveIgnoresForeignSessionWithSameID verifies that a foreign or unauthenticated session (such as a timed-out log-tcp connection) sharing the same ID never evicts an active player or clears its live state
 func TestSceneLeaveIgnoresForeignSessionWithSameID(t *testing.T) {
+	t.Parallel()
 	sm := NewSceneManager()
 	gameSess := newSceneCullTestSession(t, 1, 1000001)
 	peerSess := newSceneCullTestSession(t, 2, 1000002)
@@ -400,6 +409,7 @@ func TestSceneLeaveIgnoresForeignSessionWithSameID(t *testing.T) {
 //
 // TestSceneAOIEnterLeaveHysteresis verifies AOI enter/leave transitions with hysteresis: enter at 80m, stay stable in 80-90m, emit LEAVE past 90m, and re-enter via ENTER within 80m
 func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
+	t.Parallel()
 	const (
 		enterR = int32(8000) // 80 m
 		leaveR = int32(9000) // 90 m

@@ -20,6 +20,7 @@ import (
 // TestSceneTimeOfDaySecondsUsesServerZone verifies tod_time counts seconds in the server zone
 // 16:00 UTC maps to next-day midnight in that zone, so the result must wrap to zero instead of keeping the UTC 16-hour value
 func TestSceneTimeOfDaySecondsUsesServerZone(t *testing.T) {
+	t.Parallel()
 	midnightUTC := time.Date(2026, time.November, 29, 16, 0, 0, 0, time.UTC)
 	if got := sceneTimeOfDaySeconds(midnightUTC); got != 0 {
 		t.Fatalf("server midnight seconds = %d want 0", got)
@@ -73,6 +74,7 @@ func r4TimeStrictDecode1016(t *testing.T, h *worldTestHarness, snapshot map[stri
 // TestSceneDataSnapshotTimeAndWeather verifies the time, weather enum, and strict decoding of the 1016 snapshot
 // The time value must fall between the server-zone seconds sampled before and after the call, and the enum must be one of the two verified names
 func TestSceneDataSnapshotTimeAndWeather(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	before := sceneTimeOfDaySeconds(time.Now())

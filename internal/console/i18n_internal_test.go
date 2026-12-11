@@ -20,6 +20,7 @@ func formatVerbs(s string) []string {
 }
 
 func TestI18nMessageKeysAligned(t *testing.T) {
+	t.Parallel()
 	zhKeys := make([]string, 0, len(zhHansMessages))
 	for key := range zhHansMessages {
 		zhKeys = append(zhKeys, key)
@@ -116,6 +117,7 @@ func TestI18nMessageKeysAligned(t *testing.T) {
 }
 
 func TestResolveLanguageFallback(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		input string
 		want  Language
@@ -164,6 +166,7 @@ func TestResolveLanguageFallback(t *testing.T) {
 }
 
 func TestRenderLanguageModes(t *testing.T) {
+	t.Parallel()
 	zh := render(LangZhHans, "unknown_command", "example")
 	if !strings.Contains(zh, "未知命令") || strings.Contains(zh, "Unknown command") {
 		t.Errorf("zh-Hans render = %q", zh)

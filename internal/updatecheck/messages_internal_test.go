@@ -22,6 +22,7 @@ func formatVerbs(s string) []string {
 }
 
 func TestUpdateCheckMessagesAligned(t *testing.T) {
+	t.Parallel()
 	tables := map[string]map[string]string{
 		"zh-Hans": zhHansMessages,
 		"zh-Hant": zhHantMessages,
@@ -48,6 +49,7 @@ func TestUpdateCheckMessagesAligned(t *testing.T) {
 }
 
 func TestUpdateCheckMessageFallbackAndMissingKey(t *testing.T) {
+	t.Parallel()
 	want := render(i18n.LangEnUS, "update_available", "1.0.0", "1.0.1")
 	for _, raw := range []string{"", "bilingual", "both", "dual", "zh-TW", "ja", "example-unsupported"} {
 		if got := render(i18n.ResolveLanguage(raw), "update_available", "1.0.0", "1.0.1"); got != want {

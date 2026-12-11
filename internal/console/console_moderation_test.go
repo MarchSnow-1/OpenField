@@ -15,6 +15,7 @@ import (
 )
 
 func TestConsoleMuteAndUnmute(t *testing.T) {
+	t.Parallel()
 	target := &stubTarget{muteRecord: game.MuteRecord{UntilUnix: time.Now().Add(time.Hour).Unix()}}
 	c := console.New(target)
 	out, quit := c.Execute("mute 100001")
@@ -52,6 +53,7 @@ func TestConsoleMuteAndUnmute(t *testing.T) {
 }
 
 func TestConsoleModerationCompletion(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"mute", "unmute"} {
 		if comp := console.CompleteAt(want, len([]rune(want))); !containsMatch(comp.Matches, want) {
 			t.Fatalf("command %q not completed: %v", want, comp.Matches)

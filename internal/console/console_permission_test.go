@@ -43,6 +43,7 @@ func containsMatch(matches []string, want string) bool {
 }
 
 func TestConsolePermissionCommands(t *testing.T) {
+	t.Parallel()
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -94,6 +95,7 @@ func TestConsolePermissionCommands(t *testing.T) {
 }
 
 func TestConsolePermissionNodeCommands(t *testing.T) {
+	t.Parallel()
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100002)
@@ -160,6 +162,7 @@ func TestConsolePermissionNodeCommands(t *testing.T) {
 }
 
 func TestConsolePermissionGroupCommands(t *testing.T) {
+	t.Parallel()
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -219,6 +222,7 @@ func TestConsolePermissionGroupCommands(t *testing.T) {
 }
 
 func TestConsolePermissionTreeAndHelp(t *testing.T) {
+	t.Parallel()
 	c, _ := permissionConsole(t)
 
 	out, quit := c.Execute("perm ls")
@@ -282,6 +286,7 @@ func TestConsolePermissionTreeAndHelp(t *testing.T) {
 }
 
 func TestConsolePermissionLocalized(t *testing.T) {
+	t.Parallel()
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -310,6 +315,7 @@ func TestConsolePermissionLocalized(t *testing.T) {
 }
 
 func TestConsolePermissionDisabled(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguageAndPermissions(&stubTarget{}, "en-US", nil)
 	out, quit := c.Execute("perm")
 	if quit || !strings.Contains(out, "Permission system is not enabled") {
@@ -322,6 +328,7 @@ func TestConsolePermissionDisabled(t *testing.T) {
 }
 
 func TestConsolePermissionCompletion(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		line string
 		want []string

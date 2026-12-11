@@ -45,6 +45,7 @@ func (s *slowSink) Write(p []byte) (int, error) {
 }
 
 func TestTruncateToEntryLimit(t *testing.T) {
+	t.Parallel()
 	sink := &lockedBuffer{}
 	w := New(sink, &bytes.Buffer{}, nil)
 	large := []byte(strings.Repeat("A", 4096) + "\n")
@@ -74,6 +75,7 @@ func TestTruncateToEntryLimit(t *testing.T) {
 // TestTruncateKeepsUTF8Boundary 验证含中文的长行截断后仍是合法 UTF-8
 // TestTruncateKeepsUTF8Boundary verifies that a long line with Chinese text stays valid UTF-8 after truncation
 func TestTruncateKeepsUTF8Boundary(t *testing.T) {
+	t.Parallel()
 	sink := &lockedBuffer{}
 	w := New(sink, &bytes.Buffer{}, nil)
 	large := []byte(strings.Repeat("邮件标题_引导图片_", 200) + "\n")
@@ -103,6 +105,7 @@ func TestTruncateKeepsUTF8Boundary(t *testing.T) {
 }
 
 func TestSmallEntryPreserved(t *testing.T) {
+	t.Parallel()
 	sink := &lockedBuffer{}
 	w := New(sink, &bytes.Buffer{}, nil)
 	line := "2026/01/01 00:00:00 [openfield] starting\n"
@@ -118,6 +121,7 @@ func TestSmallEntryPreserved(t *testing.T) {
 }
 
 func TestConcurrentWritesNoLoss(t *testing.T) {
+	t.Parallel()
 	sink := &lockedBuffer{}
 	w := New(sink, &bytes.Buffer{}, nil)
 	const (
@@ -181,6 +185,7 @@ func (s *slowStartSink) Write(p []byte) (int, error) {
 }
 
 func TestFullQueueBlocksWithoutLoss(t *testing.T) {
+	t.Parallel()
 	sink := &slowStartSink{release: make(chan struct{})}
 	w := New(sink, &bytes.Buffer{}, nil)
 	const total = ChannelSize + 512
@@ -232,6 +237,7 @@ func TestFullQueueBlocksWithoutLoss(t *testing.T) {
 }
 
 func TestSlowWriteCounter(t *testing.T) {
+	t.Parallel()
 	sink := &slowSink{delay: 60 * time.Millisecond}
 	direct := &lockedBuffer{}
 	w := New(sink, direct, nil)
@@ -259,6 +265,7 @@ func TestSlowWriteCounter(t *testing.T) {
 // TestPrintStatsOnlyOnDelta 验证正常计数下不打印统计行，慢写计数增长后才打印
 // TestPrintStatsOnlyOnDelta verifies that no stats line is printed with normal counters and one appears after slow writes grow
 func TestPrintStatsOnlyOnDelta(t *testing.T) {
+	t.Parallel()
 	direct := &lockedBuffer{}
 	w := New(&lockedBuffer{}, direct, nil)
 	for i := 0; i < 3; i++ {
@@ -289,6 +296,7 @@ func TestPrintStatsOnlyOnDelta(t *testing.T) {
 // TestPrintStatsWhenDebug 验证 debug 标志开启时每周期都打印统计行
 // TestPrintStatsWhenDebug verifies that debug mode prints a stats line on every cycle
 func TestPrintStatsWhenDebug(t *testing.T) {
+	t.Parallel()
 	direct := &lockedBuffer{}
 	debug := true
 	w := New(&lockedBuffer{}, direct, func() bool { return debug })

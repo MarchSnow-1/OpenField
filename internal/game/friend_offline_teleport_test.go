@@ -16,6 +16,7 @@ import (
 // TestFriendOfflineCardUsesPersistedLoginTime 验证离线好友 isOnline 为 false 且 lastLoginTime 取自档案时间而非当前时间
 // TestFriendOfflineCardUsesPersistedLoginTime verifies an offline friend reports isOnline false and a persisted lastLoginTime instead of the current time
 func TestFriendOfflineCardUsesPersistedLoginTime(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	requester := env.addPetClient(t, 4001)
 	friendPID := uint32(4002)
@@ -56,6 +57,7 @@ func TestFriendOfflineCardUsesPersistedLoginTime(t *testing.T) {
 // TestFriendOfflineTeleportUsesChannelJoinStatus 验证对离线好友点击「传送身边」时 1202 使用专属失败码并回显目标编号
 // TestFriendOfflineTeleportUsesChannelJoinStatus verifies the 1202 reply to teleporting beside an offline friend uses the dedicated status and echoes the target ID
 func TestFriendOfflineTeleportUsesChannelJoinStatus(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	requester := env.addPetClient(t, 4101)
 	friendPID := uint32(4102)
@@ -79,6 +81,7 @@ func TestFriendOfflineTeleportUsesChannelJoinStatus(t *testing.T) {
 // TestFriendTeleportRejectsNonFriendWithBadReq 验证在线但非好友非队友的目标仍维持 BAD_REQ，避免离线码覆盖权限失败
 // TestFriendTeleportRejectsNonFriendWithBadReq verifies an online target without a friend or teammate relation still yields BAD_REQ instead of the offline status
 func TestFriendTeleportRejectsNonFriendWithBadReq(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	requester := env.addPetClient(t, 4201)
 	targetPID := uint32(4202)
@@ -100,6 +103,7 @@ func TestFriendTeleportRejectsNonFriendWithBadReq(t *testing.T) {
 // TestFriendTeleportAllowsNeighborInSameChannel 验证同 scene+channel 的身边玩家无需好友关系也能跟随且 1202 回显目标编号
 // TestFriendTeleportAllowsNeighborInSameChannel verifies a neighbor in the same scene and channel can follow without a friend relation and that 1202 echoes the target ID
 func TestFriendTeleportAllowsNeighborInSameChannel(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	requester := env.addPetClient(t, 4301)
 	targetPID := uint32(4302)

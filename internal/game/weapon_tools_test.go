@@ -224,6 +224,7 @@ func appearanceMessage(t *testing.T, ch protoreflect.Message) protoreflect.Messa
 }
 
 func TestWeaponDefaultBackfillNewPlayerAndExistingPreset(t *testing.T) {
+	t.Parallel()
 	t.Run("new player", func(t *testing.T) {
 		h := newWeaponToolHarness(t, 72001)
 		msg := h.strict1006(t)
@@ -323,6 +324,7 @@ func readFieldUint32(m map[string]any, key string) uint32 {
 }
 
 func TestWeaponLifeToolBackfill(t *testing.T) {
+	t.Parallel()
 	h := newWeaponToolHarness(t, 72003)
 	h.seedInventory(t, map[string]int64{
 		"1006001": 1, "1004001": 1, "1002001": 1, "1003001": 1,
@@ -404,6 +406,7 @@ func TestWeaponLifeToolBackfill(t *testing.T) {
 }
 
 func TestWeaponBackfillRepairsStalePresetAndClearsTool(t *testing.T) {
+	t.Parallel()
 	h := newWeaponToolHarness(t, 72004)
 	h.seedOldRoster(t, []game.CharacterState{{
 		CharacterID: game.DefaultStarterCharID, Level: 1, MaxLevel: 20, Star: 1,
@@ -449,6 +452,7 @@ func TestWeaponBackfillRepairsStalePresetAndClearsTool(t *testing.T) {
 }
 
 func TestWeaponLifeToolPrefersBaseWeaponID(t *testing.T) {
+	t.Parallel()
 	h := newWeaponToolHarness(t, 72005)
 	h.seedOldRoster(t, []game.CharacterState{{
 		CharacterID: game.DefaultStarterCharID, Level: 1, MaxLevel: 20, Star: 1,

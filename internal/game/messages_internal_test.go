@@ -22,6 +22,7 @@ func formatVerbs(s string) []string {
 }
 
 func TestSceneSyncMessagesAligned(t *testing.T) {
+	t.Parallel()
 	tables := map[string]map[string]string{
 		"zh-Hans": zhHansMessages,
 		"zh-Hant": zhHantMessages,
@@ -48,6 +49,7 @@ func TestSceneSyncMessagesAligned(t *testing.T) {
 }
 
 func TestSceneSyncMessageFallbackAndMissingKey(t *testing.T) {
+	t.Parallel()
 	want := sceneSyncMessage(i18n.LangEnUS, "scene_sync_cull_enabled", 5, 80, 30)
 	for _, raw := range []string{"", "bilingual", "both", "dual", "zh-TW", "ja", "example-unsupported"} {
 		if got := sceneSyncMessage(i18n.ResolveLanguage(raw), "scene_sync_cull_enabled", 5, 80, 30); got != want {

@@ -177,6 +177,7 @@ func progRewardItemID(t *testing.T, rsp map[string]any) uint32 {
 }
 
 func TestActivitySignInRejectsReplay(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1001)
 	tables := gamedata.Empty()
 	days := make([]gamedata.ActivitySignDayDef, 7)
@@ -231,6 +232,7 @@ func TestActivitySignInRejectsReplay(t *testing.T) {
 }
 
 func TestBattlePassAndAchievementRejectReplay(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1002)
 	const bpID, bpAchieveID, achieveID = uint32(10000), uint32(10111), uint32(10112)
 
@@ -289,6 +291,7 @@ func TestBattlePassAndAchievementRejectReplay(t *testing.T) {
 // TestBattlePassLevelRewardUsesConfiguredTier verifies battle-pass level claims grant real configured rewards
 // The first configured BattlePassReward entry is the free tier and the second is the paid tier
 func TestBattlePassLevelRewardUsesConfiguredTier(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1004)
 	const bpID, freeItemID, paidItemID = uint32(10000), uint32(101), uint32(4200452)
 
@@ -331,6 +334,7 @@ func TestBattlePassLevelRewardUsesConfiguredTier(t *testing.T) {
 //
 // TestBattlePassLevelRewardFallsBackWithoutTier verifies the legacy reward when the configured tier is missing
 func TestBattlePassLevelRewardFallsBackWithoutTier(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1005)
 	const bpID = uint32(10000)
 
@@ -372,6 +376,7 @@ func TestBattlePassLevelRewardFallsBackWithoutTier(t *testing.T) {
 //
 // TestBattlePassQuestExpUsesConfig verifies that battle-pass quest experience comes from BattlePassQuesetItem.Exp and feeds the reply and level-up carry
 func TestBattlePassQuestExpUsesConfig(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1006)
 	const bpID, dayAchieve, seasonAchieve = uint32(10000), uint32(80200100), uint32(80200300)
 	claim := func(achieveID uint32) map[string]any {
@@ -428,6 +433,7 @@ func TestBattlePassQuestExpUsesConfig(t *testing.T) {
 //
 // TestBattlePassQuestExpFallsBackWithoutConfig verifies the legacy experience when the achievement is absent from the configured quest sets
 func TestBattlePassQuestExpFallsBackWithoutConfig(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1007)
 	const bpID, achieveID = uint32(10000), uint32(10111)
 
@@ -446,6 +452,7 @@ func TestBattlePassQuestExpFallsBackWithoutConfig(t *testing.T) {
 }
 
 func TestSupplyBoxRejectsCooldownReplay(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1003)
 	req := env.progPacket(t, 1893, map[string]any{})
 	env.engine.handleSupplyBoxReward(env.sess, req)
@@ -462,6 +469,7 @@ func TestSupplyBoxRejectsCooldownReplay(t *testing.T) {
 //
 // TestPosterIllustrationStrictDescriptorEncoding verifies that poster illustration fields match the descriptor exactly so DiscardUnknown cannot drop required fields
 func TestPosterIllustrationStrictDescriptorEncoding(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1004)
 	const posterID = uint32(10010)
 
@@ -548,6 +556,7 @@ func TestPosterIllustrationStrictDescriptorEncoding(t *testing.T) {
 // TestManualListMemorialModeFillsFlagsWithoutPersisting verifies that memorial-mode 1862 fills all discovered flags without writing back to the archive
 // Non-memorial mode returns only stored entries, and responses are sorted by flagId using RewardStatus names
 func TestManualListMemorialModeFillsFlagsWithoutPersisting(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1006)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -633,6 +642,7 @@ func TestManualListMemorialModeFillsFlagsWithoutPersisting(t *testing.T) {
 //
 // TestManualFlagUnlockAndRewardUseRewardStatus verifies that nested flag.status in 1864/1866 uses the protocol RewardStatus name
 func TestManualFlagUnlockAndRewardUseRewardStatus(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1007)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -665,6 +675,7 @@ func TestManualFlagUnlockAndRewardUseRewardStatus(t *testing.T) {
 // TestDailyExchangePushesDailyTaskUpdateNotice verifies that a successful 2602 pushes a 2601 notice in addition to 2603
 // The notice carries server-ledger exchange counters and daily progress so the client refreshes its blessing-tree model
 func TestDailyExchangePushesDailyTaskUpdateNotice(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1008)
 	env := newProgTestEnv(t, pid)
 	if _, _, err := env.engine.GrantItem(pid, 124, 60); err != nil {
@@ -693,6 +704,7 @@ func TestDailyExchangePushesDailyTaskUpdateNotice(t *testing.T) {
 //
 // TestCharacterAchievementAwardConfigDriven verifies character badge claims grant configured items
 func TestCharacterAchievementAwardConfigDriven(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1015)
 	charID := uint32(101001)
 
@@ -838,6 +850,7 @@ func tablesWithoutDailyTask(t *testing.T) *gamedata.Tables {
 //
 // TestDailyExchangeUsesTieredCost verifies that one 2602 charges the current tier and advances the exchange counter
 func TestDailyExchangeUsesTieredCost(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1016)
 	env := newProgTestEnv(t, pid)
 	env.engine.SetTables(dailyCostTestTables(t))
@@ -862,6 +875,7 @@ func TestDailyExchangeUsesTieredCost(t *testing.T) {
 //
 // TestDailyExchangeAllSumsTieredCosts verifies that exchange_all charges each tier in order and stops at the last affordable exchange
 func TestDailyExchangeAllSumsTieredCosts(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1017)
 	env := newProgTestEnv(t, pid)
 	env.engine.SetTables(dailyCostTestTables(t))
@@ -892,6 +906,7 @@ func TestDailyExchangeAllSumsTieredCosts(t *testing.T) {
 //
 // TestDailyExchangeTierCapsAtMaxID verifies that exchange counts beyond the last configured tier reuse that tier's cost
 func TestDailyExchangeTierCapsAtMaxID(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1018)
 	env := newProgTestEnv(t, pid)
 	env.engine.SetTables(dailyCostTestTables(t))
@@ -921,6 +936,7 @@ func TestDailyExchangeTierCapsAtMaxID(t *testing.T) {
 //
 // TestDailyExchangeFlatCostWithoutDailyTaskSheet verifies that 2602 falls back to a flat 20-fragment cost when the supplied container has no DailyTask sheet
 func TestDailyExchangeFlatCostWithoutDailyTaskSheet(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(1019)
 	env := newProgTestEnv(t, pid)
 	env.engine.SetTables(tablesWithoutDailyTask(t))
@@ -941,6 +957,7 @@ func TestDailyExchangeFlatCostWithoutDailyTaskSheet(t *testing.T) {
 //
 // TestCharacterAchievementListReadsLegacyUnlockFlag verifies that 1480 still reports unlocked when only the legacy character flag is set
 func TestCharacterAchievementListReadsLegacyUnlockFlag(t *testing.T) {
+	t.Parallel()
 	const pid, charID = uint32(1020), uint32(101001)
 	env := newProgTestEnv(t, pid)
 	roster := env.engine.loadCharacters(pid)

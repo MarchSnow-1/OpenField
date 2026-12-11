@@ -70,6 +70,7 @@ func r4CollectID(itemID uint32) string {
 //
 // TestR4CollectUsesConfiguredTypeAndDoesNotReplayHistory verifies crystal and tape categories and prevents historical entries from replaying in a new collection response
 func TestR4CollectUsesConfiguredTypeAndDoesNotReplayHistory(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4CollectTables(t))
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
@@ -100,6 +101,7 @@ func TestR4CollectUsesConfiguredTypeAndDoesNotReplayHistory(t *testing.T) {
 //
 // TestR4CollectDuplicateReturnsOnlyRequestedItem verifies a duplicate returns only the requested entry, grants nothing, and leaves persisted state unchanged
 func TestR4CollectDuplicateReturnsOnlyRequestedItem(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4CollectTables(t))
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
@@ -121,6 +123,7 @@ func TestR4CollectDuplicateReturnsOnlyRequestedItem(t *testing.T) {
 //
 // TestR4CollectRejectsUnknownItemWithoutStateChange verifies an unknown collection returns CFG_NOT_FOUND without changing state or inventory
 func TestR4CollectRejectsUnknownItemWithoutStateChange(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4CollectTables(t))
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
@@ -142,6 +145,7 @@ func TestR4CollectRejectsUnknownItemWithoutStateChange(t *testing.T) {
 //
 // TestR4CollectionSnapshotSkipsUnconfiguredStoredItems verifies full snapshots skip unknown historical entries and use only configured categories
 func TestR4CollectionSnapshotSkipsUnconfiguredStoredItems(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4CollectTables(t))
 	st := h.engine.loadWorldState(10001)

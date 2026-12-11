@@ -27,6 +27,7 @@ func gatherNoFrame(t *testing.T, p *worldTestPeer) {
 //
 // TestGatherWeaponSwitchBroadcastsSceneEquipUpdate verifies that switching to the insect net replies 1956 and sends channel peers a 1208 equip update carrying gatherWeapon
 func TestGatherWeaponSwitchBroadcastsSceneEquipUpdate(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const actorPID uint32 = 20201
 	const peerPID uint32 = 20202
@@ -97,6 +98,7 @@ func TestGatherWeaponSwitchBroadcastsSceneEquipUpdate(t *testing.T) {
 //
 // TestGatherWeaponSwitchSkipsInvalidCharAndOtherChannels verifies that a zero character ID is neither persisted nor broadcast and that sessions in other channels receive no 1208
 func TestGatherWeaponSwitchSkipsInvalidCharAndOtherChannels(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const actorPID uint32 = 20203
 	actor := newWorldTestPeer(t, h, 3, actorPID, DefaultHubSceneID, 2)
@@ -124,6 +126,7 @@ func TestGatherWeaponSwitchSkipsInvalidCharAndOtherChannels(t *testing.T) {
 //
 // TestGatherWeaponUpdateToleratesMissingSceneManager verifies that 1955 still replies and skips the broadcast when no scene manager is available
 func TestGatherWeaponUpdateToleratesMissingSceneManager(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 6, 20206, DefaultHubSceneID, 4)
 	bare := &Engine{reg: h.reg, store: h.store}

@@ -90,6 +90,7 @@ func mailEnergySeedBalance(t *testing.T, e *game.Engine, pid, itemID uint32, cou
 }
 
 func TestMemorialSupplyMailDisabledSendsNoAllItemsMail(t *testing.T) {
+	t.Parallel()
 	reg, e, st := mailEnergySetup(t, false)
 	pid := uint32(3101)
 	c := mailEnergyPlayer(t, reg, e, st, pid)
@@ -110,6 +111,7 @@ func TestMemorialSupplyMailDisabledSendsNoAllItemsMail(t *testing.T) {
 }
 
 func TestMemorialSupplyMailEnabledKeepsAllItemsMail(t *testing.T) {
+	t.Parallel()
 	reg, e, st := mailEnergySetup(t, true)
 	pid := uint32(3102)
 	c := mailEnergyPlayer(t, reg, e, st, pid)
@@ -134,6 +136,7 @@ func TestMemorialSupplyMailEnabledKeepsAllItemsMail(t *testing.T) {
 }
 
 func TestEnergyBuyChargesCurrencyAndCountsDaily(t *testing.T) {
+	t.Parallel()
 	reg, e, st := mailEnergySetup(t, true)
 	pid := uint32(3201)
 	c := mailEnergyPlayer(t, reg, e, st, pid)
@@ -165,6 +168,7 @@ func TestEnergyBuyChargesCurrencyAndCountsDaily(t *testing.T) {
 }
 
 func TestEnergyBuyInsufficientBalanceRejects(t *testing.T) {
+	t.Parallel()
 	reg, e, st := mailEnergySetup(t, true)
 	pid := uint32(3202)
 	c := mailEnergyPlayer(t, reg, e, st, pid)
@@ -185,6 +189,7 @@ func TestEnergyBuyInsufficientBalanceRejects(t *testing.T) {
 }
 
 func TestEnergyBuyDailyLimitEnforced(t *testing.T) {
+	t.Parallel()
 	reg, e, st := mailEnergySetup(t, true)
 	pid := uint32(3203)
 	c := mailEnergyPlayer(t, reg, e, st, pid)
@@ -227,6 +232,7 @@ func TestEnergyBuyDailyLimitEnforced(t *testing.T) {
 }
 
 func TestVitalityBuyChargesCurrencyAndCountsDaily(t *testing.T) {
+	t.Parallel()
 	reg, e, st := mailEnergySetup(t, true)
 	pid := uint32(3301)
 	c := mailEnergyPlayer(t, reg, e, st, pid)
@@ -277,6 +283,7 @@ func TestVitalityBuyChargesCurrencyAndCountsDaily(t *testing.T) {
 //
 // TestEnergyBuyUsesConfiguredTiersOverHardcoded verifies that currency, price, grant, and daily limit all come from GlobalConfig
 func TestEnergyBuyUsesConfiguredTiersOverHardcoded(t *testing.T) {
+	t.Parallel()
 	tables := game.FreshClientTables(t)
 	tables.GlobalConfig["Player_Energy_Buy_Times"] = "777:11:33,777:22:44"
 	reg, e, st := mailEnergySetupWithTables(t, true, tables)
@@ -327,6 +334,7 @@ func TestEnergyBuyUsesConfiguredTiersOverHardcoded(t *testing.T) {
 // TestEnergyBuyFallsBackToLegacyDefaultsWithoutConfig verifies the default fallback when the key or tables are missing
 // Both cases complete ten purchases and receive the limit status on the eleventh attempt
 func TestEnergyBuyFallsBackToLegacyDefaultsWithoutConfig(t *testing.T) {
+	t.Parallel()
 	missingKeyTables := game.FreshClientTables(t)
 	delete(missingKeyTables.GlobalConfig, "Player_Energy_Buy_Times")
 	for _, tc := range []struct {
@@ -376,6 +384,7 @@ func TestEnergyBuyFallsBackToLegacyDefaultsWithoutConfig(t *testing.T) {
 // TestEnergyBuyInvalidTierKeepsFollowingTiers verifies that an invalid tier uses defaults without shifting later valid tiers
 // An invalid first price falls back to 60 currency and 60 grant, while the second tier still uses its configured 22 and 44
 func TestEnergyBuyInvalidTierKeepsFollowingTiers(t *testing.T) {
+	t.Parallel()
 	tables := game.FreshClientTables(t)
 	tables.GlobalConfig["Player_Energy_Buy_Times"] = "102:oops:99,102:22:44"
 	reg, e, st := mailEnergySetupWithTables(t, true, tables)

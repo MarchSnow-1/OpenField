@@ -15,6 +15,7 @@ import (
 )
 
 func TestSceneSyncGatewayDefaults(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	if cfg.Gateway.SceneSyncTPS != 5 {
 		t.Errorf("Default().Gateway.SceneSyncTPS = %d, want 5", cfg.Gateway.SceneSyncTPS)
@@ -31,6 +32,7 @@ func TestSceneSyncGatewayDefaults(t *testing.T) {
 }
 
 func TestSceneSyncCullConfigValidation(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		yaml    string

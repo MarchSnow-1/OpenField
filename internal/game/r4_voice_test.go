@@ -59,8 +59,13 @@ func r4VoiceWorldExtState(t *testing.T, env *worldExtTestEnv) WorldExtState {
 //
 // TestCollectVoiceRegionPlaybackMutex verifies that consecutive requests trigger one voice, the second collection still persists, and triggering resumes after the window
 func TestCollectVoiceRegionPlaybackMutex(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.playerLocks = NewPlayerLockTable()
+	// 把三秒播放窗口缩短到毫秒级，再轮询等窗口过期，避免整段真实等待
+	//
+	// Shrink the three-second playback window to milliseconds and poll for its expiry instead of waiting it out in real time
+	env.engine.voicePlaybackMs.Store(30)
 
 	before := time.Now().UnixMilli()
 	env.engine.handleCollectVoiceRegion(env.srv, worldExtRequest(t, env, 1951, map[string]any{
@@ -76,8 +81,9 @@ func TestCollectVoiceRegionPlaybackMutex(t *testing.T) {
 	if !firstState.VoiceRegions[r4VoiceExampleFirstID] || firstState.VoicePlayingID != r4VoiceExampleFirstID {
 		t.Fatalf("first voice state not persisted: %+v", firstState)
 	}
-	if firstState.VoicePlayingUntil < before+voicePlaybackDurationMillis || firstState.VoicePlayingUntil > after+voicePlaybackDurationMillis {
-		t.Fatalf("first voice deadline = %d, want request time plus %dms", firstState.VoicePlayingUntil, voicePlaybackDurationMillis)
+	duration := env.engine.effectiveVoicePlaybackMillis()
+	if firstState.VoicePlayingUntil < before+duration || firstState.VoicePlayingUntil > after+duration {
+		t.Fatalf("first voice deadline = %d, want request time plus %dms", firstState.VoicePlayingUntil, duration)
 	}
 
 	env.engine.handleCollectVoiceRegion(env.srv, worldExtRequest(t, env, 1951, map[string]any{
@@ -99,7 +105,13 @@ func TestCollectVoiceRegionPlaybackMutex(t *testing.T) {
 		t.Fatalf("second request changed the active playback state: %+v", secondState)
 	}
 
-	time.Sleep(time.Until(time.UnixMilli(secondState.VoicePlayingUntil)) + 100*time.Millisecond)
+	// 轮询等待播放窗口过期，处理函数在截止时刻之后才会再次下发 voiceId
+	//
+	// Poll until the playback window expires, after which the handler emits voiceId again
+	pollDeadline := time.Now().Add(2 * time.Second)
+	for time.Now().UnixMilli() < secondState.VoicePlayingUntil && time.Now().Before(pollDeadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	env.engine.handleCollectVoiceRegion(env.srv, worldExtRequest(t, env, 1951, map[string]any{
 		"voiceId": r4VoiceExampleThirdID,
 	}))
@@ -121,6 +133,7 @@ func TestCollectVoiceRegionPlaybackMutex(t *testing.T) {
 //
 // TestCollectVoiceRegionZeroVoiceIDDoesNotStartPlayback verifies that a zero voice ID only returns OK, records no zero region, and starts no playback window
 func TestCollectVoiceRegionZeroVoiceIDDoesNotStartPlayback(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.playerLocks = NewPlayerLockTable()
 
@@ -148,6 +161,7 @@ func TestCollectVoiceRegionZeroVoiceIDDoesNotStartPlayback(t *testing.T) {
 //
 // TestCollectVoiceRegionConcurrentRequestsTriggerOnce verifies that concurrent requests from one player trigger one voice and persist every collection
 func TestCollectVoiceRegionConcurrentRequestsTriggerOnce(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.playerLocks = NewPlayerLockTable()
 

@@ -26,6 +26,7 @@ import (
 //
 // TestFriendListIDsInjectsVirtualFriend verifies the default friend list prepends the virtual friend and never duplicates a virtual ID already in the source
 func TestFriendListIDsInjectsVirtualFriend(t *testing.T) {
+	t.Parallel()
 	source := map[uint32]bool{2002: true, 1001: true}
 	ids := friendListIDs(source, true)
 	if len(ids) != 3 || ids[0] != VirtualFriendPID || ids[1] != 1001 || ids[2] != 2002 {
@@ -48,6 +49,7 @@ func TestFriendListIDsInjectsVirtualFriend(t *testing.T) {
 //
 // TestVirtualFriendBrief verifies the virtual friend card is always online and renders the name and signature in the engine language
 func TestVirtualFriendBrief(t *testing.T) {
+	t.Parallel()
 	e := NewTestEngine(t, nil, nil, nil, nil)
 	brief := e.virtualFriendBrief()
 	if brief["playerId"] != VirtualFriendPID {
@@ -100,6 +102,7 @@ func TestChatConsoleFollowsRuntimeLanguage(t *testing.T) {
 //
 // TestChatConsoleMessageTablesAligned verifies the four in-game message tables share identical keys, non-empty entries, and format placeholders
 func TestChatConsoleMessageTablesAligned(t *testing.T) {
+	t.Parallel()
 	tables := map[string]map[string]string{
 		"zh-Hans": zhHansMessages,
 		"zh-Hant": zhHantMessages,
@@ -148,6 +151,7 @@ func TestChatConsoleMessageTablesAligned(t *testing.T) {
 //
 // TestSplitChatConsoleOutput verifies segmentation prefers newlines, hard-cuts oversized lines, and keeps the truncation notice
 func TestSplitChatConsoleOutput(t *testing.T) {
+	t.Parallel()
 	if chunks := splitChatConsoleOutput("hello", 200, 8, "truncated"); len(chunks) != 1 || chunks[0] != "hello" {
 		t.Fatalf("short output = %v", chunks)
 	}
@@ -209,6 +213,7 @@ func sizes(chunks []string) []int {
 //
 // TestFriendListIncludesVirtualFriend verifies 1740 always carries the virtual friend and the read path creates no player profile
 func TestFriendListIncludesVirtualFriend(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine
@@ -250,6 +255,7 @@ func TestFriendListIncludesVirtualFriend(t *testing.T) {
 //
 // TestVirtualFriendMutationsStayReadOnly verifies virtual friend cards and friend operations stay read-only: no friend archive writes, no item consumption, and delete or block fails
 func TestVirtualFriendMutationsStayReadOnly(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine

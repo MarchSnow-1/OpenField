@@ -113,6 +113,7 @@ func exampleGrantCharacterIDs(t *testing.T, tables *gamedata.Tables, count int) 
 }
 
 func TestGrantCharactersAddsMissingCharacters(t *testing.T) {
+	t.Parallel()
 	env := newGrantCharEnv(t)
 	uid := newGrantCharAccount(t, env)
 	ids := exampleGrantCharacterIDs(t, env.tables, 2)
@@ -136,6 +137,7 @@ func TestGrantCharactersAddsMissingCharacters(t *testing.T) {
 }
 
 func TestGrantCharactersSkipsOwnedWithoutOverwriting(t *testing.T) {
+	t.Parallel()
 	env := newGrantCharEnv(t)
 	uid := newGrantCharAccount(t, env)
 	ids := exampleGrantCharacterIDs(t, env.tables, 2)
@@ -173,6 +175,7 @@ func TestGrantCharactersSkipsOwnedWithoutOverwriting(t *testing.T) {
 }
 
 func TestGrantCharactersRejectsInvalidRequestWithoutWriting(t *testing.T) {
+	t.Parallel()
 	env := newGrantCharEnv(t)
 	uid := newGrantCharAccount(t, env)
 	ids := exampleGrantCharacterIDs(t, env.tables, 1)
@@ -209,6 +212,7 @@ func TestGrantCharactersRejectsInvalidRequestWithoutWriting(t *testing.T) {
 }
 
 func TestGrantCharactersOnlineTargetReceivesNoPush(t *testing.T) {
+	t.Parallel()
 	env := newGrantCharEnv(t)
 	uid := newGrantCharAccount(t, env)
 	ids := exampleGrantCharacterIDs(t, env.tables, 1)

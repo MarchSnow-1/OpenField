@@ -7,6 +7,7 @@ package game_test
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,6 +22,7 @@ import (
 // TestPlayerLockTableConcurrentPair runs paired locks on the same shard and crossed shards concurrently to verify no deadlock and mutual exclusion
 // The same shard pair (1, 65) is locked repeatedly while two groups request (2, 3) and (3, 2) in reverse order, and a counter checks that critical sections serialize
 func TestPlayerLockTableConcurrentPair(t *testing.T) {
+	t.Parallel()
 	table := game.NewPlayerLockTable()
 	const workers = 16
 	const rounds = 200
@@ -38,7 +40,12 @@ func TestPlayerLockTableConcurrentPair(t *testing.T) {
 					break
 				}
 			}
-			time.Sleep(time.Microsecond)
+			// 自旋加让出调度来拉宽临界区窗口，避免依赖计时器精度的真实休眠
+			//
+			// Spin and yield to widen the critical-section window instead of sleeping on timer granularity
+			for spin := 0; spin < 200; spin++ {
+			}
+			runtime.Gosched()
 			atomic.AddInt32(&active, -1)
 			table.UnlockPair(a, b)
 		}
@@ -82,6 +89,7 @@ func TestPlayerLockTableConcurrentPair(t *testing.T) {
 //
 // TestSeqDeduperZeroSeq verifies that a zero pid or seq_id skips dedup and leaves seq state untouched
 func TestSeqDeduperZeroSeq(t *testing.T) {
+	t.Parallel()
 	var d game.SeqDeduper
 	if d.CheckAndMark(0, 7) {
 		t.Fatal("zero pid should not be deduped")
@@ -101,6 +109,7 @@ func TestSeqDeduperZeroSeq(t *testing.T) {
 //
 // TestSeqDeduperDuplicateAndEviction verifies that a duplicate seq_id returns true and the oldest entry is evicted once the window is full
 func TestSeqDeduperDuplicateAndEviction(t *testing.T) {
+	t.Parallel()
 	var d game.SeqDeduper
 	const pid uint32 = 42
 
@@ -137,6 +146,7 @@ func TestSeqDeduperDuplicateAndEviction(t *testing.T) {
 //
 // TestSeqDeduperClearAndServerSeq verifies that Clear resets the window and BumpServerSeq advances only on larger values
 func TestSeqDeduperClearAndServerSeq(t *testing.T) {
+	t.Parallel()
 	var d game.SeqDeduper
 	const pid uint32 = 9
 
@@ -169,6 +179,7 @@ func TestSeqDeduperClearAndServerSeq(t *testing.T) {
 //
 // TestSeqDeduperHasSession verifies that the session flag follows real sequence registration and clearing, and an empty window after restart returns false
 func TestSeqDeduperHasSession(t *testing.T) {
+	t.Parallel()
 	var d game.SeqDeduper
 	const pid uint32 = 77
 	if d.HasSession(pid) {
@@ -198,6 +209,7 @@ func TestSeqDeduperHasSession(t *testing.T) {
 //
 // TestSeqDeduperConcurrent verifies no data races and correct counting when multiple goroutines register distinct seq_id values
 func TestSeqDeduperConcurrent(t *testing.T) {
+	t.Parallel()
 	var d game.SeqDeduper
 	const pid uint32 = 11
 	const workers = 10
@@ -229,6 +241,7 @@ func TestSeqDeduperConcurrent(t *testing.T) {
 // TestPlayerLockTablesAreIndependent verifies that distinct lock tables locking the same pid do not block each other, showing the table is no longer a package global
 // Two goroutines each hold one table and wait for the other to release a different table; a package-level global would deadlock this pattern
 func TestPlayerLockTablesAreIndependent(t *testing.T) {
+	t.Parallel()
 	first := game.NewPlayerLockTable()
 	second := game.NewPlayerLockTable()
 	const pid uint32 = 3

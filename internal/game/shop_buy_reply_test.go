@@ -66,6 +66,7 @@ func exampleWeaponShop(t *testing.T, tables *gamedata.Tables) (uint32, uint32) {
 //
 // TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh verifies that a weapon purchase reply carries a real instance ID and that the response precedes the refresh notice
 func TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	shopID, weaponItemID := exampleWeaponShop(t, tables)
 	pid := uint32(3001)
@@ -125,6 +126,7 @@ func TestShopBuyReplyCarriesFullWeaponDetailAndPrecedesRefresh(t *testing.T) {
 //
 // TestShopBuyReplyUsesFirstBuyPool verifies that the first purchase reply reports the pool actually granted, so the client does not match the result to the wrong pool
 func TestShopBuyReplyUsesFirstBuyPool(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	shopID, weaponItemID := exampleWeaponShop(t, tables)
 	const exampleFirstBuyPoolID = uint32(990103)

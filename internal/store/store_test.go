@@ -19,6 +19,7 @@ import (
 )
 
 func TestSQLiteStorePersistence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "nested", "example.db")
 
@@ -99,6 +100,7 @@ func TestSQLiteStorePersistence(t *testing.T) {
 // TestSQLiteConcurrentCreateAccountUIDUnique verifies concurrent account creation yields consecutive unique UIDs
 // The starting UID remains the seven-digit 1000001 and every account is allocated through a unique key without duplicates
 func TestSQLiteConcurrentCreateAccountUIDUnique(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db")})
 	if err != nil {
@@ -151,6 +153,7 @@ func TestSQLiteConcurrentCreateAccountUIDUnique(t *testing.T) {
 //
 // TestSQLiteCreateAccountRejectsDuplicateToken verifies token uniqueness is enforced for duplicate non-empty values
 func TestSQLiteCreateAccountRejectsDuplicateToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db")})
 	if err != nil {
@@ -170,6 +173,7 @@ func TestSQLiteCreateAccountRejectsDuplicateToken(t *testing.T) {
 //
 // TestSQLiteUpdateAccountTokenMissingUID verifies updating a token for a missing account returns an explicit error
 func TestSQLiteUpdateAccountTokenMissingUID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db")})
 	if err != nil {
@@ -188,6 +192,7 @@ func TestSQLiteUpdateAccountTokenMissingUID(t *testing.T) {
 // TestSQLitePragmasWithMultipleConnections verifies WAL mode is active and concurrent reads and writes succeed with a larger pool
 // busy_timeout and foreign_keys live in the DSN so they apply as each connection opens, avoiding semantic drift when the pool grows
 func TestSQLitePragmasWithMultipleConnections(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "example.db")
 	st, err := store.Open(ctx, store.Config{
@@ -237,6 +242,7 @@ func TestSQLitePragmasWithMultipleConnections(t *testing.T) {
 // TestSQLiteDeleteAccountDoesNotRecycleUID verifies that deleting an account does not recycle its UID or leak old archives
 // It creates an account with a profile and KV record, deletes it, then asserts the next account gets a fresh UID with no old data
 func TestSQLiteDeleteAccountDoesNotRecycleUID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db")})
 	if err != nil {
@@ -297,6 +303,7 @@ func TestSQLiteDeleteAccountDoesNotRecycleUID(t *testing.T) {
 // TestSQLiteConcurrentCreateAccountMultipleConnections verifies concurrent account creation succeeds across multiple connections
 // It uses MaxOpenConns=4 with 32 goroutines, confirming the dedicated sequence and busy backoff avoid lost allocations on a larger pool
 func TestSQLiteConcurrentCreateAccountMultipleConnections(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, store.Config{
 		Driver:       "sqlite",
@@ -356,6 +363,7 @@ func TestSQLiteConcurrentCreateAccountMultipleConnections(t *testing.T) {
 // TestMySQLDriverLinked verifies the MySQL driver is linked into the binary
 // This package blank-imports go-sql-driver/mysql so sql.Open succeeds when the mysql backend is configured
 func TestMySQLDriverLinked(t *testing.T) {
+	t.Parallel()
 	found := false
 	for _, name := range sql.Drivers() {
 		if name == "mysql" {

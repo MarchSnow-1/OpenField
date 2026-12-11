@@ -41,6 +41,7 @@ func r3Int64Field(t *testing.T, v any) int64 {
 // TestR3PlayerNoticeFields 校验新增 player 通知的字段集合能被权威 descriptor 严格识别
 // TestR3PlayerNoticeFields verifies the new player notice field sets are accepted by authoritative descriptors
 func TestR3PlayerNoticeFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 
 	r2StrictFieldRoundTrip(t, env, 1044, map[string]any{
@@ -81,6 +82,7 @@ func TestR3PlayerNoticeFields(t *testing.T) {
 // TestR3LoginNoticesReachClient 验证登录阶段下发的 1006 快照、1520 与 1352 都带权威字段
 // TestR3LoginNoticesReachClient verifies the login-stage 1006 snapshot, 1520, and 1352 notices carry authoritative fields
 func TestR3LoginNoticesReachClient(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 3101)
 	e := env.engine
@@ -126,6 +128,7 @@ func TestR3LoginNoticesReachClient(t *testing.T) {
 // TestR3CharacterAndAbilityNoticesReachClient 验证角色升级和能力升级分别触发 1044 与 1616
 // TestR3CharacterAndAbilityNoticesReachClient verifies character and ability upgrades trigger 1044 and 1616
 func TestR3CharacterAndAbilityNoticesReachClient(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 3201)
 	e := env.engine
@@ -164,6 +167,7 @@ func TestR3CharacterAndAbilityNoticesReachClient(t *testing.T) {
 // TestR3OutfitAndAppearanceNoticesReachClient 验证换装与外观变更分别触发 1650 与 1674
 // TestR3OutfitAndAppearanceNoticesReachClient verifies outfit and appearance changes trigger 1650 and 1674
 func TestR3OutfitAndAppearanceNoticesReachClient(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 3301)
 	e := env.engine
@@ -268,6 +272,7 @@ func r3ReadLoginBurst(t *testing.T, env *socialPetEnv, c *gomokuClient) (map[uin
 // The 1006 snapshot carries function unlocks, while 1580 and 2010 still carry flag and action state absent from snapshots
 // Double jump and plaza umbrella unlock markers are not resent in login 1400 packs, so the client no longer pops Feature Unlocked on every login
 func TestLoginReusesUnlockSnapshotWithoutFunctionNotice(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	tables := freshClientTables(t)
 	tables.UnlockFunctions = []uint32{100000003, 100000006, 100000009, 101000000, 101000005}

@@ -220,6 +220,7 @@ func expectStatus(t *testing.T, rsp map[string]any, want string) {
 //
 // TestHasFiveInRowFourDirections verifies all four directions detect five in a row and four in a row is not a win
 func TestHasFiveInRowFourDirections(t *testing.T) {
+	t.Parallel()
 	dirs := [][2]int{{1, 0}, {0, 1}, {1, 1}, {1, -1}}
 	for _, d := range dirs {
 		board := make([]int32, GomokuCellCount)
@@ -244,6 +245,7 @@ func TestHasFiveInRowFourDirections(t *testing.T) {
 //
 // TestHasFiveInRowBoundsAndForgedBoard verifies out-of-range coordinates, empty stones, and malformed boards are rejected
 func TestHasFiveInRowBoundsAndForgedBoard(t *testing.T) {
+	t.Parallel()
 	board := make([]int32, GomokuCellCount)
 	for _, c := range []int{0, 1, 2, 3, 4} {
 		board[gomokuIdx(6, c)] = 2
@@ -277,6 +279,7 @@ func TestHasFiveInRowBoundsAndForgedBoard(t *testing.T) {
 //
 // TestSingleRewardValidation verifies 4600 rejects bad board length, stone value, coordinates, and forged wins
 func TestSingleRewardValidation(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	client := env.addClient(t, 1001)
 
@@ -347,6 +350,7 @@ func gomokuInventoryCount(t *testing.T, env *gomokuTestEnv, pid, itemID uint32) 
 //
 // TestSingleRewardExtraCoin verifies game coins are really deducted and 4601 carries extra rewards when coins are used
 func TestSingleRewardExtraCoin(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	client := env.addClient(t, 1002)
 	if _, _, err := env.engine.GrantItem(1002, gomokuGameCoinItemID, gomokuGameCoinCost*2); err != nil {
@@ -377,6 +381,7 @@ func TestSingleRewardExtraCoin(t *testing.T) {
 //
 // TestSingleRewardCoinAndReplayGuard verifies insufficient balance, same-game replay, and daily limit all reject further grants
 func TestSingleRewardCoinAndReplayGuard(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	client := env.addClient(t, 1003)
 	board := make([]int32, GomokuCellCount)
@@ -419,6 +424,7 @@ func TestSingleRewardCoinAndReplayGuard(t *testing.T) {
 //
 // TestOnlineFullMatch verifies the full two-player match from 4602 pairing through 4617 start, 4611 win, and 4620/4608 settlement
 func TestOnlineFullMatch(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 2001)
 	second := env.addClient(t, 2002)
@@ -517,6 +523,7 @@ func TestOnlineFullMatch(t *testing.T) {
 //
 // TestOnlinePlaceStoneValidation verifies 4611 rejects wrong state, wrong turn, bad coordinates, and occupied cells
 func TestOnlinePlaceStoneValidation(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 3001)
 	second := env.addClient(t, 3002)
@@ -570,6 +577,7 @@ func TestOnlinePlaceStoneValidation(t *testing.T) {
 //
 // TestOnlineWatchFlow verifies 4604 watch registration, 4605 reply, 4607 notice, and the watcher list in 4610
 func TestOnlineWatchFlow(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 4001)
 	second := env.addClient(t, 4002)
@@ -605,6 +613,7 @@ func TestOnlineWatchFlow(t *testing.T) {
 //
 // TestOnlineLeaveSettlement verifies 4615 reply, 4616 broadcast, and opponent-win 4620/4608 settlement when a player leaves
 func TestOnlineLeaveSettlement(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 5001)
 	second := env.addClient(t, 5002)
@@ -651,6 +660,7 @@ func TestOnlineLeaveSettlement(t *testing.T) {
 //
 // TestFurnitureRemovedSettlement verifies furniture removal ends the match with the Furniture reason and notifies both players
 func TestFurnitureRemovedSettlement(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 6001)
 	second := env.addClient(t, 6002)
@@ -696,6 +706,7 @@ func TestFurnitureRemovedSettlement(t *testing.T) {
 //
 // TestStartPlayAuthorization verifies 4617 accepts only seated chess players and rejects outsiders and unpaired boards
 func TestStartPlayAuthorization(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 7001)
 	second := env.addClient(t, 7002)
@@ -741,6 +752,7 @@ func TestStartPlayAuthorization(t *testing.T) {
 //
 // TestOnlineStakeCapAndSettlement verifies coin_num is capped and escrowed from real balances, with no stake prize when balances are insufficient
 func TestOnlineStakeCapAndSettlement(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 8001)
 	second := env.addClient(t, 8002)
@@ -802,6 +814,7 @@ func TestOnlineStakeCapAndSettlement(t *testing.T) {
 //
 // TestOnlineStakeEscrowedFromRealBalance verifies stakes are deducted from real balances and settlement pays only the escrowed amount
 func TestOnlineStakeEscrowedFromRealBalance(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	first := env.addClient(t, 8101)
 	second := env.addClient(t, 8102)

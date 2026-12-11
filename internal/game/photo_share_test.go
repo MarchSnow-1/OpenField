@@ -132,6 +132,7 @@ func sampleWebP(extra string) []byte {
 }
 
 func TestPhotoShareUploadAndValidation(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 
@@ -189,6 +190,7 @@ func TestPhotoShareUploadAndValidation(t *testing.T) {
 }
 
 func TestPhotoShareChangeTitlePermission(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 	env.mgr.HandleUpload(env.engine, env.sess, photoPacket(env, 2551, map[string]any{
@@ -226,6 +228,7 @@ func TestPhotoShareChangeTitlePermission(t *testing.T) {
 }
 
 func TestPhotoShareSearchPaging(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 	for i := 0; i < 3; i++ {
@@ -275,6 +278,7 @@ func TestPhotoShareSearchPaging(t *testing.T) {
 }
 
 func TestPhotoShareOperateAndDye(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 	env.mgr.HandleUpload(env.engine, env.sess, photoPacket(env, 2551, map[string]any{
@@ -346,6 +350,7 @@ func TestPhotoShareOperateAndDye(t *testing.T) {
 }
 
 func TestPhotoShareDailyLimitAndReset(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 	env.engine.tables = gamedata.Empty()
@@ -407,6 +412,7 @@ func TestPhotoShareDailyLimitAndReset(t *testing.T) {
 }
 
 func TestPhotoShareWebPRawStorage(t *testing.T) {
+	t.Parallel()
 	raw := sampleWebP("example-webp-payload")
 
 	// 上传路径必须原样落盘客户端 WebP 字节，避免 HTTP 拉图再次翻转
@@ -445,6 +451,7 @@ func TestPhotoShareWebPRawStorage(t *testing.T) {
 //
 // TestPhotoSearchTodayUploadLimitConsistency verifies that both 2556 success and failure branches return the same remaining daily upload quota
 func TestPhotoSearchTodayUploadLimitConsistency(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 	env.engine.tables = gamedata.Empty()
@@ -485,6 +492,7 @@ func TestPhotoSearchTodayUploadLimitConsistency(t *testing.T) {
 //
 // TestPhotoShareUploadUsesPlayerHead verifies uploads carry the player's current head and fall back to the default 9005 when the head is 0
 func TestPhotoShareUploadUsesPlayerHead(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		head     uint32
@@ -532,6 +540,7 @@ func TestPhotoShareUploadUsesPlayerHead(t *testing.T) {
 //
 // TestPhotoShareCopyFashionDyePersistsScheme verifies the photo dye scheme carried by 2561 lands in the player archive, and an out-of-range scheme index replies BAD_REQ without counting
 func TestPhotoShareCopyFashionDyePersistsScheme(t *testing.T) {
+	t.Parallel()
 	env := newPhotoTestEnv(t)
 	env.sess.BindPlayer(1001, "example")
 	env.engine.store = env.st

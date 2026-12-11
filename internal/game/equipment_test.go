@@ -109,6 +109,7 @@ func (h *equipHarness) setItemCount(t *testing.T, itemID uint32, count int64) {
 }
 
 func TestEquipmentStrengthRejectsMissingInstance(t *testing.T) {
+	t.Parallel()
 	h := newEquipHarness(t, 640, "example")
 	h.saveEquipBag(t, game.EquipBagState{NextID: 100})
 
@@ -123,6 +124,7 @@ func TestEquipmentStrengthRejectsMissingInstance(t *testing.T) {
 }
 
 func TestEquipmentStrengthRejectsInsufficientMaterial(t *testing.T) {
+	t.Parallel()
 	h := newEquipHarness(t, 641, "example")
 	h.setItemCount(t, 270, 0)
 	h.saveEquipBag(t, game.EquipBagState{
@@ -150,6 +152,7 @@ func TestEquipmentStrengthRejectsInsufficientMaterial(t *testing.T) {
 }
 
 func TestEquipmentStrengthPersistsAndKeepsInstanceLevel(t *testing.T) {
+	t.Parallel()
 	h := newEquipHarness(t, 642, "example")
 	h.setItemCount(t, 270, 10)
 	h.setItemCount(t, 250, 10)

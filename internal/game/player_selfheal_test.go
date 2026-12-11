@@ -33,6 +33,7 @@ func seedDyePity(t *testing.T, h *worldTestHarness, pid, count uint32) {
 // TestMigrateDyePityOnLoginResetsOutOfRange verifies legacy counters above the threshold reset to 0 on login while values within range stay
 // The threshold comes from Fashion_DyeStuff_Num in GlobalConfig and falls back to 5, so 6 and 9 overflow while 0, 3, and 5 keep their value
 func TestMigrateDyePityOnLoginResetsOutOfRange(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		seed uint32
@@ -72,6 +73,7 @@ func TestMigrateDyePityOnLoginResetsOutOfRange(t *testing.T) {
 //
 // TestMigrateDyePityOnLoginIdempotent verifies repeated migration is idempotent and the converged counter is left untouched
 func TestMigrateDyePityOnLoginIdempotent(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	pid := dyePityTestPID
 	seedDyePity(t, h, pid, 9)
@@ -103,6 +105,7 @@ func TestMigrateDyePityOnLoginIdempotent(t *testing.T) {
 // TestDyePityDownloadStaysWithinThreshold verifies the totalGuaranteeDyeNum sent to the client never exceeds the current threshold
 // A legacy counter is never forwarded verbatim before the login migration, because 1006 and dye replies both fill the converged value
 func TestDyePityDownloadStaysWithinThreshold(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	pid := dyePityTestPID
 	threshold := h.engine.dyeGuaranteeThresholdFor()
@@ -132,6 +135,7 @@ func TestDyePityDownloadStaysWithinThreshold(t *testing.T) {
 // TestRepairPlayerDataOnLoginMigratesDyePity verifies the login self-check entry really wires the pity migration
 // It goes through repairPlayerDataOnLogin instead of calling the migration directly, so the production login path converges legacy counters too
 func TestRepairPlayerDataOnLoginMigratesDyePity(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	pid := dyePityTestPID
 	seedDyePity(t, h, pid, 9)
@@ -156,6 +160,7 @@ func TestRepairPlayerDataOnLoginMigratesDyePity(t *testing.T) {
 // TestDyePityMigrationKeepsWithinRangeValue verifies the migration only touches out-of-range values and keeps an in-range legacy counter as is
 // The value 5 is the threshold itself and shows a full 5/5 gauge with the next dye guaranteed, so the migration must not clear it
 func TestDyePityMigrationKeepsWithinRangeValue(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	pid := dyePityTestPID
 	seedDyePity(t, h, pid, 5)
@@ -174,6 +179,7 @@ func TestDyePityMigrationKeepsWithinRangeValue(t *testing.T) {
 //
 // TestRepairPlayerDataOnLoginResetsAbnormalChannel verifies abnormal channel fallback outside home scenes and owner channel retention in home scenes
 func TestRepairPlayerDataOnLoginResetsAbnormalChannel(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		sceneID   uint32
@@ -218,6 +224,7 @@ func TestRepairPlayerDataOnLoginResetsAbnormalChannel(t *testing.T) {
 // TestRepairPlayerDataOnLoginAlignsWeaponReferences covers three branches of weapon preset and wearer_id inconsistency
 // A worn weapon rewrites the preset, an unclaimed instance gains a wearer, and an instance claimed by another character stays untouched
 func TestRepairPlayerDataOnLoginAlignsWeaponReferences(t *testing.T) {
+	t.Parallel()
 	const charID uint32 = DefaultStarterCharID
 
 	t.Run("align preset to worn weapon", func(t *testing.T) {
@@ -317,6 +324,7 @@ func TestRepairPlayerDataOnLoginAlignsWeaponReferences(t *testing.T) {
 //
 // TestBuildWorldAreaSnapshotFiltersAreasByScene verifies out-of-config saved areas appear only in snapshots of their owning scene
 func TestBuildWorldAreaSnapshotFiltersAreasByScene(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 30021
@@ -379,6 +387,7 @@ func TestBuildWorldAreaSnapshotFiltersAreasByScene(t *testing.T) {
 // The scene 1001 riddle and scene 4 flag are legal cross-scene progress and remain in the archive after repair
 // The check runs through repairPlayerDataOnLogin so the login entry wiring is covered
 func TestRepairWorldExtSceneStateKeepsCrossSceneProgress(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 30031
@@ -423,6 +432,7 @@ func TestRepairWorldExtSceneStateKeepsCrossSceneProgress(t *testing.T) {
 //
 // TestRepairWorldExtSceneStateSkipsConfigCleanupWithoutTables verifies that an empty table keeps config-based cleanup skipped while zero gather weapons are still removed
 func TestRepairWorldExtSceneStateSkipsConfigCleanupWithoutTables(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const pid uint32 = 30032
 

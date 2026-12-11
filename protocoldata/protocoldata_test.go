@@ -21,6 +21,7 @@ import (
 //
 // TestLoadFromRoundTrip verifies a valid container reads back from a temporary file with the written content
 func TestLoadFromRoundTrip(t *testing.T) {
+	t.Parallel()
 	tables, err := json.Marshal(map[string][]map[string]any{
 		"Example.Info": {{"ID": json.Number("7")}},
 	})
@@ -55,6 +56,7 @@ func TestLoadFromRoundTrip(t *testing.T) {
 //
 // TestLoadFromMissingPath verifies a missing path returns an error naming that path
 func TestLoadFromMissingPath(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "example-missing.gz")
 	_, err := protocoldata.LoadFrom(path)
 	if err == nil {
@@ -69,6 +71,7 @@ func TestLoadFromMissingPath(t *testing.T) {
 //
 // TestLoadFromInvalidContainer verifies invalid container content reports a decode failure
 func TestLoadFromInvalidContainer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "example-invalid.gz")
 	if err := os.WriteFile(path, []byte("not-an-ofpd-container"), 0o600); err != nil {
@@ -87,6 +90,7 @@ func TestLoadFromInvalidContainer(t *testing.T) {
 //
 // TestLoadFromEmptyPath verifies an empty path returns an error without falling back to embedded data
 func TestLoadFromEmptyPath(t *testing.T) {
+	t.Parallel()
 	if _, err := protocoldata.LoadFrom(""); err == nil {
 		t.Fatalf("LoadFrom(\"\"): expected an error, got nil")
 	}
@@ -96,6 +100,7 @@ func TestLoadFromEmptyPath(t *testing.T) {
 //
 // TestContainerRoundTrip verifies container round trips, unknown section skipping, and unknown row field preservation
 func TestContainerRoundTrip(t *testing.T) {
+	t.Parallel()
 	row := map[string]any{
 		"ID":    json.Number("7"),
 		"Text":  json.Number("42"),
@@ -172,6 +177,7 @@ func TestContainerRoundTrip(t *testing.T) {
 //
 // TestDecodeRejectsCorruption verifies that a wrong magic, an unsupported version, and a truncated payload are rejected
 func TestDecodeRejectsCorruption(t *testing.T) {
+	t.Parallel()
 	valid, err := protocoldata.Encode("example", []protocoldata.Section{
 		{Name: protocoldata.SectionCfgDescriptors, Type: protocoldata.SectionRaw, Payload: []byte{0x01}},
 		{Name: protocoldata.SectionTables, Type: protocoldata.SectionJSONRows, Payload: []byte(`{}`)},
@@ -222,6 +228,7 @@ func TestDecodeRejectsCorruption(t *testing.T) {
 //
 // TestBundledDataContainsRequiredSections verifies an external OFPD container carries every required section and both text sub-tables
 func TestBundledDataContainsRequiredSections(t *testing.T) {
+	t.Parallel()
 	data, err := protocoldata.LoadFromEnv()
 	if err != nil {
 		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", err)
@@ -257,6 +264,7 @@ func TestBundledDataContainsRequiredSections(t *testing.T) {
 //
 // TestLoadProtocolDataBuildsIndexes verifies an external protocol data container builds a complete set of runtime indexes
 func TestLoadProtocolDataBuildsIndexes(t *testing.T) {
+	t.Parallel()
 	data, err := protocoldata.LoadFromEnv()
 	if err != nil {
 		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", err)
@@ -280,6 +288,7 @@ func TestLoadProtocolDataBuildsIndexes(t *testing.T) {
 //
 // TestCheckSupportedAppliesSemverRules verifies the compatibility rules within one major and the rejection of another major
 func TestCheckSupported(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		version string
 		ok      bool

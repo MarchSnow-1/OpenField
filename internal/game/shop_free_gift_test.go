@@ -93,6 +93,7 @@ func shopInfoBuyTimes(t *testing.T, c *mpTestClient, e *game.Engine, shopID, gri
 //
 // TestDailyFreeGiftPurchaseAndCrossDayReset verifies first-purchase grants, a same-cycle limit, and a cross-day reset for the free gift
 func TestDailyFreeGiftPurchaseAndCrossDayReset(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2901)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -163,6 +164,7 @@ func TestDailyFreeGiftPurchaseAndCrossDayReset(t *testing.T) {
 //
 // TestShopLegacyBuyCountsMigrateAndSelfHeal verifies legacy periodic count migration, preservation of a legitimate same-cycle record, and corrupt JSON self-healing
 func TestShopLegacyBuyCountsMigrateAndSelfHeal(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy-periodic-count", func(t *testing.T) {
 		reg, tables, e, st := gachaShopSetup(t)
 		pid := uint32(2902)
@@ -268,6 +270,7 @@ func addSyntheticPeriodicFreeShop(tables *gamedata.Tables, shopID, poolID uint32
 //
 // TestShopWeeklyAndMonthlyLimitsReset verifies that weekly and monthly limits block and reset on their own cycles without affecting other cycle types
 func TestShopWeeklyAndMonthlyLimitsReset(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		refreshType int32

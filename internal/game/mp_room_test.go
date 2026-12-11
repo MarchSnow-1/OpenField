@@ -160,7 +160,7 @@ func (c *mpTestClient) readUntil(msgID uint32) mpFrame {
 
 func (c *mpTestClient) drain() {
 	c.t.Helper()
-	_ = c.conn.SetReadDeadline(time.Now().Add(60 * time.Millisecond))
+	_ = c.conn.SetReadDeadline(time.Now().Add(30 * time.Millisecond))
 	for {
 		var lb [2]byte
 		if _, err := io.ReadFull(c.br, lb[:]); err != nil {
@@ -256,6 +256,7 @@ func (c *mpTestClient) countFrames(msgID uint32) int {
 }
 
 func TestMPTeamCreateAndValidation(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -292,6 +293,7 @@ func TestMPTeamCreateAndValidation(t *testing.T) {
 }
 
 func TestMPInviteJoinReadyAndStart(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -363,6 +365,7 @@ func TestMPInviteJoinReadyAndStart(t *testing.T) {
 }
 
 func TestMPBeaconActionsAndChannelQuery(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -414,6 +417,7 @@ func TestMPBeaconActionsAndChannelQuery(t *testing.T) {
 }
 
 func TestMPRoomEventSettlementAndExit(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -489,6 +493,7 @@ func TestMPRoomEventSettlementAndExit(t *testing.T) {
 }
 
 func TestMPNotInTeamAndQuitDismiss(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -530,6 +535,7 @@ func TestMPNotInTeamAndQuitDismiss(t *testing.T) {
 }
 
 func TestMPConcurrentReady(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -566,6 +572,7 @@ func mpStoredItemCount(t *testing.T, st store.Store, pid, itemID uint32) int64 {
 //
 // TestMPRoomSettlementGrantsItems verifies 2514 really credits items after GameFinish and repeated events do not grant twice
 func TestMPRoomSettlementGrantsItems(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	st, err := store.Open(context.Background(), store.Config{
 		Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db"),
@@ -645,6 +652,7 @@ func TestMPRoomSettlementGrantsItems(t *testing.T) {
 //
 // TestMPRoomExitReclaimsEmptyRoom verifies the room is reclaimed when the last member exits and a second exit reports not in room
 func TestMPRoomExitReclaimsEmptyRoom(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -672,6 +680,7 @@ func TestMPRoomExitReclaimsEmptyRoom(t *testing.T) {
 //
 // TestMPTeamModeLimitsApplied verifies the TeamModeLimits callback drives the team size limit enforced on invites
 func TestMPTeamModeLimitsApplied(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -718,6 +727,7 @@ func expectStatusFrame(t *testing.T, frame mpFrame, want string) {
 //
 // TestMPBeaconPlaceFillsMembersAndRefreshes verifies placement writes the full roster into the member map and a second placement refreshes the beacon
 func TestMPBeaconPlaceFillsMembersAndRefreshes(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -793,6 +803,7 @@ func TestMPBeaconPlaceFillsMembersAndRefreshes(t *testing.T) {
 //
 // TestMPBeaconNoticesUseDisjointAudiences verifies 2418 reaches members only, 2424 reaches non-member channel peers only, and each is sent once
 func TestMPBeaconNoticesUseDisjointAudiences(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -839,6 +850,7 @@ func TestMPBeaconNoticesUseDisjointAudiences(t *testing.T) {
 //
 // TestMPBeaconMemberListFollowsRoster verifies the beacon member map follows join, ready, and quit changes of the roster
 func TestMPBeaconMemberListFollowsRoster(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -908,6 +920,7 @@ func TestMPBeaconMemberListFollowsRoster(t *testing.T) {
 //
 // TestMPTeamDismissRemovesSceneBeacon verifies dismissal clears the beacon for former members and broadcasts a tombstone to other channel players
 func TestMPTeamDismissRemovesSceneBeacon(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -962,6 +975,7 @@ func TestMPTeamDismissRemovesSceneBeacon(t *testing.T) {
 //
 // TestMPLeaderDisconnectRemovesSceneBeacon verifies a leader disconnect dissolves the team and also broadcasts beacon removal
 func TestMPLeaderDisconnectRemovesSceneBeacon(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()

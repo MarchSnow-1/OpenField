@@ -101,6 +101,7 @@ func gachaBonusAssertGrant(t *testing.T, e *Engine, pid, itemID uint32, want int
 }
 
 func TestGachaPosterBonusFollowsGlobalConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("configured quality", func(t *testing.T) {
 		e, tables, _ := gachaBonusTestEngine(t)
 		posterID := gachaBonusPosterItemID(t, tables)
@@ -153,6 +154,7 @@ func TestGachaPosterBonusFollowsGlobalConfig(t *testing.T) {
 }
 
 func TestGachaCharacterBonusFollowsGlobalConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("quality tier", func(t *testing.T) {
 		e, tables, _ := gachaBonusTestEngine(t)
 		_, cardID := gachaBonusCharacterItemID(t, tables)

@@ -130,6 +130,7 @@ func (c *gomokuClient) r3ExpectNoFrame(t *testing.T) {
 //
 // TestGomokuNoticeContractStrict checks notice fields, values, and send order
 func TestGomokuNoticeContractStrict(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	const boardID int64 = 9101
 	first := env.addClient(t, 9101)
@@ -242,6 +243,7 @@ func TestGomokuNoticeContractStrict(t *testing.T) {
 //
 // TestGomokuNoticeWinFlagStrict verifies that a winning move puts is_win=true on the wire in 4613 and triggers settlement
 func TestGomokuNoticeWinFlagStrict(t *testing.T) {
+	t.Parallel()
 	env := newGomokuTestEnv(t)
 	const boardID int64 = 9104
 	first := env.addClient(t, 9105)

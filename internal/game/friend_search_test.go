@@ -83,6 +83,7 @@ func (env *friendSearchEnv) friendSearch(t *testing.T, args string) map[string]a
 //
 // TestFriendSearchNotFound verifies searching an unknown ID or nickname returns not-found without fake profile data
 func TestFriendSearchNotFound(t *testing.T) {
+	t.Parallel()
 	env := newFriendSearchEnv(t)
 	for _, args := range []string{"2222", "example-missing"} {
 		t.Run(args, func(t *testing.T) {
@@ -99,6 +100,7 @@ func TestFriendSearchNotFound(t *testing.T) {
 //
 // TestFriendSearchByUID verifies searching by a real player ID returns the real nickName and playerId
 func TestFriendSearchByUID(t *testing.T) {
+	t.Parallel()
 	env := newFriendSearchEnv(t)
 	pid := env.client.pid
 	rsp := env.friendSearch(t, strconv.FormatUint(uint64(pid), 10))
@@ -126,6 +128,7 @@ func TestFriendSearchByUID(t *testing.T) {
 //
 // TestFriendSearchByNickname verifies searching by a real nickname returns the real player ID and profile
 func TestFriendSearchByNickname(t *testing.T) {
+	t.Parallel()
 	env := newFriendSearchEnv(t)
 	pid := env.client.pid
 	profile, err := env.engine.store.GetPlayer(context.Background(), pid)
@@ -150,6 +153,7 @@ func TestFriendSearchByNickname(t *testing.T) {
 //
 // TestFriendSearchCaseInsensitiveNickname verifies nickname search matches without case sensitivity
 func TestFriendSearchCaseInsensitiveNickname(t *testing.T) {
+	t.Parallel()
 	env := newFriendSearchEnv(t)
 	pid := env.client.pid
 	profile, err := env.engine.store.GetPlayer(context.Background(), pid)

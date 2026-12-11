@@ -67,6 +67,7 @@ func pingFrom1206Frame(t *testing.T, frame r2Frame) string {
 }
 
 func TestSceneSyncPingClamp(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	sender := h.newR2Client(2001, "example-sender")
 	receiver := h.newR2Client(2002, "example-receiver")

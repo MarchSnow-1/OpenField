@@ -11,6 +11,7 @@ import (
 )
 
 func TestHistoryPagingBoundaries(t *testing.T) {
+	t.Parallel()
 	h := NewHistory(3)
 	for _, line := range []string{"example one", "example two", "example three"} {
 		h.Add(line)
@@ -43,6 +44,7 @@ func TestHistoryPagingBoundaries(t *testing.T) {
 }
 
 func TestHistoryEmptyAndConsecutiveDuplicates(t *testing.T) {
+	t.Parallel()
 	h := NewHistory(0)
 	if got := h.Up("example draft"); got != "example draft" {
 		t.Fatalf("Up on empty history = %q, want unchanged draft", got)
@@ -64,6 +66,7 @@ func TestHistoryEmptyAndConsecutiveDuplicates(t *testing.T) {
 }
 
 func TestHistoryCapacityAndLongLine(t *testing.T) {
+	t.Parallel()
 	h := NewHistory(2)
 	h.Add("example one")
 	h.Add("example two")
@@ -86,6 +89,7 @@ func TestHistoryCapacityAndLongLine(t *testing.T) {
 }
 
 func TestHistoryRestoresDraftAfterPaging(t *testing.T) {
+	t.Parallel()
 	h := NewHistory(4)
 	h.Add("example one")
 	h.Add("example two")

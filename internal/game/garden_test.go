@@ -161,6 +161,7 @@ func assertFurnitureDetails(t *testing.T, m map[string]any) {
 //
 // TestGardenFurnitureRoundTrip verifies 1682 and 1696 carry complete FurnitureDetailsInfo fields and that the rotation key is rotation
 func TestGardenFurnitureRoundTrip(t *testing.T) {
+	t.Parallel()
 	env := newGardenTestEnv(t)
 	rsp := env.gardenCall(t, 1681, map[string]any{
 		"furnitureItemId": uint32(42),
@@ -192,6 +193,7 @@ func TestGardenFurnitureRoundTrip(t *testing.T) {
 //
 // TestGardenInfoCompleteRoundTrip verifies all seven 1686 GardenBaseInfo fields are present
 func TestGardenInfoCompleteRoundTrip(t *testing.T) {
+	t.Parallel()
 	env := newGardenTestEnv(t)
 	rsp := env.gardenCall(t, 1685, map[string]any{}, 1686)
 	if statusOf(rsp) != "StatusCode_OK" {
@@ -218,6 +220,7 @@ func TestGardenInfoCompleteRoundTrip(t *testing.T) {
 //
 // TestGardenStatusSwitchRoundTrip verifies 1688 SwitchGardenStatusRsp carries the password expiry time
 func TestGardenStatusSwitchRoundTrip(t *testing.T) {
+	t.Parallel()
 	env := newGardenTestEnv(t)
 	rsp := env.gardenCall(t, 1687, map[string]any{
 		"isOpen":   true,
@@ -238,6 +241,7 @@ func TestGardenStatusSwitchRoundTrip(t *testing.T) {
 //
 // TestGardenLikeRecordRoundTrip verifies 2206 GardenLikeRecordRsp.record is populated with complete fields after a like
 func TestGardenLikeRecordRoundTrip(t *testing.T) {
+	t.Parallel()
 	env := newGardenTestEnv(t)
 	if rsp := env.gardenCall(t, 1693, map[string]any{}, 1694); statusOf(rsp) != "StatusCode_OK" {
 		t.Fatalf("1694 status = %q", rsp.body)
@@ -269,6 +273,7 @@ func TestGardenLikeRecordRoundTrip(t *testing.T) {
 //
 // TestGardenBatchUpdateRoundTrip verifies 2614 GardenFurnitureBatchUpdateNotice carries the point count and furniture list
 func TestGardenBatchUpdateRoundTrip(t *testing.T) {
+	t.Parallel()
 	env := newGardenTestEnv(t)
 	env.gardenPlaceFurniture(t, 42)
 
@@ -310,6 +315,7 @@ func (env *gardenTestEnv) gardenPlaceFurniture(t *testing.T, itemID uint32) mpFr
 //
 // TestGardenPlaceTakeOutValidation verifies furniture existence checks
 func TestGardenPlaceTakeOutValidation(t *testing.T) {
+	t.Parallel()
 	env := newGardenTestEnv(t)
 
 	// 缺少家具物品编号时摆放请求应被拒绝

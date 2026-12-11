@@ -34,6 +34,7 @@ func r2WorldWantStatus(t *testing.T, rsp map[string]any, want string) {
 //
 // TestR2CollectMoonValidatesConfigAndRepeat verifies that 2575 grants a configured moon on first collect, rejects a repeat with REPEAT_GET_REWARD, and rejects an unconfigured moon without granting
 func TestR2CollectMoonValidatesConfigAndRepeat(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 257501
@@ -74,6 +75,7 @@ func TestR2CollectMoonValidatesConfigAndRepeat(t *testing.T) {
 //
 // TestCollectMoonSnowGlobeSpotsGrantShardAndDedup verifies that snow-globe moon spots in the 1105xxxx range grant the default moon shard on first collect, persist the claim, and reject a repeat
 func TestCollectMoonSnowGlobeSpotsGrantShardAndDedup(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 25751018
@@ -124,6 +126,7 @@ func TestCollectMoonSnowGlobeSpotsGrantShardAndDedup(t *testing.T) {
 // TestCollectMoonOverworldType10Spot verifies that a type10 moon spot in the 1100 range grants the default shard
 // The real log used 11001002, and the old 1105-only range check wrongly returned CFG_NOT_FOUND
 func TestCollectMoonOverworldType10Spot(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const (
@@ -192,6 +195,7 @@ func r2WorldEnterDungeon(t *testing.T, h *worldTestHarness, peer *worldTestPeer,
 //
 // TestR2DungeonFinishAndSweepRejectReplay verifies config-driven grants and rejects repeated settlement
 func TestR2DungeonFinishAndSweepRejectReplay(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
@@ -292,6 +296,7 @@ func TestR2DungeonFinishAndSweepRejectReplay(t *testing.T) {
 //
 // TestR2CollectCoinRejectsReplayAndNoDungeon verifies dungeon coin dedup and no minting when no reward config exists
 func TestR2CollectCoinRejectsReplayAndNoDungeon(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
 	r2WorldSavePlayer(t, h, 10002)
@@ -313,6 +318,7 @@ func TestR2CollectCoinRejectsReplayAndNoDungeon(t *testing.T) {
 //
 // TestR2ExploreQuickFinishAndCollectRejectForgedEID verifies forged eids and repeated claims are rejected by 1823/1825/1830
 func TestR2ExploreQuickFinishAndCollectRejectForgedEID(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	peer := newWorldTestPeer(t, h, 3, 10003, 9999, 1)
@@ -364,6 +370,7 @@ func TestR2ExploreQuickFinishAndCollectRejectForgedEID(t *testing.T) {
 //
 // TestR2TreasureBoxDedupKeysDistinct verifies distinct 1745 keys by enum values and one 1747 grant per box
 func TestR2TreasureBoxDedupKeysDistinct(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 4, 10004, 9999, 1)
 	r2WorldSavePlayer(t, h, 10004)
@@ -403,6 +410,7 @@ func TestR2TreasureBoxDedupKeysDistinct(t *testing.T) {
 //
 // TestR2TreasureBoxOpenStagesConfiguredRewards verifies that 1745 only stages rewards without crediting the bag, uses a millisecond refresh time, and rejects a replay
 func TestR2TreasureBoxOpenStagesConfiguredRewards(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 10041
@@ -466,6 +474,7 @@ func TestR2TreasureBoxOpenStagesConfiguredRewards(t *testing.T) {
 //
 // TestR2TreasureBoxPickupAndDropGrantConfiguredRewards verifies that a dynamic open grants once, 1747 only displays items, and 1749 still grants configured rewards
 func TestR2TreasureBoxPickupAndDropGrantConfiguredRewards(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 10042
@@ -540,6 +549,7 @@ func TestR2TreasureBoxPickupAndDropGrantConfiguredRewards(t *testing.T) {
 //
 // TestR2GatherRejectsReplay verifies 1751 gathering dedups by instance and replays cannot mint items
 func TestR2GatherRejectsReplay(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 5, 10005, 9999, 1)
 	r2WorldSavePlayer(t, h, 10005)
@@ -558,6 +568,7 @@ func TestR2GatherRejectsReplay(t *testing.T) {
 //
 // TestR2GatherTypeFollowsRewardConfig verifies that 1751 insect-net gathering replies with the configured gatherType instead of the fixed mining hammer
 func TestR2GatherTypeFollowsRewardConfig(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 10007
@@ -592,6 +603,7 @@ func TestR2GatherTypeFollowsRewardConfig(t *testing.T) {
 //
 // TestR2DungeonGatherLimitsFollowConfig verifies that 1336/1332 gather limits use the configured tool type set instead of a fixed mining hammer
 func TestR2DungeonGatherLimitsFollowConfig(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2WorldLoadTables(t, h)
 	const pid uint32 = 10021
@@ -644,6 +656,7 @@ func r2GatherLimitTypes(t *testing.T, raw any) map[uint32]bool {
 //
 // TestR2BlessTreeUnlockAtomicUnderConcurrency verifies only one concurrent 2587 unlock succeeds and deducts cost once
 func TestR2BlessTreeUnlockAtomicUnderConcurrency(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	tables := sharedClientTables(t)
 	h.engine.SetTables(tables)
@@ -713,6 +726,7 @@ func TestR2BlessTreeUnlockAtomicUnderConcurrency(t *testing.T) {
 //
 // TestR2BlessTreeUnlockRejectsInsufficientBalance verifies 2587 grants nothing and writes no node when balance is short
 func TestR2BlessTreeUnlockRejectsInsufficientBalance(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	tables := sharedClientTables(t)
 	h.engine.SetTables(tables)
@@ -740,6 +754,7 @@ func TestR2BlessTreeUnlockRejectsInsufficientBalance(t *testing.T) {
 //
 // TestR2TreasureDigRejectsForgedIDAndReplay verifies 4521 checks the config table and dedups by treasure instance
 func TestR2TreasureDigRejectsForgedIDAndReplay(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	tables := sharedClientTables(t)
 	h.engine.SetTables(tables)
@@ -772,6 +787,7 @@ func TestR2TreasureDigRejectsForgedIDAndReplay(t *testing.T) {
 //
 // TestR2ChallengeFinishRejectsReplay verifies 1322 uses a first-clear ledger and forged challenge IDs grant nothing
 func TestR2ChallengeFinishRejectsReplay(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 9, 10009, 9999, 1)
 	r2WorldSavePlayer(t, h, 10009)
@@ -797,6 +813,7 @@ func TestR2ChallengeFinishRejectsReplay(t *testing.T) {
 //
 // TestR2BossRushUint64DamageAndCharacterOverwrite verifies 2709 uint64 damage parsing and 2705 character list overwrite
 func TestR2BossRushUint64DamageAndCharacterOverwrite(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 10, 10010, 9999, 1)
 	r2WorldSavePlayer(t, h, 10010)
@@ -887,6 +904,7 @@ func r2StrictEncodeRoundTrip(t *testing.T, h *worldTestHarness, msgID uint32, fi
 //
 // TestR2FieldNamesSurviveStrictDescriptorRoundTrip verifies all request field names touched by the fixes exist in the descriptor
 func TestR2FieldNamesSurviveStrictDescriptorRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	r2StrictEncodeRoundTrip(t, h, 1745, map[string]any{
 		"boxType": "TREASURE_BOX_TYPE_DYNAMIC", "treasureBoxIndex": uint32(1),

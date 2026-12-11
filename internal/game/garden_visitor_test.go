@@ -86,6 +86,7 @@ func (f *gardenVisitorFixture) handAndPlace(t *testing.T, actor r4GardenTestActo
 //
 // TestGardenVisitorFurnitureRemovedOnLeave verifies that leaving the channel clears the furniture a visitor placed in the owner's garden, broadcasts 1698, and grants no duplicate item
 func TestGardenVisitorFurnitureRemovedOnLeave(t *testing.T) {
+	t.Parallel()
 	f := newGardenVisitorFixture(t)
 	const visitorItemID uint32 = 5040004
 	if _, _, err := f.h.engine.GrantItem(f.visitor.pid, visitorItemID, 2); err != nil {
@@ -171,6 +172,7 @@ func TestGardenVisitorFurnitureRemovedOnLeave(t *testing.T) {
 //
 // TestGardenLeaveCleanupSkipsOwnerChannel verifies that leaving one's own channel never clears one's own furniture
 func TestGardenLeaveCleanupSkipsOwnerChannel(t *testing.T) {
+	t.Parallel()
 	f := newGardenVisitorFixture(t)
 	const ownerItemID uint32 = 5040001
 	if _, _, err := f.h.engine.GrantItem(f.owner.pid, ownerItemID, 1); err != nil {
@@ -190,6 +192,7 @@ func TestGardenLeaveCleanupSkipsOwnerChannel(t *testing.T) {
 //
 // TestGardenVisitorCannotTakeOutOwnerFurniture verifies a visitor cannot take back owner-placed furniture
 func TestGardenVisitorCannotTakeOutOwnerFurniture(t *testing.T) {
+	t.Parallel()
 	f := newGardenVisitorFixture(t)
 	const ownerItemID uint32 = 5040001
 	if _, _, err := f.h.engine.GrantItem(f.owner.pid, ownerItemID, 1); err != nil {
@@ -217,6 +220,7 @@ func TestGardenVisitorCannotTakeOutOwnerFurniture(t *testing.T) {
 //
 // TestGardenOwnerCannotTakeOutVisitorFurniture verifies the owner cannot pull a visitor's temporary furniture into their own hand
 func TestGardenOwnerCannotTakeOutVisitorFurniture(t *testing.T) {
+	t.Parallel()
 	f := newGardenVisitorFixture(t)
 	const visitorItemID uint32 = 5040004
 	if _, _, err := f.h.engine.GrantItem(f.visitor.pid, visitorItemID, 1); err != nil {
@@ -241,6 +245,7 @@ func TestGardenOwnerCannotTakeOutVisitorFurniture(t *testing.T) {
 //
 // TestGardenSchemeSaveSkipsVisitorFurniture verifies the owner's saved scheme excludes visitor temporary furniture
 func TestGardenSchemeSaveSkipsVisitorFurniture(t *testing.T) {
+	t.Parallel()
 	f := newGardenVisitorFixture(t)
 	const ownerItemID uint32 = 5040001
 	const visitorItemID uint32 = 5040004
@@ -273,6 +278,7 @@ func TestGardenSchemeSaveSkipsVisitorFurniture(t *testing.T) {
 //
 // TestGardenSchemeApplyKeepsVisitorFurniture verifies applying a scheme never swallows visitor temporary furniture
 func TestGardenSchemeApplyKeepsVisitorFurniture(t *testing.T) {
+	t.Parallel()
 	f := newGardenVisitorFixture(t)
 	const ownerItemID uint32 = 5040001
 	const visitorItemID uint32 = 5040004

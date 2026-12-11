@@ -20,6 +20,7 @@ import (
 //
 // TestShopBuyMemorialMasterUnlockPushesCharacterBpBuyNotice verifies that a successful MASTER unlock purchase pushes 2128 and persists the unlock field
 func TestShopBuyMemorialMasterUnlockPushesCharacterBpBuyNotice(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 
 	const exampleShopID = uint32(1101001)

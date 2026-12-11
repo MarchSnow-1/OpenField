@@ -106,6 +106,7 @@ func grantDyeItems(t *testing.T, h *commerceStoreHarness, itemID uint32, count i
 //
 // TestOutfitDyeUnlockPersists verifies 1645 unlocks persist, duplicate unlock replies already-unlocked, and insufficient dye leaves state untouched
 func TestOutfitDyeUnlockPersists(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70201)
 
 	gameDispatch(o.h.e, o.c, 1645, map[string]any{"outfitId": 5001, "index": 2})
@@ -144,6 +145,7 @@ func TestOutfitDyeUnlockPersists(t *testing.T) {
 //
 // TestOutfitDyeSchemeSave verifies unlocked schemes can be saved and rebuilt for opcode 1006 after reload
 func TestOutfitDyeSchemeSave(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70202)
 	grantDyeItems(t, o.h, 401, 10)
 
@@ -205,6 +207,7 @@ func TestOutfitDyeSchemeSave(t *testing.T) {
 //
 // TestOutfitDyeDescriptorRoundTrip validates every 1645-1656 request and reply name against the descriptor without DiscardUnknown drops
 func TestOutfitDyeDescriptorRoundTrip(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70203)
 
 	o.strictDyeRoundTrip(t, 1645, map[string]any{"outfitId": 5001, "index": 1})
@@ -252,6 +255,7 @@ func TestOutfitDyeDescriptorRoundTrip(t *testing.T) {
 // TestOutfitDyeTableDrivenColors verifies random dye picks from the loaded palette, the pity counter fills at the configured count, and the next dye resets it
 // The count comes from Fashion_DyeStuff_Num in GlobalConfig, the same key the client pity gauge uses
 func TestOutfitDyeTableDrivenColors(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	o := newOutfitDyeHarness(t, 70204)
 	e := o.h.e
@@ -382,6 +386,7 @@ func sameRGB(got, want map[string]any) bool {
 // TestOutfitDyeUnlockFollowsGlobalConfig verifies the unlock price and limit come from GlobalConfig instead of hardcoded 401 and 13
 // The item, price, and limit are read from the table, insufficient balance leaves state untouched, and an index above the limit is rejected
 func TestOutfitDyeUnlockFollowsGlobalConfig(t *testing.T) {
+	t.Parallel()
 	tables := freshClientTables(t)
 	price := tables.GlobalInts("Fashion_ColoringPlan_Price")
 	maxIndex := tables.GlobalInt("Fashion_ColoringPlan_Count", 0)
@@ -442,6 +447,7 @@ func TestOutfitDyeUnlockFollowsGlobalConfig(t *testing.T) {
 //
 // TestOutfitDyeUnlockDefaultSchemeFree verifies the default scheme at index zero stays free when config is present
 func TestOutfitDyeUnlockDefaultSchemeFree(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70206)
 	o.h.e.SetTables(freshClientTables(t))
 
@@ -461,6 +467,7 @@ func TestOutfitDyeUnlockDefaultSchemeFree(t *testing.T) {
 //
 // TestOutfitDyeUnlockFallbackWithoutTables verifies that without tables the default values apply: item 401 charged by index and limit 13
 func TestOutfitDyeUnlockFallbackWithoutTables(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70207)
 	grantDyeItems(t, o.h, 401, 20)
 
@@ -485,6 +492,7 @@ func TestOutfitDyeUnlockFallbackWithoutTables(t *testing.T) {
 //
 // TestOutfitDyeUnlockFallbackOnMissingKeys verifies that a loaded table with missing keys also falls back to the legacy defaults
 func TestOutfitDyeUnlockFallbackOnMissingKeys(t *testing.T) {
+	t.Parallel()
 	tables := freshClientTables(t)
 	delete(tables.GlobalConfig, "Fashion_ColoringPlan_Price")
 	delete(tables.GlobalConfig, "Fashion_ColoringPlan_Count")
@@ -514,6 +522,7 @@ func TestOutfitDyeUnlockFallbackOnMissingKeys(t *testing.T) {
 //
 // TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock verifies default scheme 0 saves dye results without a prior 1645 unlock while locked non-zero schemes are still rejected
 func TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70209)
 
 	gameDispatch(o.h.e, o.c, 1647, map[string]any{
@@ -550,6 +559,7 @@ func TestOutfitDyeDefaultSchemeZeroSavesWithoutUnlock(t *testing.T) {
 // TestOutfitDyeFixedColorantDeterministic verifies a fixed colorant yields its DyeStuff.DyeData row color
 // Colorant 402 returns 255,255,255, 403 returns 0,0,0, and 404 returns the table pink, and neither 1653 nor 1647 without specifyColor falls back to a random color
 func TestOutfitDyeFixedColorantDeterministic(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	o := newOutfitDyeHarness(t, 70210)
 	o.h.e.SetTables(tables)
@@ -590,6 +600,7 @@ func TestOutfitDyeFixedColorantDeterministic(t *testing.T) {
 // TestOutfitDyeSpecifiedColorOverridesRandomAndPity verifies a specifyColor value wins over both the random draw and pity
 // Pure black 0,0,0 counts as a valid color, the pity-triggering dye still returns the specified color, and the pity counter still resets
 func TestOutfitDyeSpecifiedColorOverridesRandomAndPity(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	o := newOutfitDyeHarness(t, 70211)
 	o.h.e.SetTables(tables)
@@ -635,6 +646,7 @@ func TestOutfitDyeSpecifiedColorOverridesRandomAndPity(t *testing.T) {
 //
 // TestOutfitDyeRandomColorantKeepsPaletteDraw verifies an ordinary colorant still draws from the real palette when specifyColor is absent
 func TestOutfitDyeRandomColorantKeepsPaletteDraw(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	o := newOutfitDyeHarness(t, 70212)
 	o.h.e.SetTables(tables)
@@ -658,6 +670,7 @@ func TestOutfitDyeRandomColorantKeepsPaletteDraw(t *testing.T) {
 //
 // TestOutfitDyeBoundaryInputs verifies out-of-range components clamp to 255, an empty specifyColor means pure black, and an unknown colorant without tables falls back to a deterministic value
 func TestOutfitDyeBoundaryInputs(t *testing.T) {
+	t.Parallel()
 	o := newOutfitDyeHarness(t, 70213)
 
 	gameDispatch(o.h.e, o.c, 1647, map[string]any{
@@ -698,6 +711,7 @@ func TestOutfitDyeBoundaryInputs(t *testing.T) {
 // TestOutfitDyeGuaranteeUsesConfiguredThreshold verifies the pity count comes from Fashion_DyeStuff_Num in GlobalConfig
 // With the key set to 3 the third dye already resets the counter, proving the threshold is not a constant baked into the source
 func TestOutfitDyeGuaranteeUsesConfiguredThreshold(t *testing.T) {
+	t.Parallel()
 	tables := freshClientTables(t)
 	tables.GlobalConfig["Fashion_DyeStuff_Num"] = "3"
 
@@ -725,6 +739,7 @@ func TestOutfitDyeGuaranteeUsesConfiguredThreshold(t *testing.T) {
 // TestOutfitDyeGuaranteeFallsBackWithoutKey verifies the pity count falls back to 5 when the key is missing
 // The fallback matches the client UpdateGuaranteeValue default, so the server triggers pity when the gauge reaches 5/5
 func TestOutfitDyeGuaranteeFallsBackWithoutKey(t *testing.T) {
+	t.Parallel()
 	tables := freshClientTables(t)
 	delete(tables.GlobalConfig, "Fashion_DyeStuff_Num")
 
@@ -759,6 +774,7 @@ func TestOutfitDyeGuaranteeFallsBackWithoutKey(t *testing.T) {
 // TestOutfitDyeReplyNeverExceedsThreshold verifies totalGuaranteeDyeNum in 1648 replies always stays within 0..threshold
 // A legacy out-of-range counter is never forwarded verbatim by a dye reply even when no login migration ran first
 func TestOutfitDyeReplyNeverExceedsThreshold(t *testing.T) {
+	t.Parallel()
 	tables := freshClientTables(t)
 	o := newOutfitDyeHarness(t, 70216)
 	o.h.e.SetTables(tables)

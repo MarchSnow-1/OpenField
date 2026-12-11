@@ -14,6 +14,7 @@ import (
 //
 // TestSceneTimeSyncNoticeShape verifies the id, action type and time-of-day value all survive a protocol round trip
 func TestSceneTimeSyncNoticeShape(t *testing.T) {
+	t.Parallel()
 	const (
 		witnessPID = uint32(10002)
 		todTime    = uint32(12345)

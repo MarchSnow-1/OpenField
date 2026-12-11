@@ -83,6 +83,7 @@ func r4RewardDetail(t *testing.T, rewards []any, index int) (uint32, int64) {
 //
 // TestActivitySignInUsesConfiguredRewardsAndMask verifies configured grants, persisted masks, state notices, and range rejection
 func TestActivitySignInUsesConfiguredRewardsAndMask(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1001)
 	env.engine.SetTables(r4SignInTables())
 
@@ -177,6 +178,7 @@ func TestActivitySignInUsesConfiguredRewardsAndMask(t *testing.T) {
 //
 // TestActivitySignInDay31UsesHighMaskBit verifies that day 31 uses the uint32 sign bit and round-trips as an unsigned value
 func TestActivitySignInDay31UsesHighMaskBit(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1002)
 	env.engine.SetTables(r4SignInTables())
 
@@ -200,6 +202,7 @@ func TestActivitySignInDay31UsesHighMaskBit(t *testing.T) {
 //
 // TestActivitySignTotalDaysUsesRenderedItemCount verifies that total days use the rendered list length rather than the maximum day value
 func TestActivitySignTotalDaysUsesRenderedItemCount(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1003)
 	tables := gamedata.Empty()
 	activity := gamedata.ActivityDef{ID: 1, ActivityID: 2, NewActivityType: 1}
@@ -222,6 +225,7 @@ func TestActivitySignTotalDaysUsesRenderedItemCount(t *testing.T) {
 //
 // TestActivitySignInUsesServerIndependentTotalDays verifies that total days do not depend on the current time or activity window
 func TestActivitySignInUsesServerIndependentTotalDays(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1004)
 	tables := r4SignInTables()
 	activity := tables.Activities[1]
@@ -238,6 +242,7 @@ func TestActivitySignInUsesServerIndependentTotalDays(t *testing.T) {
 //
 // TestActivitySignInSharesMaskAcrossMainActivities verifies that main activities sharing one sub-config share the claim mask
 func TestActivitySignInSharesMaskAcrossMainActivities(t *testing.T) {
+	t.Parallel()
 	env := newProgTestEnv(t, 1005)
 	env.engine.SetTables(r4SignInTables())
 

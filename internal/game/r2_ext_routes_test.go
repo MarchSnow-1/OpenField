@@ -102,6 +102,7 @@ func r2ItemDetail() map[string]any {
 //
 // TestR2ExtRestaurantGridAndEat verifies 2732 grid fields, 2733 repeated grid and enum, and array grids in 2734/2736
 func TestR2ExtRestaurantGridAndEat(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71301)
 	seedR2Items(t, o.h, 102, 1000)
 
@@ -183,6 +184,7 @@ func TestR2ExtRestaurantGridAndEat(t *testing.T) {
 //
 // TestR2ExtTurntableRejectsMissingConfig verifies an unconfigured activity cannot enter the fake draw path and record queries stay empty
 func TestR2ExtTurntableRejectsMissingConfig(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71302)
 
 	gameDispatch(o.h.e, o.c, 2635, map[string]any{"activity_id": 11, "draw_times": 2})
@@ -208,6 +210,7 @@ func TestR2ExtTurntableRejectsMissingConfig(t *testing.T) {
 // TestR2ExtTurntableRecordPageSize verifies 2637 returns at most five records per page with offsets and total pages based on five
 // The test seeds forty records and covers the first page, last page, out-of-range page, and omitted page
 func TestR2ExtTurntableRecordPageSize(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71307)
 	const activityID uint32 = 260815011
 	const totalRecords = 40
@@ -269,6 +272,7 @@ func TestR2ExtTurntableRecordPageSize(t *testing.T) {
 //
 // TestR2ExtSPOperateEnum verifies 2695 accepts an enum-name request and echoes a legal enum
 func TestR2ExtSPOperateEnum(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71303)
 
 	gameDispatch(o.h.e, o.c, 2695, map[string]any{
@@ -286,6 +290,7 @@ func TestR2ExtSPOperateEnum(t *testing.T) {
 //
 // TestR2ExtActivityReplies verifies 4512 and 4520 responses carry handler-filled fields
 func TestR2ExtActivityReplies(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71304)
 	seedR2Items(t, o.h, 101, 10)
 
@@ -317,6 +322,7 @@ func TestR2ExtActivityReplies(t *testing.T) {
 //
 // TestR2ExtAllReplySchemas strictly round-trips representative field sets for every reply opcode in this file
 func TestR2ExtAllReplySchemas(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71305)
 	reward := r2ItemDetail()
 	cases := []struct {
@@ -359,6 +365,7 @@ func TestR2ExtAllReplySchemas(t *testing.T) {
 //
 // TestR2ExtQuestRewardNoNestedActivity verifies 2740 quest has no nested activity_id while the top level still echoes it
 func TestR2ExtQuestRewardNoNestedActivity(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71306)
 
 	gameDispatch(o.h.e, o.c, 2739, map[string]any{"quest_id": 4, "activity_id": 9})
@@ -383,6 +390,7 @@ func TestR2ExtQuestRewardNoNestedActivity(t *testing.T) {
 // TestActivityGiftRewardUsesConfiguredItems verifies that 2121 grants the configured ActivityGift rewards
 // Expected items and counts come from the same config snapshot so the test does not pin an old fixed reward
 func TestActivityGiftRewardUsesConfiguredItems(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71401)
 	tables := commerceClientTables(t)
 	o.h.e.SetTables(tables)
@@ -428,6 +436,7 @@ func TestActivityGiftRewardUsesConfiguredItems(t *testing.T) {
 // TestActivityGiftMissingAchieveDoesNotConsumeClaim verifies that a missing config returns CFG_NOT_FOUND without consuming the daily claim
 // Two consecutive requests must both be rejected for missing config rather than the second becoming a repeated claim
 func TestActivityGiftMissingAchieveDoesNotConsumeClaim(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71402)
 	o.h.e.SetTables(commerceClientTables(t))
 	const activityID = uint32(3001)
@@ -497,6 +506,7 @@ func r2TablesWithRestaurantQuest(t *testing.T) *gamedata.Tables {
 // TestR2ExtBuyGameCoinUsesConfiguredRatio verifies the buy request charges and grants by the GameCoinBuy currency and ratio
 // Expected values come from the same config snapshot so the case does not pin client resource numbers
 func TestR2ExtBuyGameCoinUsesConfiguredRatio(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71410)
 	tables := commerceClientTables(t)
 	o.h.e.SetTables(tables)
@@ -527,6 +537,7 @@ func TestR2ExtBuyGameCoinUsesConfiguredRatio(t *testing.T) {
 //
 // TestR2ExtBuyGameCoinFallsBackWithoutConfig verifies the buy request keeps the legacy ratio when no tables are loaded
 func TestR2ExtBuyGameCoinFallsBackWithoutConfig(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71411)
 	seedR2Items(t, o.h, 102, 1000)
 
@@ -578,6 +589,7 @@ func TestR2ExtRestaurantQuestRewardUsesConfiguredTable(t *testing.T) {
 //
 // TestR2ExtRestaurantQuestRewardFallsBackWithoutTable verifies the legacy 102×50 reward when the restaurant sheet is missing
 func TestR2ExtRestaurantQuestRewardFallsBackWithoutTable(t *testing.T) {
+	t.Parallel()
 	o := newR2ExtHarness(t, 71413)
 
 	gameDispatch(o.h.e, o.c, 2739, map[string]any{"quest_id": 1, "activity_id": 9})
@@ -594,6 +606,7 @@ func TestR2ExtRestaurantQuestRewardFallsBackWithoutTable(t *testing.T) {
 // TestR2ExtInviteRewardUsesConfiguredPool verifies invite and recall claims grant the configured ActivityInviteQuestPoolItem rewards
 // Expected rewards come from the same config snapshot, and both opcodes share one quest chain
 func TestR2ExtInviteRewardUsesConfiguredPool(t *testing.T) {
+	t.Parallel()
 	tables := commerceClientTables(t)
 	invite, ok := tables.ActivityInvite(6001)
 	if !ok {
@@ -635,6 +648,7 @@ func TestR2ExtInviteRewardUsesConfiguredPool(t *testing.T) {
 //
 // TestR2ExtInviteRewardFallsBackWithoutTable verifies invite and recall keep the legacy 102×80 reward without tables
 func TestR2ExtInviteRewardFallsBackWithoutTable(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		pid  uint32

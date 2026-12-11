@@ -18,6 +18,7 @@ import (
 )
 
 func TestEmptyTablesTagMapping(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	if len(tables.Items) != 0 {
 		t.Fatalf("expected 0 items, got %d", len(tables.Items))
@@ -104,6 +105,7 @@ func exampleProtocolData(t *testing.T, corrupt bool) *protocoldata.Data {
 }
 
 func TestLoadWarningOnCorruptSheet(t *testing.T) {
+	t.Parallel()
 	tables, err := LoadProtocolData(exampleProtocolData(t, true))
 	if err != nil {
 		t.Fatalf("LoadProtocolData returned error: %v", err)
@@ -122,6 +124,7 @@ func TestLoadWarningOnCorruptSheet(t *testing.T) {
 }
 
 func TestNoWarningOnCleanSheet(t *testing.T) {
+	t.Parallel()
 	tables, err := LoadProtocolData(exampleProtocolData(t, false))
 	if err != nil {
 		t.Fatalf("LoadProtocolData returned error: %v", err)
@@ -142,6 +145,7 @@ func TestNoWarningOnCleanSheet(t *testing.T) {
 }
 
 func TestLoadSheetConcurrentFirstAccessDecodesOnce(t *testing.T) {
+	t.Parallel()
 	tables, err := LoadProtocolData(exampleProtocolData(t, false))
 	if err != nil {
 		t.Fatalf("LoadProtocolData returned error: %v", err)
@@ -182,25 +186,44 @@ func TestLoadSheetConcurrentFirstAccessDecodesOnce(t *testing.T) {
 	}
 }
 
+var (
+	bundledOnce   sync.Once
+	bundledShared *Tables
+	// bundledLoadErr 记录容器缺失错误并在 once 之外跳过用例，bundledBuildErr 记录解析错误并让用例失败
+	//
+	// bundledLoadErr records a missing container and skips outside the once, while bundledBuildErr records a parse failure and fails the case
+	bundledLoadErr  error
+	bundledBuildErr error
+)
+
 // bundledTables 从外部协议数据构造一份完整索引，供需要真实配置的用例使用
-// 容器解析失败时直接让用例失败，容器数据损坏应当在测试阶段立刻暴露
+// 整轮测试共享同一份解码结果，避免每个用例重复解析容器
+// 容器缺失时跳过用例，容器解析失败则让用例失败，损坏的容器应当在测试阶段立刻暴露
 //
 // bundledTables builds a full index set from an external protocol data container for cases that need real configuration
-// A container parse failure fails the case so corrupt container data surfaces during tests
+// The decoded result is shared across the whole run so cases do not reparse the container one by one
+// A missing container skips the case, while a parse failure fails it so corrupt container data surfaces during tests
 func bundledTables(t *testing.T) *Tables {
 	t.Helper()
-	data, err := protocoldata.LoadFromEnv()
-	if err != nil {
-		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", err)
+	bundledOnce.Do(func() {
+		data, err := protocoldata.LoadFromEnv()
+		if err != nil {
+			bundledLoadErr = err
+			return
+		}
+		bundledShared, bundledBuildErr = LoadProtocolData(data)
+	})
+	if bundledLoadErr != nil {
+		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", bundledLoadErr)
 	}
-	tables, err := LoadProtocolData(data)
-	if err != nil {
-		t.Fatalf("load tables from external protocol data: %v", err)
+	if bundledBuildErr != nil {
+		t.Fatalf("load tables from external protocol data: %v", bundledBuildErr)
 	}
-	return tables
+	return bundledShared
 }
 
 func TestBundledProtocolDataTables(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	if got := tables.LoadWarnings(); got != 0 {
 		t.Fatalf("expected no warnings for external container data, got %d", got)
@@ -238,6 +261,7 @@ func TestBundledProtocolDataTables(t *testing.T) {
 }
 
 func TestBundledLocalizedNames(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	cases := []struct {
 		lang              string
@@ -275,6 +299,7 @@ func TestBundledLocalizedNames(t *testing.T) {
 }
 
 func TestSceneSpawnPointFallback(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	if _, ok := tables.SceneSpawnPoint(9999); ok {
 		t.Fatalf("expected no spawn point from empty tables")
@@ -305,6 +330,7 @@ func TestSceneSpawnPointFallback(t *testing.T) {
 //
 // TestBornPointExactLookup verifies BornPoint returns only an exact hit and never substitutes the main city spawn for an unknown ID
 func TestBornPointExactLookup(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	if _, ok := tables.BornPoint(99030001); ok {
 		t.Fatalf("expected no exact born point from empty tables")
@@ -331,6 +357,7 @@ func TestBornPointExactLookup(t *testing.T) {
 }
 
 func TestEmptySafeDegradation(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	if got := tables.GlobalInt("Example_Key", 7); got != 7 {
 		t.Fatalf("expected default global int 7, got %d", got)
@@ -396,6 +423,7 @@ func TestEmptySafeDegradation(t *testing.T) {
 }
 
 func TestBundledSceneSpawnAndNewTables(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	point, ok := tables.SceneSpawnPoint(9999)
 	if !ok {
@@ -424,6 +452,7 @@ func TestBundledSceneSpawnAndNewTables(t *testing.T) {
 // TestBundledDungeonBornPoints verifies the external container exposes the real Abyss and simulated-field born points by dungeon ID
 // The coordinates of Abyss 99030001 and element simulation 220101 come from the container scene section, and an unknown ID never returns the main city coordinates
 func TestBundledDungeonBornPoints(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	cases := []struct {
 		name string
@@ -452,6 +481,7 @@ func TestBundledDungeonBornPoints(t *testing.T) {
 }
 
 func TestBundledStaticPlayTables(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	if got := tables.LoadWarnings(); got != 0 {
 		t.Fatalf("expected no warnings for external container data, got %d", got)
@@ -503,6 +533,7 @@ func TestBundledStaticPlayTables(t *testing.T) {
 }
 
 func TestBundledActivityTables(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	if got := tables.LoadWarnings(); got != 0 {
 		t.Fatalf("expected no warnings for external activity tables, got %d", got)
@@ -620,6 +651,7 @@ func TestBundledActivityTables(t *testing.T) {
 }
 
 func TestLifeTablesEmptySafe(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	if def, ok := tables.LifeRecipe(LifeTypeCooking, 1); ok || def != nil {
 		t.Fatalf("expected no life recipe from empty tables")
@@ -636,6 +668,7 @@ func TestLifeTablesEmptySafe(t *testing.T) {
 }
 
 func TestBundledLifeTables(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 
 	assertLifeType := func(t *testing.T, lifeType int32, label string) {

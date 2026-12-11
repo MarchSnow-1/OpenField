@@ -13,6 +13,7 @@ import (
 )
 
 func TestLineEditorEditing(t *testing.T) {
+	t.Parallel()
 	editor := NewLineEditor(nil)
 	editor.Insert("example")
 	if editor.Text() != "example" || editor.Caret() != 7 {
@@ -43,6 +44,7 @@ func TestLineEditorEditing(t *testing.T) {
 }
 
 func TestLineEditorEmptyAndLongInput(t *testing.T) {
+	t.Parallel()
 	editor := NewLineEditor(nil)
 	editor.Insert("")
 	editor.Backspace()
@@ -69,6 +71,7 @@ func TestLineEditorEmptyAndLongInput(t *testing.T) {
 }
 
 func TestLineEditorHistoryPaging(t *testing.T) {
+	t.Parallel()
 	history := NewHistory(4)
 	history.Add("example one")
 	history.Add("example two")
@@ -90,6 +93,7 @@ func TestLineEditorHistoryPaging(t *testing.T) {
 }
 
 func TestLineEditorCompletionRangeReplacement(t *testing.T) {
+	t.Parallel()
 	editor := NewLineEditor(nil)
 	editor.Insert("give example")
 	editor.MoveHome()
@@ -107,6 +111,7 @@ func TestLineEditorCompletionRangeReplacement(t *testing.T) {
 }
 
 func TestRenderLineANSIAndFallback(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	RenderLine(&out, consolePrompt, "example", 3, "", true)
 	got := out.String()
@@ -134,6 +139,7 @@ func TestRenderLineANSIAndFallback(t *testing.T) {
 }
 
 func TestNonTTYInputKeepsLineMode(t *testing.T) {
+	t.Parallel()
 	if _, _, ok := interactiveFile(strings.NewReader("example\n")); ok {
 		t.Fatal("strings.Reader must not be treated as a terminal")
 	}

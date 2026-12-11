@@ -205,6 +205,7 @@ func worldExtStrictRoundTrip(t *testing.T, env *worldExtTestEnv, msgID uint32, f
 //
 // TestWorldExtFieldNamesMatchDescriptor strictly validates all field spellings for 1322/1324/1326/1328/1702 against the real descriptor, preventing snake_case mistakes from being silently dropped by DiscardUnknown
 func TestWorldExtFieldNamesMatchDescriptor(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 
 	worldExtStrictRoundTrip(t, env, 1322, map[string]any{
@@ -262,6 +263,7 @@ func TestWorldExtFieldNamesMatchDescriptor(t *testing.T) {
 //
 // TestWorldExtChallengeRspFieldsSurviveStrictDecode triggers the real 1322 response and asserts challenge data and box fields survive strict decoding
 func TestWorldExtChallengeRspFieldsSurviveStrictDecode(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.handleChallengeStateUpdate(env.srv, worldExtRequest(t, env, 1321, map[string]any{
 		"challenge_id": 11, "battle_state": "Finish", "use_time": 12,
@@ -289,6 +291,7 @@ func TestWorldExtChallengeRspFieldsSurviveStrictDecode(t *testing.T) {
 // TestWorldExtChallengeStarFromConfig verifies 1322 derives the star from Challenge.Challenge StarTimer1/2/3 and the millisecond elapsed time
 // Challenge 205001 uses 120/80/40 second thresholds while cases report milliseconds, slower than the loosest keeps one star, and missing config or time falls back to three
 func TestWorldExtChallengeStarFromConfig(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		cid      uint32
@@ -324,6 +327,7 @@ func TestWorldExtChallengeStarFromConfig(t *testing.T) {
 // TestWorldExtDungeonOperateStarFromElapsed verifies 1348 returns consumeTime and star from the START/END elapsed time and Dungeon StarTimer1/2/3
 // Dungeon 99030203 uses 300/240/180 second thresholds, and cases rewind the persisted origin instead of sleeping
 func TestWorldExtDungeonOperateStarFromElapsed(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		elapsed     int64
@@ -373,6 +377,7 @@ func TestWorldExtDungeonOperateStarFromElapsed(t *testing.T) {
 //
 // TestWorldExtDungeonOperateWithoutStartFallsBack verifies END without a START origin falls back to 0/3 instead of reporting a bogus elapsed time
 func TestWorldExtDungeonOperateWithoutStartFallsBack(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.handleDungeonOperate(env.srv, worldExtRequest(t, env, 1347, map[string]any{"operateType": uint32(1)}))
@@ -386,6 +391,7 @@ func TestWorldExtDungeonOperateWithoutStartFallsBack(t *testing.T) {
 //
 // TestWorldExtRiddleRspFieldsSurviveStrictDecode triggers the real 1324 response and asserts riddle data and box fields survive
 func TestWorldExtRiddleRspFieldsSurviveStrictDecode(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.handleRiddleStateUpdate(env.srv, worldExtRequest(t, env, 1323, map[string]any{
 		"riddle_id": 21, "battle_state": "Finish", "is_win": true,
@@ -408,6 +414,7 @@ func TestWorldExtRiddleRspFieldsSurviveStrictDecode(t *testing.T) {
 //
 // TestWorldExtFlagBattleRspFieldsSurviveStrictDecode triggers the real 1326 response and asserts flag battle data and box fields survive
 func TestWorldExtFlagBattleRspFieldsSurviveStrictDecode(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.handleFlagBattleStateUpdate(env.srv, worldExtRequest(t, env, 1325, map[string]any{
 		"battle_id": 31, "battle_state": "Finish", "mission_type": "EMissionType_ScenicSpot",
@@ -430,6 +437,7 @@ func TestWorldExtFlagBattleRspFieldsSurviveStrictDecode(t *testing.T) {
 //
 // TestWorldExtEncounterRspFieldsSurviveStrictDecode triggers the real 1328 response and asserts encounter data and box fields survive
 func TestWorldExtEncounterRspFieldsSurviveStrictDecode(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.handleBattleEncounterStateUpdate(env.srv, worldExtRequest(t, env, 1327, map[string]any{
 		"encounter_id": 41, "battleState": "Finish",
@@ -452,6 +460,7 @@ func TestWorldExtEncounterRspFieldsSurviveStrictDecode(t *testing.T) {
 //
 // TestWorldExtInscriptionInlaidRspStrictDecode triggers the real 1702 response and asserts the three required weapon, inscription, and item fields survive strict decoding
 func TestWorldExtInscriptionInlaidRspStrictDecode(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.invMu.Lock()
 	bag := env.engine.loadEquipBag(worldExtTestPID)
@@ -491,6 +500,7 @@ func TestWorldExtInscriptionInlaidRspStrictDecode(t *testing.T) {
 // TestWorldExtInscriptionLevelUsesPersistedAndConfig verifies 1702 reports the real inscription level in both inscriptions and items
 // Inscription 20205 configures levels one through ten, a stored level matching config is used as is, missing config keeps the stored level, and an unrecorded level takes the lowest tier
 func TestWorldExtInscriptionLevelUsesPersistedAndConfig(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		iid       uint32
@@ -551,6 +561,7 @@ func TestWorldExtInscriptionLevelUsesPersistedAndConfig(t *testing.T) {
 // TestEquipDisassembleRemovesInstancesAndBlocksReplay verifies disassembly removes equipment instances and rejects replay of the same instance
 // When no config row exists in this environment, the missing chain yields deletion with no reward and complete response fields
 func TestEquipDisassembleRemovesInstancesAndBlocksReplay(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.invMu.Lock()
 	bag := env.engine.loadEquipBag(worldExtTestPID)
@@ -601,6 +612,7 @@ func TestEquipDisassembleRemovesInstancesAndBlocksReplay(t *testing.T) {
 //
 // TestEquipDisassembleRejectsLockedInstance verifies locked instances cannot be disassembled and no gold is granted
 func TestEquipDisassembleRejectsLockedInstance(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.invMu.Lock()
 	bag := env.engine.loadEquipBag(worldExtTestPID)
@@ -663,6 +675,7 @@ func disassembleResponseItemIDs(t *testing.T, rsp map[string]any) map[uint32]boo
 // TestEquipDisassembleGrantsConfiguredWeaponRewards verifies weapon rewards follow the real Weapon.Weapon -> WeaponProperty level -> WeaponDisassemble config chain
 // Weapon 1101104 at level 1 resolves to DisassembleID 101, where item 270 is a guaranteed drop
 func TestEquipDisassembleGrantsConfiguredWeaponRewards(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -695,6 +708,7 @@ func TestEquipDisassembleGrantsConfiguredWeaponRewards(t *testing.T) {
 // TestEquipDisassembleGrantsConfiguredArmorRewards verifies armor/module rewards follow the real Armor.Armor -> ArmorProperty level -> ArmorDisassemble config chain
 // Armor 2333010 has ArmorPropertyID 1300 whose level 1 resolves to DisassembleID 301, where item 250 is a guaranteed drop
 func TestEquipDisassembleGrantsConfiguredArmorRewards(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -725,6 +739,7 @@ func TestEquipDisassembleGrantsConfiguredArmorRewards(t *testing.T) {
 //
 // TestEquipDisassembleClearsInscription verifies disassembly removes the WeaponInscriptions state so 1702 no longer lists the instance
 func TestEquipDisassembleClearsInscription(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -756,6 +771,7 @@ func TestEquipDisassembleClearsInscription(t *testing.T) {
 //
 // TestEquipDisassembleWornWeaponDoesNotResurrect verifies disassembling a worn default weapon clears the preset and later reads do not resurrect it, without skipping next_id
 func TestEquipDisassembleWornWeaponDoesNotResurrect(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -814,6 +830,7 @@ func readPresetWeaponFromState(ch CharacterState) uint32 {
 //
 // TestEquipDisassembleRejectsLockedInstanceWithTables verifies locked weapons are still rejected as a whole with 1471 and empty response lists even when real config tables exist
 func TestEquipDisassembleRejectsLockedInstanceWithTables(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -878,6 +895,7 @@ func worldExtPackBaseItemNum(t *testing.T, notice map[string]any, itemID uint32)
 // TestWorldExtRiddle1551003Scene1001RewardAndReentry verifies the Stack Giftbox riddle 1551003 grants its reward in snow-globe scene 1001 and restores 1016.riddles after re-entry
 // It uses the real Riddle and Reward tables, asserts the 1400 pack grants item 192 x10 after a 1323 Finish, then re-enters with a fresh engine to read the 1016 snapshot
 func TestWorldExtRiddle1551003Scene1001RewardAndReentry(t *testing.T) {
+	t.Parallel()
 	const (
 		riddleID = uint32(1551003)
 		sceneID  = uint32(1001)
@@ -949,6 +967,7 @@ func TestWorldExtRiddle1551003Scene1001RewardAndReentry(t *testing.T) {
 // TestWorldExtChallengeFriendRankCarriesChallengeInfos verifies 1302 selfChallenge carries best times sorted by challenge ID in milliseconds
 // A challenge with only a star and no best time is absent from challenge_infos, and rankInfo stays an empty array without a friend source
 func TestWorldExtChallengeFriendRankCarriesChallengeInfos(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		best    map[uint32]uint32
@@ -1011,6 +1030,7 @@ func TestWorldExtChallengeFriendRankCarriesChallengeInfos(t *testing.T) {
 // TestWorldExtChallengeStarMillisecondBoundaries verifies millisecond elapsed time is tiered at the 1000x boundaries of the second thresholds, following the client rule
 // Challenge 205001 maps 40/80 seconds to 40000/80000 milliseconds, where the boundary keeps the higher star and one more millisecond drops it, and challenge 1105001 at the measured 32647 milliseconds is two stars
 func TestWorldExtChallengeStarMillisecondBoundaries(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		cid      uint32
@@ -1045,6 +1065,7 @@ func TestWorldExtChallengeStarMillisecondBoundaries(t *testing.T) {
 // TestMigrateChallengeStarsOnLogin verifies the login migration raises legacy stars from millisecond best times and covers no-downgrade, star-only, time-only, missing config, and zero time
 // Challenge 205001 uses 120/80/40 second thresholds, a higher stale value is kept, and missing config never applies the three-star fallback
 func TestMigrateChallengeStarsOnLogin(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		cid      uint32
@@ -1095,6 +1116,7 @@ func TestMigrateChallengeStarsOnLogin(t *testing.T) {
 //
 // TestMigrateChallengeStarsOnLoginIdempotent verifies one login entry migrates once and a repeated run, even after a version rollback, keeps the same result
 func TestMigrateChallengeStarsOnLoginIdempotent(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -1136,6 +1158,7 @@ func TestMigrateChallengeStarsOnLoginIdempotent(t *testing.T) {
 //
 // TestMigrateChallengeStarsOnLoginConcurrent verifies concurrent migrations serialize on the same invMu and end with one consistent result
 func TestMigrateChallengeStarsOnLoginConcurrent(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -1170,6 +1193,7 @@ func TestMigrateChallengeStarsOnLoginConcurrent(t *testing.T) {
 // TestWorldExtChallengeFailRepliesFinishWithoutResult verifies 1321 Fail and Reset write neither results, stars, nor the first-clear box
 // The reply switches to state=Finish without star or dynamicTreasureBoxBaseInfo, restoring the challenge point without counting a clear
 func TestWorldExtChallengeFailRepliesFinishWithoutResult(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"Fail", "Reset"} {
 		t.Run(state, func(t *testing.T) {
 			env := newWorldExtTestEnv(t)
@@ -1215,6 +1239,7 @@ func TestWorldExtChallengeFailRepliesFinishWithoutResult(t *testing.T) {
 //
 // TestWorldExtChallengeStartAckKeepsStateWithoutResult verifies a 1321 Start replies with a plain state acknowledgement and leaves stored results untouched
 func TestWorldExtChallengeStartAckKeepsStateWithoutResult(t *testing.T) {
+	t.Parallel()
 	env := newWorldExtTestEnv(t)
 	env.engine.SetTables(sharedClientTables(t))
 	env.engine.invMu.Lock()
@@ -1259,6 +1284,7 @@ func TestWorldExtChallengeStartAckKeepsStateWithoutResult(t *testing.T) {
 // TestWorldExtChallengeFriendRankListsFriendResults verifies 1302.rankInfo carries friends with results in the official shape
 // An entry is ChallengeFriendRankInfo{playerInfo, challenge}, the caller stays in selfChallenge, and a friend without results is omitted
 func TestWorldExtChallengeFriendRankListsFriendResults(t *testing.T) {
+	t.Parallel()
 	const (
 		friendWithResults = uint32(20260202)
 		friendNoResults   = uint32(20260303)

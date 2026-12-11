@@ -12,6 +12,7 @@ import (
 )
 
 func TestResolveLanguage(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw  string
 		want i18n.Language
@@ -57,6 +58,7 @@ func TestResolveLanguage(t *testing.T) {
 }
 
 func TestIsSupportedLanguage(t *testing.T) {
+	t.Parallel()
 	if !i18n.IsSupportedLanguage("zh-Hans") || !i18n.IsSupportedLanguage("zh-Hant") || !i18n.IsSupportedLanguage("ja-JP") || !i18n.IsSupportedLanguage("EN-US") {
 		t.Error("official language values should be supported")
 	}

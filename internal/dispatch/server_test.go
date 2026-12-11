@@ -24,6 +24,7 @@ import (
 )
 
 func TestDispatchAndOAuthRoutes(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(context.Background(), store.Config{
 		Driver: "sqlite",
 		DSN:    filepath.Join(t.TempDir(), "example.db"),
@@ -128,6 +129,7 @@ func TestDispatchAndOAuthRoutes(t *testing.T) {
 //
 // TestDispatchCompatibilityRoutes validates compatibility route responses such as the empty login list and force-update config
 func TestDispatchCompatibilityRoutes(t *testing.T) {
+	t.Parallel()
 	tokens := dispatch.NewTokenStore(nil)
 	srv := dispatch.NewServer(testConfig(t), tokens)
 	h := srv.Handler()
@@ -215,6 +217,7 @@ func TestDispatchCompatibilityRoutes(t *testing.T) {
 //
 // TestConfiguredNoticeAndPhoto validates configured notice loading and the webp static file MIME type
 func TestConfiguredNoticeAndPhoto(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.PhotoDir = filepath.Join(t.TempDir(), "photo")
 	cfg.Dispatch.Notices = []config.NoticeEntry{{
@@ -268,6 +271,7 @@ func TestConfiguredNoticeAndPhoto(t *testing.T) {
 //
 // TestPhotoURLVariants validates that four photo URL variants return the same webp image
 func TestPhotoURLVariants(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.PhotoDir = filepath.Join(t.TempDir(), "photo")
 	wantBytes := []byte("example-webp-bytes")
@@ -305,6 +309,7 @@ func TestPhotoURLVariants(t *testing.T) {
 //
 // TestPhotoPathTraversalRejected validates that path traversal attempts and non-digit names are rejected by the photo route
 func TestPhotoPathTraversalRejected(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.PhotoDir = filepath.Join(t.TempDir(), "photo")
 	if err := os.MkdirAll(cfg.Dispatch.PhotoDir, 0o755); err != nil {
@@ -351,6 +356,7 @@ func TestPhotoPathTraversalRejected(t *testing.T) {
 //
 // TestHotUpdateReflectsOpenGM validates that the hot-update GM flag follows configuration
 func TestHotUpdateReflectsOpenGM(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Server.OpenGM = true
 	srv := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil))
@@ -370,6 +376,7 @@ func TestHotUpdateReflectsOpenGM(t *testing.T) {
 //
 // TestOAuthRedirectWhitelist validates that OAuth redirect parameters block external hosts and allow local and configured hosts
 func TestOAuthRedirectWhitelist(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.TLSExtraHosts = []string{"example.com"}
 	h := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
@@ -421,6 +428,7 @@ func TestOAuthRedirectWhitelist(t *testing.T) {
 //
 // TestOAuthTokenSuffixNotLeaked validates that token query strings are stripped on absolute external redirects
 func TestOAuthTokenSuffixNotLeaked(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.TLSExtraHosts = []string{"example.com"}
 	h := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
@@ -442,6 +450,7 @@ func TestOAuthTokenSuffixNotLeaked(t *testing.T) {
 // TestOAuthTokenSuffixAllowedForCallbackHost verifies that callback hosts inside oauth_callback_hosts receive the credential query
 // PCSDKUI needs that query for uid and userToken, and the allowlist is the operator's explicit grant for that exposure
 func TestOAuthTokenSuffixAllowedForCallbackHost(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.OAuthCallbackHosts = []string{"example.net"}
 	h := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
@@ -458,6 +467,7 @@ func TestOAuthTokenSuffixAllowedForCallbackHost(t *testing.T) {
 //
 // TestNoticeListArrayShape validates that content is an object array with all authoritative fields for empty and populated notices
 func TestNoticeListArrayShape(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.Notices = []config.NoticeEntry{{
 		NoticeID:         7,
@@ -517,6 +527,7 @@ func TestNoticeListArrayShape(t *testing.T) {
 //
 // TestLoginUrlListConfigured validates configured login URLs are emitted with loginUrl and name fields
 func TestLoginUrlListConfigured(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.LoginURLs = []config.LoginURLEntry{{LoginURL: "/example-login", Name: "example"}}
 	h := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
@@ -538,6 +549,7 @@ func TestLoginUrlListConfigured(t *testing.T) {
 //
 // TestMemorialSupplyMailDefault validates that the memorial supply mail switch defaults on and is overridable from YAML
 func TestMemorialSupplyMailDefault(t *testing.T) {
+	t.Parallel()
 	if !testConfig(t).Gameplay.MemorialSupplyMail {
 		t.Fatal("memorial supply mail must default to enabled")
 	}
@@ -561,6 +573,7 @@ func TestMemorialSupplyMailDefault(t *testing.T) {
 // TestCheckTokenRequiresToken verifies checkToken returns valid:false when all token parameters are missing
 // Missing all three parameters, empty strings, and unknown tokens must never return valid:true
 func TestCheckTokenRequiresToken(t *testing.T) {
+	t.Parallel()
 	tokens := dispatch.NewTokenStore(nil)
 	acc, err := tokens.IssueOrGet("example")
 	if err != nil {
@@ -609,6 +622,7 @@ func TestCheckTokenRequiresToken(t *testing.T) {
 // TestAuthenticateWithoutAccountStoreRejected verifies password authentication errors out when no account store is configured
 // With a nil account store, no non-empty password may bypass authentication and obtain a token
 func TestAuthenticateWithoutAccountStoreRejected(t *testing.T) {
+	t.Parallel()
 	tokens := dispatch.NewTokenStore(nil)
 	acc, err := tokens.Authenticate("example", "example-wrong-password")
 	if err == nil {
@@ -636,6 +650,7 @@ func TestAuthenticateWithoutAccountStoreRejected(t *testing.T) {
 // TestAPILoginWithoutAccountStoreRejected verifies /api/login returns a failure response without an account store
 // It confirms the HTTP route cannot exchange a wrong password for a token
 func TestAPILoginWithoutAccountStoreRejected(t *testing.T) {
+	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/login",
@@ -656,6 +671,7 @@ func TestAPILoginWithoutAccountStoreRejected(t *testing.T) {
 //
 // TestDispatchMobileVersionAndLANHostAdaptation verifies version echo and LAN IP rewriting for mobile clients
 func TestDispatchMobileVersionAndLANHostAdaptation(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	h := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
 
@@ -720,6 +736,7 @@ func TestDispatchMobileVersionAndLANHostAdaptation(t *testing.T) {
 // TestDispatchAndroidVersionAndPCDefault verifies currentVersion resolution for Android os=1 and the PC default
 // The Android patch version is replaced by os while the program version echoes the client, and the PC default keeps the configured value
 func TestDispatchAndroidVersionAndPCDefault(t *testing.T) {
+	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
 
 	form := url.Values{}
@@ -774,6 +791,7 @@ func TestDispatchAndroidVersionAndPCDefault(t *testing.T) {
 //
 // TestMobileSDKv2LoginAndVisitorFlow verifies QuickSDK Mobile v2 visitor/login responses and TokenStore resolution
 func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	tokens := dispatch.NewTokenStore(nil)
 	h := dispatch.NewServer(cfg, tokens).Handler()
@@ -831,6 +849,7 @@ func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
 //
 // TestOAuthLoginFailureStaysOnPage verifies that login failures stay on the page and never redirect automatically
 func TestOAuthLoginFailureStaysOnPage(t *testing.T) {
+	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?cancelUrl="+url.QueryEscape("/loginCancel.html"), nil))
@@ -879,6 +898,7 @@ func TestOAuthLoginFailureStaysOnPage(t *testing.T) {
 //
 // TestOAuthCancelRequiresExplicitClick verifies that cancel redirects are triggered only by the cancel button handler
 func TestOAuthCancelRequiresExplicitClick(t *testing.T) {
+	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?cancelUrl="+url.QueryEscape("/loginCancel.html"), nil))
@@ -902,6 +922,7 @@ func TestOAuthCancelRequiresExplicitClick(t *testing.T) {
 //
 // TestOAuthCancelButtonOmittedWithoutCancelURL verifies that no cancel button is rendered when cancelUrl is absent
 func TestOAuthCancelButtonOmittedWithoutCancelURL(t *testing.T) {
+	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?successUrl="+url.QueryEscape("/loginSuccess.html"), nil))
@@ -924,6 +945,7 @@ func TestOAuthCancelButtonOmittedWithoutCancelURL(t *testing.T) {
 //
 // TestOAuthCancelURLJSONEscaped verifies that quotes in cancelUrl are JSON-escaped before injection into the page script
 func TestOAuthCancelURLJSONEscaped(t *testing.T) {
+	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi/oauth?cancelUrl="+url.QueryEscape(`/loginCancel.html?note="example"`), nil))

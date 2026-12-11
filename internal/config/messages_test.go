@@ -11,6 +11,7 @@ import (
 )
 
 func TestConfigMessagesBilingualKeys(t *testing.T) {
+	t.Parallel()
 	if len(zhHansMessages) != len(enUSMessages) || len(zhHansMessages) != len(zhHantMessages) || len(zhHansMessages) != len(jaJPMessages) {
 		t.Fatalf("message table sizes differ: zh=%d hant=%d ja=%d en=%d", len(zhHansMessages), len(zhHantMessages), len(jaJPMessages), len(enUSMessages))
 	}
@@ -28,6 +29,7 @@ func TestConfigMessagesBilingualKeys(t *testing.T) {
 }
 
 func TestConfigValidationUsesConsoleLanguage(t *testing.T) {
+	t.Parallel()
 	cfg := Default()
 	cfg.Console.Language = string(i18n.LangZhHans)
 	cfg.Gateway.SceneSyncCullRadiusM = 0

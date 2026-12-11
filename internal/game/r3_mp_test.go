@@ -12,6 +12,7 @@ import (
 )
 
 func TestR3MPNotInTeamNotice(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -31,6 +32,7 @@ func TestR3MPNotInTeamNotice(t *testing.T) {
 }
 
 func TestR3MPBeaconNoticeKeysUseOwner(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -89,6 +91,7 @@ func TestR3MPBeaconNoticeKeysUseOwner(t *testing.T) {
 }
 
 func TestR3MPRoomDismissOnTeamDismiss(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()
@@ -139,6 +142,7 @@ func TestR3MPRoomDismissOnTeamDismiss(t *testing.T) {
 }
 
 func TestR3MPRoomDismissOnLastExit(t *testing.T) {
+	t.Parallel()
 	reg := mpRegistry(t)
 	e := game.NewTestEngine(t, testConfig(t), reg, nil, nil)
 	mp := game.NewMPManager()

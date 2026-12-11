@@ -110,6 +110,7 @@ func intervalTestInvestigate(t *testing.T, env *socialPetEnv, c *gomokuClient, e
 // TestIntervalDiscoverStartQuickClaimLoop verifies the full loop of discovering, starting, quick finishing, claiming, and investigating again
 // The first checks require a zero intervalId with no gap, a real configured ID after discovery, and a fresh discoverable gap after the claim
 func TestIntervalDiscoverStartQuickClaimLoop(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine
@@ -302,6 +303,7 @@ func TestIntervalDiscoverStartQuickClaimLoop(t *testing.T) {
 //
 // TestIntervalFriendJoinAndMemberClaim verifies a friend join shortens the owner deadline, 1842 lists friend and joined gaps, and each member claims once
 func TestIntervalFriendJoinAndMemberClaim(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	owner := env.addPetClient(t, 1001)
 	friend := env.addPetClient(t, 2002)
@@ -430,6 +432,7 @@ func TestIntervalFriendJoinAndMemberClaim(t *testing.T) {
 //
 // TestIntervalExpiredDiscoveryIsCleared verifies an expired discovered gap is cleared so later investigations still discover a new one
 func TestIntervalExpiredDiscoveryIsCleared(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine
@@ -478,6 +481,7 @@ func TestIntervalExpiredDiscoveryIsCleared(t *testing.T) {
 //
 // TestIntervalRejectsNonFriendParticipation verifies a stranger can neither join my gap nor claim with my ID
 func TestIntervalRejectsNonFriendParticipation(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	stranger := env.addPetClient(t, 2002)

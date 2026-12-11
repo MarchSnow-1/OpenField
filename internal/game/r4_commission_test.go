@@ -165,6 +165,7 @@ func commissionQuestProgress(t *testing.T, notice map[string]any, qid, cid, want
 }
 
 func TestCommissionCraftProgressAndPoolReward(t *testing.T) {
+	t.Parallel()
 	const pid uint32 = 1001
 	env := newCommissionTestEnv(t, pid)
 
@@ -281,6 +282,7 @@ func TestCommissionCraftProgressAndPoolReward(t *testing.T) {
 }
 
 func TestCommissionMissingConfigSkipsProgress(t *testing.T) {
+	t.Parallel()
 	const pid uint32 = 1002
 	env := newCommissionTestEnv(t, pid)
 

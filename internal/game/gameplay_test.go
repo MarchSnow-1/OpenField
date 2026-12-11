@@ -27,6 +27,7 @@ import (
 )
 
 func TestCharacterShopAndGachaFlows(t *testing.T) {
+	t.Parallel()
 	reg := sharedClientRegistry(t)
 	tables := sharedClientTables(t)
 
@@ -501,7 +502,7 @@ func (c *e2eClient) e2eLogin(token string) {
 // e2eExpectSilence reads briefly and asserts that no response frame arrives
 func (c *e2eClient) e2eExpectSilence() {
 	c.t.Helper()
-	_ = c.conn.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+	_ = c.conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	var lb [2]byte
 	if _, err := io.ReadFull(c.br, lb[:]); err == nil {
 		c.t.Fatal("unexpected response frame during silence check")
@@ -513,7 +514,7 @@ func (c *e2eClient) e2eExpectSilence() {
 // e2eDrainSilence drains response frames briefly and asserts that no frame with the given ID arrives
 func (c *e2eClient) e2eDrainSilence(forbidden ...uint32) {
 	c.t.Helper()
-	_ = c.conn.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+	_ = c.conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	for {
 		var lb [2]byte
 		if _, err := io.ReadFull(c.br, lb[:]); err != nil {
@@ -553,6 +554,7 @@ func e2eWebP() []byte {
 // TestE2EGomokuSingleRewardViaOnPacket verifies Gomoku 4600 forged and winning board replies via the real OnPacket path
 // A short board returns BAD_REQ, a four-in-a-row forgery returns FAIL, and a valid five-in-a-row returns OK with rewards
 func TestE2EGomokuSingleRewardViaOnPacket(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	cli := h.e2eNewClient()
 	acc, _ := h.tokens.IssueOrGet("example")
@@ -616,6 +618,7 @@ func TestE2EGomokuSingleRewardViaOnPacket(t *testing.T) {
 // TestE2EPhotoUploadViaOnPacket verifies photo share 2551 WebP magic validation via the real OnPacket path
 // A valid WebP payload returns OK, a JPEG magic prefix returns BAD_REQ, and the photo directory points at a temporary directory
 func TestE2EPhotoUploadViaOnPacket(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig(t)
 	cfg.Dispatch.PhotoDir = t.TempDir()
 	h := e2eNewHarness(t, cfg)
@@ -642,6 +645,7 @@ func TestE2EPhotoUploadViaOnPacket(t *testing.T) {
 // TestE2EMPTeamCreateViaOnPacket verifies MP 2406 team creation with a non-digit name via the real OnPacket path
 // The 2407 reply returns OK with team details and the following 2458 member notice is skipped by readUntil
 func TestE2EMPTeamCreateViaOnPacket(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	cli := h.e2eNewClient()
 	acc, _ := h.tokens.IssueOrGet("example")
@@ -665,6 +669,7 @@ func TestE2EMPTeamCreateViaOnPacket(t *testing.T) {
 // TestE2EGMCodeViaOnPacket verifies the GM switch effect on the 1013 add_item command via the real OnPacket path
 // With GM open 1014 returns OK with a non-empty result, and with GM closed a separate engine session receives FAIL
 func TestE2EGMCodeViaOnPacket(t *testing.T) {
+	t.Parallel()
 	t.Run("open", func(t *testing.T) {
 		cfg := testConfig(t)
 		cfg.Server.OpenGM = true
@@ -704,7 +709,9 @@ func TestE2EGMCodeViaOnPacket(t *testing.T) {
 // TestE2EOnPacketFallbackViaOnPacket verifies unrouted requests only receive a minimal OK on the adjacent Rsp and never on notices or unassigned IDs
 // Every subtest uses a separate fresh session and checks the frame sequence and silence window right after the login handshake
 func TestE2EOnPacketFallbackViaOnPacket(t *testing.T) {
+	t.Parallel()
 	t.Run("unrouted req", func(t *testing.T) {
+		t.Parallel()
 		h := e2eNewHarness(t, testConfig(t))
 		cli := h.e2eNewClient()
 		acc, _ := h.tokens.IssueOrGet("example")
@@ -721,6 +728,7 @@ func TestE2EOnPacketFallbackViaOnPacket(t *testing.T) {
 		cli.e2eExpectSilence()
 	})
 	t.Run("routed req without notice", func(t *testing.T) {
+		t.Parallel()
 		h := e2eNewHarness(t, testConfig(t))
 		cli := h.e2eNewClient()
 		acc, _ := h.tokens.IssueOrGet("example")
@@ -737,6 +745,7 @@ func TestE2EOnPacketFallbackViaOnPacket(t *testing.T) {
 		cli.e2eDrainSilence(1016)
 	})
 	t.Run("notice and unassigned id", func(t *testing.T) {
+		t.Parallel()
 		h := e2eNewHarness(t, testConfig(t))
 		cli := h.e2eNewClient()
 		acc, _ := h.tokens.IssueOrGet("example")

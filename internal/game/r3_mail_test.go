@@ -92,6 +92,7 @@ func r3MailUintField(t *testing.T, msg protoreflect.Message, name string) uint64
 //
 // TestR3ReceiveMailNoticeStrictGrantAndDedup verifies add-notice fields, Unix-second time, and duplicate mailId suppression
 func TestR3ReceiveMailNoticeStrictGrantAndDedup(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(91001)
 	env.econSavePlayer(t, pid, 1)
@@ -156,6 +157,7 @@ func TestR3ReceiveMailNoticeStrictGrantAndDedup(t *testing.T) {
 //
 // TestR3ReceiveMailNoticeStrictDelete verifies that deletion is followed by a 1128 notice without mail
 func TestR3ReceiveMailNoticeStrictDelete(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(91002)
 	env.econSavePlayer(t, pid, 1)
@@ -189,6 +191,7 @@ func TestR3ReceiveMailNoticeStrictDelete(t *testing.T) {
 //
 // TestR3ReceiveMailNoticeStrictExpiry verifies that expired mail is removed from the list and announced for deletion
 func TestR3ReceiveMailNoticeStrictExpiry(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(91003)
 	env.econSavePlayer(t, pid, 1)
@@ -221,6 +224,7 @@ func TestR3ReceiveMailNoticeStrictExpiry(t *testing.T) {
 //
 // TestR3MailRewardsSkipInvalidInstanceConfigurations verifies that missing configuration for six instance categories and unknown items never reach mail or grant packets
 func TestR3MailRewardsSkipInvalidInstanceConfigurations(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(91004)
 	env.econSavePlayer(t, pid, 1)

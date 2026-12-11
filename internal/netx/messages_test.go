@@ -22,6 +22,7 @@ func formatVerbs(s string) []string {
 }
 
 func TestReadinessMessagesAligned(t *testing.T) {
+	t.Parallel()
 	tables := map[string]map[string]string{
 		"zh-Hans": zhHansMessages,
 		"zh-Hant": zhHantMessages,

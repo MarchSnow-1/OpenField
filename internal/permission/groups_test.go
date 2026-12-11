@@ -21,6 +21,7 @@ import (
 //
 // TestGroupsDefaultAppliesToEveryone verifies the default group grants help, ping, and perm.check without any configuration
 func TestGroupsDefaultAppliesToEveryone(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	const uid = uint32(100001)
 	for _, node := range []string{
@@ -46,6 +47,7 @@ func TestGroupsDefaultAppliesToEveryone(t *testing.T) {
 //
 // TestGroupManagementRoundtrip verifies group creation, node grants, membership add and remove, node revoke, and group deletion
 func TestGroupManagementRoundtrip(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -102,6 +104,7 @@ func TestGroupManagementRoundtrip(t *testing.T) {
 //
 // TestDefaultGroupNodeExtension verifies extending the default group applies to every player and normalizes legacy aliases
 func TestDefaultGroupNodeExtension(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -122,6 +125,7 @@ func TestDefaultGroupNodeExtension(t *testing.T) {
 //
 // TestGroupMembershipExpiry verifies a group membership expires automatically and disappears from PlayerGroups
 func TestGroupMembershipExpiry(t *testing.T) {
+	t.Parallel()
 	st := openTestStore(t)
 	m := permission.New(st)
 	ctx := context.Background()
@@ -167,6 +171,7 @@ func TestGroupMembershipExpiry(t *testing.T) {
 //
 // TestGroupProtectionAndValidation verifies built-in protection, default membership protection, ID validation, and unknown-group errors
 func TestGroupProtectionAndValidation(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -206,6 +211,7 @@ func TestGroupProtectionAndValidation(t *testing.T) {
 //
 // TestGroupsPersistenceReload verifies group definitions, nodes, and membership remain effective after closing and reopening
 func TestGroupsPersistenceReload(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "example.db")
 	st, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: dbPath})
