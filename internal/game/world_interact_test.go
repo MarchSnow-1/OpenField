@@ -1640,3 +1640,31 @@ func TestBuildWorldCombatSnapshotFiltersProgressByScene(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildWorldCombatSnapshotEmitsFlagMissionType(t *testing.T) {
+	h := newWorldTestHarness(t)
+	h.engine.SetTables(sharedClientTables(t))
+	const pid uint32 = 10032
+	peer := newWorldTestPeer(t, h, 1, pid, 1, 1)
+
+	ext := h.engine.loadWorldExt(pid)
+	ext.FlagBattleStates[130020] = "Finish"
+	ext.FlagBattleTimes[130020] = 1
+	ext.FlagBattleStates[110030] = "Finish"
+	ext.FlagBattleTimes[110030] = 1
+	h.engine.saveWorldExt(pid, ext)
+
+	snapshot := h.manager.BuildSceneDataSnapshot(h.engine, peer.sess, 1, 1, nil, nil)
+	entries, _ := snapshot["flags"].([]map[string]any)
+	got := make(map[uint32]any, len(entries))
+	for _, entry := range entries {
+		got[readUint32Field(entry, "battleId")] = entry["type"]
+	}
+	if got[130020] != "EMissionType_GuideBattle" {
+		t.Fatalf("flag 130020 type = %v, want EMissionType_GuideBattle", got[130020])
+	}
+	if got[110030] != "EMissionType_NormalBattle" {
+		t.Fatalf("flag 110030 type = %v, want EMissionType_NormalBattle", got[110030])
+	}
+	assertCollectionRoundTrip(t, h, 1016, map[string]any{"status": "StatusCode_OK", "data": snapshot})
+}

@@ -1666,6 +1666,7 @@ func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid, sceneID 
 		flags = append(flags, map[string]any{
 			"battleId":    bid,
 			"state":       fstate,
+			"type":        flagMissionTypeValue(owners.flagTypes[bid]),
 			"finishTimes": st.FlagBattleTimes[bid],
 		})
 	}

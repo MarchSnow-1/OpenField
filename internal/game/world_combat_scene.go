@@ -26,6 +26,7 @@ import (
 // Flags are keyed by flag battle ID while riddles and challenges use config row IDs
 type combatSceneOwners struct {
 	flags      map[uint32]map[uint32]bool
+	flagTypes  map[uint32]int32
 	riddles    map[uint32]map[uint32]bool
 	challenges map[uint32]map[uint32]bool
 }
@@ -44,6 +45,7 @@ func combatSceneOwnersFor(e *Engine) combatSceneOwners {
 	if e == nil || e.tables == nil {
 		return combatSceneOwners{
 			flags:      make(map[uint32]map[uint32]bool),
+			flagTypes:  make(map[uint32]int32),
 			riddles:    make(map[uint32]map[uint32]bool),
 			challenges: make(map[uint32]map[uint32]bool),
 		}
@@ -72,6 +74,7 @@ func combatSceneOwnersFor(e *Engine) combatSceneOwners {
 func scanCombatSceneOwners(tables *gamedata.Tables) combatSceneOwners {
 	owners := combatSceneOwners{
 		flags:      make(map[uint32]map[uint32]bool),
+		flagTypes:  make(map[uint32]int32),
 		riddles:    make(map[uint32]map[uint32]bool),
 		challenges: make(map[uint32]map[uint32]bool),
 	}
@@ -93,6 +96,11 @@ func scanCombatSceneOwners(tables *gamedata.Tables) combatSceneOwners {
 					owners.flags[battleID] = make(map[uint32]bool)
 				}
 				owners.flags[battleID][uint32(scene)] = true
+				if mt, ok := messageInt32(sub, "NewMissionType"); ok && mt != 0 {
+					owners.flagTypes[battleID] = mt
+				} else if _, exists := owners.flagTypes[battleID]; !exists {
+					owners.flagTypes[battleID] = 0
+				}
 			}
 		}
 	}
@@ -228,4 +236,24 @@ func messageStringField(msg protoreflect.Message, name string) (string, bool) {
 // The kind is challenge, riddle, or flag, and the line is for tracing legacy saves without changing state
 func logCombatSnapshotDrop(kind string, pid, sceneID, id uint32) {
 	log.Printf("[game] combat snapshot drop %s pid=%d scene=%d id=%d: no owner in config", kind, pid, sceneID, id)
+}
+
+// flagMissionTypeValue 把 FlagGroupInfo.NewMissionType 转为 1016/1326 协议使用的 EMissionType 枚举名
+// 未知非零值直接返回数值，由 protojson 按枚举值编码
+//
+// flagMissionTypeValue maps FlagGroupInfo.NewMissionType to the EMissionType enum name used in 1016/1326
+// Unknown non-zero values are returned as integers so protojson encodes them directly
+func flagMissionTypeValue(mt int32) any {
+	switch mt {
+	case 0:
+		return "EMissionType_NormalBattle"
+	case 1:
+		return "EMissionType_ScenicSpot"
+	case 2:
+		return "EMissionType_DefenderBattle"
+	case 3:
+		return "EMissionType_GuideBattle"
+	default:
+		return mt
+	}
 }
