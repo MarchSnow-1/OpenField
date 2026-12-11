@@ -276,6 +276,27 @@ func (e *Engine) markSceneBoxOpened(pid, sceneID, index uint32, nextRefreshTime 
 	e.saveWorldExt(pid, st)
 }
 
+// dungeonOpenedBoxKey 用副本编号、进入轮次与副本内索引构造副本宝箱状态键
+// 进入轮次入键使每次进入副本都是新的实例窗口，箱子在新一轮进入时恢复可开状态
+//
+// dungeonOpenedBoxKey builds the dungeon opened-box key from the dungeon ID, enter round, and dungeon-local index
+// The enter round in the key makes each entry a fresh instance window, so boxes become openable again on a new entry
+func dungeonOpenedBoxKey(dungeonID, enterCount, index uint32) string {
+	return "dungeon:" + strconv.FormatUint(uint64(dungeonID), 10) + ":" + strconv.FormatUint(uint64(enterCount), 10) + ":" + strconv.FormatUint(uint64(index), 10)
+}
+
+// markDungeonBoxOpened 在 WorldExt 中按副本实例键登记宝箱已开状态与下次刷新时间并落盘，调用方需持有 invMu
+// 副本键与场景键分开存放，避免副本内索引污染大世界场景快照的已开状态
+//
+// markDungeonBoxOpened records one opened dungeon box by its instance key with the next refresh time in WorldExt, with the caller holding invMu
+// Dungeon keys stay separate from scene keys so dungeon-local indices never leak opened state into the overworld snapshot
+func (e *Engine) markDungeonBoxOpened(pid uint32, key string, nextRefreshTime int64) {
+	st := e.loadWorldExt(pid)
+	st.SceneOpenedBoxes[key] = true
+	st.SceneBoxRefreshTimes[key] = nextRefreshTime
+	e.saveWorldExt(pid, st)
+}
+
 // configStarTimers 从指定子表读取 StarTimer1/2/3，并要求三个秒级阈值按 1>2>3 递减排列
 // 任一阈值缺失、非正数或顺序异常都按无有效配置处理，避免拿错档位误判星级
 //
@@ -932,8 +953,8 @@ func (e *Engine) handleDungeonRepeatEnter(sess *netx.Session, pkt netx.Packet) {
 	_ = sess.SendJSON(1332, pkt.Head.PacketID, map[string]any{
 		"status":               "StatusCode_OK",
 		"team":                 e.buildDungeonSceneTeam(pid, team, pos, rot),
-		"dungeon_data":         e.buildDungeonDataProto(did, team, pos, rot, ws.DungeonEnterCounts[did]),
-		"treasureBoxes":        []map[string]any{},
+		"dungeon_data":         e.buildDungeonDataProto(pid, did, team, pos, rot),
+		"treasureBoxes":        e.buildDungeonTreasureBoxSnapshot(pid, did),
 		"gatherLimits":         dungeonGatherLimits(),
 		"currentGatherGroupId": uint32(0),
 	})
@@ -955,7 +976,7 @@ func (e *Engine) handleDungeonTaskFinishReward(sess *netx.Session, pkt netx.Pack
 
 	var rewards []map[string]any
 	if !already && did != 0 {
-		rewards = e.grantConfigRewards(pid, e.dungeonConfigRewards(did, "DungeonTaskFinishReward"))
+		rewards = e.grantConfigRewards(pid, e.dungeonConfigRewards(pid, did, "DungeonTaskFinishReward"))
 	}
 	_ = sess.SendJSON(1344, pkt.Head.PacketID, map[string]any{
 		"status":  "StatusCode_OK",
@@ -979,7 +1000,7 @@ func (e *Engine) handleDungeonStarReward(sess *netx.Session, pkt netx.Packet) {
 
 	var rewards []map[string]any
 	if !already && did != 0 {
-		rewards = e.grantConfigRewards(pid, e.dungeonConfigRewards(did, "DungeonStarReward"))
+		rewards = e.grantConfigRewards(pid, e.dungeonConfigRewards(pid, did, "DungeonStarReward"))
 	}
 	_ = sess.SendJSON(1346, pkt.Head.PacketID, map[string]any{
 		"status":  "StatusCode_OK",

@@ -101,6 +101,13 @@ func assertDungeonRspSpawn(t *testing.T, body map[string]any, wantPos ScenePos, 
 func TestDungeonEnterUsesConfiguredBornPoint(t *testing.T) {
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
+	// 220101 是消耗体力的资源副本，进本门禁要求余额达标
+	//
+	// Dungeon 220101 is a stamina-costing resource dungeon, so the entry gate requires a sufficient balance
+	r2WorldSavePlayer(t, h, 10001)
+	if _, _, err := h.engine.GrantItem(10001, 10, 30); err != nil {
+		t.Fatalf("seed stamina: %v", err)
+	}
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 
 	cases := []struct {

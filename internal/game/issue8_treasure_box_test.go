@@ -135,12 +135,15 @@ func TestIssue8PickupRequiresOpenAndIgnoresPickIndex(t *testing.T) {
 		return readFrameWant(t, h, peer, 1748)
 	}
 
-	before := r2WorldBalance(t, h, pid, 102)
+	// 场景 1003 的种子箱 153002 无真实可达奖励池，拾取改走预览推导场景池（货币 101），故以 101 计量到账
+	//
+	// The scene 1003 seed box 153002 has no reachable real pool, so pickup grants through the preview-derived scene pool (currency 101) and deltas are measured on 101
+	before := r2WorldBalance(t, h, pid, 101)
 	if rsp := sendPickup(1, -1); rsp["status"] != "StatusCode_REPEAT_GET_REWARD" {
 		t.Fatalf("unopened pickup status = %v, want REPEAT_GET_REWARD: %+v", rsp["status"], rsp)
 	}
-	if got := r2WorldBalance(t, h, pid, 102) - before; got != 0 {
-		t.Fatalf("unopened pickup credited %d stars", got)
+	if got := r2WorldBalance(t, h, pid, 101) - before; got != 0 {
+		t.Fatalf("unopened pickup credited %d of item 101", got)
 	}
 
 	if rsp := issue8OpenBox(t, h, peer, 2, 1); rsp["status"] != "StatusCode_OK" {
@@ -149,15 +152,15 @@ func TestIssue8PickupRequiresOpenAndIgnoresPickIndex(t *testing.T) {
 	if rsp := sendPickup(3, -1); rsp["status"] != "StatusCode_OK" {
 		t.Fatalf("first pickup status = %v, want OK: %+v", rsp["status"], rsp)
 	}
-	afterFirst := r2WorldBalance(t, h, pid, 102) - before
+	afterFirst := r2WorldBalance(t, h, pid, 101) - before
 	if afterFirst <= 0 {
-		t.Fatalf("first pickup credited %d stars, want positive", afterFirst)
+		t.Fatalf("first pickup credited %d of item 101, want positive", afterFirst)
 	}
 	if rsp := sendPickup(4, 0); rsp["status"] != "StatusCode_REPEAT_GET_REWARD" {
 		t.Fatalf("replayed pickup status = %v, want REPEAT_GET_REWARD: %+v", rsp["status"], rsp)
 	}
-	if got := r2WorldBalance(t, h, pid, 102) - before - afterFirst; got != 0 {
-		t.Fatalf("replayed pickup credited %d extra stars", got)
+	if got := r2WorldBalance(t, h, pid, 101) - before - afterFirst; got != 0 {
+		t.Fatalf("replayed pickup credited %d extra of item 101", got)
 	}
 }
 

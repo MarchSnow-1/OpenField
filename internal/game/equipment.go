@@ -449,92 +449,159 @@ func (e *Engine) ensureDefaultEquipment(pid uint32) map[uint32]CharacterState {
 	return roster
 }
 
-// grantEquipmentInstancesIfApplicable 判断道具是否对应武器、护甲或映象；若是则生成对应数量实例并返回最新的 ItemDetail 列表
+// equipmentInstanceKind 区分武器、护甲与映象三类按实例发放的装备
 //
-// grantEquipmentInstancesIfApplicable checks if itemID is a weapon, armor, or poster; if so, creates instances and returns ItemDetail maps
-func (e *Engine) grantEquipmentInstancesIfApplicable(pid, itemID uint32, count int64) ([]map[string]any, bool) {
-	if e.tables == nil || count <= 0 {
-		return nil, false
+// equipmentInstanceKind distinguishes the weapon, armor, and poster instance kinds
+type equipmentInstanceKind int
+
+const (
+	equipmentKindNone equipmentInstanceKind = iota
+	equipmentKindWeapon
+	equipmentKindArmor
+	equipmentKindPoster
+)
+
+// equipmentKindForItem 按静态配置判断道具是否对应武器、护甲或映象，并返回配置编号
+// 配置主键可直接命中三类索引，经道具编号反查时使用配置编号作为实例的配置编号
+//
+// equipmentKindForItem reports whether an item maps to a weapon, armor, or poster in static configuration and returns the configuration ID
+// Configuration keys hit the three indexes directly, while item-ID lookups use the resolved configuration ID as the instance configuration ID
+func (e *Engine) equipmentKindForItem(itemID uint32) (equipmentInstanceKind, uint32) {
+	if e.tables == nil {
+		return equipmentKindNone, 0
+	}
+	if _, ok := e.tables.Weapons[itemID]; ok {
+		return equipmentKindWeapon, itemID
+	}
+	if w, ok := e.tables.WeaponByItemID[itemID]; ok && w.ID != 0 {
+		return equipmentKindWeapon, w.ID
+	}
+	if _, ok := e.tables.Armors[itemID]; ok {
+		return equipmentKindArmor, itemID
+	}
+	if a, ok := e.tables.ArmorByItemID[itemID]; ok && a.ID != 0 {
+		return equipmentKindArmor, a.ID
+	}
+	if e.tables.Posters[itemID] {
+		return equipmentKindPoster, itemID
+	}
+	return equipmentKindNone, 0
+}
+
+// allocateEquipmentInstances 为 count 件装备分配实例号并生成初始实例状态，但不把实例加入装备袋
+// 只推进并落库实例号水位，实例本体由调用方暂存，入袋走 appendEquipmentInstances
+// 宝箱开箱回包要在拾取入袋前展示装备实例号，客户端按实例号索引装备条目，缺实例号的条目会被丢弃且不弹领奖窗
+//
+// allocateEquipmentInstances allocates instance IDs for count equipment items and builds their initial states without adding them to the equipment bag
+// Only the instance-ID watermark advances and persists; the caller stages the instances and bags them later through appendEquipmentInstances
+// The treasure open reply must show equipment instance IDs before pickup credits the bag, and the client indexes equipment entries by instance ID, so entries without one get dropped and no reward popup appears
+func (e *Engine) allocateEquipmentInstances(pid, itemID uint32, count int64) (equipmentInstanceKind, uint32, []WeaponState, []ArmorState, []PosterState, bool) {
+	if count <= 0 {
+		return equipmentKindNone, 0, nil, nil, nil, false
 	}
 	if count > 50 {
 		count = 50
 	}
-
-	_, isWeapon := e.tables.Weapons[itemID]
-	if !isWeapon {
-		if w, ok := e.tables.WeaponByItemID[itemID]; ok {
-			itemID = w.ID
-			isWeapon = true
-		}
-	}
-	_, isArmor := e.tables.Armors[itemID]
-	if !isArmor {
-		if a, ok := e.tables.ArmorByItemID[itemID]; ok {
-			itemID = a.ID
-			isArmor = true
-		}
-	}
-	isPoster := e.tables.Posters[itemID]
-
-	if !isWeapon && !isArmor && !isPoster {
-		return nil, false
+	kind, cfgID := e.equipmentKindForItem(itemID)
+	if kind == equipmentKindNone {
+		return equipmentKindNone, 0, nil, nil, nil, false
 	}
 
 	e.invMu.Lock()
 	bag := e.loadEquipBag(pid)
-	details := make([]map[string]any, 0, count)
+	var weapons []WeaponState
+	var armors []ArmorState
+	var posters []PosterState
 	for i := int64(0); i < count; i++ {
 		bag.NextID++
 		instID := bag.NextID
-		switch {
-		case isWeapon:
-			w := WeaponState{
-				WeaponID:   itemID,
+		switch kind {
+		case equipmentKindWeapon:
+			weapons = append(weapons, WeaponState{
+				WeaponID:   cfgID,
 				InstanceID: instID,
 				Level:      1,
 				Star:       1,
 				Durability: 100,
-			}
-			bag.Weapons = append(bag.Weapons, w)
+			})
+		case equipmentKindArmor:
+			armors = append(armors, ArmorState{
+				ArmorID:    cfgID,
+				InstanceID: instID,
+				Level:      1,
+			})
+		case equipmentKindPoster:
+			posters = append(posters, PosterState{
+				PosterID:   cfgID,
+				InstanceID: instID,
+				Star:       1,
+			})
+		}
+	}
+	e.saveEquipBag(pid, bag)
+	e.invMu.Unlock()
+	return kind, cfgID, weapons, armors, posters, true
+}
+
+// appendEquipmentInstances 把已分配实例号的装备实例加入玩家装备袋并落库
+//
+// appendEquipmentInstances adds equipment instances whose IDs were already allocated to the player equipment bag and persists it
+func (e *Engine) appendEquipmentInstances(pid uint32, weapons []WeaponState, armors []ArmorState, posters []PosterState) {
+	if len(weapons) == 0 && len(armors) == 0 && len(posters) == 0 {
+		return
+	}
+	e.invMu.Lock()
+	bag := e.loadEquipBag(pid)
+	bag.Weapons = append(bag.Weapons, weapons...)
+	bag.Armors = append(bag.Armors, armors...)
+	bag.Posters = append(bag.Posters, posters...)
+	e.saveEquipBag(pid, bag)
+	e.invMu.Unlock()
+}
+
+// grantEquipmentInstancesIfApplicable 判断道具是否对应武器、护甲或映象；若是则生成对应数量实例并返回最新的 ItemDetail 列表
+//
+// grantEquipmentInstancesIfApplicable checks if itemID is a weapon, armor, or poster; if so, creates instances and returns ItemDetail maps
+func (e *Engine) grantEquipmentInstancesIfApplicable(pid, itemID uint32, count int64) ([]map[string]any, bool) {
+	kind, cfgID, weapons, armors, posters, ok := e.allocateEquipmentInstances(pid, itemID, count)
+	if !ok {
+		return nil, false
+	}
+	e.appendEquipmentInstances(pid, weapons, armors, posters)
+
+	details := make([]map[string]any, 0, len(weapons)+len(armors)+len(posters))
+	switch kind {
+	case equipmentKindWeapon:
+		for _, w := range weapons {
 			details = append(details, map[string]any{
 				"mainItem": map[string]any{
-					"itemId":  itemID,
+					"itemId":  cfgID,
 					"itemTag": "EBagItemTag_Weapon",
 					"weapon":  w.toProtoMap(),
 				},
 			})
-		case isArmor:
-			a := ArmorState{
-				ArmorID:    itemID,
-				InstanceID: instID,
-				Level:      1,
-			}
-			bag.Armors = append(bag.Armors, a)
+		}
+	case equipmentKindArmor:
+		for _, a := range armors {
 			details = append(details, map[string]any{
 				"mainItem": map[string]any{
-					"itemId":  itemID,
+					"itemId":  cfgID,
 					"itemTag": "EBagItemTag_Armor",
 					"armor":   a.toProtoMap(),
 				},
 			})
-		case isPoster:
-			p := PosterState{
-				PosterID:   itemID,
-				InstanceID: instID,
-				Star:       1,
-			}
-			bag.Posters = append(bag.Posters, p)
+		}
+	case equipmentKindPoster:
+		for _, p := range posters {
 			details = append(details, map[string]any{
 				"mainItem": map[string]any{
-					"itemId":  itemID,
+					"itemId":  cfgID,
 					"itemTag": "EBagItemTag_Poster",
 					"poster":  p.toProtoMap(),
 				},
 			})
 		}
 	}
-	e.saveEquipBag(pid, bag)
-	e.invMu.Unlock()
 	return details, true
 }
 

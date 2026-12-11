@@ -1395,18 +1395,55 @@ type sceneTreasureBoxSeed struct {
 }
 
 var sceneTreasureBoxCache struct {
-	sync.Once
-	byScene map[uint32][]sceneTreasureBoxSeed
+	mu        sync.Mutex
+	loaded    bool
+	byScene   map[uint32][]sceneTreasureBoxSeed
+	byDungeon map[uint32][]sceneTreasureBoxSeed
+}
+
+// ensureSceneTreasureBoxSeedsLoaded 首次访问时加载一次客户端场景配置的宝箱种子
+//
+// ensureSceneTreasureBoxSeedsLoaded loads the client scene config treasure seeds once on first access
+func ensureSceneTreasureBoxSeedsLoaded() {
+	sceneTreasureBoxCache.mu.Lock()
+	defer sceneTreasureBoxCache.mu.Unlock()
+	if sceneTreasureBoxCache.loaded {
+		return
+	}
+	sceneTreasureBoxCache.byScene, sceneTreasureBoxCache.byDungeon = loadSceneTreasureBoxSeeds()
+	sceneTreasureBoxCache.loaded = true
 }
 
 // sceneTreasureBoxesFor 返回指定场景的配置宝箱种子，首次访问只加载一次客户端场景配置
 //
 // sceneTreasureBoxesFor returns configured treasure box seeds for a scene and loads the client scene config once on first access
 func sceneTreasureBoxesFor(sceneID uint32) []sceneTreasureBoxSeed {
-	sceneTreasureBoxCache.Do(func() {
-		sceneTreasureBoxCache.byScene = loadSceneTreasureBoxSeeds()
-	})
+	ensureSceneTreasureBoxSeedsLoaded()
 	return sceneTreasureBoxCache.byScene[sceneID]
+}
+
+// dungeonTreasureBoxesFor 返回指定副本的配置宝箱种子，首次访问只加载一次客户端场景配置
+// 副本宝箱种子来自 ScenesConfigAsset 的 Dungeons 段，文件缺失时为空，调用方保持现有回退行为
+//
+// dungeonTreasureBoxesFor returns configured treasure box seeds for a dungeon and loads the client scene config once on first access
+// Dungeon seeds come from the Dungeons section of ScenesConfigAsset and stay empty without the asset file, leaving callers on their existing fallback path
+func dungeonTreasureBoxesFor(dungeonID uint32) []sceneTreasureBoxSeed {
+	ensureSceneTreasureBoxSeedsLoaded()
+	return sceneTreasureBoxCache.byDungeon[dungeonID]
+}
+
+// dungeonTreasureBoxIDFor 在当前副本种子中按副本内索引反查宝箱配置编号
+// 副本内索引与大世界场景内索引各自独立，反查必须限定在当前副本的种子集合内
+//
+// dungeonTreasureBoxIDFor resolves the box config ID by the dungeon-local index of the current dungeon
+// Dungeon-local indices are independent from scene-local ones, so the lookup stays inside the current dungeon seed set
+func dungeonTreasureBoxIDFor(dungeonID, index uint32) (uint32, bool) {
+	for _, seed := range dungeonTreasureBoxesFor(dungeonID) {
+		if seed.Index == index {
+			return seed.BoxID, true
+		}
+	}
+	return 0, false
 }
 
 // sceneTreasureBoxIDFor 在当前场景种子中按场景内索引反查宝箱配置编号
@@ -1428,29 +1465,66 @@ func sceneTreasureBoxIDFor(sceneID, index uint32) (uint32, bool) {
 // sceneTreasureBoxEmptyWarn tracks scenes already warned about empty seeds so repeated entry does not spam the log
 var sceneTreasureBoxEmptyWarn sync.Map
 
+// treasureInfoSeed 把资产中的单条宝箱信息解析为种子，Index 缺省时按零处理
+//
+// treasureInfoSeed converts one asset treasure entry into a seed, treating a missing Index as zero
+func treasureInfoSeed(id, index int32) (sceneTreasureBoxSeed, bool) {
+	if id <= 0 {
+		return sceneTreasureBoxSeed{}, false
+	}
+	seed := sceneTreasureBoxSeed{BoxID: uint32(id)}
+	if index > 0 {
+		seed.Index = uint32(index)
+	}
+	return seed, true
+}
+
 // loadSceneTreasureBoxSeeds 从工作目录向上查找客户端 ScenesConfigAsset.json 并解析宝箱索引
-// 文件不存在时退回到内置的大世界与星愿学院种子，保证未携带客户端配置的环境也能进场快照
+// 大世界场景取 Scenes 段，副本取 Dungeons 段，两者都只解析 CollectionTreasureInfos
+// 文件不存在时场景退回到内置种子、副本种子保持为空，保证未携带客户端配置的环境也能进场快照
 //
 // loadSceneTreasureBoxSeeds walks up from the working directory to find the client ScenesConfigAsset.json and parses treasure box indexes
-// A missing file falls back to built-in overworld and Star Wish Academy seeds so entry snapshots still work without the client config
-func loadSceneTreasureBoxSeeds() map[uint32][]sceneTreasureBoxSeed {
+// Scenes come from the Scenes section and dungeons from the Dungeons section, both via CollectionTreasureInfos
+// A missing file falls back to built-in scene seeds with empty dungeon seeds, so entry snapshots still work without the client config
+func loadSceneTreasureBoxSeeds() (map[uint32][]sceneTreasureBoxSeed, map[uint32][]sceneTreasureBoxSeed) {
 	seeds := builtinSceneTreasureBoxSeeds()
 	raw, ok := readSceneConfigAsset()
 	if !ok {
-		return seeds
+		return seeds, nil
+	}
+	fromAsset, fromDungeons, parsed := parseSceneTreasureBoxAsset(raw)
+	if !parsed {
+		return seeds, nil
+	}
+	if len(fromAsset) == 0 {
+		return seeds, fromDungeons
+	}
+	return fromAsset, fromDungeons
+}
+
+// parseSceneTreasureBoxAsset 解析 ScenesConfigAsset.json 的 Scenes 与 Dungeons 宝箱索引
+// 解析失败时返回空结果与 false，调用方据此回退内置场景种子
+//
+// parseSceneTreasureBoxAsset parses treasure box indexes from the Scenes and Dungeons sections of ScenesConfigAsset.json
+// A parse failure returns empty results with false so callers fall back to the built-in scene seeds
+func parseSceneTreasureBoxAsset(raw []byte) (map[uint32][]sceneTreasureBoxSeed, map[uint32][]sceneTreasureBoxSeed, bool) {
+	type treasureInfo struct {
+		ID    int32 `json:"ID"`
+		Index int32 `json:"Index"`
 	}
 	var asset struct {
 		Scenes []struct {
-			ID                      uint32 `json:"ID"`
-			SceneID                 uint32 `json:"SceneId"`
-			CollectionTreasureInfos []struct {
-				ID    int32 `json:"ID"`
-				Index int32 `json:"Index"`
-			} `json:"CollectionTreasureInfos"`
+			ID                      uint32         `json:"ID"`
+			SceneID                 uint32         `json:"SceneId"`
+			CollectionTreasureInfos []treasureInfo `json:"CollectionTreasureInfos"`
 		} `json:"Scenes"`
+		Dungeons []struct {
+			ID                      uint32         `json:"ID"`
+			CollectionTreasureInfos []treasureInfo `json:"CollectionTreasureInfos"`
+		} `json:"Dungeons"`
 	}
 	if err := json.Unmarshal(raw, &asset); err != nil {
-		return seeds
+		return nil, nil, false
 	}
 	fromAsset := make(map[uint32][]sceneTreasureBoxSeed)
 	for _, scene := range asset.Scenes {
@@ -1462,20 +1536,23 @@ func loadSceneTreasureBoxSeeds() map[uint32][]sceneTreasureBoxSeed {
 			continue
 		}
 		for _, info := range scene.CollectionTreasureInfos {
-			if info.ID <= 0 {
-				continue
+			if seed, valid := treasureInfoSeed(info.ID, info.Index); valid {
+				fromAsset[sceneID] = append(fromAsset[sceneID], seed)
 			}
-			index := uint32(0)
-			if info.Index > 0 {
-				index = uint32(info.Index)
-			}
-			fromAsset[sceneID] = append(fromAsset[sceneID], sceneTreasureBoxSeed{BoxID: uint32(info.ID), Index: index})
 		}
 	}
-	if len(fromAsset) == 0 {
-		return seeds
+	fromDungeons := make(map[uint32][]sceneTreasureBoxSeed)
+	for _, dungeon := range asset.Dungeons {
+		if dungeon.ID == 0 {
+			continue
+		}
+		for _, info := range dungeon.CollectionTreasureInfos {
+			if seed, valid := treasureInfoSeed(info.ID, info.Index); valid {
+				fromDungeons[dungeon.ID] = append(fromDungeons[dungeon.ID], seed)
+			}
+		}
 	}
-	return fromAsset
+	return fromAsset, fromDungeons, true
 }
 
 // readSceneConfigAsset 从当前目录及若干级父目录查找场景配置
@@ -1604,6 +1681,34 @@ func (m *WorldInteractManager) buildSceneTreasureBoxSnapshot(e *Engine, pid, sce
 	return out
 }
 
+// buildDungeonTreasureBoxSnapshot 按副本种子构造 1332/1336 的 treasureBoxes，并合并本次副本实例的已开状态
+// 已开标 TreasureBoxState_Open 并回填持久化的 nextRefreshTime，未开箱省略 state 让客户端按 descriptor 默认的 Close 处理
+// 副本种子来自客户端场景配置的 Dungeons 段，配置缺失时为空列表，客户端不创建副本静态宝箱模型
+//
+// buildDungeonTreasureBoxSnapshot builds the 1332/1336 treasureBoxes from dungeon seeds and merges opened state of the current dungeon instance
+// Opened boxes carry TreasureBoxState_Open with the persisted nextRefreshTime, while unopened boxes omit state so the client uses the descriptor Close default
+// Dungeon seeds come from the Dungeons section of the client scene config, and a missing config yields an empty list with no static dungeon box models on the client
+func (e *Engine) buildDungeonTreasureBoxSnapshot(pid, dungeonID uint32) []map[string]any {
+	st := e.loadWorldExt(pid)
+	enterCount := e.loadWorldState(pid).DungeonEnterCounts[dungeonID]
+	seeds := dungeonTreasureBoxesFor(dungeonID)
+	out := make([]map[string]any, 0, len(seeds))
+	for _, seed := range seeds {
+		entry := map[string]any{
+			"boxId": seed.BoxID,
+			"index": seed.Index,
+			"type":  sceneTreasureBoxType(e, seed.BoxID),
+		}
+		key := dungeonOpenedBoxKey(dungeonID, enterCount, seed.Index)
+		if st.SceneOpenedBoxes[key] {
+			entry["state"] = "TreasureBoxState_Open"
+			entry["nextRefreshTime"] = st.SceneBoxRefreshTimes[key]
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
 // buildWorldCombatSnapshot 复用 e.loadWorldExt 构造挑战、谜题与旗标快照，只下发归属当前 sceneID 的进度
 // 三类编号都按 combatSceneOwnersFor 的配置反查过滤，解析不到归属的编号丢弃并打日志
 // 旗标 ID 另外取自已加载的 Flag 配置表，保持 1016.flagIds 与客户端解锁列表一致
@@ -1678,22 +1783,36 @@ func (m *WorldInteractManager) buildWorldCombatSnapshot(e *Engine, pid, sceneID 
 	return challenges, riddles, flags, flagIDs
 }
 
-// buildWorldDungeonSnapshot 复用 e.loadWorldState 构造 1016.dungeons
+// buildWorldDungeonSnapshot 复用 e.loadWorldState 构造 1016.dungeons，条目为完整 DungeonData
+// 进入、退出与通关次数及最近通关时间随快照下发，客户端据 finishTimes 判定通关并在重登后保持后继副本解锁状态
 //
-// buildWorldDungeonSnapshot reuses e.loadWorldState to build 1016.dungeons
+// buildWorldDungeonSnapshot reuses e.loadWorldState to build 1016.dungeons with full DungeonData entries
+// Enter, exit, and finish counts plus the last finish time ride along in the snapshot, and the client reads finishTimes to mark clears and keep successor dungeons unlocked across relogins
 func (m *WorldInteractManager) buildWorldDungeonSnapshot(e *Engine, pid uint32) []map[string]any {
 	ws := e.loadWorldState(pid)
-	if ws.ActiveDungeonID == 0 && len(ws.DungeonEnterCounts) == 0 {
+	if ws.ActiveDungeonID == 0 && len(ws.DungeonEnterCounts) == 0 && len(ws.DungeonFinishCounts) == 0 {
 		return []map[string]any{}
 	}
-	dungeons := make([]map[string]any, 0, len(ws.DungeonEnterCounts)+1)
 	seen := make(map[uint32]bool)
+	ids := make([]uint32, 0, len(ws.DungeonEnterCounts)+len(ws.DungeonFinishCounts)+1)
 	for dungeonID := range ws.DungeonEnterCounts {
 		seen[dungeonID] = true
-		dungeons = append(dungeons, map[string]any{"dungeonId": dungeonID})
+		ids = append(ids, dungeonID)
+	}
+	for dungeonID := range ws.DungeonFinishCounts {
+		if !seen[dungeonID] {
+			seen[dungeonID] = true
+			ids = append(ids, dungeonID)
+		}
 	}
 	if ws.ActiveDungeonID != 0 && !seen[ws.ActiveDungeonID] {
-		dungeons = append(dungeons, map[string]any{"dungeonId": ws.ActiveDungeonID})
+		ids = append(ids, ws.ActiveDungeonID)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	team := e.loadTeam(pid)
+	dungeons := make([]map[string]any, 0, len(ids))
+	for _, dungeonID := range ids {
+		dungeons = append(dungeons, dungeonDataProtoFromState(ws, dungeonID, team, ScenePos{}, SceneRot{}))
 	}
 	return dungeons
 }

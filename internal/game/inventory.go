@@ -697,6 +697,27 @@ func (e *Engine) GrantItem(playerID, itemID uint32, count int64) (int64, bool, e
 	return newTotal, online, nil
 }
 
+// grantItemCountOnly 只累加背包计数并落库，不创建装备实例、不解锁角色、也不推送 1400
+// 宝箱拾取的装备实例已在开箱时分配并由调用方在拾取时入袋，走完整 GrantItem 会再生成一批实例号不一致的副本
+//
+// grantItemCountOnly only adds to the inventory count and persists it, without creating equipment instances, unlocking characters, or pushing 1400
+// Treasure pickup equipment instances were allocated at open time and bagged by the caller at pickup, so the full GrantItem would create a second set of instances with mismatched IDs
+func (e *Engine) grantItemCountOnly(playerID, itemID uint32, count int64) (int64, error) {
+	if playerID == 0 || itemID == 0 || count <= 0 {
+		return 0, fmt.Errorf("invalid grant count for player %d item %d", playerID, itemID)
+	}
+	e.invMu.Lock()
+	inv := e.loadInventory(playerID)
+	newTotal := inv[itemID] + count
+	inv[itemID] = newTotal
+	err := e.saveInventory(playerID, inv)
+	e.invMu.Unlock()
+	if err != nil {
+		return 0, fmt.Errorf("save inventory: %w", err)
+	}
+	return newTotal, nil
+}
+
 // GrantItemsBatch 批量向指定玩家发放多件可堆叠道具并单次落库，在线时按 250 件分片推送 1400 PackNotice
 //
 // GrantItemsBatch grants multiple stackable items to playerID in one persistence write and pushes chunked 1400 PackNotice packets when online

@@ -50,12 +50,13 @@
 | `CollectedMoons` | `collected_moons` | `map[uint32]bool` | 月影点领取登记（`internal/game/world_dungeon.go:2599-2617`） |
 | `Explores` | `explores` | `map[uint32]ExploreEntry` | 派遣实例（`internal/game/world_dungeon.go:1298-1310`） |
 | `ClaimedBoxes` | `claimed_boxes` | `map[string]bool` | 一次性领奖账本，宝箱/采集/副本/祈愿树等共用（`internal/game/world_dungeon.go:677-709`） |
-| `ActiveDungeonID` | `active_dungeon_id` | `uint32` | 当前进行的副本，进入时写入、退出与结算时清零（`internal/game/world_dungeon.go:2428`、`internal/game/world_dungeon.go:2468`、`internal/game/world_dungeon.go:2505`） |
+| `ActiveDungeonID` | `active_dungeon_id` | `uint32` | 当前进行的副本，进入时写入、1337 退出与扫荡结算时清零，1339 普通结算保留以便赛后在副本内开终局箱（`internal/game/world_dungeon.go:3055`、`internal/game/world_dungeon.go:3109`、`internal/game/world_dungeon.go:3254`） |
 | `ReturnSceneID` / `ReturnChannelID` | `return_scene_id` / `return_channel_id` | `uint32` | 进入副本前的位置，退出与结算时还原（`internal/game/world_dungeon.go:2429-2430`、`internal/game/world_dungeon.go:2476-2480`） |
 | `BlessTreeNodes` | `bless_tree_nodes` | `map[uint32][]uint32` | 每个祈愿树定义已解锁的节点（`internal/game/world_dungeon.go:2682`、`internal/game/world_dungeon.go:2774`） |
 | `SceneProgressMap` | `scene_progress_map` | `map[uint32]uint32` | 场景进度；旧档中大于 5 的条目迁移到 `DungeonEnterCounts`（`internal/game/world_dungeon.go:627-642`） |
 | `DungeonEnterCounts` | `dungeon_enter_counts` | `map[uint32]uint32` | 副本进入次数，参与结算去重键（`internal/game/world_dungeon.go:2431`、`internal/game/world_dungeon.go:2493`） |
-| `DynBoxSeq` | `dyn_box_seq` | `uint32` | 动态宝箱索引递增（`internal/game/world_dungeon.go:1196-1197`） |
+| `DungeonFinishCounts` / `DungeonExitCounts` / `DungeonLastFinishTimes` | `dungeon_finish_counts` / `dungeon_exit_counts` / `dungeon_last_finish_times` | `map[uint32]uint32` / `map[uint32]uint32` / `map[uint32]int64` | 各副本通关次数、退出次数与最近通关时间（Unix 秒）；通关进度经 1340、1334 与 1016 的 `DungeonData.finishTimes` 下发，客户端据此解锁 `DungeonID` 指向该前置关的后继副本（`internal/game/world_dungeon.go:738-740`、`internal/game/world_dungeon.go:3129`） |
+| `DynBoxSeq` / `DynBoxes` | `dyn_box_seq` / `dyn_boxes` | `uint32` / `map[uint32]uint32` | 动态宝箱索引递增序号与序号到宝箱配置编号的映射，1451 发号时登记（`internal/game/world_dungeon.go:642-646`、`internal/game/world_dungeon.go:1516-1546`） |
 | `Interval` / `IntervalClosed` | `interval` / `interval_closed` | `IntervalState` | 当前间隙与最近完成槽位（`internal/game/world_dungeon.go:1733-1740`） |
 | `IntervalDone` | `interval_done` | `uint32` | 间隙发现轮次（`internal/game/world_dungeon.go:1713`、`internal/game/world_dungeon.go:1738`） |
 
@@ -165,10 +166,10 @@
 | 1840 | IntervalRewardRsp | 服务端→客户端 | `handleIntervalReward`（world_dungeon.go:2203）/ `intervalFriendReward`（world_dungeon.go:2148） | `status`、`friendId`、`exploreId`、`rewards` |
 | 1842 | FriendIntervalInitRsp | 服务端→客户端 | `handleFriendIntervalInit`（world_dungeon.go:2246） | `status`、`friendInfos`、`joinInfos` |
 | 1844 | SelfIntervalInitRsp | 服务端→客户端 | `handleSelfIntervalInit`（world_dungeon.go:2290） | `status`、`intervalId`、`endTime`、`isStart`、`interval` |
-| 1334 | DungeonViewRsp | 服务端→客户端 | `handleDungeonView`（world_dungeon.go:2397） | `status`、`dungeon_data` |
-| 1336 | DungeonEnterRsp | 服务端→客户端 | `handleDungeonEnter`（world_dungeon.go:2576） | `status`、`team`、`dungeon_data`（`pos`/`rot` 取副本编号对应的容器 `Born[0]`，见 `world_dungeon.go:2542-2550`）、`treasureBoxes`、`gatherLimits`、`currentGatherGroupId` |
+| 1334 | DungeonViewRsp | 服务端→客户端 | `handleDungeonView`（world_dungeon.go:2991） | `status`、`dungeon_data`（含 `enterTimes`、`exitTimes`、`finishTimes`、`lastFinishTime`，见 `world_dungeon.go:2911`） |
+| 1336 | DungeonEnterRsp | 服务端→客户端 | `handleDungeonEnter`（world_dungeon.go:2576） | `status`、`team`、`dungeon_data`（`pos`/`rot` 取副本编号对应的容器 `Born[0]`，见 `world_dungeon.go:2542-2550`）、`treasureBoxes`（按副本种子生成的 `{index,boxId,type,state?}` 列表，见 `world_interact.go:1691-1715`）、`gatherLimits`、`currentGatherGroupId` |
 | 1338 | DungeonExitRsp | 服务端→客户端 | `handleDungeonExit`（world_dungeon.go:2472） | `status`、`scene_id` |
-| 1340 | DungeonFinishRsp | 服务端→客户端 | `handleDungeonFinish`（world_dungeon.go:2510） | `status`、`scene_id`、`dungeon_data`、`rewards` |
+| 1340 | DungeonFinishRsp | 服务端→客户端 | `handleDungeonFinish`（world_dungeon.go:3143） | `status`、`scene_id`、`dungeon_data`（结算后 `finishTimes` 已递增）、`rewards`（模式2 为空，奖励归终局箱拾取） |
 | 1354 | DungeonSweepRsp | 服务端→客户端 | `handleDungeonSweep`（world_dungeon.go:2548） | `status`、`rewards` |
 | 1342 | CollectCoinRsp | 服务端→客户端 | `handleCollectCoin`（world_dungeon.go:2578） | `status`、`coinIndex`、`rewards` |
 | 2576 | CollectMoonRsp | 服务端→客户端 | `handleCollectMoon`（world_dungeon.go:2621） | `status`、`moonId`、`rewards` |
@@ -286,11 +287,11 @@
 | `Scene.GatherNumber` | `sceneId` | 场景采集配额的次级来源（`internal/game/world_dungeon.go:179-183`） | 行缺失时继续退回 `Gather.GatherRule` 默认行 |
 | `Scene.Scene` | `sceneId` | 取 `GatherRuleID`（`internal/game/world_dungeon.go:168-177`） | 表或行缺失时跳过该级查找 |
 | `Reward.RewardPool` | 池 ID，经 `e.tables.PoolRewards` 展开 | 奖励池展开，`configPoolRewards` 与宝箱池校验共用（`internal/game/world_dungeon.go:274-285`、`internal/game/world_dungeon.go:1001-1025`） | 池为空时返回 nil，调用方回 `StatusCode_OK` 与空 `items`（`internal/game/world_dungeon.go:280-283`、`internal/game/world_dungeon.go:1033-1035`） |
-| `TreasureBoxes`（`e.tables.TreasureBoxes`） | 宝箱配置 ID | 按请求索引定位 `RewardPoolID`（`internal/game/world_dungeon.go:991-1025`） | 直接命中失败时取静态表中编号最小且奖励池非空的宝箱；无可发池时返回 0，回包保持空 `items` |
+| `TreasureBoxes`（`e.tables.TreasureBoxes`） | 宝箱配置 ID | 按地点与箱型先经种子或动态映射反查配置编号（`internal/game/world_dungeon.go:1241-1273`），未命中时按请求索引直查 `RewardPoolID`（`internal/game/world_dungeon.go:1150-1171`） | 种子编号无可发奖励池时回退静态表中编号最小且奖励池非空的宝箱（`internal/game/world_dungeon.go:1186-1204`）；无可发池时回包保持空 `items` |
 | `CollectionItem.CollectionItem` | 条目 ID 或 `Item.RelateID`；按 `NewCollectionType` 取分类 | `collectionTypeOfItem` 判定月影点 type 10，并要求编号段为 1100 或 1105（`internal/game/world_dungeon.go:785-816`、`internal/game/world_dungeon.go:444-455`） | 表/行缺失或不在两段内时返回 `ok=false`，月影点兜底不成立 |
 | `CollectionItem.CollectionItemBook/File/Data/Item/Portal/Tape`、`CollectItemPhotoItem` | 收集物 ID | `collectionConfigReward` 逐个查找 `RewardID`（`internal/game/world_dungeon.go:323-346`） | 所有子表未命中或 `RewardID` 非正时返回 nil，不发奖 |
 | `MoonStone.StoneUnlockData` | `StoneUnlockDataGroupInfo.BoxID` | `moonConfigReward` 按 `ItemID`/`ItemCount` 生成月石奖励（`internal/game/world_dungeon.go:390-427`） | 无奖励行时：命中 1100 或 1105 段的已配置月影点发 `gamedata.MoonShardItemID` 一件；否则 2576 回 `StatusCode_CFG_NOT_FOUND` 且不落库（`internal/game/world_dungeon.go:2624-2633`） |
-| `Dungeon.Dungeon` | `dungeon_id` | `RewardID` 用于结算/任务/星级奖励（`internal/game/world_dungeon.go:309-316`）；`SceneID` 用于采集规则（`internal/game/world_dungeon.go:2438-2448`）；`StarTimer1/2/3` 用于 1348 星级（`internal/game/combat_world_ext.go:284-297`） | `RewardID` 缺失返回 nil 与空奖励；`SceneID` 缺失时 `sceneID=0` 并走内置默认规则；星级配置缺失或顺序异常回退三星 |
+| `Dungeon.Dungeon` | `dungeon_id` | `RewardID` 用于结算/任务/星级奖励（`internal/game/world_dungeon.go:309-316`）；`SceneID` 用于采集规则（`internal/game/world_dungeon.go:2438-2448`）；`StarTimer1/2/3` 用于 1348 星级（`internal/game/combat_world_ext.go:284-297`）；`DungeonID` 指向前置关（如 130602 的 `DungeonID=130601`），前置关的 `DungeonData.finishTimes` 大于零即解锁该后继副本 | `RewardID` 缺失返回 nil 与空奖励；`SceneID` 缺失时 `sceneID=0` 并走内置默认规则；星级配置缺失或顺序异常回退三星 |
 | `Explore.ExploreArea` / `Explore.ExploreActivity` | `exploreId` | `NeedTime`（秒）推导派遣结束时间（`internal/game/world_dungeon.go:516-541`）；`ExploreAreaItem.RewarItemID` 或 `SpecialRewardItemID` 提供奖励（`internal/game/world_dungeon.go:353-389`、`internal/game/world_dungeon.go:447-462`） | 表/行/字段缺失时 `NeedTime` 用 `defaultExploreNeedTimeSec = 1800` 秒；奖励返回 nil |
 | `Explore.ExploreInterval` | 间隙 ID | `Time`/`RetentionTime`/`NeedItemID`/`QuickNeedItem`/`QuickNeedItemCount`/`MemberCount`（`internal/game/world_dungeon.go:1606-1648`） | 表缺失、无有效行或 `TimeSec<=0` 时 `intervalConfigs` 返回空列表，派遣结算不发现新间隙（`internal/game/world_dungeon.go:1431-1436`） |
 | `GlobalConfig`（`GlobalInt`） | 键 `Explore_InterVal_ReduceTime`，值按分钟解释 | 好友加入间隙时缩短房主 `FinishTime`（`internal/game/world_dungeon.go:1557`、`internal/game/world_dungeon.go:2020-2023`、`internal/game/world_dungeon.go:2070-2076`） | 取不到时按 0 处理，不缩短结束时间 |
@@ -311,7 +312,7 @@
 
 ### 5.1 副本进入、计时与结算
 
-`1335 DungeonEnterReq` 读取 `char1/2/3` 与定点落点，落点先交给 `dungeonSpawnPoint` 按副本编号取容器 `Born[0]`（`internal/game/world_dungeon.go:2542-2550`、`internal/game/world_dungeon.go:2590-2594`），再在 `invMu` 内写 `ActiveDungeonID`、`ReturnSceneID`、`ReturnChannelID` 并把 `DungeonEnterCounts[did]` 加一（`internal/game/world_dungeon.go:2603-2611`）；随后按 `Dungeon.Dungeon.SceneID` 生成 `gatherLimits` 并回 1336（`internal/game/world_dungeon.go:2613-2635`）。`1331` 重复进入不携带落点，同样按副本配置取出生点（`internal/game/combat_world_ext.go:906-937`）。`1339` 与 `1353` 分别用 `dungeon-finish:<did>:<enterTimes>` 与 `dungeon-sweep:<activeID>:<enterTimes>` 登记一次性账本，结算后清空 `ActiveDungeonID` 并回到存档中的场景与频道（`internal/game/world_dungeon.go:2660-2729`）。`1347` 的 START/END 只影响 1348 的 `consumeTime`/`star`，不直接触发发奖（`internal/game/combat_world_ext.go:742-780`）
+`1335 DungeonEnterReq` 读取 `char1/2/3` 与定点落点，落点先交给 `dungeonSpawnPoint` 按副本编号取容器 `Born[0]`（`internal/game/world_dungeon.go:2542-2550`、`internal/game/world_dungeon.go:2590-2594`），再在 `invMu` 内写 `ActiveDungeonID`、`ReturnSceneID`、`ReturnChannelID` 并把 `DungeonEnterCounts[did]` 加一（`internal/game/world_dungeon.go:2603-2611`）；随后按 `Dungeon.Dungeon.SceneID` 生成 `gatherLimits` 并回 1336，`dungeon_data` 由 `buildDungeonDataProto` 从持久化状态组装（`internal/game/world_dungeon.go:2613-2635`、`internal/game/world_dungeon.go:2911`）。`1331` 重复进入不携带落点，同样按副本配置取出生点（`internal/game/combat_world_ext.go:906-937`）。`1339` 与 `1353` 分别用 `dungeon-finish:<did>:<enterTimes>` 与 `dungeon-sweep:<activeID>:<enterTimes>` 登记一次性账本并递增通关次数（`internal/game/world_dungeon.go:3129-3262`）；其中 `1353` 随后清空 `ActiveDungeonID`，而 `1339` 普通结算保留 `ActiveDungeonID` 且不推 1016，玩家在副本内完成 1745/1747 终局箱后由 `1337` 退出清当前副本并回大世界下发含通关进度的快照（`internal/game/world_dungeon.go:3090-3208`、`internal/game/world_interact.go:1790`）。`1347` 的 START/END 只影响 1348 的 `consumeTime`/`star`，不直接触发发奖（`internal/game/combat_world_ext.go:742-780`）
 
 ```mermaid
 graph TD
@@ -326,13 +327,31 @@ graph TD
 
 | 请求 | 防重键 | 奖励池定位 | 回包 |
 | --- | --- | --- | --- |
-| 1745 `TreasureBoxOpenReq` | `boxDedupKey("open", sceneID, req, "treasureBoxIndex", "", 0)`（`internal/game/world_dungeon.go:783-788`、`1060-1062`） | `treasureBoxConfigRewards(req, "treasureBoxIndex", "TreasureBoxOpen")`（`internal/game/world_dungeon.go:1088`） | 1746 `status`、非空 `items`（`packType: PackType_TempStorageArea`，不入包）、`nextRefreshTime = now+24h` 的 Unix 毫秒（`internal/game/world_dungeon.go:1105-1124`） |
-| 1747 `TreasureBoxPickupReq` | 先校验 `SceneOpenedBoxes[sceneID:index]` 再 `claimOnce("pick:"+sceneID+":"+boxIndex)`，`pickIndex` 不入键（`internal/game/world_dungeon.go:1128-1143`） | `treasureBoxConfigRewards(req, "boxIndex", "TreasureBoxPickup")` 逐项 `GrantItem`，真实入包只发生一次（`internal/game/world_dungeon.go:1154-1160`） | 1748 `status`、`items`（非货币带 `PackType_TempPack` 与递增 `tempPackIndex`，货币不带）仅供弹窗（`internal/game/world_dungeon.go:1161-1165`） |
+| 1745 `TreasureBoxOpenReq` | 场景请求用 `boxDedupKey("open", sceneID, ...)`，`loc_type=DUNGEON` 时改用 `dungeonBoxDedupKey("open", dungeonID, enterCount, ...)` 按副本实例入键；带消耗副本在登记前做余额预判 | `treasureBoxConfigRewardsFor(pid, sceneID, req, "treasureBoxIndex", "TreasureBoxOpen")` 按地点与箱型经种子、动态映射或 WorldLevelPool 链定位奖励池，抽定后经 `stageTreasureRewards` 按开箱防重键暂存（含装备实例号），真实池缺失时走预览推导自建池（`internal/game/world_dungeon.go:395`、`internal/game/world_dungeon.go:1527`、`internal/game/world_dungeon.go:625`） | 1746 `status`、非空 `items`（`packType: PackType_TempStorageArea`，不入包；装备条目逐实例携带 `instanceId`）、`nextRefreshTime = now+24h` 的 Unix 毫秒；副本开箱额外写实例账本，模式2/3 在首次开箱时整轮扣一次（`internal/game/world_dungeon.go:461`、`internal/game/world_dungeon.go:1614`） |
+| 1747 `TreasureBoxPickupReq` | 先校验已开状态（场景键或副本实例键）再经 `claimTreasurePickupOnce` 登记，`pickIndex` 不入键；副本拾取只登记实例键以便重进刷新 | 按同一开箱防重键读取暂存批并经 `grantStagedTreasureRewards` 入袋，装备实例按暂存实例号入装备袋并只累加背包计数，普通奖励走 `GrantItem`，真实入包只发生一次；旧档无暂存批时当场补抽一批（`internal/game/world_dungeon.go:500`、`internal/game/world_dungeon.go:1718`） | 1748 `status`、`items`（非货币带 `PackType_TempPack` 与递增 `tempPackIndex`，货币不带）仅供弹窗，装备实例号与 1746 暂存批一致 |
 | 1749 `PickupReq` | `"drop:"+sceneID+":"+dropItemIndex+":"+pickIndex`（`internal/game/world_dungeon.go:1101-1104`） | `treasureBoxConfigRewards(req, "dropItemIndex", "Pickup")`（`internal/game/world_dungeon.go:1116`） | 1750 `status`、`items`（`internal/game/world_dungeon.go:1117-1120`） |
 
-1745 与 1749 经 `claimOnce` 在 `ClaimedBoxes` 登记，重复请求回 `StatusCode_REPEAT_GET_REWARD` 且不再发奖（`internal/game/world_dungeon.go:688-706`）；防重键包含 `sceneID` 后旧无场景编号记录不再命中，老玩家可能对同一箱再领一次；1747 的拾取账本负责唯一入包，1746 只把奖励放进暂存区不发货；两条链路合起来让同一箱只发一次。1745 开箱成功后写 `WorldExtState.SceneOpenedBoxes[sceneID:index]` 与 `SceneBoxRefreshTimes[sceneID:index]`，1016 只按场景账本回显 Open 与持久化的毫秒 `nextRefreshTime`，`TreasureRewards` 保留给图鉴/4524（`combat_world_ext.go:221-243`、`world_interact.go:1580-1605`）
+1745 与 1749 经 `claimOnce` 在 `ClaimedBoxes` 登记，重复请求回 `StatusCode_REPEAT_GET_REWARD` 且不再发奖（`internal/game/world_dungeon.go:688-706`）；防重键包含 `sceneID` 后旧无场景编号记录不再命中，老玩家可能对同一箱再领一次；1747 的拾取账本负责唯一入包，1746 只把奖励放进暂存区不发货；两条链路合起来让同一箱只发一次。1745 开箱成功后写 `WorldExtState.SceneOpenedBoxes[sceneID:index]` 与 `SceneBoxRefreshTimes[sceneID:index]`，1016 只按场景账本回显 Open 与持久化的毫秒 `nextRefreshTime`，`TreasureRewards` 保留给图鉴/4524（`combat_world_ext.go:221-243`、`world_interact.go:1580-1605`）；副本内开箱同时写实例键 `dungeon:<副本ID>:<进入轮次>:<索引>`，1332/1336 的 `treasureBoxes` 按当前轮次回显已开状态，重新进入同副本即刷新（`internal/game/combat_world_ext.go:284-300`、`internal/game/world_interact.go:1691-1715`）
+
+1746 装备条目缺 `instanceId` 时客户端会丢弃该条目且不弹领奖窗、不发 1747，玩家再点箱子便命中开箱防重键回 `StatusCode_REPEAT_GET_REWARD`；协议中 `ArmorInstance` 与 `WeaponInstance` 都以 `instanceId` 为实例键，开箱必须先分配实例号再回包。现实现在 1745 抽定时为武器/护甲/映象预分配实例号并按开箱防重键暂存整批奖励（`StagedBoxRewards`），1746 逐实例回网，1747 按同一批实例入装备袋且背包计数与之对应，弹窗消失后关箱重开走防重而非重发；旧实现开箱与拾取各抽一次，拾取奖励与 1746 展示不一致的问题随之消除（`internal/game/world_dungeon.go:395`、`internal/game/world_dungeon.go:500`）
 
 旧档迁移在同一趟读取里完成：`SceneBoxRefreshTimes` 中小于 `exploreMilliThreshold` 的秒级值按毫秒乘 1000，同时按 `scene:index` 补登记 `pick:<scene>:<index>`，因为这类箱子在旧流程开箱时已发货；毫秒级新箱不补登记。`ClaimedBoxes` 中带箱型、地点与 `pickIndex` 的旧六段拾取键也会兜底迁移为箱子粒度键，不删除旧键，重复读取保持幂等（`combat_world_ext.go:188-199`、`combat_world_ext.go:238-248`、`world_dungeon.go:625-640`、`world_dungeon.go:683-697`）
+
+### 5.2.1 真实奖励池与预览推导自建池的边界
+
+真实池按下列链路发放，缺失时才进入预览推导自建池；自建池无官服发奖抓包证实，运行时日志以 preview-derived 标记来源
+
+| 类别 | 池来源 | 确凿性 |
+| --- | --- | --- |
+| 大世界场景箱 | boxId→RelateID(组长)→WorldLevelPool 基号(字符串构造)→世界等级组→RewardPool 两级池抽取 | 实锤（抓包三连落位） |
+| 谜题箱(Type3) | RelateID=self 直查 RewardPool/RewardItemPool | 实锤 |
+| 副本结算/星级/任务/扫荡 | Dungeon.RewardID 经 WorldLevelPool 恒等行抽取 | 实锤（结算）；星级任务复用为约定 |
+| mt7 资源本静态箱 | RIP[副本ID] 单件池（36 行存在时）优先，其次场景 WorldLevelPool 链 | 实锤（前者）/推断（后者） |
+| 预览推导自建池 | ShowRewardID→ManualShowReward 预览行（货币行必出 ShowNum，非货币条目从候选里随机抽 2~4 件，NeedItems 未持有用 ShowItemID 占位，`internal/gamedata/previewdata.go:219`）；无预览行时按类别通用近似池 | 未证·自建近似 |
+
+体力消耗按 NewConsumptionMode 分流：模式1 进本时扣；模式2 开终局/副本箱首次开箱时整轮扣一次（进本只做余额门禁）；模式3 开指定 RewardType 箱时扣一次；模式4 通关结算成功时扣；扫荡同额直扣；数量取 Dungeon.ItemID/ItemNum 且经 ConsumeItem 推 1400；不足回 StatusCode_ITEM_NOT_ENOUGH。模式2 的官方确切扣点（1745/2760 分发/1747）无抓包样本，本实现取首次开箱。模式2 副本全表均无 `RewardID`（如 130601），1339 结算不发奖、回包 `rewards` 为空，奖励全部归终局箱在 1745/1747 发放，避免同一预览池在结算与开箱重复发放（`internal/game/world_dungeon.go:3195-3208`）。
+
+2760 终局分发箱本身不在本轮实现：服务端仍不发送 DungeonOpenFinalBoxNotice，但结算后已留置玩家在副本内，终局静态箱在 1339 后经 1745/1747 开启；客户端 Dispense 不清表且离开会重发，下发 2760 仍需先做实例级防重，另行立项。
 
 ### 5.3 间隙探索状态机
 
@@ -448,6 +467,15 @@ graph TD
 | `TestR2ExploreQuickFinishAndCollectRejectForgedEID` | 1823/1829 拒绝伪造或未开始的派遣编号（`internal/game/r2_world_test.go:247`） | `go test ./internal/game -run TestR2ExploreQuickFinishAndCollectRejectForgedEID -count=1` |
 | `TestR2TreasureBoxDedupKeysDistinct` | 1745 按箱型、索引、地点区分防重键，1747 按箱子粒度只发一次（`internal/game/r2_world_test.go:326`） | `go test ./internal/game -run TestR2TreasureBoxDedupKeysDistinct -count=1` |
 | `TestIssue8PickupRequiresOpenAndIgnoresPickIndex` | 未开箱直接 1747 不发货，换 `pickIndex` 重放同一箱仍只发一次（`internal/game/issue8_treasure_box_test.go:119`） | `go test ./internal/game -run TestIssue8PickupRequiresOpenAndIgnoresPickIndex -count=1` |
+| `TestIssue51DungeonChestOpenPickupGrantsRewards` | 1336 下发副本宝箱种子，1745 暂存非空、1747 入包并推 1400，同实例重放双拒（`internal/game/issue51_dungeon_chest_test.go:177`） | `go test ./internal/game -run TestIssue51DungeonChestOpenPickupGrantsRewards -count=1` |
+| `TestIssue51DungeonChestRefreshOnReenter` | 重进同一副本后快照回到未开且可再次开箱发奖（`internal/game/issue51_dungeon_chest_test.go:272`） | `go test ./internal/game -run TestIssue51DungeonChestRefreshOnReenter -count=1` |
+| `TestIssue51DynamicGamePlayRewardBoxMapping` | 1451 校验宝箱编号、登记序号映射，动态箱按映射奖励池开箱拾取（`internal/game/issue51_dungeon_chest_test.go:313`） | `go test ./internal/game -run TestIssue51DynamicGamePlayRewardBoxMapping -count=1` |
+| `TestIssue51PreviewDerivedPoolDraw` | 预览推导池货币行必出、条目来源限于预览行（`internal/game/issue51_dungeon_chest_test.go:418`） | `go test ./internal/game -run TestIssue51PreviewDerivedPoolDraw -count=1` |
+| `TestIssue51PreviewDrawCapsNonCurrency` | 预览推导五十个种子下货币行恒定一笔且非货币掉落恒在 2~4 件（`internal/game/issue51_dungeon_chest_test.go:459`） | `go test ./internal/game -run TestIssue51PreviewDrawCapsNonCurrency -count=1` |
+| `TestIssue51FinalBoxArmorStagingFlow` | 130601 终局箱 1746 护甲带实例号且不入袋入包，1747 按同批实例入袋、1748 实例号一致、重放被拒（`internal/game/issue51_dungeon_chest_test.go:514`） | `go test ./internal/game -run TestIssue51FinalBoxArmorStagingFlow -count=1` |
+| `TestIssue51SceneBoxWorldLevelDraw` | 大世界场景箱经 WorldLevelPool 链抽取且货币取最窄等级带（`internal/game/issue51_dungeon_chest_test.go:624`） | `go test ./internal/game -run TestIssue51SceneBoxWorldLevelDraw -count=1` |
+| `TestIssue51StaminaMode2GateAndOpenDeduct` | 资源本体力门禁拒绝、首次副本开箱扣整轮一次（`internal/game/issue51_dungeon_chest_test.go:665`） | `go test ./internal/game -run TestIssue51StaminaMode2GateAndOpenDeduct -count=1` |
+| `TestIssue51StaminaMode4FinishDeduct` | 通关成功模式结算时扣活动券并发 RewardID 池（`internal/game/issue51_dungeon_chest_test.go:713`） | `go test ./internal/game -run TestIssue51StaminaMode4FinishDeduct -count=1` |
 | `TestIssue8LegacySecondsBoxMigrated` | 秒级旧值归一为毫秒并补登记拾取键，旧箱点开不再发货且重复读取幂等（`internal/game/issue8_legacy_test.go:48`） | `go test ./internal/game -run TestIssue8LegacySecondsBoxMigrated -count=1` |
 | `TestIssue8LegacyPickKeyMigrated` | 带旧六段拾取键的箱子补登记后不二次发货（`internal/game/issue8_legacy_test.go:73`） | `go test ./internal/game -run TestIssue8LegacyPickKeyMigrated -count=1` |
 | `TestIssue8MillisecondBoxNotMigrated` | 毫秒级新箱不被迁移逻辑占键，1747 可正常入包（`internal/game/issue8_legacy_test.go:95`） | `go test ./internal/game -run TestIssue8MillisecondBoxNotMigrated -count=1` |
