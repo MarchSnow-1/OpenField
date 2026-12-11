@@ -28,18 +28,20 @@ func issue8SeedLegacyBox(t *testing.T, h *worldTestHarness, pid uint32, refreshT
 	h.engine.saveWorldState(pid, ws)
 }
 
-// issue8LegacyPickupStatus 发送一次 1747 并返回状态与余额变化
+// issue8LegacyPickupStatus 发送一次 1747 并返回状态与货币余额变化
+// 无真实池的种子箱改走预览推导场景池（货币 101），故以 101 计量代替旧最小池的道具 1
 //
-// issue8LegacyPickupStatus sends one 1747 pickup and returns its status and balance delta
+// issue8LegacyPickupStatus sends one 1747 pickup and returns its status and currency balance delta
+// Seed boxes without a real pool now grant through the preview-derived scene pool (currency 101), so delta is measured on 101 instead of the old smallest-pool item 1
 func issue8LegacyPickupStatus(t *testing.T, h *worldTestHarness, p *worldTestPeer, pid uint32) (string, int64) {
 	t.Helper()
-	before := r2WorldBalance(t, h, pid, uint32(1))
+	before := r2WorldBalance(t, h, pid, uint32(101))
 	h.engine.handleTreasureBoxPickup(p.sess, requestPacket(t, h, 1747, 1, map[string]any{
 		"boxType": "TREASURE_BOX_TYPE_STATIC", "boxIndex": uint32(1), "pickIndex": int32(-1), "loc_type": "TreasureBoxLocType_SCENE",
 	}))
 	rsp := readFrameWant(t, h, p, 1748)
 	status, _ := rsp["status"].(string)
-	return status, r2WorldBalance(t, h, pid, uint32(1)) - before
+	return status, r2WorldBalance(t, h, pid, uint32(101)) - before
 }
 
 // TestIssue8LegacySecondsBoxMigrated 验证秒级旧箱在读取时归一并补登记拾取账本，不会二次发货

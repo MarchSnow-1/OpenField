@@ -208,8 +208,17 @@ func TestR2DungeonFinishAndSweepRejectReplay(t *testing.T) {
 	beforeItem1 := r2WorldBalance(t, h, 10001, 1)
 	beforeItem102 := r2WorldBalance(t, h, 10001, 102)
 	h.engine.handleDungeonFinish(peer.sess, requestPacket(t, h, 1339, 2, map[string]any{}))
-	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1340), "StatusCode_OK")
-	readFrameWant(t, h, peer, 1016)
+	finishRsp := readFrameWant(t, h, peer, 1340)
+	r2WorldWantStatus(t, finishRsp, "StatusCode_OK")
+	// 结算回包携带递增后的通关次数，且当前副本保留到 1337 退出才清除，不在此推回大世界或下发 1016
+	//
+	// The finish reply carries the incremented clear count, and the active dungeon stays until the 1337 exit clears it instead of pushing the overworld snapshot here
+	if dd, _ := finishRsp["dungeon_data"].(map[string]any); dd == nil || readUint32Field(dd, "finishTimes") != 1 {
+		t.Fatalf("1340 dungeon_data should report finishTimes 1, got %v", finishRsp["dungeon_data"])
+	}
+	if got := h.engine.loadWorldState(10001).ActiveDungeonID; got != did {
+		t.Fatalf("finish must keep the active dungeon for post-finish boxes, got %d", got)
+	}
 	afterFirst := r2WorldBalance(t, h, 10001, 101)
 	if afterFirst-before != 1000 {
 		t.Fatalf("configured finish should grant item101 1000, got %d", afterFirst-before)
@@ -228,6 +237,34 @@ func TestR2DungeonFinishAndSweepRejectReplay(t *testing.T) {
 	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1340), "StatusCode_BAD_REQ")
 	if got := r2WorldBalance(t, h, 10001, 101); got != afterFirst {
 		t.Fatalf("replayed finish granted extra gold: %d -> %d", afterFirst, got)
+	}
+
+	// 1337 退出清当前副本并回大世界下发 1016，快照中的通关次数保持 1 且退出次数记为 1
+	//
+	// The 1337 exit clears the active dungeon, returns to the overworld with 1016, and the snapshot keeps finishTimes 1 with exitTimes 1
+	h.engine.handleDungeonExit(peer.sess, requestPacket(t, h, 1337, 30, map[string]any{"isForceExit": true}))
+	r2WorldWantStatus(t, readFrameWant(t, h, peer, 1338), "StatusCode_OK")
+	readFrameWant(t, h, peer, 1016)
+	// 测试会话返回场景为示例场景 9999，1016 不带副本进度字段，进度条目直接按快照构建器核对
+	//
+	// The test session returns to example scene 9999, whose 1016 frame carries no dungeon progress, so entries are checked through the snapshot builder directly
+	entry := map[string]any(nil)
+	for _, one := range h.engine.worldInteract.buildWorldDungeonSnapshot(h.engine, 10001) {
+		if readUint32Field(one, "dungeonId") == did {
+			entry = one
+		}
+	}
+	if entry == nil {
+		t.Fatalf("1016 snapshot should list dungeon %d", did)
+	}
+	if got := readUint32Field(entry, "finishTimes"); got != 1 {
+		t.Fatalf("1016 dungeon %d finishTimes = %d, want 1", did, got)
+	}
+	if got := readUint32Field(entry, "exitTimes"); got != 1 {
+		t.Fatalf("1016 dungeon %d exitTimes = %d, want 1", did, got)
+	}
+	if got := h.engine.loadWorldState(10001).ActiveDungeonID; got != 0 {
+		t.Fatalf("exit must clear the active dungeon, got %d", got)
 	}
 
 	r2WorldEnterDungeon(t, h, peer, did)
