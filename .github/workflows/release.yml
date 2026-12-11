@@ -22,6 +22,16 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -p=1 ./...
+
       - name: Generate release notes
         run: |
           npx auto-changelog-plus --starting-version ${{ github.ref_name }}
