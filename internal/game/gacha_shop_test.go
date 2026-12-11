@@ -118,6 +118,7 @@ func seedGachaDrawCount(t *testing.T, st store.Store, pid, gachaID uint32) {
 }
 
 func TestGachaInsufficientBalanceRejectsDraw(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	if len(tables.GachaOrder) == 0 {
 		t.Skip("no gacha banners in loaded tables")
@@ -156,6 +157,7 @@ func TestGachaInsufficientBalanceRejectsDraw(t *testing.T) {
 }
 
 func TestGachaSingleDrawFreeBannerAndInsufficientPaidBanner(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2002)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -205,6 +207,7 @@ func TestGachaSingleDrawFreeBannerAndInsufficientPaidBanner(t *testing.T) {
 }
 
 func TestShopInsufficientBalanceRejectsPurchase(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2003)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -281,6 +284,7 @@ func TestShopInsufficientBalanceRejectsPurchase(t *testing.T) {
 }
 
 func TestShopBuyMaxCountLimit(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2004)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -310,6 +314,7 @@ func TestShopBuyMaxCountLimit(t *testing.T) {
 }
 
 func TestGachaFullPickRejectsDuplicateAndInvalidItem(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2005)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -349,6 +354,7 @@ func TestGachaFullPickRejectsDuplicateAndInvalidItem(t *testing.T) {
 }
 
 func TestOptionalUpRejectsInvalidItem(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2006)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)

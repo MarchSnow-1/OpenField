@@ -27,6 +27,7 @@ func r4WishTreeTables(t *testing.T) *gamedata.Tables {
 //
 // TestR4BlessTreeConfigUsesMainSheetAndTimeWindow verifies 38 main sheet rows, time window filtering, and real root costs
 func TestR4BlessTreeConfigUsesMainSheetAndTimeWindow(t *testing.T) {
+	t.Parallel()
 	tables := r4WishTreeTables(t)
 	if len(tables.BlessTrees) != 38 || len(tables.BlessTreeIDs) != 38 {
 		t.Fatalf("expected 38 main sheet trees, got trees=%d ids=%d", len(tables.BlessTrees), len(tables.BlessTreeIDs))
@@ -55,6 +56,7 @@ func TestR4BlessTreeConfigUsesMainSheetAndTimeWindow(t *testing.T) {
 //
 // TestR4BlessTreeNoticeSeedsOnlyOpenRoots verifies the 2584 notice seeds roots only for open trees and drops them after closing
 func TestR4BlessTreeNoticeSeedsOnlyOpenRoots(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4WishTreeTables(t))
 	const pid uint32 = 10118
@@ -87,6 +89,7 @@ func TestR4BlessTreeNoticeSeedsOnlyOpenRoots(t *testing.T) {
 //
 // TestR4BlessTreeUnlockRejectsMissingOrClosedConfig verifies 2587 rejects missing configs, closed windows, and forged nodes
 func TestR4BlessTreeUnlockRejectsMissingOrClosedConfig(t *testing.T) {
+	t.Parallel()
 	tables := r4WishTreeTables(t)
 	now := time.Date(2026, 11, 29, 22, 14, 0, 0, time.Local)
 	_, node, ok := blessTreeUnlockNode(tables, 118, 11)
@@ -110,6 +113,7 @@ func TestR4BlessTreeUnlockRejectsMissingOrClosedConfig(t *testing.T) {
 //
 // TestR4BlessTreeReqSeedsConfiguredRoot verifies 2585 seeds the configured root of an open tree
 func TestR4BlessTreeReqSeedsConfiguredRoot(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4WishTreeTables(t))
 	peer := newWorldTestPeer(t, h, 4, 10119, 9999, 1)
@@ -130,6 +134,7 @@ func TestR4BlessTreeReqSeedsConfiguredRoot(t *testing.T) {
 //
 // TestR4BlessTreeUnlockMissingConfigGrantsNothing verifies 2587 rejects missing configs and grants no hardcoded fallback reward
 func TestR4BlessTreeUnlockMissingConfigGrantsNothing(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(r4WishTreeTables(t))
 	const pid uint32 = 10120
@@ -153,6 +158,7 @@ func TestR4BlessTreeUnlockMissingConfigGrantsNothing(t *testing.T) {
 //
 // TestR4BlessTreeUnlockChecksWindowBeforeSpending verifies a closed tree 2587 spends no blessing stones and grants nothing
 func TestR4BlessTreeUnlockChecksWindowBeforeSpending(t *testing.T) {
+	t.Parallel()
 	tables := r4WishTreeTables(t)
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(tables)
@@ -181,6 +187,7 @@ func TestR4BlessTreeUnlockChecksWindowBeforeSpending(t *testing.T) {
 //
 // TestR4BlessTreeUnlockSpendsConfiguredCurrency verifies an open tree 2587 spends configured item 125 and grants the real reward
 func TestR4BlessTreeUnlockSpendsConfiguredCurrency(t *testing.T) {
+	t.Parallel()
 	tables := r4WishTreeTables(t)
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(tables)

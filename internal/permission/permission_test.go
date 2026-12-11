@@ -44,6 +44,7 @@ func requireHas(t *testing.T, m *permission.Manager, uid uint32, node string, wa
 //
 // TestPermissionDottedInheritance verifies a parent grant stores only the parent and dynamically covers every dotted descendant at check time
 func TestPermissionDottedInheritance(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -106,6 +107,7 @@ func TestPermissionDottedInheritance(t *testing.T) {
 //
 // TestPermissionLegacyAliases verifies historical chat and chat.mute IDs normalize to admin.* and keep working
 func TestPermissionLegacyAliases(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -143,6 +145,7 @@ func TestPermissionLegacyAliases(t *testing.T) {
 // TestPermissionLegacyArchiveCompatibility verifies reads stay compatible when a legacy archive has only grants_json without expiry or group records
 // Legacy IDs normalize on read, missing expiries count as permanent, and the built-in default group fills in missing group records without errors or lost grants
 func TestPermissionLegacyArchiveCompatibility(t *testing.T) {
+	t.Parallel()
 	st := openTestStore(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -199,6 +202,7 @@ func TestPermissionLegacyArchiveCompatibility(t *testing.T) {
 //
 // TestPermissionEmptyArchiveDefaultGroup verifies an old account with no permission records at all still gets help, ping, and perm.check from the default group
 func TestPermissionEmptyArchiveDefaultGroup(t *testing.T) {
+	t.Parallel()
 	m := permission.New(openTestStore(t))
 	const uid = uint32(100001)
 	requireHas(t, m, uid, permission.HelpNodeID, true)
@@ -212,6 +216,7 @@ func TestPermissionEmptyArchiveDefaultGroup(t *testing.T) {
 //
 // TestPermissionTimedGrantExpiry verifies a timed grant expires automatically and disappears from ListGrants
 func TestPermissionTimedGrantExpiry(t *testing.T) {
+	t.Parallel()
 	st := openTestStore(t)
 	m := permission.New(st)
 	ctx := context.Background()
@@ -259,6 +264,7 @@ func TestPermissionTimedGrantExpiry(t *testing.T) {
 //
 // TestPermissionUnauthorizedFailSafe verifies unauthorized, zero-uid, unknown-node, malformed-content, and missing-store checks all return false
 func TestPermissionUnauthorizedFailSafe(t *testing.T) {
+	t.Parallel()
 	st := openTestStore(t)
 	m := permission.New(st)
 	ctx := context.Background()
@@ -295,6 +301,7 @@ func TestPermissionUnauthorizedFailSafe(t *testing.T) {
 //
 // TestPermissionGrantRevokeRoundtrip verifies grant/revoke round trips, repeated operations, and an empty array write
 func TestPermissionGrantRevokeRoundtrip(t *testing.T) {
+	t.Parallel()
 	st := openTestStore(t)
 	m := permission.New(st)
 	ctx := context.Background()
@@ -353,6 +360,7 @@ func TestPermissionGrantRevokeRoundtrip(t *testing.T) {
 //
 // TestPermissionPersistenceReload verifies grants still apply after the database is closed and reopened
 func TestPermissionPersistenceReload(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "example.db")
 	st, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: dbPath})
@@ -387,6 +395,7 @@ func TestPermissionPersistenceReload(t *testing.T) {
 //
 // TestBuiltinPermissionTree verifies the 22 built-in nodes register in parent-first order
 func TestBuiltinPermissionTree(t *testing.T) {
+	t.Parallel()
 	m := permission.New(nil)
 	nodes := m.Nodes()
 	if len(nodes) != 22 {

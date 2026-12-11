@@ -21,5 +21,9 @@ func testConfig(t *testing.T) *config.Config {
 	cfg.Dispatch.ResourcesDir = filepath.Join(base, "resources")
 	cfg.Dispatch.TLSKeyFile = filepath.Join(base, "tls", "server.key")
 	cfg.Storage.DSN = filepath.Join(base, "openfield.db")
+	// 测试把同步节拍拉高以缩短等待 1206 批量帧的死等，生产默认仍为 5 TPS
+	//
+	// Tests raise the sync tick rate so waits on batched 1206 frames stay short, while production keeps the 5 TPS default
+	cfg.Gateway.SceneSyncTPS = 60
 	return cfg
 }

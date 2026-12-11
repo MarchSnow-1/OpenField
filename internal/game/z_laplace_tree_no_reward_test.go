@@ -10,6 +10,7 @@ import (
 )
 
 func TestLaplaceTreeNodeWithoutRewardGrantsNothing(t *testing.T) {
+	t.Parallel()
 	h := newCommerceStoreHarness(t, 507)
 	tables := gamedata.Empty()
 	tables.BadgeNodes[2] = map[uint32]gamedata.BadgeNodeDef{

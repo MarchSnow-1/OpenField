@@ -17,6 +17,7 @@ import (
 )
 
 func TestConsoleGiveCharGrantSummary(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{charResult: game.CharacterGrantResult{
 		Added:   []uint32{101002, 101003},
 		Skipped: []uint32{101001},
@@ -36,6 +37,7 @@ func TestConsoleGiveCharGrantSummary(t *testing.T) {
 }
 
 func TestConsoleGiveCharSkipsAndHelp(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{charResult: game.CharacterGrantResult{Skipped: []uint32{101001}}}
 	c := console.New(st)
 
@@ -55,6 +57,7 @@ func TestConsoleGiveCharSkipsAndHelp(t *testing.T) {
 }
 
 func TestConsoleGiveCharRejectsInvalidInput(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{}
 	c := console.New(st)
 
@@ -91,6 +94,7 @@ func TestConsoleGiveCharRejectsInvalidInput(t *testing.T) {
 }
 
 func TestConsoleGiveCharRendersOneLanguage(t *testing.T) {
+	t.Parallel()
 	latin := regexp.MustCompile(`[A-Za-z]`)
 	st := &stubTarget{charResult: game.CharacterGrantResult{
 		Added:   []uint32{101002},
@@ -127,6 +131,7 @@ func TestConsoleGiveCharRendersOneLanguage(t *testing.T) {
 }
 
 func TestConsoleGiveCharFormatsLocalizedNames(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{
 		characters: []game.CharacterSummary{
 			{ID: 101001, Name: "Example Alpha"},

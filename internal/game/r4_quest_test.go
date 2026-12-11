@@ -162,6 +162,7 @@ func questJSONMap(t *testing.T, value any, field string) map[string]any {
 //
 // TestQuestPanelDataStrictDecode verifies that event and part-time panels carry real config on 1006, 1718, and 2601 with descriptor-exact fields
 func TestQuestPanelDataStrictDecode(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(24001)
 	env.econSavePlayer(t, pid, 1)
@@ -347,6 +348,7 @@ func questMarkEligible(t *testing.T, env *econTestEnv, pid, qid uint32) {
 //
 // TestQuestRewardUsesConfiguredRewardPool verifies that quest rewards expand the pool named by Quest.RewardID and replay is rejected
 func TestQuestRewardUsesConfiguredRewardPool(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(24002)
 	env.econSavePlayer(t, pid, 1)
@@ -391,6 +393,7 @@ func TestQuestRewardUsesConfiguredRewardPool(t *testing.T) {
 //
 // TestQuestRewardRejectsMissingRewardConfig verifies that a quest with no reward pool configuration is rejected without granting items
 func TestQuestRewardRejectsMissingRewardConfig(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(24003)
 	env.econSavePlayer(t, pid, 1)
@@ -416,6 +419,7 @@ func TestQuestRewardRejectsMissingRewardConfig(t *testing.T) {
 //
 // TestQuestDailyTaskNoticeCountsWishTreeTasks verifies that 2601 counts claimed NewType==7 wish-tree tasks in progress while retaining part-time counting
 func TestQuestDailyTaskNoticeCountsWishTreeTasks(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(260101)
 	env.econSavePlayer(t, pid, 1)

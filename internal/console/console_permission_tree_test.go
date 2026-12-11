@@ -14,6 +14,7 @@ import (
 )
 
 func TestPermissionTreeRendering(t *testing.T) {
+	t.Parallel()
 	c, _ := permissionConsole(t)
 	out, quit := c.Execute("perm ls")
 	if quit || strings.Count(out, "\n") < 20 {
@@ -43,6 +44,7 @@ func TestPermissionTreeRendering(t *testing.T) {
 }
 
 func TestPermissionTreeLocalized(t *testing.T) {
+	t.Parallel()
 	c, _ := permissionConsole(t)
 	cases := []struct {
 		language string
@@ -69,6 +71,7 @@ func TestPermissionTreeLocalized(t *testing.T) {
 }
 
 func TestPermissionEffectiveTreeMarkers(t *testing.T) {
+	t.Parallel()
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -100,6 +103,7 @@ func TestPermissionEffectiveTreeMarkers(t *testing.T) {
 }
 
 func TestPermissionDynamicCheckNodeDisplay(t *testing.T) {
+	t.Parallel()
 	c, m := permissionConsole(t)
 	ctx := context.Background()
 	const uid = uint32(100002)
@@ -118,6 +122,7 @@ func TestPermissionDynamicCheckNodeDisplay(t *testing.T) {
 }
 
 func TestPermissionGroupOverviewLocalized(t *testing.T) {
+	t.Parallel()
 	c, _ := permissionConsole(t)
 	cases := []struct {
 		language string

@@ -165,6 +165,7 @@ func charExpectLevelUp(t *testing.T, env *charTestEnv, charID, level, exp uint32
 //
 // TestCharacterProgressionRejectsUnowned verifies all four progression routes reject unowned or zero characters without creating them
 func TestCharacterProgressionRejectsUnowned(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1001, 10001)
 	unknown := uint32(99999999)
@@ -202,6 +203,7 @@ func TestCharacterProgressionRejectsUnowned(t *testing.T) {
 //
 // TestCharacterLevelUpIncreasesExpAndLevel verifies level ups settle level and current-level remainder from the real experience sheet and persist the result
 func TestCharacterLevelUpIncreasesExpAndLevel(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1002, 10002)
 	before, ok := charStateFromStore(t, env, 10002, game.DefaultStarterCharID)
@@ -244,6 +246,7 @@ func TestCharacterLevelUpIncreasesExpAndLevel(t *testing.T) {
 // TestCharacterLevelUpHighTierBookGainsMultipleLevels verifies one high-tier book from auto selection grants multiple levels at once
 // The case puts a single book on the last tier index with the other indexes at 0, covering the reported issue where one high-tier book gained only one level
 func TestCharacterLevelUpHighTierBookGainsMultipleLevels(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1009, 10009)
 	tiers := env.tables.CharacterExpBooks
@@ -292,6 +295,7 @@ func TestCharacterLevelUpHighTierBookGainsMultipleLevels(t *testing.T) {
 // TestCharacterLevelUpMixedBookTiers verifies mixed experience book tiers settle the level exactly and deduct each tier
 // Memorial mode is fee free, so the case disables it, seeds the books, and then checks each tier is deducted to 0
 func TestCharacterLevelUpMixedBookTiers(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	env.e.SetMemorialModeForTest(false)
 	c := charTestClient(t, env, 1010, 10010)
@@ -356,6 +360,7 @@ func TestCharacterLevelUpMixedBookTiers(t *testing.T) {
 //
 // TestCharacterLevelUpStopsAtMaxLevel verifies a level up that overflows the cap stops at the cap without going past it
 func TestCharacterLevelUpStopsAtMaxLevel(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1011, 10011)
 	tiers := env.tables.CharacterExpBooks
@@ -401,6 +406,7 @@ func TestCharacterLevelUpStopsAtMaxLevel(t *testing.T) {
 //
 // TestCharacterLevelUpStopsAtSheetTop verifies leveling stops at the highest level of the experience sheet without reading past it
 func TestCharacterLevelUpStopsAtSheetTop(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1012, 10012)
 	tiers := env.tables.CharacterExpBooks
@@ -461,6 +467,7 @@ func TestCharacterLevelUpStopsAtSheetTop(t *testing.T) {
 //
 // TestCharacterBreakRejectsWhenMaterialsShort verifies a material-short break is rejected without changing the cap or balances
 func TestCharacterBreakRejectsWhenMaterialsShort(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1003, 10003)
 	before, ok := charStateFromStore(t, env, 10003, game.DefaultStarterCharID)
@@ -502,6 +509,7 @@ func TestCharacterBreakRejectsWhenMaterialsShort(t *testing.T) {
 //
 // TestCharacterBreakSucceedsAndPersists verifies a funded break deducts materials and persists the new cap
 func TestCharacterBreakSucceedsAndPersists(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1004, 10004)
 	tier := charFindBreakTier(t, env, game.DefaultStarterCharID)
@@ -567,6 +575,7 @@ func charItemBalance(t *testing.T, env *charTestEnv, pid, itemID uint32) int64 {
 //
 // TestCharacterStarUpChecksMaterials verifies star up rejects a short balance and deducts fragments when funded
 func TestCharacterStarUpChecksMaterials(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1005, 10005)
 	before, ok := charStateFromStore(t, env, 10005, game.DefaultStarterCharID)
@@ -631,6 +640,7 @@ func charFragmentID(t *testing.T, env *charTestEnv, charID uint32) uint32 {
 //
 // TestCharacterSkillUpChecksMaterials verifies skill ownership checks and rejection on insufficient materials
 func TestCharacterSkillUpChecksMaterials(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1006, 10006)
 	before, ok := charStateFromStore(t, env, 10006, game.DefaultStarterCharID)
@@ -671,6 +681,7 @@ func TestCharacterSkillUpChecksMaterials(t *testing.T) {
 //
 // TestCharacterSkillUpDeductsMaterialsAndNotifies verifies skill level up deducts the real materials and gold (101) for the current level, persists the new level, and emits a 1400 pack notice
 func TestCharacterSkillUpDeductsMaterialsAndNotifies(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1007, 10007)
 	ownedSkill := uint32(1010700)
@@ -730,6 +741,7 @@ func TestCharacterSkillUpDeductsMaterialsAndNotifies(t *testing.T) {
 //
 // TestCharacterSkillUpRejectsWhenMaterialsShort2 verifies rejection with no deduction and no level change when materials or gold are short
 func TestCharacterSkillUpRejectsWhenMaterialsShort2(t *testing.T) {
+	t.Parallel()
 	env := newCharTestEnv(t)
 	c := charTestClient(t, env, 1008, 10008)
 	ownedSkill := uint32(1010700)

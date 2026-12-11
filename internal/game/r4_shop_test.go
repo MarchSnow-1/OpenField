@@ -15,6 +15,7 @@ import (
 //
 // TestR4ShopInfoUsesConfiguredPoolEntries verifies that 1676 returns every valid shelf and that each pool index exists in the authoritative table
 func TestR4ShopInfoUsesConfiguredPoolEntries(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2401)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -57,6 +58,7 @@ func TestR4ShopInfoUsesConfiguredPoolEntries(t *testing.T) {
 //
 // TestR4ShopInfoFallsBackToRealPoolIndex verifies that a mismatched shelf index uses the real pool index instead of a hard-coded one
 func TestR4ShopInfoFallsBackToRealPoolIndex(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2402)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -90,6 +92,7 @@ func TestR4ShopInfoFallsBackToRealPoolIndex(t *testing.T) {
 //
 // TestR4ShopInfoSkipsMissingPool verifies that a shelf with no pool is skipped instead of exposing an invalid pool ID
 func TestR4ShopInfoSkipsMissingPool(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2403)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -115,6 +118,7 @@ func TestR4ShopInfoSkipsMissingPool(t *testing.T) {
 //
 // TestR4RechargePlaceholderRejected verifies that a placeholder without goods or currency cannot consume its limit through an empty purchase
 func TestR4RechargePlaceholderRejected(t *testing.T) {
+	t.Parallel()
 	reg, _, e, st := gachaShopSetup(t)
 	pid := uint32(2404)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)
@@ -139,6 +143,7 @@ func TestR4RechargePlaceholderRejected(t *testing.T) {
 //
 // TestR4ShopPoolLookupUsesConfiguredIndex verifies pool lookup matches Items.Index and reports false for a missing index
 func TestR4ShopPoolLookupUsesConfiguredIndex(t *testing.T) {
+	t.Parallel()
 	tables := gamedata.Empty()
 	tables.ShopPools[1] = []gamedata.ShopPoolItemDef{{ItemID: 108, Index: 1}, {ItemID: 109, Index: 9}}
 	entry, ok := tables.FindShopPoolItem(1, 9)
@@ -157,6 +162,7 @@ func TestR4ShopPoolLookupUsesConfiguredIndex(t *testing.T) {
 //
 // TestR4BlessingTreeRowsAreSeparateFromTargetShops verifies that blessing tree rows and the target limited shops are separate configurations
 func TestR4BlessingTreeRowsAreSeparateFromTargetShops(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	rows, err := tables.LoadSheet("BlessingTree", "BlessingTree")
 	if err != nil {
@@ -179,6 +185,7 @@ func TestR4BlessingTreeRowsAreSeparateFromTargetShops(t *testing.T) {
 //
 // TestR4ShopUsesConfiguredDefaultCurrency verifies that a pool without an explicit currency uses the first Shop.Info.ItemIDs currency
 func TestR4ShopUsesConfiguredDefaultCurrency(t *testing.T) {
+	t.Parallel()
 	reg, tables, e, st := gachaShopSetup(t)
 	pid := uint32(2405)
 	c := seedGachaShopPlayer(t, reg, e, st, pid)

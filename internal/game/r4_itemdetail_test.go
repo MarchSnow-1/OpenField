@@ -130,6 +130,7 @@ func itemDetailAssertNoInstance(t *testing.T, child map[string]any) {
 }
 
 func TestItemDetailSpecializedBranchesUseConfiguredIDs(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	cases := []struct {
 		name       string
@@ -172,6 +173,7 @@ func TestItemDetailSpecializedBranchesUseConfiguredIDs(t *testing.T) {
 }
 
 func TestItemDetailCollectionKeepsBaseItem(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	itemID := itemDetailFindItemID(t, env.tables, 6)
 	detail := env.e.buildSinglePackItem(itemID, 7)
@@ -188,6 +190,7 @@ func TestItemDetailCollectionKeepsBaseItem(t *testing.T) {
 }
 
 func TestItemDetailFashionBehaviorUnchanged(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	itemID := itemDetailFindItemID(t, env.tables, 21)
 	detail := env.e.buildSinglePackItemWithDye(itemID, 1, nil)
@@ -203,6 +206,7 @@ func TestItemDetailFashionBehaviorUnchanged(t *testing.T) {
 }
 
 func TestItemDetailMissingConfigurationFallsBackWithoutBranch(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	missing := &Engine{tables: gamedata.Empty()}
 	detail := missing.buildSinglePackItem(990001, 1)
@@ -219,6 +223,7 @@ func TestItemDetailMissingConfigurationFallsBackWithoutBranch(t *testing.T) {
 }
 
 func TestBuildPackItemForPlayerUsesPersistedInstance(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	itemID := itemDetailFindItemID(t, env.tables, 5)
 	st, err := store.Open(context.Background(), store.Config{

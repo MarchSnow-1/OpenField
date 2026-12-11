@@ -13,6 +13,7 @@ import (
 //
 // TestSceneProcessListMemorialBackfillsBigWorldScenes verifies MemorialMode 1872 returns process=10000 for exploration scenes
 func TestSceneProcessListMemorialBackfillsBigWorldScenes(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	// 默认 MemorialMode 为 true，直接调用
@@ -50,6 +51,7 @@ func TestSceneProcessListMemorialBackfillsBigWorldScenes(t *testing.T) {
 //
 // TestSceneProcessListNonMemorialDoesNotForge verifies non-MemorialMode does not fabricate scene progress
 func TestSceneProcessListNonMemorialDoesNotForge(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	h.engine.cfg.Server.MemorialMode = false
@@ -65,6 +67,7 @@ func TestSceneProcessListNonMemorialDoesNotForge(t *testing.T) {
 //
 // TestDungeonEnterTimesUnaffectedBySceneProgress verifies dungeon enterTimes counting is independent of scene progress
 func TestDungeonEnterTimesUnaffectedBySceneProgress(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	const dungeonID uint32 = 99030001

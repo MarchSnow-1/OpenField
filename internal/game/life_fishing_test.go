@@ -17,6 +17,7 @@ import (
 // TestFishingEventListFromConfig checks that the event ID and Index come from the same configured row and completes a whole round
 // The test uses a pond that matches no recipe to verify the reply's event list still references a valid configured row
 func TestFishingEventListFromConfig(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	fish := tables.LifeRecipesByType(gamedata.LifeTypeFishing)
 	if len(fish) == 0 {

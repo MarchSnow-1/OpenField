@@ -12,7 +12,6 @@ import (
 	"log"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -1507,11 +1506,9 @@ type fishingPendingResult struct {
 	cancel chan struct{}
 }
 
-// fishingResultDelayOverride 保存单测用的 1374 延迟：0 表示按配置耗时计算，负值表示立即下发
+// 延迟覆盖保存在引擎实例上，测试之间互不干扰，不再使用包级全局
 //
-// fishingResultDelayOverride holds the test-only 1374 delay: zero derives it from the configured duration and a negative value sends immediately
-var fishingResultDelayOverride atomic.Int64
-
+// The delay override lives on the engine instance so tests stay isolated from each other instead of sharing a package global
 var (
 	fishingResultMu      sync.Mutex
 	fishingResultPending = make(map[*Engine]map[uint32]*fishingPendingResult)
@@ -1522,17 +1519,17 @@ var (
 // SetFishingResultDelay overrides the fishing result delay so tests can shrink the wait to milliseconds
 func (e *Engine) SetFishingResultDelay(d time.Duration) {
 	if d <= 0 {
-		fishingResultDelayOverride.Store(-1)
+		e.fishingDelayOverride.Store(-1)
 		return
 	}
-	fishingResultDelayOverride.Store(int64(d))
+	e.fishingDelayOverride.Store(int64(d))
 }
 
 // fishingResultDelay 返回 1374 的实际延迟，配置耗时按 fishingMinCostTime 兜底
 //
 // fishingResultDelay returns the actual 1374 delay, flooring the configured duration at fishingMinCostTime
 func (e *Engine) fishingResultDelay(costTime uint32) time.Duration {
-	if v := fishingResultDelayOverride.Load(); v != 0 {
+	if v := e.fishingDelayOverride.Load(); v != 0 {
 		if v < 0 {
 			return 0
 		}

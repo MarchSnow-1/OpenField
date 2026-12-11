@@ -70,6 +70,7 @@ func lifeSlice(v any) []any {
 }
 
 func TestLifeInfoComplete(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	spells := tables.LifeSpellsByType(gamedata.LifeTypeCooking)
 	if len(spells) == 0 {
@@ -104,6 +105,7 @@ func TestLifeInfoComplete(t *testing.T) {
 }
 
 func TestLifeCraftAndPictorialBook(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	recipes := tables.LifeRecipesByType(gamedata.LifeTypeCooking)
 	if len(recipes) == 0 {
@@ -228,6 +230,7 @@ func TestLifeLevelUpAndSkillList(t *testing.T) {
 func defaultGain() uint32 { return 200 }
 
 func TestLifeSkillLevelUp(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	spells := tables.LifeSpellsByType(gamedata.LifeTypeCooking)
 	if len(spells) == 0 {
@@ -254,6 +257,7 @@ func TestLifeSkillLevelUp(t *testing.T) {
 }
 
 func TestFishingAndAchievements(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	fish := tables.LifeRecipesByType(gamedata.LifeTypeFishing)
 	if len(fish) == 0 {
@@ -308,6 +312,7 @@ func TestFishingAndAchievements(t *testing.T) {
 }
 
 func TestLifeFishingCancel(t *testing.T) {
+	t.Parallel()
 	_, reg, st, e := lifeTestSetup(t)
 	c := lifeTestClient(t, reg, e, st, 105, 1006)
 	e.HandleFishing(c.sess, c.packet(1397, map[string]any{"is_cancel": true}))
@@ -318,6 +323,7 @@ func TestLifeFishingCancel(t *testing.T) {
 }
 
 func TestLifeOnPacketRouting(t *testing.T) {
+	t.Parallel()
 	_, reg, _, e := lifeTestSetup(t)
 	srv, cli := net.Pipe()
 	sess := netx.NewSession(1060, srv, reg, 1024, 5*time.Second)
@@ -373,6 +379,7 @@ func lifeKeyForTest(itemID uint32) string {
 //
 // TestLifeCraftMaterialsPrecheck verifies that a multi-material craft returns ITEM_NOT_ENOUGH when one material is short and deducts no earlier material
 func TestLifeCraftMaterialsPrecheck(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	recipes := tables.LifeRecipesByType(gamedata.LifeTypeCooking)
 	var chosen *gamedata.LifeRecipeDef
@@ -425,6 +432,7 @@ func TestLifeCraftMaterialsPrecheck(t *testing.T) {
 //
 // TestLifeSkillUpgradeDeductsCurrency verifies that skill upgrades deduct the configured NeedCurrencyID currency and return ITEM_NOT_ENOUGH when short
 func TestLifeSkillUpgradeDeductsCurrency(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	var spell *gamedata.LifeSpellDef
 	var level *gamedata.LifeSpellLevelDef
@@ -532,6 +540,7 @@ func lifeStrictDecode1398(t *testing.T, reg *protocol.Registry, rsp mpFrame) map
 //
 // TestFishingResponseDescriptorStrict verifies that 1398 field names match the real descriptor exactly and that fish length and duration come from config
 func TestFishingResponseDescriptorStrict(t *testing.T) {
+	t.Parallel()
 	tables, reg, st, e := lifeTestSetup(t)
 	fish := tables.LifeRecipesByType(gamedata.LifeTypeFishing)
 	if len(fish) == 0 {

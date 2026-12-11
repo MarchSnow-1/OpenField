@@ -99,6 +99,7 @@ func assertDungeonRspSpawn(t *testing.T, body map[string]any, wantPos ScenePos, 
 //
 // TestDungeonEnterUsesConfiguredBornPoint verifies Abyss and simulated-field entry uses the configured Born[0] instead of the open-field transform carried by the request
 func TestDungeonEnterUsesConfiguredBornPoint(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	// 220101 是消耗体力的资源副本，进本门禁要求余额达标
@@ -139,6 +140,7 @@ func TestDungeonEnterUsesConfiguredBornPoint(t *testing.T) {
 // TestDungeonRepeatEnterUsesConfiguredBornPoint verifies a 1331 repeated entry also spawns from the dungeon configuration
 // The request carries no transform, so a team without a table lookup would return to the origin
 func TestDungeonRepeatEnterUsesConfiguredBornPoint(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
@@ -166,6 +168,7 @@ func TestDungeonRepeatEnterUsesConfiguredBornPoint(t *testing.T) {
 // TestDungeonSpawnPointWithoutContainerKeepsRequest verifies the requested transform is kept when the container has no dungeon spawn
 // Old clients and container-less deployments therefore keep the previous behavior instead of suddenly placing the team at the origin
 func TestDungeonSpawnPointWithoutContainerKeepsRequest(t *testing.T) {
+	t.Parallel()
 	e := &Engine{tables: gamedata.Empty()}
 	reqPos := ScenePos{X: -3140, Y: 151, Z: -904}
 	reqRot := SceneRot{Y: 11068}

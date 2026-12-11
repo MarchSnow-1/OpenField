@@ -151,6 +151,7 @@ func issue51PickupDungeonBox(t *testing.T, h *worldTestHarness, p *worldTestPeer
 //
 // TestIssue51ParseDungeonTreasureSeeds verifies asset parsing covers both Scenes and Dungeons seeds
 func TestIssue51ParseDungeonTreasureSeeds(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{
 		"Scenes": [{"ID": 1, "CollectionTreasureInfos": [{"ID": 101001}, {"Index": 1, "ID": 101002}]}],
 		"Dungeons": [{"ID": 11101, "CollectionTreasureInfos": [{"ID": 211101101}, {"Index": 1, "ID": 211101102}, {"Index": 2, "ID": 21110101}]}]
@@ -311,6 +312,7 @@ func TestIssue51DungeonChestRefreshOnReenter(t *testing.T) {
 //
 // TestIssue51DynamicGamePlayRewardBoxMapping verifies 1451 box ID validation, sequence mapping, and the open-pickup grant
 func TestIssue51DynamicGamePlayRewardBoxMapping(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 51053
@@ -416,6 +418,7 @@ func TestIssue51DungeonChestWithoutTablesFallback(t *testing.T) {
 //
 // TestIssue51PreviewDerivedPoolDraw verifies the currency preview row always grants and every drawn item comes from preview rows
 func TestIssue51PreviewDerivedPoolDraw(t *testing.T) {
+	t.Parallel()
 	if !gamedata.HasPreviewShowReward(300100) {
 		t.Fatal("preview row 300100 should exist in generated data")
 	}
@@ -457,6 +460,7 @@ func TestIssue51PreviewDerivedPoolDraw(t *testing.T) {
 // TestIssue51PreviewDrawCapsNonCurrency verifies the preview draw always grants the currency row and yields only two to four non-currency entries per draw
 // Show 310101 lists dozens of armor preview candidates whose per-row coin flips would burst out over twenty armors and break the client reward popup
 func TestIssue51PreviewDrawCapsNonCurrency(t *testing.T) {
+	t.Parallel()
 	for seed := int64(1); seed <= 50; seed++ {
 		ctx := gamedata.PoolDrawContext{Rand: rand.New(rand.NewSource(seed))}
 		rewards := gamedata.DrawPreviewRewards(310101, ctx)
@@ -622,6 +626,7 @@ func TestIssue51FinalBoxArmorStagingFlow(t *testing.T) {
 //
 // TestIssue51SceneBoxWorldLevelDraw verifies scene boxes draw through the WorldLevelPool chain with the narrow currency band
 func TestIssue51SceneBoxWorldLevelDraw(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 51055
@@ -711,6 +716,7 @@ func TestIssue51StaminaMode2GateAndOpenDeduct(t *testing.T) {
 //
 // TestIssue51StaminaMode4FinishDeduct verifies the success-mode ticket deduction at settlement
 func TestIssue51StaminaMode4FinishDeduct(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 51057

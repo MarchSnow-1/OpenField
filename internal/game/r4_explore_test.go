@@ -106,6 +106,7 @@ func r4ExploreRequireFields(t *testing.T, h *worldTestHarness, msgID uint32, fie
 //
 // TestR4ExploreInitNotStartedUsesZeroStartTime verifies that 1820 reports zero startTime for an unstarted expedition without a finishTime field
 func TestR4ExploreInitNotStartedUsesZeroStartTime(t *testing.T) {
+	t.Parallel()
 	h, peer := newR4ExploreHarness(t)
 	const pid uint32 = 10041
 	st := h.engine.loadWorldState(pid)
@@ -140,6 +141,7 @@ func TestR4ExploreInitNotStartedUsesZeroStartTime(t *testing.T) {
 //
 // TestR4ExploreStartUsesMillisAndConfiguredDuration verifies that 1822 startTime is Unix milliseconds and the deadline uses ExploreArea.NeedTime
 func TestR4ExploreStartUsesMillisAndConfiguredDuration(t *testing.T) {
+	t.Parallel()
 	h, peer := newR4ExploreHarness(t)
 	const pid uint32 = 10041
 	r4ExploreRequireFields(t, h, 1822, map[string]any{
@@ -173,6 +175,7 @@ func TestR4ExploreStartUsesMillisAndConfiguredDuration(t *testing.T) {
 //
 // TestR4ExploreRewardAfterConfiguredDuration verifies that 1826 grants rewards after the configured duration even when FinishTime is zero
 func TestR4ExploreRewardAfterConfiguredDuration(t *testing.T) {
+	t.Parallel()
 	h, peer := newR4ExploreHarness(t)
 	const pid uint32 = 10041
 	st := h.engine.loadWorldState(pid)
@@ -209,6 +212,7 @@ func TestR4ExploreRewardAfterConfiguredDuration(t *testing.T) {
 //
 // TestR4ExploreRewardBeforeConfiguredDuration verifies that 1826 rejects an early claim and grants nothing
 func TestR4ExploreRewardBeforeConfiguredDuration(t *testing.T) {
+	t.Parallel()
 	h, peer := newR4ExploreHarness(t)
 	const pid uint32 = 10041
 	st := h.engine.loadWorldState(pid)
@@ -232,6 +236,7 @@ func TestR4ExploreRewardBeforeConfiguredDuration(t *testing.T) {
 //
 // TestR4ExploreLegacySecondArchiveMigrates verifies that legacy second-level start_time upgrades to milliseconds and remains claimable
 func TestR4ExploreLegacySecondArchiveMigrates(t *testing.T) {
+	t.Parallel()
 	h, peer := newR4ExploreHarness(t)
 	const pid uint32 = 10041
 	startSec := time.Now().Unix() - 31*60
@@ -271,6 +276,7 @@ func TestR4ExploreLegacySecondArchiveMigrates(t *testing.T) {
 //
 // TestR4ExploreQuickFinishReportsMillis verifies that 1824 startTime is milliseconds and quick finish is immediately claimable
 func TestR4ExploreQuickFinishReportsMillis(t *testing.T) {
+	t.Parallel()
 	h, peer := newR4ExploreHarness(t)
 	const pid uint32 = 10041
 	h.engine.handleExploreStart(peer.sess, requestPacket(t, h, 1821, 1, map[string]any{"exploreId": uint32(10102)}))

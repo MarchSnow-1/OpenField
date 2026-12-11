@@ -27,6 +27,7 @@ func lifeLevelQuestsByID(t *testing.T, tables *Tables, lifeType int32, level uin
 //
 // TestLifeLevelQuestsParsed verifies that every level row and level-achievement condition of the six tables is parsed and resolves to an Achieve row
 func TestLifeLevelQuestsParsed(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	lifeTypes := []int32{LifeTypeCooking, LifeTypeFishing, LifeTypeMaking, LifeTypeHandicraft, LifeTypeSewing, LifeTypeGathering}
 	for _, lifeType := range lifeTypes {
@@ -74,6 +75,7 @@ func TestLifeLevelQuestsParsed(t *testing.T) {
 //
 // TestLifeLevelQuestsTargets verifies that cooking and fishing level-1 conditions keep the configured achievement IDs, proficiency, and CompleteLimit
 func TestLifeLevelQuestsTargets(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	cases := []struct {
 		lifeType int32
@@ -104,6 +106,7 @@ func TestLifeLevelQuestsTargets(t *testing.T) {
 //
 // TestLifeLevelQuestsMissingConditionSkipped verifies that a sub-entry without AchieveConditionID is skipped instead of becoming an empty condition
 func TestLifeLevelQuestsMissingConditionSkipped(t *testing.T) {
+	t.Parallel()
 	empty := Empty()
 	empty.LifeLevels[LifeTypeCooking] = make(map[uint32]*LifeLevelDef)
 	// 直接构造解析后的形态：空成就 ID 的条件不会被 loadLifeLevels 写入，这里校验查询侧拿到的是空列表

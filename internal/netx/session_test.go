@@ -140,6 +140,7 @@ func (h *serverSessionHandler) OnPacket(*netx.Session, netx.Packet) {
 // TestReadLoopFlagBitmask verifies Snappy decompression when the lowest flag bit is set and passthrough when it is clear
 // The remaining bits in flag=3 and flag=2 do not change which branch is taken
 func TestReadLoopFlagBitmask(t *testing.T) {
+	t.Parallel()
 	reg := testRegistry(t)
 	msgID, ok := reg.ByFullName["pb.PlayerPingReq"]
 	if !ok {
@@ -212,6 +213,7 @@ func TestReadLoopFlagBitmask(t *testing.T) {
 // TestFlushAndCloseDeliversQueuedFrames verifies that FlushAndClose writes queued frames before closing the connection
 // It sends a large 1010 response frame and asserts the peer reads the complete payload before observing EOF
 func TestFlushAndCloseDeliversQueuedFrames(t *testing.T) {
+	t.Parallel()
 	reg := testRegistry(t)
 	srvConn, cliConn := net.Pipe()
 	sess := netx.NewSession(1, srvConn, reg, 1024, 5*time.Second)
@@ -296,6 +298,7 @@ func TestFlushAndCloseDeliversQueuedFrames(t *testing.T) {
 // TestEncodeStatusOKRspOnly verifies that the safe fallback returns the adjacent Rsp minimal OK payload only for real requests
 // It returns false when the inbound message is a Notice, an Rsp, or when the adjacent Rsp ID is abnormal, avoiding wrong-type responses
 func TestEncodeStatusOKRspOnly(t *testing.T) {
+	t.Parallel()
 	reg := testRegistry(t)
 
 	rspID, body, ok := reg.EncodeStatusOKRspOnly(1007)
@@ -323,6 +326,7 @@ func TestEncodeStatusOKRspOnly(t *testing.T) {
 // TestConcurrentSendAndCloseNoPanic verifies that concurrent sends racing with Close or FlushAndClose never panic with send on closed channel
 // Sends after closure return net.ErrClosed or are safely dropped, and any panic is recovered and turned into a test failure
 func TestConcurrentSendAndCloseNoPanic(t *testing.T) {
+	t.Parallel()
 	reg := testRegistry(t)
 	statusBody, ok := reg.EncodeStatusOK(1010)
 	if !ok {
@@ -416,6 +420,7 @@ func TestConcurrentSendAndCloseNoPanic(t *testing.T) {
 // TestServerFlushAndCloseDeliversQueuedFrames verifies that sessions created by the production Server path also flush queued frames before FlushAndClose
 // It drives serveSession through a real TCP listener and asserts the peer receives the queued 1010 frame before EOF during a takeover-style close
 func TestServerFlushAndCloseDeliversQueuedFrames(t *testing.T) {
+	t.Parallel()
 	reg := testRegistry(t)
 	statusBody, ok := reg.EncodeStatusOK(1010)
 	if !ok {
@@ -527,6 +532,7 @@ func TestServerFlushAndCloseDeliversQueuedFrames(t *testing.T) {
 // It declares a decoded length near 4 GB with uvarint and asserts the session disconnects without entering snappy.Decode's large allocation path
 // A valid small compressed frame is also checked to confirm legitimate traffic is not rejected
 func TestSnappyDecodedLengthBombRejected(t *testing.T) {
+	t.Parallel()
 	reg := testRegistry(t)
 	msgID, ok := reg.ByFullName["pb.PlayerPingReq"]
 	if !ok {

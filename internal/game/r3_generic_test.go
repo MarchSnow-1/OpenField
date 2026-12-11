@@ -129,6 +129,7 @@ func r3GenericParamScalar(t *testing.T, param protoreflect.Message, field string
 //
 // TestR3Generic2304DurationIntValue verifies the 2304 duration notice keeps Params[0].IntValue and gid=1 under strict descriptors
 func TestR3Generic2304DurationIntValue(t *testing.T) {
+	t.Parallel()
 	reg := r3GenericRegistry(t)
 	msg := r3GenericStrict(t, reg, 2304, GenericDurationRspBody(2259124))
 	if got := r3GenericEnumName(t, msg, "status"); got != mpOK {
@@ -153,6 +154,7 @@ func TestR3Generic2304DurationIntValue(t *testing.T) {
 //
 // TestR3Generic2306ReadyBoolValue verifies the 2306 ready reply keeps Status==OK and Params[0].BoolValue under strict descriptors
 func TestR3Generic2306ReadyBoolValue(t *testing.T) {
+	t.Parallel()
 	reg := r3GenericRegistry(t)
 	for _, tc := range []struct {
 		name  string
@@ -187,6 +189,7 @@ func TestR3Generic2306ReadyBoolValue(t *testing.T) {
 //
 // TestR3Generic2302IntParams verifies the 2302 dungeon and preference-channel ids expose Params[0].IntValue under strict descriptors
 func TestR3Generic2302IntParams(t *testing.T) {
+	t.Parallel()
 	reg := r3GenericRegistry(t)
 	for _, tc := range []struct {
 		name  string
@@ -224,6 +227,7 @@ func TestR3Generic2302IntParams(t *testing.T) {
 //
 // TestR3Generic2308ParamsDispatch verifies the 2308 echo and weather-forecast Params keep all fields under strict descriptors
 func TestR3Generic2308ParamsDispatch(t *testing.T) {
+	t.Parallel()
 	reg := r3GenericRegistry(t)
 	echo := []map[string]any{{
 		"param_type":   "COMMON_PARAM_TYPE_STRING",
@@ -275,6 +279,7 @@ func (r3GenericNoopHandler) OnDisconnect(*netx.Session)          {}
 //
 // TestR3Generic2304DurationPushFrame verifies PushGenericDurationNotice really emits a 2304 frame whose payload decodes strictly
 func TestR3Generic2304DurationPushFrame(t *testing.T) {
+	t.Parallel()
 	reg := r3GenericRegistry(t)
 	e := NewTestEngine(t, testConfig(t), reg, nil, nil)
 	srv, cli := net.Pipe()
@@ -339,6 +344,7 @@ func TestR3Generic2304DurationPushFrame(t *testing.T) {
 //
 // TestR3Generic2304DurationRemainSeconds verifies remaining-second computation at the expired and future-start boundaries
 func TestR3Generic2304DurationRemainSeconds(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.January, 1, 6, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name  string

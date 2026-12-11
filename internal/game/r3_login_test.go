@@ -98,6 +98,7 @@ func r3Field(t *testing.T, msg protoreflect.Message, name string) protoreflect.F
 //
 // TestPlayerMainData1006StrictLoginFields verifies field sources, nested types, and same-day first-login semantics in the real 1006 reply
 func TestPlayerMainData1006StrictLoginFields(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(100601)
 	h := newCommerceStoreHarness(t, pid)
 	c := newMPTestClient(t, h.reg, h.e, 61001, pid, "example")
@@ -250,6 +251,7 @@ func r3DrainLoginFrames(t *testing.T, c *mpTestClient) {
 //
 // TestLoginPackNoticeFiltersUnsafeItemsAndChunks verifies that login 1400 filters unsafe items, splits at 250 items per frame, and delivers the furniture sorted at the tail
 func TestLoginPackNoticeFiltersUnsafeItemsAndChunks(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(100602)
 	const fillerCount = 300
 	const furnitureID, posterID = uint32(5040001), uint32(4001000)
@@ -356,6 +358,7 @@ func TestLoginPackNoticeFiltersUnsafeItemsAndChunks(t *testing.T) {
 // TestPlayerMainData1006MigratesLegacyDyePity verifies a legacy pity counter above the threshold is never forwarded verbatim after login
 // The archive holds 9 from the old threshold of 10, and after the 1005 login migration the 1006 totalGuaranteeDyeNum is either omitted as zero or 0, never out of range
 func TestPlayerMainData1006MigratesLegacyDyePity(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(100602)
 	h := newCommerceStoreHarness(t, pid)
 	h.e.SetTables(sharedClientTables(t))

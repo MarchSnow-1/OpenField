@@ -38,6 +38,7 @@ func dungeonFinishEntryFromSnapshot(t *testing.T, snap map[string]any, dungeonID
 // TestDungeonFinishKeepsActiveForPostFinishBox verifies that 1339 keeps the active dungeon so the final box resolves this dungeon pool and deducts the mode-2 cost
 // Mode-2 dungeons carry no RewardID, so the settlement reply grants nothing and the final-box pickup owns the whole reward instead of paying the same pool twice
 func TestDungeonFinishKeepsActiveForPostFinishBox(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	issue51SeedDungeonBoxes(t, 130601, []sceneTreasureBoxSeed{{BoxID: 3130601, Index: 0}})
@@ -172,6 +173,7 @@ func TestDungeonFinishKeepsActiveForPostFinishBox(t *testing.T) {
 // Dungeon 130602 names 130601 in its DungeonID field, and the client treats the successor as unlocked when the 130601 DungeonData finishTimes is above zero
 // The 1334 query, the 1016 snapshot, and the persisted archive must all carry the same clear progress
 func TestDungeonFinishUnlocksSuccessorByFinishTimes(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 51062
@@ -243,6 +245,7 @@ func TestDungeonFinishUnlocksSuccessorByFinishTimes(t *testing.T) {
 //
 // TestDungeonSweepRecordsFinishProgress verifies that sweeping records the same clear progress so finishTimes in snapshots unlocks the successor dungeon
 func TestDungeonSweepRecordsFinishProgress(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 51063

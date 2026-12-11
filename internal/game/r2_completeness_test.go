@@ -37,6 +37,7 @@ func mustJSON(t *testing.T, v any) []byte {
 // TestR2GachaAndShopErrorFields 验证抽卡与商店失败回包在严格 descriptor 下不丢字段，repeated 字段保持数组语义
 // TestR2GachaAndShopErrorFields verifies failed gacha and shop replies keep all fields under strict descriptors and repeated fields stay arrays
 func TestR2GachaAndShopErrorFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 
 	r2StrictFieldRoundTrip(t, env, 1446, gachaErrorResponse(gachaStatusTypeNotExist))
@@ -49,6 +50,7 @@ func TestR2GachaAndShopErrorFields(t *testing.T) {
 // TestR2StrengthAndEquipFields 验证强化与装备失败回包和升星回包字段与权威描述符一致
 // TestR2StrengthAndEquipFields verifies strength and equipment failure and star-up replies match authoritative descriptor fields
 func TestR2StrengthAndEquipFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 
 	r2StrictFieldRoundTrip(t, env, 1962, map[string]any{"status": "StatusCode_CFG_NOT_FOUND", "weaponInstanceId": uint32(1), "strengthLevel": uint32(0)})
@@ -62,6 +64,7 @@ func TestR2StrengthAndEquipFields(t *testing.T) {
 // TestR2CommerceAndUnlockFields 验证直购、战令买经验与解锁推送在严格 descriptor 下字段齐全且布尔枚举值正确
 // TestR2CommerceAndUnlockFields verifies pay-order, battle-pass exp, and unlock pushes keep all fields with correct boolean and enum values under strict descriptors
 func TestR2CommerceAndUnlockFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 
 	r2StrictFieldRoundTrip(t, env, 2102, map[string]any{"status": mpFail, "orderId": "", "resultStr": "example"})
@@ -81,6 +84,7 @@ func TestR2CommerceAndUnlockFields(t *testing.T) {
 // TestR2SocialAndPetNotices 验证赠礼、心愿单、探索、乐器、宠物仓库与照片响应通知的权威字段名与类型
 // TestR2SocialAndPetNotices verifies canonical field names and types for gifting, wish list, interval, musical item, pet warehouse, and photo replies and notices
 func TestR2SocialAndPetNotices(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 
 	r2StrictFieldRoundTrip(t, env, 2658, map[string]any{"status": "StatusCode_OK", "count": uint32(1)})
@@ -106,6 +110,7 @@ func TestR2SocialAndPetNotices(t *testing.T) {
 // TestR2NoticesReachClient 验证 2658、2688、4538 通知在实际业务处理后确实发到客户端会话
 // TestR2NoticesReachClient verifies notices 2658, 2688, and 4538 actually reach the client session after their business actions
 func TestR2NoticesReachClient(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 3001)
 	e := env.engine

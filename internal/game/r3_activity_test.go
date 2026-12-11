@@ -18,6 +18,7 @@ import (
 )
 
 func TestActivityInitNoticeSnapshots(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	h := w2NewHarness(t)
 	h.engine.SetTables(tables)
@@ -175,6 +176,7 @@ func TestActivityInitNoticeSnapshots(t *testing.T) {
 }
 
 func TestLoginPushesActivityInitNotices(t *testing.T) {
+	t.Parallel()
 	tables := sharedClientTables(t)
 	h := w2NewHarness(t)
 	h.engine.SetTables(tables)

@@ -12,6 +12,7 @@ import (
 //
 // TestBundledFashionPhials verifies generic static-table recognition for the phial family while ordinary potions stay excluded
 func TestBundledFashionPhials(t *testing.T) {
+	t.Parallel()
 	tables := bundledTables(t)
 	cases := []struct {
 		itemID     uint32
@@ -65,6 +66,7 @@ func TestBundledFashionPhials(t *testing.T) {
 //
 // TestFashionPhialGlobalBuffFallback verifies older containers without GlobalBuff still use the confirmed real IDs
 func TestFashionPhialGlobalBuffFallback(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	tables.Items[481] = ItemDef{ID: 481, Name: "Soul of Cross-dressing (1 Day)", BagItemTag: 29}
 	tables.Items[495] = ItemDef{ID: 495, Name: "Roseheart (15 Days)", BagItemTag: 29}

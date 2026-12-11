@@ -17,6 +17,7 @@ import (
 //
 // TestTablesPathDefault verifies tables_path defaults to an empty string
 func TestTablesPathDefault(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	if cfg.Server.TablesPath != "" {
 		t.Errorf("Default().Server.TablesPath = %q, want empty", cfg.Server.TablesPath)
@@ -27,6 +28,7 @@ func TestTablesPathDefault(t *testing.T) {
 //
 // TestTablesPathFromYAML verifies an explicitly configured tables_path is loaded
 func TestTablesPathFromYAML(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "example.yaml")
 	raw := "server:\n  tables_path: \"./data/example/tables.gz\"\n"
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
@@ -42,6 +44,7 @@ func TestTablesPathFromYAML(t *testing.T) {
 }
 
 func TestConsoleLanguageDefault(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	if cfg.Console.Language != "en-US" {
 		t.Errorf("Default().Console.Language = %q, want en-US", cfg.Console.Language)
@@ -49,6 +52,7 @@ func TestConsoleLanguageDefault(t *testing.T) {
 }
 
 func TestConsoleLanguageFromYAML(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		yaml string
@@ -79,6 +83,7 @@ func TestConsoleLanguageFromYAML(t *testing.T) {
 }
 
 func TestUpdateCheckDefault(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	if !cfg.UpdateCheck.Enabled {
 		t.Errorf("Default().UpdateCheck.Enabled = false, want true")
@@ -86,6 +91,7 @@ func TestUpdateCheckDefault(t *testing.T) {
 }
 
 func TestUpdateCheckFromYAML(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		yaml        string
@@ -117,6 +123,7 @@ func TestUpdateCheckFromYAML(t *testing.T) {
 //
 // TestPermissionBootstrapAdmins verifies bootstrap administrators default to empty and YAML uids load in order
 func TestPermissionBootstrapAdmins(t *testing.T) {
+	t.Parallel()
 	if got := config.Default().Permission.BootstrapAdminUIDs; len(got) != 0 {
 		t.Errorf("Default().Permission.BootstrapAdminUIDs = %v, want empty", got)
 	}

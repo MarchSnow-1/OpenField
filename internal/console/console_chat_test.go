@@ -38,6 +38,7 @@ func chatConsoleEnv(t *testing.T) (*console.Console, *permission.Manager, *stubT
 //
 // TestChatCommandNodeMapping verifies each command's permission node and availability in the chat console
 func TestChatCommandNodeMapping(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		line      string
 		node      string
@@ -84,6 +85,7 @@ func TestChatCommandNodeMapping(t *testing.T) {
 //
 // TestExecuteAsDefaultGroupCommands verifies an unprivileged player can use help, ping, and perm check through the default group
 func TestExecuteAsDefaultGroupCommands(t *testing.T) {
+	t.Parallel()
 	c, _, _ := chatConsoleEnv(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -136,6 +138,7 @@ func TestExecuteAsDefaultGroupCommands(t *testing.T) {
 //
 // TestExecuteAsPermissionGating verifies each functional node admits only its own commands and admin covers every admin.* node
 func TestExecuteAsPermissionGating(t *testing.T) {
+	t.Parallel()
 	c, m, target := chatConsoleEnv(t)
 	ctx := context.Background()
 	const lsUID, giveUID, unmuteUID, permUID = uint32(100001), uint32(100002), uint32(100003), uint32(100004)
@@ -191,6 +194,7 @@ func TestExecuteAsPermissionGating(t *testing.T) {
 //
 // TestPermCheckAuthorization verifies the self, check-all, and dynamic per-UID authorization levels of perm check
 func TestPermCheckAuthorization(t *testing.T) {
+	t.Parallel()
 	c, m, _ := chatConsoleEnv(t)
 	ctx := context.Background()
 	const selfUID, allUID, dynamicUID, outsiderUID = uint32(100001), uint32(100002), uint32(100003), uint32(100004)
@@ -222,6 +226,7 @@ func TestPermCheckAuthorization(t *testing.T) {
 //
 // TestChatHelpFiltersByPermission verifies both the help root and help <cmd> filter by the caller's permissions without exposing unauthorized details
 func TestChatHelpFiltersByPermission(t *testing.T) {
+	t.Parallel()
 	c, m, _ := chatConsoleEnv(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -267,6 +272,7 @@ func TestChatHelpFiltersByPermission(t *testing.T) {
 //
 // TestExecuteAsBlocksServerControlCommands verifies the chat console cannot shut down the server or switch console language even for an administrator
 func TestExecuteAsBlocksServerControlCommands(t *testing.T) {
+	t.Parallel()
 	c, m, _ := chatConsoleEnv(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -291,6 +297,7 @@ func TestExecuteAsBlocksServerControlCommands(t *testing.T) {
 //
 // TestExecuteAsLocalizedDenials verifies denial hints render in the current language only
 func TestExecuteAsLocalizedDenials(t *testing.T) {
+	t.Parallel()
 	c, _, _ := chatConsoleEnv(t)
 	ctx := context.Background()
 	const uid = uint32(100001)
@@ -319,6 +326,7 @@ func TestExecuteAsLocalizedDenials(t *testing.T) {
 //
 // TestExecuteAsPermissionStorageFailure verifies an unavailable permission archive renders a localized error instead of granting access
 func TestExecuteAsPermissionStorageFailure(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguageAndPermissions(&stubTarget{}, "en-US", permission.New(nil))
 	out, err := c.ExecuteAs(context.Background(), 100001, "ls item 1")
 	if err != nil {
@@ -333,6 +341,7 @@ func TestExecuteAsPermissionStorageFailure(t *testing.T) {
 //
 // TestExecuteAsEmptyLine verifies a blank line produces no reply text
 func TestExecuteAsEmptyLine(t *testing.T) {
+	t.Parallel()
 	c, _, _ := chatConsoleEnv(t)
 	out, err := c.ExecuteAs(context.Background(), 100001, "   ")
 	if err != nil || out != "" {

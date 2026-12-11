@@ -17,6 +17,7 @@ import (
 //
 // TestGardenPlaceCharacterNoticeCarriesFullOutfit verifies the 2628 notice carries the outfit, furniture instance, and seat
 func TestGardenPlaceCharacterNoticeCarriesFullOutfit(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const charID uint32 = 103002
 	const clothes uint32 = 4011023
@@ -93,6 +94,7 @@ func TestGardenPlaceCharacterNoticeCarriesFullOutfit(t *testing.T) {
 //
 // TestGardenPlacedCharacterRemoveClearsRecord verifies a recall notice only carries remove_character_id and clears the seat record
 func TestGardenPlacedCharacterRemoveClearsRecord(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const charID uint32 = 103003
 	h.engine.saveGarden(pid, GardenState{
@@ -127,6 +129,7 @@ func TestGardenPlacedCharacterRemoveClearsRecord(t *testing.T) {
 //
 // TestGardenPlacedCharacterSnapshotCarriesOutfitAndSeat verifies the 1016 snapshot carries full placed characters from the owner and stays compatible with legacy saves
 func TestGardenPlacedCharacterSnapshotCarriesOutfitAndSeat(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerPID uint32 = 1000003
 	const viewerPID uint32 = 10001

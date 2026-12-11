@@ -179,6 +179,7 @@ func captureFrame(t *testing.T, env *socialPetEnv, c *gomokuClient, msgID uint32
 //
 // TestFriendRspStrictFields verifies 1740 friend list uses info and friend_intimacy canonical names with zero strict-encoding drops
 func TestFriendRspStrictFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	friend := uint32(2002)
@@ -228,6 +229,7 @@ func TestFriendRspStrictFields(t *testing.T) {
 //
 // TestOtherPlayerInfoRspStrictFields verifies 1966 other-player response fields pass strict encoding with zero drops
 func TestOtherPlayerInfoRspStrictFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	target := uint32(2002)
@@ -303,6 +305,7 @@ func findFriendEntryByPID(t *testing.T, rsp map[string]any, pid uint32) map[stri
 //
 // TestFriendCardDisplayFields verifies that 1740 and 1966 friend cards carry every display icon ID and that zero profile values receive valid defaults
 func TestFriendCardDisplayFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	friend := uint32(2002)
@@ -370,6 +373,7 @@ func TestFriendCardDisplayFields(t *testing.T) {
 //
 // TestGetPetStrictFields verifies 4540 PetInstance is filled with all canonical fields and strict encoding drops nothing
 func TestGetPetStrictFields(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine
@@ -481,6 +485,7 @@ func TestGetPetStrictFields(t *testing.T) {
 // TestPetCaptureNatureAndIntegrityIDs verifies new pets get nature and completeness IDs from legal Pet.Nature and Pet.Completeness ranges, with default template IDs when tables are missing
 // It regresses against reusing Pet.Pet rarity and item IDs and checks both persisted state and the 4540 response
 func TestPetCaptureNatureAndIntegrityIDs(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine
@@ -591,6 +596,7 @@ func findExamplePetConfigure(t *testing.T, e *Engine) (struct{ MonsterID, ItemID
 //
 // TestPetDecomposeRemovesRealInstances verifies 4536 removes real instances, grants configured rewards, and counts duplicate IDs once
 func TestPetDecomposeRemovesRealInstances(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	e := env.engine
@@ -638,6 +644,7 @@ func TestPetDecomposeRemovesRealInstances(t *testing.T) {
 //
 // TestFriendApplyBidirectionalIndex verifies friend applications appear in both indexes and are cleared on acceptance
 func TestFriendApplyBidirectionalIndex(t *testing.T) {
+	t.Parallel()
 	env := newSocialPetEnv(t)
 	me := env.addPetClient(t, 1001)
 	target := env.addPetClient(t, 2002)

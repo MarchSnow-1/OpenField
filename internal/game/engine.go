@@ -134,10 +134,20 @@ type Engine struct {
 	fishingLifeMu  sync.Mutex
 	fishingClosing bool
 	fishingWG      sync.WaitGroup
-	sceneCullOn    bool
-	sceneCullR     int32
-	sceneCullMax   int
-	shopNow        func() time.Time
+	// fishingDelayOverride 与 voicePlaybackMs 是单测用的每引擎覆盖值，0 表示使用生产默认
+	//
+	// fishingDelayOverride and voicePlaybackMs are per-engine test overrides, where zero keeps the production default
+	fishingDelayOverride atomic.Int64
+	voicePlaybackMs      atomic.Int64
+	// commerceMemOnce 与 commerceMem 惰性持有本引擎的进程内 commerce 兜底状态，避免跨引擎与跨用例串扰
+	//
+	// commerceMemOnce and commerceMem lazily hold this engine's process-local commerce fallback state so engines and test cases stay isolated
+	commerceMemOnce sync.Once
+	commerceMem     *commerceMemoryState
+	sceneCullOn          bool
+	sceneCullR           int32
+	sceneCullMax         int
+	shopNow              func() time.Time
 }
 
 // NewEngine 创建绑定配置、协议注册表、令牌存储与统一持久化接口的游戏引擎实例

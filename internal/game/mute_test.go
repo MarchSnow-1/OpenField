@@ -18,6 +18,7 @@ import (
 )
 
 func TestParseMuteDuration(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw      string
 		duration time.Duration
@@ -73,6 +74,7 @@ func (m muteChecker) Has(context.Context, uint32, string) (bool, error) {
 }
 
 func TestMutePersistenceAndPermission(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cfg := testConfig(t)
 	reg := sharedClientRegistry(t)
@@ -123,6 +125,7 @@ func TestMutePersistenceAndPermission(t *testing.T) {
 }
 
 func TestMutedChatBlockedAtSendEntry(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")

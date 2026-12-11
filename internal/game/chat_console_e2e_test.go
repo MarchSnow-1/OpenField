@@ -66,6 +66,7 @@ func replyText(t *testing.T, frame e2eFrame) string {
 //
 // TestChatConsoleRoutesCommandAndRecordsHistory verifies a private-chat command reaches the executor, replies as the virtual friend, and lands in the 2014 history
 func TestChatConsoleRoutesCommandAndRecordsHistory(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")
@@ -115,6 +116,7 @@ func TestChatConsoleRoutesCommandAndRecordsHistory(t *testing.T) {
 //
 // TestChatConsoleSegmentsLongOutput verifies output over the per-message limit is split across replies without changing the content
 func TestChatConsoleSegmentsLongOutput(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")
@@ -142,6 +144,7 @@ func TestChatConsoleSegmentsLongOutput(t *testing.T) {
 //
 // TestChatConsoleTruncatesExcessOutput verifies output beyond the reply cap is truncated with a localized notice
 func TestChatConsoleTruncatesExcessOutput(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")
@@ -164,6 +167,7 @@ func TestChatConsoleTruncatesExcessOutput(t *testing.T) {
 //
 // TestChatConsoleUnavailableWithoutExecutor verifies a missing executor yields the localized unavailable hint without delivering to a real session
 func TestChatConsoleUnavailableWithoutExecutor(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")
@@ -182,6 +186,7 @@ func TestChatConsoleUnavailableWithoutExecutor(t *testing.T) {
 //
 // TestChatConsoleRejectsOverlongCommand verifies an overlong command is rejected without reaching the executor
 func TestChatConsoleRejectsOverlongCommand(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")
@@ -205,6 +210,7 @@ func TestChatConsoleRejectsOverlongCommand(t *testing.T) {
 //
 // TestMutedPlayerCannotReachChatConsole verifies a muted player's private message is intercepted at the 1933 entry before the chat console
 func TestMutedPlayerCannotReachChatConsole(t *testing.T) {
+	t.Parallel()
 	h := e2eNewHarness(t, testConfig(t))
 	client := h.e2eNewClient()
 	client.sess.BindPlayer(100001, "example")

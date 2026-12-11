@@ -6,6 +6,7 @@ package gamedata
 import "testing"
 
 func TestLaplaceTreeNodesLookup(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	tables.LaplaceTreeNodes = map[LaplaceTreeNode][]RewardItem{
 		{Page: 1, Box: 1}: {{ItemID: 1002001, Count: 1}},
@@ -38,6 +39,7 @@ func TestLaplaceTreeNodesLookup(t *testing.T) {
 }
 
 func TestBuildLaplaceTreeNodes(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	tables.buildLaplaceTreeNodes()
 	if len(tables.LaplaceTreeNodes) == 0 {
@@ -80,6 +82,7 @@ func TestBuildLaplaceTreeNodes(t *testing.T) {
 }
 
 func TestLaplaceTreeNodesWithoutRewards(t *testing.T) {
+	t.Parallel()
 	tables := Empty()
 	tables.buildLaplaceTreeNodes()
 	missing := []LaplaceTreeNode{

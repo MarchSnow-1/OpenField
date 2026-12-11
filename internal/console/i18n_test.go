@@ -22,6 +22,7 @@ func assertLanguageOutput(t *testing.T, name, out, chinese, english string, want
 }
 
 func TestConfiguredLanguageSelectsOutput(t *testing.T) {
+	t.Parallel()
 	zh := console.NewWithLanguage(languageFixture(), "zh-Hans")
 	out, _ := zh.Execute("nope")
 	assertLanguageOutput(t, "configured zh-Hans", out, "未知命令", "Unknown command", true)
@@ -52,6 +53,7 @@ func TestConfiguredLanguageSelectsOutput(t *testing.T) {
 }
 
 func TestRuntimeLanguageOverridesConfiguredValue(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "en-US")
 	out, _ := c.Execute("nope")
 	assertLanguageOutput(t, "before switch", out, "未知命令", "Unknown command", false)
@@ -98,6 +100,7 @@ func TestRuntimeLanguageOverridesConfiguredValue(t *testing.T) {
 }
 
 func TestLanguageSwitchAppliesToEveryCommandFamily(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "en-US")
 	for _, line := range []string{"help", "give", "tp", "ls scene", "ls char", "ls item", "photo reset nope", "account nope", "online", "tps"} {
 		out, _ := c.Execute(line)
@@ -131,6 +134,7 @@ func TestLanguageSwitchAppliesToEveryCommandFamily(t *testing.T) {
 }
 
 func TestEmptyAndUnsupportedLanguageFallback(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{"", "   ", "example-unsupported", "bilingual", "both", "dual"} {
 		c := console.NewWithLanguage(languageFixture(), raw)
 		out, _ := c.Execute("nope")
@@ -147,6 +151,7 @@ func TestEmptyAndUnsupportedLanguageFallback(t *testing.T) {
 }
 
 func TestDefaultConstructorUsesEnUS(t *testing.T) {
+	t.Parallel()
 	c := console.New(languageFixture())
 	out, _ := c.Execute("nope")
 	assertLanguageOutput(t, "default New", out, "未知命令", "Unknown command", false)

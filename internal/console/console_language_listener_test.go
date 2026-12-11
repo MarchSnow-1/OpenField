@@ -16,6 +16,7 @@ import (
 )
 
 func TestLanguageListenerReceivesNormalizedSwitch(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "zh-Hans")
 	if got := c.Language(); got != console.LangZhHans {
 		t.Fatalf("initial Language() = %q, want zh-Hans", got)
@@ -57,6 +58,7 @@ func TestLanguageListenerReceivesNormalizedSwitch(t *testing.T) {
 }
 
 func TestLanguageListenerFiresBeforeSaveFailure(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "en-US")
 	var notified console.Language
 	c.SetLanguageListener(func(lang console.Language) {
@@ -80,6 +82,7 @@ func TestLanguageListenerFiresBeforeSaveFailure(t *testing.T) {
 }
 
 func TestLanguageListenerCancelWithNil(t *testing.T) {
+	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "en-US")
 	calls := 0
 	c.SetLanguageListener(func(console.Language) { calls++ })

@@ -6,6 +6,7 @@
 package game
 
 import (
+	"strconv"
 	"testing"
 	"time"
 )
@@ -14,6 +15,7 @@ import (
 //
 // TestCurrentAbyssSeasonID verifies the current date falls in the verified season 19 interval
 func TestCurrentAbyssSeasonID(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local)
 	if got := currentAbyssSeasonID(now); got != 19 {
 		t.Fatalf("expected season 19 for 2026-11-29, got %d", got)
@@ -58,6 +60,7 @@ func assertDungeonRspShape(t *testing.T, body map[string]any, wantDungeonID uint
 //
 // TestDungeonEnterAndRepeatEnterResponse verifies 1336/1332 responses carry complete fields and survive protocol round trips
 func TestDungeonEnterAndRepeatEnterResponse(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	const dungeonID uint32 = 99030001
@@ -87,6 +90,7 @@ func TestDungeonEnterAndRepeatEnterResponse(t *testing.T) {
 //
 // TestDungeonExitPushesSceneDataToOriginalChannel verifies dungeon exit pushes 1016 on the original channel
 func TestDungeonExitPushesSceneDataToOriginalChannel(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const returnChannel uint32 = 2333
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, returnChannel)
@@ -119,6 +123,7 @@ func TestDungeonExitPushesSceneDataToOriginalChannel(t *testing.T) {
 //
 // TestAbyssInfoAndTeamSwitch verifies 2112 season/team layout and 2118 full SceneTeam
 func TestAbyssInfoAndTeamSwitch(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 
@@ -135,7 +140,11 @@ func TestAbyssInfoAndTeamSwitch(t *testing.T) {
 	if !ok || len(seasons) == 0 {
 		t.Fatalf("seasonInfo must not be empty: %v", abyss)
 	}
-	season, ok := seasons["19"].(map[string]any)
+	// 当前赛季随运行日期变化，按引擎对同一时刻的解析结果定位条目，避免固定赛季号过期
+	//
+	// The active season moves with the run date, so locate the entry by the engine's own resolution for the same instant instead of a fixed season ID
+	activeSeasonKey := strconv.FormatUint(uint64(h.engine.currentAbyssSeasonID(time.Now())), 10)
+	season, ok := seasons[activeSeasonKey].(map[string]any)
 	if !ok {
 		t.Fatalf("missing active season info: %v", seasons)
 	}
@@ -166,7 +175,10 @@ func TestAbyssInfoAndTeamSwitch(t *testing.T) {
 	info = readFrameWant(t, h, peer, 2112)
 	abyss = info["abyssInfo"].(map[string]any)
 	seasons = abyss["seasonInfo"].(map[string]any)
-	season = seasons["19"].(map[string]any)
+	season, ok = seasons[activeSeasonKey].(map[string]any)
+	if !ok {
+		t.Fatalf("missing active season info on second 2111: %v", seasons)
+	}
 	infoMap := season["dungeonInfo"].(map[string]any)
 	entry, ok := infoMap["99030001"].(map[string]any)
 	if !ok || len(entry["abyssTeams"].([]any)) == 0 {
@@ -191,6 +203,7 @@ func newB2TestHarnessWithTables(t *testing.T) *worldTestHarness {
 // TestBlessTreeUnlockRejectsInsufficientBalance verifies bless tree unlock rejects insufficient balance without rewards
 // 2587 deducts the cost configured in BlessingTreeInfo, returning StatusCode_ITEM_NOT_ENOUGH without writing the node when short
 func TestBlessTreeUnlockRejectsInsufficientBalance(t *testing.T) {
+	t.Parallel()
 	h := newB2TestHarnessWithTables(t)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
 	const defID, treeID uint32 = 101, 21
@@ -226,6 +239,7 @@ func TestBlessTreeUnlockRejectsInsufficientBalance(t *testing.T) {
 // TestExploreStartTimeSurvivesProtocolRoundTrip verifies PlayerExploreInfo startTime and expedition fields survive descriptor round trips
 // 1822/1824 must not write the absent finishTime; startTime/times/isQuickFinish/collectItemId/collectReward use real fields
 func TestExploreStartTimeSurvivesProtocolRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 3, 10003, 9999, 1)
 
@@ -279,6 +293,7 @@ func TestExploreStartTimeSurvivesProtocolRoundTrip(t *testing.T) {
 // TestBossRushResponsesCarryFullDescriptorFields verifies 2702/2704/2706 responses survive descriptor round trips
 // All ten 2702 fields, seven 2704 stage_info fields and three 2706 battle_info fields use real descriptor names
 func TestBossRushResponsesCarryFullDescriptorFields(t *testing.T) {
+	t.Parallel()
 	h := newB2TestHarnessWithTables(t)
 	peer := newWorldTestPeer(t, h, 4, 10004, 9999, 1)
 	st := h.engine.loadAbyssState(10004)

@@ -179,6 +179,7 @@ func readFrameWant(t *testing.T, h *worldTestHarness, p *worldTestPeer, want uin
 //
 // TestResolveDefaultSpawnAndLiveZombieGuard verifies the spawn table and channel-membership guard for live cache entries
 func TestResolveDefaultSpawnAndLiveZombieGuard(t *testing.T) {
+	t.Parallel()
 	pos, rot := ResolveDefaultSpawn(DefaultHubSceneID)
 	if pos != (ScenePos{X: 2415, Y: -1, Z: 960}) || rot != (SceneRot{Y: 4436}) {
 		t.Fatalf("unexpected hub spawn: pos=%+v rot=%+v", pos, rot)
@@ -247,7 +248,7 @@ func assertSeatState(t *testing.T, frame map[string]any, status string, playerID
 // expectNoFrame asserts the session receives no frame within the wait window, proving a broadcast never duplicates itself to the requester
 func expectNoFrame(t *testing.T, p *worldTestPeer) {
 	t.Helper()
-	_ = p.client.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_ = p.client.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	var lb [2]byte
 	if _, err := io.ReadFull(p.reader, lb[:]); err == nil {
 		t.Fatalf("session %d unexpectedly received a frame", p.sess.ID())
@@ -258,6 +259,7 @@ func expectNoFrame(t *testing.T, p *worldTestPeer) {
 //
 // TestSitChairBroadcastsToChannelPeers verifies A gets the 1802 reply, B gets the broadcast, and A never receives it twice
 func TestSitChairBroadcastsToChannelPeers(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	sitter := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -274,6 +276,7 @@ func TestSitChairBroadcastsToChannelPeers(t *testing.T) {
 //
 // TestSitChairStandUpClearsMismatchedSeat verifies stand-up clears the seat by chair ID even when seatId differs and broadcasts the real seat
 func TestSitChairStandUpClearsMismatchedSeat(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	sitter := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -296,6 +299,7 @@ func TestSitChairStandUpClearsMismatchedSeat(t *testing.T) {
 //
 // TestSitChairTakenKeepsOccupancy verifies a failed grab replies with isSit=false, cancels the pose for viewers, and keeps the holder's seat
 func TestSitChairTakenKeepsOccupancy(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	holder := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	intruder := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -332,6 +336,7 @@ func TestSitChairTakenKeepsOccupancy(t *testing.T) {
 //
 // TestSitChairSwitchReleasesOldSeat verifies switching seats releases the old one, broadcasting isSit=false for both chair-to-chair and chair-to-vehicle moves
 func TestSitChairSwitchReleasesOldSeat(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	sitter := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -358,6 +363,7 @@ func TestSitChairSwitchReleasesOldSeat(t *testing.T) {
 //
 // TestSitSeatReleasedOnPlayerLeave verifies ReleasePlayer broadcasts isSit=false for both chair and vehicle seats
 func TestSitSeatReleasedOnPlayerLeave(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	leaver := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -379,6 +385,7 @@ func TestSitSeatReleasedOnPlayerLeave(t *testing.T) {
 //
 // TestReleaseChairByIDClearsSeats verifies ReleaseChairByID clears every seat on one chair and broadcasts one 1802 per seat
 func TestReleaseChairByIDClearsSeats(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	first := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	second := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -406,6 +413,7 @@ func TestReleaseChairByIDClearsSeats(t *testing.T) {
 //
 // TestSitVehicleBroadcastsAndReleasesOnLeave verifies 2765/2766 channel broadcasts, seat cleanup by vehicle ID, and the release broadcast on leave
 func TestSitVehicleBroadcastsAndReleasesOnLeave(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	driver := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	peer := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -434,6 +442,7 @@ func TestSitVehicleBroadcastsAndReleasesOnLeave(t *testing.T) {
 //
 // TestCampFireTooCloseRejected verifies a second campfire within two metres is rejected with StatusCode_CAMP_FIRE_TOO_CLOSE
 func TestCampFireTooCloseRejected(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	near := requestPacket(t, h, 1913, 1, map[string]any{
@@ -466,6 +475,7 @@ func TestCampFireTooCloseRejected(t *testing.T) {
 //
 // TestMoonSpotPlaceAndEmotionMoonDedup verifies moon spot enum parsing and emotion moon duplicate-interaction rejection
 func TestMoonSpotPlaceAndEmotionMoonDedup(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	place := requestPacket(t, h, 2743, 1, map[string]any{
@@ -500,6 +510,7 @@ func TestMoonSpotPlaceAndEmotionMoonDedup(t *testing.T) {
 //
 // TestActionStudyAndWeather verifies action study unlock and weather broadcast
 func TestActionStudyAndWeather(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	study := requestPacket(t, h, 2209, 1, map[string]any{"playerId": 10001, "actionId": 2007})
@@ -519,6 +530,7 @@ func TestActionStudyAndWeather(t *testing.T) {
 //
 // TestBroadcastSceneActionSkipsActor verifies 1208 broadcasts skip the session whose player ID equals the actor
 func TestBroadcastSceneActionSkipsActor(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	actor := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	other := newWorldTestPeer(t, h, 2, 10002, 9999, 1)
@@ -530,7 +542,7 @@ func TestBroadcastSceneActionSkipsActor(t *testing.T) {
 	// 本人侧不应收到 1208，他人侧应收到一条
 	//
 	// The actor must not receive 1208 while the other peer receives exactly one
-	_ = actor.client.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_ = actor.client.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	var lb [2]byte
 	if _, err := io.ReadFull(actor.reader, lb[:]); err == nil {
 		t.Fatalf("actor unexpectedly received a frame")
@@ -550,6 +562,7 @@ func TestBroadcastSceneActionSkipsActor(t *testing.T) {
 //
 // TestBuildSceneDataSnapshotFields verifies all required 1016 snapshot fields are populated and protocol-encodable
 func TestBuildSceneDataSnapshotFields(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	seed := newWorldTestPeer(t, h, 1, 10001, 1, 1)
 	player := BuildScenePlayer(10001, "example")
@@ -585,6 +598,7 @@ func TestBuildSceneDataSnapshotFields(t *testing.T) {
 //
 // TestSceneDataGatherLimitsFollowConfig verifies that 1016 gather limits follow the scene GatherRuleID and Gather tool types
 func TestSceneDataGatherLimitsFollowConfig(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	peer := newWorldTestPeer(t, h, 1, 10022, 1, 1)
@@ -668,6 +682,7 @@ func assertCollectionRoundTrip(t *testing.T, h *worldTestHarness, msgID uint32, 
 //
 // TestCollectingAndRewardProtobufRoundTrip verifies the real field layout for 1741/1742, 1743/1744, and 1016.collections
 func TestCollectingAndRewardProtobufRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	tables := sharedClientTables(t)
 	h.engine.SetTables(tables)
@@ -744,6 +759,7 @@ func TestCollectingAndRewardProtobufRoundTrip(t *testing.T) {
 //
 // TestSceneGardenDataForOwnerChannel verifies 1016.sceneGardenData carries the owner name and real furniture when entering an owner channel
 func TestSceneGardenDataForOwnerChannel(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerUID uint32 = 1000002
 	owner := &store.PlayerProfile{
@@ -806,6 +822,7 @@ func TestSceneGardenDataForOwnerChannel(t *testing.T) {
 // TestSceneDataNoticeVehicleSeatInfoRoundTrip verifies 1016 encodes and decodes with a real descriptor when a vehicle seat is occupied
 // Since seatInfo is a map<int32,uint32> in the descriptor, it must be a JSON object mapping decimal seat numbers to player UIDs before encoding
 func TestSceneDataNoticeVehicleSeatInfoRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	viewer := newWorldTestPeer(t, h, 1, 10001, 1, 1)
 	sitReq := requestPacket(t, h, 2765, 1, map[string]any{
@@ -866,6 +883,7 @@ func TestSceneDataNoticeVehicleSeatInfoRoundTrip(t *testing.T) {
 //
 // TestSceneDataNoticeGardenDataUsesChannelOwner verifies placedCharacters and roomDecorList use the channel owner instead of the viewer when visiting another home
 func TestSceneDataNoticeGardenDataUsesChannelOwner(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerUID uint32 = 1000003
 	owner := &store.PlayerProfile{
@@ -910,6 +928,7 @@ func TestSceneDataNoticeGardenDataUsesChannelOwner(t *testing.T) {
 //
 // TestSetPlayingMusicNoteIgnoresOfflineSession verifies an offline session gets no stale live cache entry when a music note is set
 func TestSetPlayingMusicNoteIgnoresOfflineSession(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 7, 10007, 9999, 1)
 	h.scenes.Leave(peer.sess)
@@ -923,6 +942,7 @@ func TestSetPlayingMusicNoteIgnoresOfflineSession(t *testing.T) {
 //
 // TestSceneGardenDataSplitsFurnitureByPlacer verifies 1016 f1 holds only owner furniture, f6 covers every instance, and f7 holds only visitor furniture
 func TestSceneGardenDataSplitsFurnitureByPlacer(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerPID uint32 = 1000101
 	const visitorPID uint32 = 1000102
@@ -992,6 +1012,7 @@ func TestSceneGardenDataSplitsFurnitureByPlacer(t *testing.T) {
 //
 // TestSceneInterActionKeepingStatusReplay verifies a 1919 persistent pose reaches 1016.status and is replayed only to a late joiner
 func TestSceneInterActionKeepingStatusReplay(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const sceneID uint32 = DefaultHubSceneID
 	const channelID uint32 = 401
@@ -1081,6 +1102,7 @@ func TestSceneInterActionKeepingStatusReplay(t *testing.T) {
 //
 // TestSceneKeptActionStatusClearedOnLeaveAndJoin verifies leaving and channel switching drop the cached pose
 func TestSceneKeptActionStatusClearedOnLeaveAndJoin(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const pid uint32 = 1000301
 	peer := newWorldTestPeer(t, h, 1, pid, DefaultHubSceneID, 501)
@@ -1108,6 +1130,7 @@ func TestSceneKeptActionStatusClearedOnLeaveAndJoin(t *testing.T) {
 //
 // TestSceneFurnitureNoticesExcludeOperator verifies 1681's 2614 and 1683's 1698 only reach channel peers, never the operator
 func TestSceneFurnitureNoticesExcludeOperator(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerPID uint32 = 1000401
 	const itemID uint32 = 5040001
@@ -1248,6 +1271,7 @@ func assertMusicalSyncNotice(t *testing.T, body map[string]any, pid uint32, sour
 // TestChangeMusicalItemFurnitureResolvesChannelGarden verifies the owner, visitors, and public channel players can all play an instrument furniture placed in the channel
 // A furniture source instance ID is resolved to the real musical item ID from the channel garden, with a friend's channel reading the owner and a public channel falling back to the operator then scanning peers
 func TestChangeMusicalItemFurnitureResolvesChannelGarden(t *testing.T) {
+	t.Parallel()
 	const (
 		itemID        uint32 = 5045002
 		instID        int64  = 6001
@@ -1311,6 +1335,7 @@ func TestChangeMusicalItemFurnitureResolvesChannelGarden(t *testing.T) {
 //
 // TestPlayMusicNoteAfterPlacedInstrumentBroadcastsNote verifies a note played on an instrument placed in another player's channel reaches peers through 1208
 func TestPlayMusicNoteAfterPlacedInstrumentBroadcastsNote(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerPID uint32 = 1000601
 	const visitorPID uint32 = 1000602
@@ -1358,6 +1383,7 @@ func TestPlayMusicNoteAfterPlacedInstrumentBroadcastsNote(t *testing.T) {
 //
 // TestChangeMusicalItemSelfSourceKeepsInstanceAsItem verifies a self-sourced instrument still uses the instance ID as the item ID
 func TestChangeMusicalItemSelfSourceKeepsInstanceAsItem(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const pid uint32 = 1000701
 	const itemID uint32 = 5045002
@@ -1374,6 +1400,7 @@ func TestChangeMusicalItemSelfSourceKeepsInstanceAsItem(t *testing.T) {
 // TestSceneDataNoticeSeedsAllInteractables verifies 1016 seeds every area, collectible, and treasure box for Star Wish Academy and the overworld
 // The snapshot seeds from scene config before overlaying player state and must survive a real descriptor encode/decode round trip
 func TestSceneDataNoticeSeedsAllInteractables(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name            string
 		sceneID         uint32
@@ -1496,6 +1523,7 @@ func TestSceneDataNoticeSeedsAllInteractables(t *testing.T) {
 // TestSceneDataNoticeAreaArchiveOverridesMemorialSeed verifies MemorialMode seeds never overwrite explicit area archives and non-memorial mode does not forge unlocks
 // It also verifies saved open boxes merge into the full seed without changing the layout of unopened boxes
 func TestSceneDataNoticeAreaArchiveOverridesMemorialSeed(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10002
@@ -1563,6 +1591,7 @@ func TestSceneDataNoticeAreaArchiveOverridesMemorialSeed(t *testing.T) {
 // Fixtures include a scene 1001 riddle, scene 4 and 5 flags, a scene 1 challenge, and IDs absent from config
 // Filtering affects only the snapshot while cross-scene progress stays in the archive
 func TestBuildWorldCombatSnapshotFiltersProgressByScene(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10031
@@ -1642,6 +1671,7 @@ func TestBuildWorldCombatSnapshotFiltersProgressByScene(t *testing.T) {
 }
 
 func TestBuildWorldCombatSnapshotEmitsFlagMissionType(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10032

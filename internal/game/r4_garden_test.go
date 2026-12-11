@@ -139,6 +139,7 @@ func r4NewGardenPeer(t *testing.T) (*worldTestHarness, *worldTestPeer, uint32) {
 //
 // TestR4FurnitureHandingPlaceAndTakeBack verifies 2507 registration, 1681 placement, 1683 return to hand, and 2509 refund
 func TestR4FurnitureHandingPlaceAndTakeBack(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040001
 	if _, _, err := h.engine.GrantItem(pid, itemID, 2); err != nil {
@@ -219,6 +220,7 @@ func TestR4FurnitureHandingPlaceAndTakeBack(t *testing.T) {
 //
 // TestR4FurnitureRejectUnknownAndOutOfStock verifies insufficient stock and unknown furniture IDs are rejected
 func TestR4FurnitureRejectUnknownAndOutOfStock(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040002
 
@@ -243,6 +245,7 @@ func TestR4FurnitureRejectUnknownAndOutOfStock(t *testing.T) {
 //
 // TestR4DailyLikeLimit verifies the 20-like daily limit, cumulative display count, date reset, and error status
 func TestR4DailyLikeLimit(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	h.engine.SetGardenLikeDateForTest(pid, time.Now().Format("2006-01-02"))
 	for i := 0; i < 20; i++ {
@@ -288,6 +291,7 @@ func TestR4DailyLikeLimit(t *testing.T) {
 //
 // TestR4FurnitureGardenInfoFlow verifies the furniture count grows from 2507 to 1681 and that 1683 refunds the item and decrements the count
 func TestR4FurnitureGardenInfoFlow(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040001
 	if _, _, err := h.engine.GrantItem(pid, itemID, 2); err != nil {
@@ -389,6 +393,7 @@ func TestR4FurnitureGardenInfoFlow(t *testing.T) {
 //
 // TestR4FurnitureWrongIdKeepsState verifies that 1681 and 1683 reject unknown IDs without changing the pack or garden state
 func TestR4FurnitureWrongIdKeepsState(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040001
 	if _, _, err := h.engine.GrantItem(pid, itemID, 2); err != nil {
@@ -457,6 +462,7 @@ func TestR4FurnitureWrongIdKeepsState(t *testing.T) {
 //
 // TestR4FurnitureLimitRejectsPlacement verifies that 1681 rejects a handheld instance at the cap without changing any state
 func TestR4FurnitureLimitRejectsPlacement(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040003
 	// 预置家具换成另一种道具，避免本次取出的持有量校验被已摆放数量吃掉
@@ -510,6 +516,7 @@ func TestR4FurnitureLimitRejectsPlacement(t *testing.T) {
 // TestR4FurnitureChangeNotices verifies the pack count and the 2312 deltas across the 2507→1681→1683→2509 chain
 // The client derives the selectable count from "reserved count - num", so a simulated counter proves the chain never goes negative and never deducts twice
 func TestR4FurnitureChangeNotices(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040001
 	if _, _, err := h.engine.GrantItem(pid, itemID, 2); err != nil {
@@ -619,6 +626,7 @@ func TestR4FurnitureChangeNotices(t *testing.T) {
 //
 // TestR4FurnitureHandingMapInSceneData verifies the 1016 handheld furniture map appears after 2507 and clears after 1681
 func TestR4FurnitureHandingMapInSceneData(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const pid uint32 = 100020
 	const itemID uint32 = 5040001
@@ -759,6 +767,7 @@ func r4VisitorPlace(t *testing.T, h *worldTestHarness, owner, visitor r4GardenTe
 //
 // TestR4VisitorFurnitureOwnership verifies that visitor placement writes to the owner's garden rather than the visitor's
 func TestR4VisitorFurnitureOwnership(t *testing.T) {
+	t.Parallel()
 	h, owner, visitor, observer := r4NewGardenChannel(t)
 	r4DiscardPeerFrames(owner.peer)
 	r4DiscardPeerFrames(observer.peer)
@@ -783,6 +792,7 @@ func TestR4VisitorFurnitureOwnership(t *testing.T) {
 //
 // TestR4VisitorFurnitureOwnerSnapshot verifies that another player in the owner's channel sees visitor furniture in 1016 f7 and not f1
 func TestR4VisitorFurnitureOwnerSnapshot(t *testing.T) {
+	t.Parallel()
 	h, owner, visitor, observer := r4NewGardenChannel(t)
 	r4DiscardPeerFrames(owner.peer)
 	r4DiscardPeerFrames(observer.peer)
@@ -838,6 +848,7 @@ func TestR4VisitorFurnitureOwnerSnapshot(t *testing.T) {
 //
 // TestR4VisitorFurnitureTakeOut verifies that take-out returns the instance to the visitor's hand and only 2509 refunds the item
 func TestR4VisitorFurnitureTakeOut(t *testing.T) {
+	t.Parallel()
 	h, owner, visitor, observer := r4NewGardenChannel(t)
 	r4DiscardPeerFrames(owner.peer)
 	r4DiscardPeerFrames(observer.peer)
@@ -880,6 +891,7 @@ func TestR4VisitorFurnitureTakeOut(t *testing.T) {
 //
 // TestR4OwnerChannelPlacementUnchanged verifies that own-channel placement and take-out still use the operator's garden
 func TestR4OwnerChannelPlacementUnchanged(t *testing.T) {
+	t.Parallel()
 	h, peer, pid := r4NewGardenPeer(t)
 	const itemID uint32 = 5040004
 	if _, _, err := h.engine.GrantItem(pid, itemID, 2); err != nil {
@@ -921,6 +933,7 @@ func TestR4OwnerChannelPlacementUnchanged(t *testing.T) {
 //
 // TestR4PublicChannelGardenFallback verifies that unresolvable channels fall back to the operator's own garden
 func TestR4PublicChannelGardenFallback(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const pid uint32 = 100020
 	const itemID uint32 = 5040004
@@ -965,6 +978,7 @@ func TestR4PublicChannelGardenFallback(t *testing.T) {
 //
 // TestR4HandingCannotCrossGardens verifies that an instance held in channel A cannot be placed in channel B
 func TestR4HandingCannotCrossGardens(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const ownerPID uint32 = 10001
 	const otherOwnerPID uint32 = 10004
@@ -1011,6 +1025,7 @@ func TestR4HandingCannotCrossGardens(t *testing.T) {
 //
 // TestR4FurnitureInstanceIDPerGarden verifies that instance IDs come from the target garden so same-numbered items in different gardens do not overwrite each other
 func TestR4FurnitureInstanceIDPerGarden(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const gardenA uint32 = 10001
 	const gardenB uint32 = 10004

@@ -243,6 +243,7 @@ func r4LifePoolLink(t *testing.T, env *r4LifeHarness) lifeAchieveLink {
 //
 // TestR4LifeAchieveCountUsesBookCounts verifies that 1378 and 1392 counts come from BookCounts instead of the legacy ledger
 func TestR4LifeAchieveCountUsesBookCounts(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	link := r4LifePoolLink(t, env)
 	const count uint32 = 3
@@ -280,6 +281,7 @@ func TestR4LifeAchieveCountUsesBookCounts(t *testing.T) {
 //
 // TestR4LifeRewardPoolExpansionAndClaim verifies that reward expansion and 1388 items match the configuration
 func TestR4LifeRewardPoolExpansionAndClaim(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	link := r4LifePoolLink(t, env)
 	rewards, ok := env.h.engine.lifeAchievementRewards(10210)
@@ -315,6 +317,7 @@ func TestR4LifeRewardPoolExpansionAndClaim(t *testing.T) {
 //
 // TestR4LifeAchievementNeedAndReplayRejected verifies that short progress and replay are rejected without inventory changes
 func TestR4LifeAchievementNeedAndReplayRejected(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	link := r4LifePoolLink(t, env)
 	rewards, ok := env.h.engine.lifeAchievementRewards(link.rewardID)
@@ -367,6 +370,7 @@ func TestR4LifeAchievementNeedAndReplayRejected(t *testing.T) {
 //
 // TestR4LifeMissingConfigRejectsWithoutRewards verifies that missing achievement or reward-pool config rejects without fake grants
 func TestR4LifeMissingConfigRejectsWithoutRewards(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	before := r2WorldBalance(t, env.h, env.pid, 102)
 	rsp := r4LifeClaim(t, env, 999999, "LIFE_TYPE_Cooking")
@@ -405,6 +409,7 @@ func TestR4LifeMissingConfigRejectsWithoutRewards(t *testing.T) {
 //
 // TestR4LifeAchievementsAreScopedByLifeType verifies that achievement indexes and notices stay scoped to one life profession
 func TestR4LifeAchievementsAreScopedByLifeType(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	cooking := r4LifePoolLink(t, env)
 	var fishing lifeAchieveLink
@@ -460,6 +465,7 @@ func TestR4LifeAchievementsAreScopedByLifeType(t *testing.T) {
 //
 // TestR4LifeRewardedListIndependentOfAchieveEntries verifies that the rewarded list comes from the separate ledger rather than achievement entries
 func TestR4LifeRewardedListIndependentOfAchieveEntries(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	link := r4LifePoolLink(t, env)
 	st := env.h.engine.loadLifeState(env.pid)
@@ -545,6 +551,7 @@ func r4LifeFindQuest(t *testing.T, body map[string]any, conditionID uint32) (map
 // TestR4LifeLevelTaskQuestNoticeCarriesProgress verifies that the 1718 quest condition carries the current count of a life level task
 // The client life panel reads the quest condition completeCount, so a successful craft has to ship a 1718 notice
 func TestR4LifeLevelTaskQuestNoticeCarriesProgress(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	quest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeCooking, 1, lifeCondCookingSuccess)
 	if !ok {
@@ -600,6 +607,7 @@ func TestR4LifeLevelTaskQuestNoticeCarriesProgress(t *testing.T) {
 //
 // TestR4LifeLevelTaskSnapshotOnInfoQuery verifies that a 1718 snapshot follows the 1370 reply so a reopened panel shows counts accumulated before this login
 func TestR4LifeLevelTaskSnapshotOnInfoQuery(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	quest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeCooking, 1, lifeCondCookingSuccess)
 	if !ok || quest.CompleteLimit < 2 {
@@ -649,10 +657,11 @@ func TestR4LifeLevelTaskSnapshotOnInfoQuery(t *testing.T) {
 //
 // TestR4LifeLevelTaskNoNoticeWithoutChange verifies that no 1718 is sent when no level task changed
 func TestR4LifeLevelTaskNoNoticeWithoutChange(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	st := env.h.engine.loadLifeState(env.pid)
 	env.h.engine.pushLifeLevelTaskConditions(env.peer.sess, st, gamedata.LifeTypeCooking, nil)
-	_ = env.peer.client.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_ = env.peer.client.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	var prefix [2]byte
 	if _, err := io.ReadFull(env.peer.reader, prefix[:]); err == nil {
 		t.Fatal("1718 must not be pushed when no level task changed")
@@ -666,6 +675,7 @@ func TestR4LifeLevelTaskNoNoticeWithoutChange(t *testing.T) {
 // TestR4LifeSewingTaskProgressMatchesPanel reproduces the "process materials (0/50) never increases" report
 // The sewing level-1 process condition targets 50, so two crafts must push 1 then 2 through 1718 while 1378 carries the same progress
 func TestR4LifeSewingTaskProgressMatchesPanel(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	quest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeSewing, 1, lifeCondSpinTry)
 	if !ok || quest.CompleteLimit < 2 {
@@ -781,6 +791,7 @@ func r4LifePlainCookingRecipe(tables *gamedata.Tables) *gamedata.LifeRecipeDef {
 // TestR4LifeBookAchieveDeltaStopsAtTarget verifies that a pictorial-book achievement stops entering the incremental push once it reaches CountParam
 // While below the target every step is pushed, the step that crosses CountParam is pushed once, and later steps never push even though the raw count keeps rising
 func TestR4LifeBookAchieveDeltaStopsAtTarget(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	link := r4LifePoolLink(t, env)
 	target := link.condition.CountParam
@@ -806,6 +817,7 @@ func TestR4LifeBookAchieveDeltaStopsAtTarget(t *testing.T) {
 //
 // TestR4LifePushAchievesOnlyChangedEntries verifies that 1378 carries only the entries changed this time instead of resending the whole table
 func TestR4LifePushAchievesOnlyChangedEntries(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	link := r4LifePoolLink(t, env)
 	quest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeCooking, 1, lifeCondCookingSuccess)
@@ -838,10 +850,11 @@ func TestR4LifePushAchievesOnlyChangedEntries(t *testing.T) {
 //
 // TestR4LifePushAchievesSkipsEmptyDelta verifies that no 1378 is sent when nothing changed
 func TestR4LifePushAchievesSkipsEmptyDelta(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	st := env.h.engine.loadLifeState(env.pid)
 	env.h.engine.pushLifeAchieves(env.peer.sess, st, gamedata.LifeTypeCooking, nil)
-	_ = env.peer.client.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_ = env.peer.client.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	var prefix [2]byte
 	if _, err := io.ReadFull(env.peer.reader, prefix[:]); err == nil {
 		t.Fatal("1378 must not be pushed when no entry changed")
@@ -853,6 +866,7 @@ func TestR4LifePushAchievesSkipsEmptyDelta(t *testing.T) {
 //
 // TestR4LifeLevelAchieveCappedAfterLimit verifies that a level achievement stops accumulating and re-pushing at CompleteLimit while the snapshot keeps the capped value
 func TestR4LifeLevelAchieveCappedAfterLimit(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	quest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeCooking, 1, lifeCondCookingSuccess)
 	if !ok || quest.CompleteLimit == 0 {
@@ -889,6 +903,7 @@ func TestR4LifeLevelAchieveCappedAfterLimit(t *testing.T) {
 //
 // TestR4LifeLevelAchieveCookingProgress verifies that a cooking success and a specific dish report the same progress in 1378, 1370, and 1392
 func TestR4LifeLevelAchieveCookingProgress(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	successQuest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeCooking, 1, lifeCondCookingSuccess)
 	if !ok {
@@ -929,6 +944,7 @@ func TestR4LifeLevelAchieveCookingProgress(t *testing.T) {
 //
 // TestR4LifeLevelAchieveFishingProgress verifies that a fishing success and a specific fish advance their level achievements and appear in 1378
 func TestR4LifeLevelAchieveFishingProgress(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	successQuest, ok := r4LifeLevelQuestByCond(t, env.tables, gamedata.LifeTypeFishing, 1, lifeCondFishingSuccess)
 	if !ok {
@@ -971,6 +987,7 @@ func TestR4LifeLevelAchieveFishingProgress(t *testing.T) {
 // TestR4LifeLevelAchieveGatherProgress verifies that gathering advances level achievements by output item and stops pushing at the cap
 // The bundled gathering table currently has no level conditions, so an empty table plus one configured condition exercises the hook while the achievement ID and target still come from table data
 func TestR4LifeLevelAchieveGatherProgress(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	const (
 		gatherRewardID  uint32 = 9061001
@@ -1015,7 +1032,7 @@ func TestR4LifeLevelAchieveGatherProgress(t *testing.T) {
 	// Once the condition is capped nothing changes, so this gather replies 1752 without a 1378
 	gather(gatherLimit + 1)
 	r4LifeStrictFrame(t, env, 1752)
-	_ = env.peer.client.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_ = env.peer.client.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	var prefix [2]byte
 	if _, err := io.ReadFull(env.peer.reader, prefix[:]); err == nil {
 		t.Fatal("capped gather condition must not push 1378 again")
@@ -1094,6 +1111,7 @@ func r4LifeEventForCond(cond gamedata.AchieveCond) (lifeAchieveEvent, bool) {
 //
 // TestR4LifeLevelCondTypesCovered verifies that every condition type referenced by the six level tables has a matching implementation and cross-profession events never match
 func TestR4LifeLevelCondTypesCovered(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	// 生活域没有进食请求，EatFood 属于当前无事件来源的条件类型，这里显式登记
 	// 配置里一旦出现新的条件类型，用例仍会失败并提示补实现
@@ -1156,6 +1174,7 @@ func TestR4LifeLevelCondTypesCovered(t *testing.T) {
 // TestR4LifeLevelAchieveSmallCapPushOnce verifies that a small-cap condition is pushed once when it crosses its target and never again afterwards
 // An empty table plus one level condition capped at 3 simulates six cooking rounds: the first three push 1/2/3 and the last three produce no delta at all
 func TestR4LifeLevelAchieveSmallCapPushOnce(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	const (
 		achieveID uint32 = 9071001
@@ -1245,6 +1264,7 @@ func r4LifeExpectNoFrame(t *testing.T, env *r4LifeHarness, window time.Duration,
 //
 // TestR4LifeFishingBaitDeducted verifies that a real bait item is deducted once and the catch is granted after the delay
 func TestR4LifeFishingBaitDeducted(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	baitID, ok := r4LifeBaitItemID(env.tables)
 	if !ok {
@@ -1279,6 +1299,7 @@ func TestR4LifeFishingBaitDeducted(t *testing.T) {
 //
 // TestR4LifeFishingBaitRejected verifies that a missing bait replies with a failure status and neither grants a fish nor pushes 1374
 func TestR4LifeFishingBaitRejected(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	baitID, ok := r4LifeBaitItemID(env.tables)
 	if !ok {
@@ -1295,7 +1316,7 @@ func TestR4LifeFishingBaitRejected(t *testing.T) {
 	if status, _ := rsp["status"].(string); status != lifeItemNotEnough {
 		t.Fatalf("1398 status = %v want %v", status, lifeItemNotEnough)
 	}
-	r4LifeExpectNoFrame(t, env, 200*time.Millisecond, "rejected fishing must not push 1374")
+	r4LifeExpectNoFrame(t, env, 100*time.Millisecond, "rejected fishing must not push 1374")
 	if got := r2WorldBalance(t, env.h, env.pid, chosen.OutputItemID); got != beforeFish {
 		t.Fatalf("fish balance = %d want unchanged %d", got, beforeFish)
 	}
@@ -1305,9 +1326,10 @@ func TestR4LifeFishingBaitRejected(t *testing.T) {
 //
 // TestR4LifeFishingResultDeferred verifies that 1398 arrives first while 1374 only lands after the configured duration
 func TestR4LifeFishingResultDeferred(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	chosen := r4LifeFishingRecipe(t, env.tables)
-	env.h.engine.SetFishingResultDelay(150 * time.Millisecond)
+	env.h.engine.SetFishingResultDelay(60 * time.Millisecond)
 
 	env.h.engine.HandleFishing(env.peer.sess, requestPacket(t, env.h, 1397, 1, map[string]any{
 		"is_cancel": false, "fishing_pond_id": chosen.ID,
@@ -1317,7 +1339,7 @@ func TestR4LifeFishingResultDeferred(t *testing.T) {
 	if got := r4LifeUint(event["costTime"]); got < 3 {
 		t.Fatalf("1398 costTime = %d want at least 3 seconds", got)
 	}
-	r4LifeExpectNoFrame(t, env, 80*time.Millisecond, "1374 must not arrive before the fishing duration elapses")
+	r4LifeExpectNoFrame(t, env, 30*time.Millisecond, "1374 must not arrive before the fishing duration elapses")
 	result := r4LifeStrictFrame(t, env, 1374)
 	if len(r4LifeSlice(result["items"])) == 0 {
 		t.Fatalf("1374 items empty: %+v", result)
@@ -1328,9 +1350,10 @@ func TestR4LifeFishingResultDeferred(t *testing.T) {
 //
 // TestR4LifeFishingCancelStopsResult verifies that cancelling during the delay stops both the 1374 push and the grant
 func TestR4LifeFishingCancelStopsResult(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	chosen := r4LifeFishingRecipe(t, env.tables)
-	env.h.engine.SetFishingResultDelay(250 * time.Millisecond)
+	env.h.engine.SetFishingResultDelay(60 * time.Millisecond)
 	beforeFish := r2WorldBalance(t, env.h, env.pid, chosen.OutputItemID)
 
 	env.h.engine.HandleFishing(env.peer.sess, requestPacket(t, env.h, 1397, 1, map[string]any{
@@ -1344,7 +1367,7 @@ func TestR4LifeFishingCancelStopsResult(t *testing.T) {
 	if isCancel, _ := cancelRsp["isCancel"].(bool); !isCancel {
 		t.Fatalf("cancel 1398 = %+v want isCancel true", cancelRsp)
 	}
-	r4LifeExpectNoFrame(t, env, 400*time.Millisecond, "cancelled fishing must not push 1374 nor grant a fish")
+	r4LifeExpectNoFrame(t, env, 180*time.Millisecond, "cancelled fishing must not push 1374 nor grant a fish")
 	if got := r2WorldBalance(t, env.h, env.pid, chosen.OutputItemID); got != beforeFish {
 		t.Fatalf("fish balance = %d want unchanged %d", got, beforeFish)
 	}
@@ -1354,9 +1377,10 @@ func TestR4LifeFishingCancelStopsResult(t *testing.T) {
 //
 // TestR4LifeFishingSecondRequestCancelsFirst verifies that a repeated 1397 revokes the previous pending result so only one catch ships
 func TestR4LifeFishingSecondRequestCancelsFirst(t *testing.T) {
+	t.Parallel()
 	env := r4LifeSetup(t)
 	chosen := r4LifeFishingRecipe(t, env.tables)
-	env.h.engine.SetFishingResultDelay(200 * time.Millisecond)
+	env.h.engine.SetFishingResultDelay(50 * time.Millisecond)
 	beforeFish := r2WorldBalance(t, env.h, env.pid, chosen.OutputItemID)
 
 	for packetID := uint32(1); packetID <= 2; packetID++ {
@@ -1366,11 +1390,16 @@ func TestR4LifeFishingSecondRequestCancelsFirst(t *testing.T) {
 		r4LifeStrictFrame(t, env, 1398)
 	}
 	r4LifeStrictFrame(t, env, 1374)
-	// 等待超过第一次登记的到期时间，确认被撤销的那次没有补发第二份渔获
+	// 在超过第一次登记到期时间的窗口内轮询余额，确认被撤销的那次没有补发第二份渔获
+	// 1374 之后的 1368 与 1718 是同一次发货的合法尾随推送，不按帧判定
 	//
-	// Wait past the first registration's deadline to confirm the revoked round delivered no second catch
-	time.Sleep(400 * time.Millisecond)
-	if got := r2WorldBalance(t, env.h, env.pid, chosen.OutputItemID); got != beforeFish+1 {
-		t.Fatalf("fish balance = %d want exactly one catch %d", got, beforeFish+1)
+	// Poll the balance through a window past the first registration's deadline to confirm the revoked round granted no second catch
+	// The 1368 and 1718 after 1374 are legitimate trailing pushes of the same delivery, so the check is balance-based rather than frame-based
+	pollDeadline := time.Now().Add(200 * time.Millisecond)
+	for time.Now().Before(pollDeadline) {
+		if got := r2WorldBalance(t, env.h, env.pid, chosen.OutputItemID); got != beforeFish+1 {
+			t.Fatalf("fish balance = %d want exactly one catch %d", got, beforeFish+1)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

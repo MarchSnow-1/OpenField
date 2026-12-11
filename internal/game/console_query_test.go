@@ -12,6 +12,7 @@ import (
 )
 
 func TestListCharactersAndItemsForConsole(t *testing.T) {
+	t.Parallel()
 	tables := gamedata.Empty()
 	tables.Characters[1] = gamedata.CharacterDef{ID: 1, Name: "ExampleAlpha", IsShow: true}
 	tables.Characters[2] = gamedata.CharacterDef{ID: 2, Name: "ExampleBeta", IsShow: true}
@@ -41,6 +42,7 @@ func TestListCharactersAndItemsForConsole(t *testing.T) {
 }
 
 func TestLocalizedConsoleQueries(t *testing.T) {
+	t.Parallel()
 	e := &Engine{tables: sharedClientTables(t)}
 
 	zhScenes := e.ListScenes("罗塔花园广场", "zh-Hans")

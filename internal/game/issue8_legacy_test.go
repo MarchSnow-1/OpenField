@@ -48,6 +48,7 @@ func issue8LegacyPickupStatus(t *testing.T, h *worldTestHarness, p *worldTestPee
 //
 // TestIssue8LegacySecondsBoxMigrated verifies that a second-level legacy box is normalized on read and gets a pickup key without another grant
 func TestIssue8LegacySecondsBoxMigrated(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10551
@@ -77,6 +78,7 @@ func TestIssue8LegacySecondsBoxMigrated(t *testing.T) {
 //
 // TestIssue8LegacyPickKeyMigrated verifies that a box with a legacy six-part pickup key is also migrated without another grant
 func TestIssue8LegacyPickKeyMigrated(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10552
@@ -99,6 +101,7 @@ func TestIssue8LegacyPickKeyMigrated(t *testing.T) {
 //
 // TestIssue8MillisecondBoxNotMigrated verifies that a millisecond-era box is not blocked by legacy migration
 func TestIssue8MillisecondBoxNotMigrated(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10553

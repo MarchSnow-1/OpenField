@@ -23,6 +23,7 @@ func formatVerbs(s string) []string {
 }
 
 func TestDispatchMessagesAligned(t *testing.T) {
+	t.Parallel()
 	tables := map[string]map[string]string{
 		"zh-Hans": zhHansMessages,
 		"zh-Hant": zhHantMessages,
@@ -49,6 +50,7 @@ func TestDispatchMessagesAligned(t *testing.T) {
 }
 
 func TestDispatchLanguageFollowsConfig(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Console.Language = string(i18n.LangJaJP)
 	if got := dispatchLanguage(cfg); got != i18n.LangJaJP {
@@ -91,6 +93,7 @@ func TestDispatchLanguageFollowsRuntimeSwitch(t *testing.T) {
 }
 
 func TestDispatchReadinessMessagesRender(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		lang string
 		want string

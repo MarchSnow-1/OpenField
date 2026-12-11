@@ -46,6 +46,7 @@ func achievementNoticeCounts(t *testing.T, notice map[string]any) map[uint32]uin
 // TestLoginBackfillPushesPlayerLevelAchievements verifies that a level-50 player receives every captain-level achievement in the login 1720 backfill
 // Each PlayerLv condition must reach min(50, CountParam), and the level-10 tier, namely the newcomer explorer achievement, must reach 10/10 and be persisted
 func TestLoginBackfillPushesPlayerLevelAchievements(t *testing.T) {
+	t.Parallel()
 	const (
 		pid         = uint32(105001)
 		playerLevel = uint32(50)
@@ -161,6 +162,7 @@ func TestLoginBackfillPushesPlayerLevelAchievements(t *testing.T) {
 // TestPlacingFurnitureAdvancesAchievement verifies that every successful new placement advances type-129 conditions and pushes 1720
 // It targets the five-placement furniture achievement, whose progress reaches 5/5 after the fifth placement while the garden count and persisted progress stay consistent
 func TestPlacingFurnitureAdvancesAchievement(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(105002)
 	const placements = 5
 	env := newProgTestEnv(t, pid)
@@ -215,6 +217,7 @@ func TestPlacingFurnitureAdvancesAchievement(t *testing.T) {
 // TestAchievementGroupPanelReturnsPersistedProgress verifies that opening an achievement group returns every achievement in that group with persisted progress in 1762 instead of an empty list that leaves the panel at 0%
 // After login backfill for a level-50 player, the Rookie Adventurer entry in group 60010000 must report 10/10
 func TestAchievementGroupPanelReturnsPersistedProgress(t *testing.T) {
+	t.Parallel()
 	const (
 		pid         = uint32(105101)
 		playerLevel = uint32(50)
@@ -313,6 +316,7 @@ func TestAchievementGroupPanelReturnsPersistedProgress(t *testing.T) {
 // TestSetAchievementProgressRecordsFinishTime verifies that reaching a target records a second-level finish time and later calls do not overwrite it
 // Entries with a zero CountParam complete at one and also receive a finish time
 func TestSetAchievementProgressRecordsFinishTime(t *testing.T) {
+	t.Parallel()
 	const pid = uint32(105102)
 	env := newProgTestEnv(t, pid)
 	tables := sharedClientTables(t)
@@ -364,6 +368,7 @@ func TestSetAchievementProgressRecordsFinishTime(t *testing.T) {
 // TestAchievementGroupFinishTimesFallBackForOldSaves verifies that 1762 falls back to the current second for old saves that reached a target without a recorded time
 // Recorded times are echoed from the archive, unfinished entries stay out of the finish list, and the achieveLst in the 1762 response keeps all entries of that group
 func TestAchievementGroupFinishTimesFallBackForOldSaves(t *testing.T) {
+	t.Parallel()
 	const (
 		pid     = uint32(105103)
 		groupID = uint32(60010000)
@@ -463,6 +468,7 @@ func TestAchievementGroupFinishTimesFallBackForOldSaves(t *testing.T) {
 //
 // TestNpcTalkRecordsAchievementFinishTime verifies that 1803 condition advancement goes through the shared progress entry and records a finish time
 func TestNpcTalkRecordsAchievementFinishTime(t *testing.T) {
+	t.Parallel()
 	const (
 		pid       = uint32(105104)
 		questID   = uint32(880001)
@@ -504,6 +510,7 @@ func TestNpcTalkRecordsAchievementFinishTime(t *testing.T) {
 // Group 6001 has condition IDs such as 60010011 but no 60010000 row, so a completed group claim succeeds and grants only once
 // The group reward pool 106 configures one recruitment ticket 104, while an unknown group returns CFG_NOT_FOUND without writing the ledger
 func TestAchievementGroupAwardUsesGroupPrefix(t *testing.T) {
+	t.Parallel()
 	const (
 		pid     = uint32(105105)
 		groupID = uint32(60010000)
@@ -617,6 +624,7 @@ func achieveRewardItem(t *testing.T, rsp map[string]any) (uint32, int64) {
 // Example IDs 7001xxxx are placeholders, while pools come from the bundled client table: 106 is one ticket 104 and 103 is five stones 102
 // Pool 60070001 grants 60 stones 102 and pool 60080172 grants 100 stones 102
 func TestAchieveRewardsFollowClientConfig(t *testing.T) {
+	t.Parallel()
 	const (
 		pid     = uint32(105106)
 		groupID = uint32(70010000)
@@ -680,6 +688,7 @@ func TestAchieveRewardsFollowClientConfig(t *testing.T) {
 // TestAchieveRewardsFallBackWithoutConfig verifies that missing AchieveQuest rows or empty pools still grant the built-in fallback and write the ledger
 // Example IDs 7001xxxx are registered only in the Achieve table, with no AchieveQuests or AchieveRewardPools entries
 func TestAchieveRewardsFallBackWithoutConfig(t *testing.T) {
+	t.Parallel()
 	const (
 		pid     = uint32(105107)
 		groupID = uint32(70010000)

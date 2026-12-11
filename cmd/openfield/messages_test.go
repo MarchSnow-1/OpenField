@@ -26,6 +26,7 @@ func formatVerbs(s string) []string {
 }
 
 func TestStartupMessagesAligned(t *testing.T) {
+	t.Parallel()
 	tables := map[string]map[string]string{
 		"zh-Hans": zhHansMessages,
 		"zh-Hant": zhHantMessages,
@@ -59,6 +60,7 @@ func TestStartupMessagesAligned(t *testing.T) {
 }
 
 func TestStartupMessagesRenderLanguage(t *testing.T) {
+	t.Parallel()
 	args := []any{"0.6.2", 1, 2, 3, 4, 5, "example-driver", "example-region", "example-version"}
 	cases := []struct {
 		lang string
@@ -85,6 +87,7 @@ func TestStartupMessagesRenderLanguage(t *testing.T) {
 }
 
 func TestStartupMessagesFallbackToEnglish(t *testing.T) {
+	t.Parallel()
 	want := startupMessage(i18n.LangEnUS, "shutting_down")
 	for _, raw := range []string{"", "   ", "bilingual", "both", "dual", "zh-TW", "ja", "example-unsupported"} {
 		if got := startupMessage(i18n.ResolveLanguage(raw), "shutting_down"); got != want {
@@ -97,6 +100,7 @@ func TestStartupMessagesFallbackToEnglish(t *testing.T) {
 }
 
 func TestContainerNoticesUseTargetAndActualVersions(t *testing.T) {
+	t.Parallel()
 	err := errors.New("example container failure")
 	zh := startupMessage(i18n.LangZhHans, "container_unsupported", "1.2.0", protocoldata.ContainerFormat, err)
 	for _, fragment := range []string{"1.2.0", protocoldata.ContainerFormat, err.Error()} {
@@ -115,6 +119,7 @@ func TestContainerNoticesUseTargetAndActualVersions(t *testing.T) {
 }
 
 func TestUnknownValuePlaceholderFollowsLanguage(t *testing.T) {
+	t.Parallel()
 	if got := valueOrUnknown(i18n.LangZhHans, ""); got != "(未知)" {
 		t.Errorf("zh-Hans placeholder = %q", got)
 	}
@@ -133,6 +138,7 @@ func TestUnknownValuePlaceholderFollowsLanguage(t *testing.T) {
 }
 
 func TestConsoleSwitchUpdatesShutdownMessages(t *testing.T) {
+	t.Parallel()
 	runtime := i18n.NewRuntime(string(i18n.LangEnUS))
 	cons := console.NewWithLanguage(nil, string(i18n.LangEnUS))
 	cons.SetLanguageListener(runtime.Set)

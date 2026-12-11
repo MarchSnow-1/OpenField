@@ -29,6 +29,7 @@ func rendererFor(lang Language) messageRenderer {
 }
 
 func TestCompletionCandidatesGeneratedByPosition(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, line, want string
 		caret            int
@@ -55,6 +56,7 @@ func TestCompletionCandidatesGeneratedByPosition(t *testing.T) {
 }
 
 func TestCompletionGiveItemCandidates(t *testing.T) {
+	t.Parallel()
 	comp := CompleteAtWithGiveItems("give 100001 item ", 17, []string{"101", "102"})
 	for _, want := range []string{"all", "101", "102"} {
 		if !containsValue(comp.Matches, want) {
@@ -68,6 +70,7 @@ func TestCompletionGiveItemCandidates(t *testing.T) {
 }
 
 func TestCompletionCandidatesIncludeAliases(t *testing.T) {
+	t.Parallel()
 	comp := CompleteAt("", 0)
 	for _, alias := range []string{"?", "list", "acc", "status", "exit", "stop"} {
 		if !containsValue(comp.Matches, alias) {
@@ -85,6 +88,7 @@ func TestCompletionCandidatesIncludeAliases(t *testing.T) {
 }
 
 func TestCompletionPrefixMatchAndApply(t *testing.T) {
+	t.Parallel()
 	comp := CompleteAt("gi", 2)
 	if len(comp.Matches) != 1 || comp.Matches[0] != "give" {
 		t.Fatalf("prefix matches = %v, want [give]", comp.Matches)
@@ -111,6 +115,7 @@ func TestCompletionPrefixMatchAndApply(t *testing.T) {
 }
 
 func TestCompletionNearestSuggestion(t *testing.T) {
+	t.Parallel()
 	candidates := []string{"example", "samples", "other"}
 	if got := nearestSuggestion("exampl", candidates); got != "example" {
 		t.Fatalf("nearest = %q, want example", got)
@@ -132,6 +137,7 @@ func TestCompletionNearestSuggestion(t *testing.T) {
 }
 
 func TestCompletionLSSubcommands(t *testing.T) {
+	t.Parallel()
 	comp := CompleteAt("ls ", 3)
 	for _, want := range []string{"scene", "char", "item"} {
 		if !containsValue(comp.Matches, want) {
@@ -147,6 +153,7 @@ func TestCompletionLSSubcommands(t *testing.T) {
 //
 // TestCompletionLanguageCommandAndValues verifies the language command name, its alias, and language argument candidates
 func TestCompletionLanguageCommandAndValues(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"language", "lang"} {
 		if !containsValue(commandWords(), want) {
 			t.Errorf("command candidates missing %q", want)
@@ -202,6 +209,7 @@ func TestCompletionLanguageCommandAndValues(t *testing.T) {
 }
 
 func TestCompletionNoMatchOnLongInput(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("example", 2000)
 	if got := nearestSuggestion(long, []string{"example"}); got != "" {
 		t.Fatalf("long nearest = %q, want empty", got)
@@ -213,6 +221,7 @@ func TestCompletionNoMatchOnLongInput(t *testing.T) {
 }
 
 func TestCompletionClampsCaret(t *testing.T) {
+	t.Parallel()
 	for _, caret := range []int{-5, 0, 3, 99} {
 		comp := CompleteAt("gi", caret)
 		if comp.Start < 0 || comp.Start > 2 {

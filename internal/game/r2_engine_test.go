@@ -263,6 +263,7 @@ func r2Status(frame r2Frame) string {
 //
 // TestR2EngineRepeatedGameStartRejected verifies that ready and start after settlement are rejected so rewards cannot be granted twice
 func TestR2EngineRepeatedGameStartRejected(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	mp := NewMPManager()
 	leader := h.newR2Client(9201, "example_leader")
@@ -324,6 +325,7 @@ func TestR2EngineRepeatedGameStartRejected(t *testing.T) {
 //
 // TestR2EngineRebindRejected verifies that replaying 1001 on one session with another account token is rejected without polluting the original online registration
 func TestR2EngineRebindRejected(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	accA := h.r2IssueToken("example_a")
 	accB := h.r2IssueToken("example_b")
@@ -360,6 +362,7 @@ func TestR2EngineRebindRejected(t *testing.T) {
 //
 // TestR2EngineCrossChannelAccumulationCleaned verifies that repeated channel joins keep a player in only the latest channel
 func TestR2EngineCrossChannelAccumulationCleaned(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	c := h.newR2Client(94101, "example")
 
@@ -394,6 +397,7 @@ func TestR2EngineCrossChannelAccumulationCleaned(t *testing.T) {
 //
 // TestR2EngineStakeEscrowed verifies online stakes are deducted from real balances and insufficient balances produce no stake prize
 func TestR2EngineStakeEscrowed(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	mgr := NewGomokuManager()
 	first := h.newR2Client(95101, "example_first")
@@ -425,6 +429,7 @@ func TestR2EngineStakeEscrowed(t *testing.T) {
 //
 // TestR2EngineTakeoverRejectsOldPackets verifies business packets from an old session are rejected inside the takeover flush window
 func TestR2EngineTakeoverRejectsOldPackets(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	acc := h.r2IssueToken("example_takeover")
 	old := h.newR2UnboundClient()
@@ -455,6 +460,7 @@ func TestR2EngineTakeoverRejectsOldPackets(t *testing.T) {
 //
 // TestR2EngineChannelFollowRejected verifies unauthorized following into another player's private channel is rejected and the original channel is kept
 func TestR2EngineChannelFollowRejected(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	requester := h.newR2Client(97101, "example_requester")
 	target := h.newR2Client(97102, "example_target")
@@ -477,6 +483,7 @@ func TestR2EngineChannelFollowRejected(t *testing.T) {
 //
 // TestR2EngineDisconnectLeavesMP verifies a disconnected player is removed from the MP team
 func TestR2EngineDisconnectLeavesMP(t *testing.T) {
+	t.Parallel()
 	h := newR2EngineHarness(t)
 	mp := h.e.mp
 	leader := h.newR2Client(98101, "example_leader")

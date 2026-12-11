@@ -48,6 +48,7 @@ func newKeyLogPacket(msgID uint32, payload []byte) netx.Packet {
 //
 // TestKeyLogMsgIDsAllowList checks allow-list hits and misses in a table-driven form
 func TestKeyLogMsgIDsAllowList(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		msgID uint32
 		name  string

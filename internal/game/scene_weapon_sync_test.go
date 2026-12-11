@@ -105,6 +105,7 @@ func assertSceneWeaponNotice(t *testing.T, body map[string]any, pid uint32, acti
 //
 // TestSceneWeaponSnapshotUsesEquippedConfig verifies both 1016 and 1208 ENTER carry the real weapon config ID and star
 func TestSceneWeaponSnapshotUsesEquippedConfig(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const actorPID uint32 = 21101
 	const peerPID uint32 = 21102
@@ -144,6 +145,7 @@ func TestSceneWeaponSnapshotUsesEquippedConfig(t *testing.T) {
 //
 // TestEquipUpdateBroadcastsEquippedWeapon verifies a 1417 weapon change sends peers the new config ID/star and persists the wearer relation
 func TestEquipUpdateBroadcastsEquippedWeapon(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const actorPID uint32 = 21201
 	const peerPID uint32 = 21202
@@ -187,6 +189,7 @@ func TestEquipUpdateBroadcastsEquippedWeapon(t *testing.T) {
 //
 // TestEquipPresetSwitchBroadcastsEquippedWeapon verifies a 1419 preset switch broadcasts the new weapon and moves wearer_id to the new preset instance
 func TestEquipPresetSwitchBroadcastsEquippedWeapon(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const actorPID uint32 = 21301
 	const peerPID uint32 = 21302
@@ -229,6 +232,7 @@ func TestEquipPresetSwitchBroadcastsEquippedWeapon(t *testing.T) {
 //
 // TestEquipUpdateSkipsNonActiveCharacterBroadcast verifies updating a non-active character replies 1418 without broadcasting a scene appearance change
 func TestEquipUpdateSkipsNonActiveCharacterBroadcast(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	const actorPID uint32 = 21401
 	const peerPID uint32 = 21402

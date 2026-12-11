@@ -59,6 +59,7 @@ func fashionPhialFirstBuff(t *testing.T, body map[string]any) map[string]any {
 //
 // TestFashionPhialUsePersistsAndRestoresOnLogin verifies Roseheart use deducts the item, persists state, pushes 1880, and restores through 1006 after relogin
 func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid, itemID, wantBuffID = uint32(91001), uint32(495), uint32(491)
 	env.e.loadOrCreateProfile(pid, "example")
@@ -139,6 +140,7 @@ func TestFashionPhialUsePersistsAndRestoresOnLogin(t *testing.T) {
 //
 // TestFashionPhialLegacyBuffIDMigratesOnLoad verifies legacy saves that stored the ItemID as buffId are rewritten to the real GlobalBuff on load
 func TestFashionPhialLegacyBuffIDMigratesOnLoad(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid, itemID = uint32(91003), uint32(495)
 	env.e.loadOrCreateProfile(pid, "example")
@@ -182,6 +184,7 @@ func fashionPhialInt64(t *testing.T, value any) int64 {
 //
 // TestFashionPhialExpiryRestoresDefaultOutfit verifies expiry removes the buff and restores opposite-gender clothes and hair to character defaults
 func TestFashionPhialExpiryRestoresDefaultOutfit(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid, itemID = uint32(91002), uint32(495)
 	env.e.loadOrCreateProfile(pid, "example")
@@ -246,6 +249,7 @@ func TestFashionPhialExpiryRestoresDefaultOutfit(t *testing.T) {
 //
 // TestFashionPhialDirectionRestrictsPreset verifies a phial for the opposite direction does not permit cross-gender fashion
 func TestFashionPhialDirectionRestrictsPreset(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid = uint32(91003)
 	env.e.loadOrCreateProfile(pid, "example")

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,18 +26,38 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return buf
 }
 
+var (
+	outlogSharedOnce sync.Once
+	outlogSharedReg  *protocol.Registry
+	// outlogLoadErr 记录容器缺失并在取注册表时跳过用例，outlogBuildErr 记录注册表构建失败并让用例失败
+	//
+	// outlogLoadErr records a missing container and skips when fetching the registry, while outlogBuildErr records a registry build failure and fails the case
+	outlogLoadErr  error
+	outlogBuildErr error
+)
+
 // outlogTestSession 构造基于管道与外部协议注册表的会话，读端由测试负责关闭
+// 注册表整轮测试只构建一次，各个用例共享同一份只读注册表
+//
 // outlogTestSession builds a session over a pipe and the protocol registry, with the read end closed by the test
+// The registry is built once per run and shared read-only across cases
 func outlogTestSession(t *testing.T) *Session {
 	t.Helper()
-	data, err := protocoldata.LoadFromEnv()
-	if err != nil {
-		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", err)
+	outlogSharedOnce.Do(func() {
+		data, err := protocoldata.LoadFromEnv()
+		if err != nil {
+			outlogLoadErr = err
+			return
+		}
+		outlogSharedReg, outlogBuildErr = protocol.LoadRegistryBytes(data.NetDescriptors())
+	})
+	if outlogLoadErr != nil {
+		t.Skipf("protocol data container not available, set OPENFIELD_TABLES to run this test: %v", outlogLoadErr)
 	}
-	reg, err := protocol.LoadRegistryBytes(data.NetDescriptors())
-	if err != nil {
-		t.Fatalf("load protocol registry: %v", err)
+	if outlogBuildErr != nil {
+		t.Fatalf("load protocol registry: %v", outlogBuildErr)
 	}
+	reg := outlogSharedReg
 	serverConn, clientConn := net.Pipe()
 	t.Cleanup(func() { _ = clientConn.Close(); _ = serverConn.Close() })
 	return NewSession(7, serverConn, reg, 0, time.Second)

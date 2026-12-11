@@ -16,6 +16,7 @@ import (
 )
 
 func TestLanguageSwitchInvokesSaverWithNormalizedValue(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		initial     string
@@ -63,6 +64,7 @@ func TestLanguageSwitchInvokesSaverWithNormalizedValue(t *testing.T) {
 }
 
 func TestLanguageSaveFailureKeepsSessionLanguage(t *testing.T) {
+	t.Parallel()
 	saveErr := errors.New("example save failure")
 	cases := []struct {
 		name        string

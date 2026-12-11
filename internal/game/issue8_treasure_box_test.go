@@ -59,6 +59,7 @@ func issue8BoxState(t *testing.T, snapshot map[string]any, index uint32) string 
 // Scene 1003 index 1 reports Open after opening while a replay still returns REPEAT_GET_REWARD
 // Scene 1 index 1 starts closed and a later open in another scene succeeds without changing the first scene
 func TestIssue8OpenedBoxStateRoundTripAndSceneIsolation(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10081
@@ -122,6 +123,7 @@ func TestIssue8OpenedBoxStateRoundTripAndSceneIsolation(t *testing.T) {
 // TestIssue8PickupRequiresOpenAndIgnoresPickIndex verifies that an unopened box cannot be picked and one box grants once regardless of pickIndex
 // A modified client may skip 1745 or replay 1747 with different indices, so the server must guard the grant at box granularity
 func TestIssue8PickupRequiresOpenAndIgnoresPickIndex(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10083
@@ -170,6 +172,7 @@ func TestIssue8PickupRequiresOpenAndIgnoresPickIndex(t *testing.T) {
 // TestIssue8LegacyTreasureRewardsIgnored verifies that legacy TreasureRewards[BoxID] no longer feeds the scene box snapshot
 // The illustration ledger keeps its own purpose, while the snapshot only trusts the scene ledger to avoid cross-scene leakage
 func TestIssue8LegacyTreasureRewardsIgnored(t *testing.T) {
+	t.Parallel()
 	h := newWorldTestHarness(t)
 	h.engine.SetTables(sharedClientTables(t))
 	const pid uint32 = 10082

@@ -9,6 +9,7 @@ import "testing"
 //
 // TestGrantAllItemsCoversEveryConfiguredItem verifies that a full grant covers every configured item and credits count to each
 func TestGrantAllItemsCoversEveryConfiguredItem(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	tables := sharedClientTables(t)
 	h.engine.SetTables(tables)
@@ -61,6 +62,7 @@ func TestGrantAllItemsCoversEveryConfiguredItem(t *testing.T) {
 //
 // TestGrantAllItemsRejectsInvalidArguments verifies that a full grant rejects an invalid player and a non-positive count
 func TestGrantAllItemsRejectsInvalidArguments(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 
 	if _, err := h.engine.GrantAllItems(0, 1); err == nil {

@@ -110,7 +110,20 @@ type commerceMemoryState struct {
 	kv map[string]string
 }
 
-var commerceFallback = &commerceMemoryState{kv: make(map[string]string)}
+// commerceFallbackState 返回当前引擎惰性创建的进程内兜底状态
+// 引擎为空时返回 nil，调用方据此跳过兜底读写
+//
+// commerceFallbackState returns the calling engine's lazily created process-local fallback state
+// A nil engine returns nil, and callers skip the fallback read or write in that case
+func (e *Engine) commerceFallbackState() *commerceMemoryState {
+	if e == nil {
+		return nil
+	}
+	e.commerceMemOnce.Do(func() {
+		e.commerceMem = &commerceMemoryState{kv: make(map[string]string)}
+	})
+	return e.commerceMem
+}
 
 func commerceKey(namespace string, pid uint32, key string) string {
 	return namespace + ":" + strconv.FormatUint(uint64(pid), 10) + ":" + key
@@ -125,18 +138,24 @@ func commerceLoad(e *Engine, pid uint32, namespace, key string) string {
 			return raw
 		}
 	}
-	commerceFallback.mu.Lock()
-	defer commerceFallback.mu.Unlock()
-	return commerceFallback.kv[commerceKey(namespace, pid, key)]
+	fallback := e.commerceFallbackState()
+	if fallback == nil {
+		return ""
+	}
+	fallback.mu.Lock()
+	defer fallback.mu.Unlock()
+	return fallback.kv[commerceKey(namespace, pid, key)]
 }
 
 func commerceSave(e *Engine, pid uint32, namespace, key, value string) {
 	if pid == 0 {
 		return
 	}
-	commerceFallback.mu.Lock()
-	commerceFallback.kv[commerceKey(namespace, pid, key)] = value
-	commerceFallback.mu.Unlock()
+	if fallback := e.commerceFallbackState(); fallback != nil {
+		fallback.mu.Lock()
+		fallback.kv[commerceKey(namespace, pid, key)] = value
+		fallback.mu.Unlock()
+	}
 	if e != nil && e.store != nil {
 		_ = e.store.SetArchiveKV(context.Background(), pid, namespace, key, value)
 	}

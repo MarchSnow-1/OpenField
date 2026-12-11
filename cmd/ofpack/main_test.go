@@ -16,6 +16,7 @@ import (
 //
 // TestCollectRowsDirReadsEveryFile verifies every JSON file in the directory becomes a row set named after it
 func TestCollectRowsDirReadsEveryFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "ExampleA.json"), []byte(`[{"ID":1},{"ID":2}]`), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
@@ -47,6 +48,7 @@ func TestCollectRowsDirReadsEveryFile(t *testing.T) {
 //
 // TestCollectRowsDirRejectsNonArray verifies a file that is not a row array fails instead of being silently skipped
 func TestCollectRowsDirRejectsNonArray(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "Example.json"), []byte(`{"ID":1}`), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
@@ -60,6 +62,7 @@ func TestCollectRowsDirRejectsNonArray(t *testing.T) {
 //
 // TestContainerRoundTrip verifies synthetic sections packed into a container parse back, with version and producer recorded
 func TestContainerRoundTrip(t *testing.T) {
+	t.Parallel()
 	container, err := protocoldata.EncodeWithProducer("example", "example-producer", []protocoldata.Section{
 		{Name: protocoldata.SectionNetDescriptors, Type: protocoldata.SectionRaw, Payload: []byte{0x01, 0x02}},
 		{Name: protocoldata.SectionTables, Type: protocoldata.SectionJSONRows, Payload: []byte(`{"Example":[{"ID":1}]}`)},

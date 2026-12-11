@@ -38,6 +38,7 @@ func lsFixture() *stubTarget {
 }
 
 func TestConsoleLSPagination(t *testing.T) {
+	t.Parallel()
 	c := console.New(lsFixture())
 	cases := []struct {
 		line, header, first, absent string
@@ -73,6 +74,7 @@ func TestConsoleLSPagination(t *testing.T) {
 }
 
 func TestConsoleLSFollowsCurrentLanguage(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{
 		scenes: []game.SceneSummary{
 			{ID: 9999, SceneName: "RotaPlaza", DisplayName: "Rota Garden Plaza"},
@@ -128,6 +130,7 @@ func TestConsoleLSFollowsCurrentLanguage(t *testing.T) {
 }
 
 func TestConsoleLSTypeAliases(t *testing.T) {
+	t.Parallel()
 	c := console.New(lsFixture())
 	for _, line := range []string{"ls scene", "ls scenes", "ls char", "ls chars", "ls character", "ls characters", "ls item", "ls items"} {
 		out, _ := c.Execute(line)
@@ -138,6 +141,7 @@ func TestConsoleLSTypeAliases(t *testing.T) {
 }
 
 func TestConsoleLSKeywordAndPage(t *testing.T) {
+	t.Parallel()
 	c := console.New(lsFixture())
 
 	out, _ := c.Execute("ls item ExampleItem")
@@ -162,6 +166,7 @@ func TestConsoleLSKeywordAndPage(t *testing.T) {
 }
 
 func TestConsoleLSErrorsAndRemovedCommands(t *testing.T) {
+	t.Parallel()
 	c := console.New(lsFixture())
 	cases := []struct {
 		line, want string

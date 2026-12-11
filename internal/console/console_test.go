@@ -236,6 +236,7 @@ func (s *stubTarget) UnmutePlayerAs(_ context.Context, actorUID, playerID uint32
 }
 
 func TestConsoleHelpGiveAndQuit(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{
 		players: []game.OnlinePlayerInfo{
 			{SessionID: 1, PlayerID: 100001, PlayerName: "example", SceneID: 9999, ChannelID: 1, RemoteAddr: "127.0.0.1:50000"},
@@ -328,6 +329,7 @@ func TestConsoleHelpGiveAndQuit(t *testing.T) {
 }
 
 func TestConsolePhotoQuotaReset(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{}
 	c := console.New(st)
 
@@ -383,6 +385,7 @@ func TestConsolePhotoQuotaReset(t *testing.T) {
 }
 
 func TestConsoleGiveTypedItemCompatibility(t *testing.T) {
+	t.Parallel()
 	st := &stubTarget{
 		players: []game.OnlinePlayerInfo{{PlayerID: 100001}},
 		bag:     make(map[uint32]map[uint32]int64),

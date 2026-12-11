@@ -190,6 +190,7 @@ func (env *econTestEnv) econBalance(t *testing.T, pid, itemID uint32) int64 {
 //
 // TestItemSweepRejectsUnknownItemAndOversizedCount verifies that 1355 rejects unconfigured items and oversized counts without minting currency
 func TestItemSweepRejectsUnknownItemAndOversizedCount(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21001)
 	env.econSavePlayer(t, pid, 1)
@@ -220,6 +221,7 @@ func TestItemSweepRejectsUnknownItemAndOversizedCount(t *testing.T) {
 //
 // TestItemSweepRequiresVitalityBalance verifies that sweep rewards are withheld when vitality is insufficient
 func TestItemSweepRequiresVitalityBalance(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21002)
 	env.econSavePlayer(t, pid, 1)
@@ -255,6 +257,7 @@ func TestItemSweepRequiresVitalityBalance(t *testing.T) {
 //
 // TestQuestRewardRequiresCompletion verifies that quests which were not accepted or completed cannot be claimed
 func TestQuestRewardRequiresCompletion(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21003)
 	env.econSavePlayer(t, pid, 1)
@@ -284,6 +287,7 @@ func TestQuestRewardRequiresCompletion(t *testing.T) {
 //
 // TestManualFlagRewardRequiresUnlock verifies that a client cannot set a flag and claim its reward in one request
 func TestManualFlagRewardRequiresUnlock(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21004)
 	env.econSavePlayer(t, pid, 1)
@@ -321,6 +325,7 @@ func TestManualFlagRewardRequiresUnlock(t *testing.T) {
 //
 // TestBattlePassLevelRewardRequiresRealLevel verifies that battle-pass rewards above the real level cannot be claimed
 func TestBattlePassLevelRewardRequiresRealLevel(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21005)
 	env.econSavePlayer(t, pid, 1)
@@ -347,6 +352,7 @@ func TestBattlePassLevelRewardRequiresRealLevel(t *testing.T) {
 //
 // TestPlayerLevelRewardRequiresRealLevel verifies that 1531 rejects forged level claims
 func TestPlayerLevelRewardRequiresRealLevel(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21006)
 	env.econSavePlayer(t, pid, 3)
@@ -378,6 +384,7 @@ func TestPlayerLevelRewardRequiresRealLevel(t *testing.T) {
 //
 // TestMailClaimAllRejectsReplay verifies that repeated 1125 claim-all requests grant no additional rewards
 func TestMailClaimAllRejectsReplay(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21007)
 	env.econSavePlayer(t, pid, 1)
@@ -427,6 +434,7 @@ func dailyExchangeFullCost(e *Engine) int64 {
 //
 // TestDailyExchangeRejectsInsufficientBalanceAndLimit verifies that 2603 grants nothing when deduction fails or the daily limit is exhausted
 func TestDailyExchangeRejectsInsufficientBalanceAndLimit(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21008)
 	env.econSavePlayer(t, pid, 1)
@@ -463,6 +471,7 @@ func TestDailyExchangeRejectsInsufficientBalanceAndLimit(t *testing.T) {
 //
 // TestDailyExchangeAllExhaustsInOneRequest verifies that exchange_all:true exhausts all daily exchanges in a single request
 func TestDailyExchangeAllExhaustsInOneRequest(t *testing.T) {
+	t.Parallel()
 	env := newEconTestEnv(t)
 	const pid = uint32(21010)
 	env.econSavePlayer(t, pid, 1)

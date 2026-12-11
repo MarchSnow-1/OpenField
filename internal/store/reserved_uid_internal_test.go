@@ -14,6 +14,7 @@ import (
 )
 
 func TestAllocateUIDSkipsReservedVirtualFriendUID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(ctx, Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "example.db")})
 	if err != nil {
@@ -48,6 +49,7 @@ func TestAllocateUIDSkipsReservedVirtualFriendUID(t *testing.T) {
 //
 // TestOpenRejectsLegacyAccountOnReservedUID verifies startup returns a clear error when a legacy account occupies the reserved ID instead of colliding with the virtual friend
 func TestOpenRejectsLegacyAccountOnReservedUID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "example.db")
 	st, err := Open(ctx, Config{Driver: "sqlite", DSN: dbPath})

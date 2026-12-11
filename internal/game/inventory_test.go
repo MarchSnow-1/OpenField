@@ -200,6 +200,7 @@ func inventoryBalance(t *testing.T, env *inventoryTestEnv, pid, itemID uint32) i
 //
 // TestItemUseRejectsIllegalChooseItem verifies that a chooseItemId outside the candidate pool is rejected without consuming or granting items
 func TestItemUseRejectsIllegalChooseItem(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid, boxID, heldItem = uint32(10001), uint32(6023050), uint32(99901)
 
@@ -241,6 +242,7 @@ func TestItemUseRejectsIllegalChooseItem(t *testing.T) {
 //
 // TestItemUseInsufficientBalanceRejected verifies that 1959 grants nothing and returns ITEM_NOT_ENOUGH when balance is short
 func TestItemUseInsufficientBalanceRejected(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid, boxID, rewardItem = uint32(10002), uint32(6023050), uint32(108)
 
@@ -295,6 +297,7 @@ func assertKickSeatNotice(t *testing.T, env *inventoryTestEnv, p *inventoryTestP
 //
 // TestKickSessionReleasesWorldInteractions verifies that kickSession clears chair seats, broadcasts sit-state changes and the leave event, and closes the session after sending 1010
 func TestKickSessionReleasesWorldInteractions(t *testing.T) {
+	t.Parallel()
 	env := newInventoryTestEnv(t)
 	const pid = uint32(10003)
 	const sceneID, channelID = uint32(9999), uint32(1)

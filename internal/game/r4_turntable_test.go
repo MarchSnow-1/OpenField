@@ -89,6 +89,7 @@ func turntableUint32(value any) uint32 {
 //
 // TestActivityTurntableConfigAndCost verifies the skin gacha activity join and first-draw discount
 func TestActivityTurntableConfigAndCost(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	config, pool, ok := env.e.activityTurntableConfig(260815018, time.Now())
 	if !ok {
@@ -121,6 +122,7 @@ func TestActivityTurntableConfigAndCost(t *testing.T) {
 //
 // TestActivityTurntableWeightedSelectionAndRemaining verifies weight boundaries and remaining-count payloads
 func TestActivityTurntableWeightedSelectionAndRemaining(t *testing.T) {
+	t.Parallel()
 	env := newItemDetailTestEnv(t)
 	pool, ok := env.tables.ActivityTurntablePool(70081)
 	if !ok {
@@ -152,6 +154,7 @@ func TestActivityTurntableWeightedSelectionAndRemaining(t *testing.T) {
 //
 // TestActivityTurntableDrawGrantsOutfitAndPersists verifies configured charging, the outfit branch, and 2634 remaining counts
 func TestActivityTurntableDrawGrantsOutfitAndPersists(t *testing.T) {
+	t.Parallel()
 	testEnv := newTurntableTestEnv(t)
 	const fashionItemID uint32 = 4200031
 	testEnv.e.tables.ActivityTurntablePools[70081] = []gamedata.ActivityTurntablePoolItemDef{{
@@ -234,6 +237,7 @@ func TestActivityTurntableDrawGrantsOutfitAndPersists(t *testing.T) {
 //
 // TestActivityTurntableRejectsUnknownActivity verifies an unknown activity cannot charge or grant items
 func TestActivityTurntableRejectsUnknownActivity(t *testing.T) {
+	t.Parallel()
 	testEnv := newTurntableTestEnv(t)
 	indexes, rewards, status := testEnv.e.drawActivityTurntable(testEnv.pid, 11, 1, time.Now())
 	if status != extRouteClosed || len(indexes) != 0 || len(rewards) != 0 {

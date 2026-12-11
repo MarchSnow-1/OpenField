@@ -30,6 +30,7 @@ import (
 )
 
 func TestLobbyLoginAndPingFlow(t *testing.T) {
+	t.Parallel()
 	reg := sharedClientRegistry(t)
 
 	st, err := store.Open(context.Background(), store.Config{
@@ -439,7 +440,7 @@ func (c *w2Client) w2TryReadFrame(timeout time.Duration) (w2Frame, bool) {
 // w2DrainSilence drains any remaining frames briefly and asserts that no frame with the given ID arrived
 func (c *w2Client) w2DrainSilence(t *testing.T, forbidden uint32) {
 	t.Helper()
-	_ = c.conn.SetReadDeadline(time.Now().Add(120 * time.Millisecond))
+	_ = c.conn.SetReadDeadline(time.Now().Add(60 * time.Millisecond))
 	for {
 		var lb [2]byte
 		if _, err := io.ReadFull(c.br, lb[:]); err != nil {
@@ -522,6 +523,7 @@ func asFloatVec(v any) []float64 {
 //
 // TestReconnectSeqIdempotencyAndTakeover verifies seq_id dedup, reconnect echo fields, and same-account session takeover
 func TestReconnectSeqIdempotencyAndTakeover(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example")
 	client := h.w2NewClient()
@@ -596,6 +598,7 @@ func TestReconnectSeqIdempotencyAndTakeover(t *testing.T) {
 //
 // TestSceneSnapshotAndEnterBroadcast verifies the full 1016 snapshot and the rule that 1208 is broadcast only to peers
 func TestSceneSnapshotAndEnterBroadcast(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	firstAcc, _ := h.tokens.IssueOrGet("example_first")
 	firstToken := firstAcc.Token
@@ -713,6 +716,7 @@ func TestSceneSnapshotAndEnterBroadcast(t *testing.T) {
 //
 // TestFreshReloginClearsSeqDedupWindow verifies that a fresh login with is_reconnect=false clears the prior seq dedup window so seq numbers starting from 1 are accepted again
 func TestFreshReloginClearsSeqDedupWindow(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, err := h.tokens.Register("example_relogin", "pass1234")
 	if err != nil {
@@ -758,6 +762,7 @@ func (c *w2Client) w2ReconnectFlags(pktID uint32, clientSeq, serverSeq uint32) (
 //
 // TestReconnectWithoutSessionFallsBackToFullLoad verifies that an empty deduper after restart returns false on reconnect so the client falls back to a full load
 func TestReconnectWithoutSessionFallsBackToFullLoad(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example")
 	client := h.w2NewClient()
@@ -789,6 +794,7 @@ func TestReconnectWithoutSessionFallsBackToFullLoad(t *testing.T) {
 //
 // TestReconnectWithActiveSessionSucceeds verifies that reconnect returns true when the process holds a real sequence record
 func TestReconnectWithActiveSessionSucceeds(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example")
 	client := h.w2NewClient()
@@ -809,6 +815,7 @@ func TestReconnectWithActiveSessionSucceeds(t *testing.T) {
 //
 // TestReconnectAfterOfflineFallsBackToFullLoad verifies that reconnect after a 1009 explicit offline returns false
 func TestReconnectAfterOfflineFallsBackToFullLoad(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example")
 	client := h.w2NewClient()
@@ -823,7 +830,7 @@ func TestReconnectAfterOfflineFallsBackToFullLoad(t *testing.T) {
 	// The 1009 handler replies 1010 and then closes, so whether 1010 is observable depends on write and close ordering
 	// Drain the remaining frames first and then assert the connection really ends, since reading two bytes may hit the 1010 frame header
 	for i := 0; i < 8; i++ {
-		f, ok := client.w2TryReadFrame(400 * time.Millisecond)
+		f, ok := client.w2TryReadFrame(200 * time.Millisecond)
 		if !ok {
 			break
 		}
@@ -833,7 +840,7 @@ func TestReconnectAfterOfflineFallsBackToFullLoad(t *testing.T) {
 	}
 	// 连接结束后的读取会立即失败，超时则说明连接仍然开着
 	// A read fails immediately once the connection ends, so a timeout means it is still open
-	_ = client.conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+	_ = client.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 	var probe [1]byte
 	_, readErr := io.ReadFull(client.br, probe[:])
 	if readErr == nil {
@@ -860,6 +867,7 @@ func TestReconnectAfterOfflineFallsBackToFullLoad(t *testing.T) {
 //
 // TestNonHubSceneKeepsOwnSpawn verifies that a non-hub scene's 1016 player spawn is not overwritten by hub 9999
 func TestNonHubSceneKeepsOwnSpawn(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example")
 	client := h.w2NewClient()
@@ -919,6 +927,7 @@ func findPlayerByPID(t *testing.T, players []any, pid uint32) map[string]any {
 //
 // TestUnauthenticated1003Rejected verifies that a 1003 sent without 1001 returns ACCOUNT_UNAUTH instead of auto-minting a shared account
 func TestUnauthenticated1003Rejected(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	client := h.w2NewClient()
 	client.w2Send(1003, 1, 0, map[string]any{})
@@ -935,6 +944,7 @@ func TestUnauthenticated1003Rejected(t *testing.T) {
 //
 // TestShopInitNoticeCarriesPlayerShop verifies that the 1706 push from 1005 carries the playerShop field
 func TestShopInitNoticeCarriesPlayerShop(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	tables := sharedClientTables(t)
 	h.engine.SetTables(tables)
@@ -955,6 +965,7 @@ func TestShopInitNoticeCarriesPlayerShop(t *testing.T) {
 //
 // TestClientLogAuthRequiresIssuedToken verifies that 2201 accepts only the random token issued in 1004 and that a fresh login invalidates the old token
 func TestClientLogAuthRequiresIssuedToken(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example_log")
 	client := h.w2NewClient()
@@ -993,6 +1004,7 @@ func TestClientLogAuthRequiresIssuedToken(t *testing.T) {
 //
 // TestChangeSceneChannelAppliesTeleport verifies that the pos/rot carried by 1201 takes effect in the post-switch 1016
 func TestChangeSceneChannelAppliesTeleport(t *testing.T) {
+	t.Parallel()
 	h := w2NewHarness(t)
 	acc, _ := h.tokens.IssueOrGet("example_teleport")
 	client := h.w2NewClient()
