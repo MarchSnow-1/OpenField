@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"math/rand"
 	"os"
 	"sort"
 	"strconv"
@@ -267,12 +268,17 @@ type TeamModeDef struct {
 }
 
 // TreasureBoxDef 描述来自 TreasureBox.bytes 的单个宝箱配置，RelateID 来自 TreasureBoxConfigure.RelateID
+// BoxType 与 RewardType 分别来自 NewTreasureBoxType 与 NewTreasureBoxRewardType，决定奖励池推导路径
 //
 // TreasureBoxDef describes one treasure box configuration from TreasureBox.bytes, with RelateID taken from TreasureBoxConfigure.RelateID
+// BoxType and RewardType come from NewTreasureBoxType and NewTreasureBoxRewardType and select the reward pool derivation path
 type TreasureBoxDef struct {
 	ID           uint32
 	RelateID     uint32
 	RewardPoolID uint32
+	BoxType      int32
+	RewardType   int32
+	ShowType     int32
 }
 
 // DungeonDef 描述来自 Dungeon.bytes Dungeon sheet 的单个副本静态配置
@@ -285,6 +291,16 @@ type DungeonDef struct {
 	NeedPlayerLevel uint32
 	RecommendLv     uint32
 	RewardID        uint32
+	// ItemID 与 ItemNum 是副本消耗道具与数量，NewConsumptionMode 决定在进本、开箱或通关成功的哪个节点扣除
+	//
+	// ItemID and ItemNum name the dungeon cost item and amount, while NewConsumptionMode selects whether deduction happens on entry, box opening, or successful completion
+	ItemID                      uint32
+	ItemNum                     uint32
+	NewConsumptionMode          int32
+	NewTreasureBoxRewardType    int32
+	IsCanSweep                  bool
+	ShowRewardID                uint32
+	NewMissionType              int32
 }
 
 // AbyssSeasonDef 描述来自 Abyss.bytes AbyssSeason sheet 的单个深渊赛季配置
@@ -1463,6 +1479,9 @@ func (t *Tables) loadTreasureBoxes() {
 			ID:           uint32(id),
 			RelateID:     poolID,
 			RewardPoolID: poolID,
+			BoxType:      getInt32(row, "NewTreasureBoxType"),
+			RewardType:   getInt32(row, "NewTreasureBoxRewardType"),
+			ShowType:     getInt32(row, "NewTreasureBoxRewardShowType"),
 		}
 	}
 }
@@ -1493,12 +1512,19 @@ func (t *Tables) loadDungeons() {
 			continue
 		}
 		t.Dungeons[uint32(id)] = DungeonDef{
-			ID:              uint32(id),
-			DungeonID:       uint32(getInt32(row, "DungeonID")),
-			SceneID:         uint32(getInt32(row, "SceneID")),
-			NeedPlayerLevel: uint32(getInt32(row, "NeedPlayerLevel")),
-			RecommendLv:     uint32(getInt32(row, "RecommendLv")),
-			RewardID:        uint32(getInt32(row, "RewardID")),
+			ID:                         uint32(id),
+			DungeonID:                  uint32(getInt32(row, "DungeonID")),
+			SceneID:                    uint32(getInt32(row, "SceneID")),
+			NeedPlayerLevel:            uint32(getInt32(row, "NeedPlayerLevel")),
+			RecommendLv:                uint32(getInt32(row, "RecommendLv")),
+			RewardID:                   uint32(getInt32(row, "RewardID")),
+			ItemID:                     uint32(getInt32(row, "ItemID")),
+			ItemNum:                    uint32(getInt32(row, "ItemNum")),
+			NewConsumptionMode:         getInt32(row, "NewConsumptionMode"),
+			NewTreasureBoxRewardType:   getInt32(row, "NewTreasureBoxRewardType"),
+			IsCanSweep:                 getBool(row, "IsCanSweep"),
+			ShowRewardID:               uint32(getInt32(row, "ShowRewardID")),
+			NewMissionType:             getInt32(row, "NewMissionType"),
 		}
 	}
 }
@@ -2073,6 +2099,313 @@ func (t *Tables) PoolRewards(poolID uint32) []RewardItem {
 		}
 	}
 	return t.itemPoolItems(int32(poolID))
+}
+
+// PoolDrawContext 是奖励抽取上下文，世界等级用于 WorldLevelPool 选组，玩家等级用于条目等级带过滤
+// Owned 判定玩家是否持有某道具供 NeedItems 门控使用，为空时门控视为未持有
+//
+// PoolDrawContext carries draw inputs where world level selects the WorldLevelPool group and player level filters entry level bands
+// Owned reports whether the player holds an item for the NeedItems gate and nil means nothing is held
+type PoolDrawContext struct {
+	PlayerLevel uint32
+	WorldLevel  uint32
+	Owned       func(itemID uint32) bool
+	Rand        *rand.Rand
+}
+
+// rewardPoolEntry 是 RewardItemPool 单条目的完整抽取视图
+//
+// rewardPoolEntry is the full draw view of one RewardItemPool entry
+type rewardPoolEntry struct {
+	ItemID    uint32
+	NeedItems []uint32
+	ShowItemID uint32
+	MinCount  uint32
+	MaxCount  uint32
+	MinLevel  uint32
+	MaxLevel  uint32
+}
+
+// itemPoolEntries 读取指定 RewardItemPool 的全部原始条目
+//
+// itemPoolEntries reads every raw entry of one RewardItemPool
+func (t *Tables) itemPoolEntries(id int32) []rewardPoolEntry {
+	rows, err := t.LoadSheet("Reward", "RewardItemPool")
+	if err != nil {
+		return nil
+	}
+	row, ok := rows[id]
+	if !ok {
+		return nil
+	}
+	var out []rewardPoolEntry
+	for _, sub := range t.listField(row, "RewardItemPoolGroup") {
+		entry := rewardPoolEntry{
+			ItemID:    uint32(getInt32(sub, "ItemID")),
+			ShowItemID: uint32(getInt32(sub, "ShowItemID")),
+			MinCount:  uint32(getInt32(sub, "ItemMinCount")),
+			MaxCount:  uint32(getInt32(sub, "ItemMaxCount")),
+			MinLevel:  uint32(getInt32(sub, "MinLevelLimit")),
+			MaxLevel:  uint32(getInt32(sub, "MaxLevelLimit")),
+		}
+		if fd := sub.Descriptor().Fields().ByName("NeedItems"); fd != nil && fd.IsList() {
+			list := sub.Get(fd).List()
+			for i := 0; i < list.Len(); i++ {
+				entry.NeedItems = append(entry.NeedItems, uint32(list.Get(i).Int()))
+			}
+		}
+		if entry.ItemID != 0 {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+// HasItemPool 报告指定编号是否存在 RewardItemPool 行
+//
+// HasItemPool reports whether a RewardItemPool row exists for the given ID
+func (t *Tables) HasItemPool(id uint32) bool {
+	rows, err := t.LoadSheet("Reward", "RewardItemPool")
+	if err != nil {
+		return false
+	}
+	_, ok := rows[int32(id)]
+	return ok
+}
+
+// hasRewardPool reports whether a RewardPool row exists for the given ID
+func (t *Tables) hasRewardPool(id uint32) bool {
+	rows, err := t.LoadSheet("Reward", "RewardPool")
+	if err != nil {
+		return false
+	}
+	_, ok := rows[int32(id)]
+	return ok
+}
+
+// ResolveWorldLevelPool 按玩家世界等级在 WorldLevelPool 中为基号选定实际奖励池
+// 精确等级组优先，其次基档零组，仅有一组时回退该组；基号没有 WorldLevelPool 行时返回未命中
+//
+// ResolveWorldLevelPool selects the effective reward pool for a base ID by player world level
+// An exact world-level group wins, then the base zero group, then the sole group when only one exists
+func (t *Tables) ResolveWorldLevelPool(baseID uint32, worldLv uint32) (uint32, bool) {
+	rows, err := t.LoadSheet("Reward", "WorldLevelPool")
+	if err != nil {
+		return 0, false
+	}
+	row, ok := rows[int32(baseID)]
+	if !ok {
+		return 0, false
+	}
+	type wlGroup struct {
+		worldLv uint32
+		poolID  uint32
+	}
+	var groups []wlGroup
+	for _, sub := range t.listField(row, "WorldLevelPoolGroup") {
+		groups = append(groups, wlGroup{
+			worldLv: uint32(getInt32(sub, "WorldLevel")),
+			poolID:  uint32(getInt32(sub, "PoolID")),
+		})
+	}
+	if len(groups) == 0 {
+		return 0, false
+	}
+	if len(groups) == 1 {
+		return groups[0].poolID, groups[0].poolID != 0
+	}
+	for _, g := range groups {
+		if g.worldLv == worldLv && g.poolID != 0 {
+			return g.poolID, true
+		}
+	}
+	for _, g := range groups {
+		if g.worldLv == 0 && g.poolID != 0 {
+			return g.poolID, true
+		}
+	}
+	return groups[0].poolID, groups[0].poolID != 0
+}
+
+// WlBaseForRelate 按字符串拼接构造宝箱关联编号对应的 WorldLevelPool 基号
+// 构造式为前三位拼接数字2再拼接其余位与末尾0，该式已由七组组长行与官服开箱样本交叉验证
+//
+// WlBaseForRelate builds the WorldLevelPool base ID for a box relate ID by string splicing
+// The construction splices the first three digits, the digit 2, the remaining digits, and a trailing zero, verified by seven group-leader rows and official open-box samples
+func WlBaseForRelate(relate uint32) uint32 {
+	s := strconv.FormatUint(uint64(relate), 10)
+	if len(s) < 3 {
+		return 0
+	}
+	base, err := strconv.ParseUint(s[:3]+"2"+s[3:]+"0", 10, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(base)
+}
+
+// BoxPoolID 按宝箱配置编号推导实际奖励池编号
+// 谜题箱按关联编号直查奖励池，其余箱按关联编号的 WorldLevelPool 基号选组，基号无行时回退关联编号直查；均无可用池时返回未命中
+//
+// BoxPoolID derives the effective reward pool ID for a treasure box config ID
+// Riddle boxes query the pool by relate ID directly, other boxes select through the relate ID world-level base, and a missing base falls back to the relate ID itself
+func (t *Tables) BoxPoolID(boxID uint32, worldLv uint32) (uint32, bool) {
+	if t == nil {
+		return 0, false
+	}
+	box, ok := t.TreasureBoxes[boxID]
+	if !ok || box == nil {
+		return 0, false
+	}
+	relate := box.RelateID
+	if relate == 0 {
+		relate = boxID
+	}
+	if box.BoxType == 3 {
+		if t.hasRewardPool(relate) || t.HasItemPool(relate) {
+			return relate, true
+		}
+		return 0, false
+	}
+	if base := WlBaseForRelate(relate); base != 0 {
+		if poolID, hit := t.ResolveWorldLevelPool(base, worldLv); hit {
+			return poolID, true
+		}
+	}
+	if t.hasRewardPool(relate) || t.HasItemPool(relate) {
+		return relate, true
+	}
+	return 0, false
+}
+
+// DrawPoolRewards 按官服两级池语义抽取奖励：组槽位逐个抽取，条目经持有限制与等级带过滤后选一，数量在区间内掷点
+// 同道具分段条目按最窄等级带选档，与官服抓包的货币分段恒定出值一致；多道具组均匀抽一条
+// 本方法不读玩家背包与等级以外的状态，门控通过上下文 Owned 注入
+//
+// DrawPoolRewards draws rewards with official two-level pool semantics, rolling each group slot through ownership and level-band filters to one entry with an in-range count
+// Same-item banded entries select the narrowest band, matching the constant currency band seen in official captures, while multi-item groups pick uniformly
+// Ownership is injected through the context so this method reads no player state beyond the given context
+func (t *Tables) DrawPoolRewards(poolID uint32, ctx PoolDrawContext) []RewardItem {
+	if t == nil || poolID == 0 {
+		return nil
+	}
+	if eff, ok := t.ResolveWorldLevelPool(poolID, ctx.WorldLevel); ok {
+		poolID = eff
+	}
+	rng := ctx.Rand
+	if rng == nil {
+		rng = rand.New(rand.NewSource(1))
+	}
+	var groupIDs []uint32
+	if rows, err := t.LoadSheet("Reward", "RewardPool"); err == nil {
+		if row, ok := rows[int32(poolID)]; ok {
+			for _, sub := range t.listField(row, "RewardPoolGroup") {
+				groupIDs = append(groupIDs, uint32(getInt32(sub, "RewardPoolGroupID")))
+			}
+		}
+	}
+	if len(groupIDs) == 0 {
+		if !t.HasItemPool(poolID) {
+			return nil
+		}
+		groupIDs = []uint32{poolID}
+	}
+	var out []RewardItem
+	for _, gid := range groupIDs {
+		entries := t.itemPoolEntries(int32(gid))
+		candidates := entries[:0]
+		for _, e := range entries {
+			needMet := true
+			for _, need := range e.NeedItems {
+				if ctx.Owned == nil || !ctx.Owned(need) {
+					needMet = false
+					break
+				}
+			}
+			if !needMet {
+				if e.ShowItemID == 0 {
+					continue
+				}
+				e.ItemID = e.ShowItemID
+			}
+			if !levelBandPasses(e.MinLevel, e.MaxLevel, ctx.PlayerLevel) {
+				continue
+			}
+			candidates = append(candidates, e)
+		}
+		if len(candidates) == 0 {
+			continue
+		}
+		pick := pickPoolEntry(candidates, rng)
+		lo := pick.MinCount
+		if lo == 0 {
+			lo = 1
+		}
+		hi := pick.MaxCount
+		if hi < lo {
+			hi = lo
+		}
+		count := lo
+		if hi > lo {
+			count = lo + uint32(rng.Intn(int(hi-lo)+1))
+		}
+		out = append(out, RewardItem{ItemID: pick.ItemID, Count: count})
+	}
+	return out
+}
+
+// levelBandPasses 报告玩家等级是否落在条目等级带内，零零带视为不限
+//
+// levelBandPasses reports whether the player level falls inside the entry band, with a zero-zero band meaning unlimited
+func levelBandPasses(minLv, maxLv, playerLv uint32) bool {
+	if minLv == 0 && maxLv == 0 {
+		return true
+	}
+	if playerLv < minLv {
+		return false
+	}
+	if maxLv != 0 && playerLv > maxLv {
+		return false
+	}
+	return true
+}
+
+// pickPoolEntry 在候选条目中选一条：同道具分段取最窄带，其余均匀随机
+//
+// pickPoolEntry selects one candidate entry where same-item bands take the narrowest band and everything else picks uniformly
+func pickPoolEntry(candidates []rewardPoolEntry, rng *rand.Rand) rewardPoolEntry {
+	sameItem := true
+	for _, e := range candidates[1:] {
+		if e.ItemID != candidates[0].ItemID {
+			sameItem = false
+			break
+		}
+	}
+	if !sameItem {
+		return candidates[rng.Intn(len(candidates))]
+	}
+	best := candidates[0]
+	bestWidth := bandWidth(best)
+	for _, e := range candidates[1:] {
+		if w := bandWidth(e); w < bestWidth || (w == bestWidth && e.MinLevel > best.MinLevel) {
+			best = e
+			bestWidth = w
+		}
+	}
+	return best
+}
+
+// bandWidth 计算等级带宽度，上限为零时视为无穷宽
+//
+// bandWidth computes the level band width with a zero upper bound treated as unbounded
+func bandWidth(e rewardPoolEntry) uint32 {
+	if e.MaxLevel == 0 {
+		return ^uint32(0)
+	}
+	if e.MaxLevel <= e.MinLevel {
+		return 0
+	}
+	return e.MaxLevel - e.MinLevel
 }
 
 // GiftBagRewards 返回礼包类道具打开后的奖励；先按道具 RelateID 再按道具 ID 查 GiftBag 表
