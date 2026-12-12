@@ -169,7 +169,7 @@ var zhHansMessages = map[string]string{
 	"help_ls_usage": `用法: ls <scene|char|item> [关键词] [页码]`,
 	"help_ls_desc":  `  统一分页查询本地静态表，每页 20 条，类型别名兼容单复数与 character / characters`,
 	"help_ls_scene": `  scene  : 场景 ID、显示名称与内部场景名，别名 scenes`,
-	"help_ls_char":  `  char   : 角色 ID 与名称，仅列出 IsShow=true 的角色，别名 chars / character / characters`,
+	"help_ls_char":  `  char   : 角色 ID 与名称，别名 chars / character / characters`,
 	"help_ls_item":  `  item   : 道具 ID、名称与标签，别名 items`,
 	"help_ls_page":  `  页码省略时为第 1 页；第二个参数为正整数时视为页码，否则视为关键词，第三个正整数视为页码`,
 
@@ -415,7 +415,7 @@ var enUSMessages = map[string]string{
 	"help_ls_usage": `Usage: ls <scene|char|item> [keyword] [page]`,
 	"help_ls_desc":  `  Unified paginated query over local static tables with 20 entries per page; type aliases accept singular and plural forms plus character / characters`,
 	"help_ls_scene": `  scene  : Scene ID, display name, and internal scene name; alias scenes`,
-	"help_ls_char":  `  char   : Character ID and name, listing only entries whose IsShow is true; aliases chars / character / characters`,
+	"help_ls_char":  `  char   : Character ID and name; aliases chars / character / characters`,
 	"help_ls_item":  `  item   : Item ID, name, and tag; alias items`,
 	"help_ls_page":  `  The page defaults to 1; a positive second argument is a page number, otherwise it is a keyword and a positive third argument is the page`,
 

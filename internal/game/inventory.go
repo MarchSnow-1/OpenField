@@ -1069,11 +1069,9 @@ func (e *Engine) ListScenes(keyword, lang string) []SceneSummary {
 	return filtered
 }
 
-// ListCharacters 返回按 CharacterOrder 升序排列的已展示角色；keyword 非空时按 ID 或指定语言名称过滤
-// 默认只返回 IsShow 为 true 的角色，隐藏角色不进入控制台列表
+// ListCharacters 返回按 CharacterOrder 升序排列的全部角色（含 IsShow 为 false 的角色）；keyword 非空时按 ID 或指定语言名称过滤
 //
-// ListCharacters returns shown characters in CharacterOrder order, optionally filtered by ID or the requested-language name
-// Only entries whose IsShow is true are returned, so hidden characters stay out of the console list
+// ListCharacters returns all characters in CharacterOrder order (including entries with IsShow=false), optionally filtered by ID or the requested-language name
 func (e *Engine) ListCharacters(keyword, lang string) []CharacterSummary {
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	if e.tables == nil {
@@ -1082,7 +1080,7 @@ func (e *Engine) ListCharacters(keyword, lang string) []CharacterSummary {
 	out := make([]CharacterSummary, 0, len(e.tables.CharacterOrder))
 	for _, id := range e.tables.CharacterOrder {
 		def, ok := e.tables.Characters[id]
-		if !ok || !def.IsShow {
+		if !ok {
 			continue
 		}
 		name := e.tables.LocalizedCharacterName(def.ID, lang)

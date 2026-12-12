@@ -62,7 +62,7 @@ var jaJPMessages = map[string]string{
 	"help_ls_usage": `使い方: ls <scene|char|item> [キーワード] [ページ]`,
 	"help_ls_desc":  `  ローカル静的テーブルをまとめてページ検索します。1 ページ 20 件で、タイプ別名は単数形・複数形と character / characters に対応します`,
 	"help_ls_scene": `  scene  : シーン ID、表示名、内部シーン名、別名 scenes`,
-	"help_ls_char":  `  char   : キャラクター ID と名前、IsShow=true のキャラクターのみ表示、別名 chars / character / characters`,
+	"help_ls_char":  `  char   : キャラクター ID と名前、別名 chars / character / characters`,
 	"help_ls_item":  `  item   : アイテム ID、名前、タグ、別名 items`,
 	"help_ls_page":  `  ページを省略すると 1 ページ目になります。2 番目の引数が正の整数ならページ番号、そうでなければキーワードとなり、3 番目の正の整数がページ番号になります`,
 

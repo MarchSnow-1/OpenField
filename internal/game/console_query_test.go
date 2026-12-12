@@ -23,8 +23,8 @@ func TestListCharactersAndItemsForConsole(t *testing.T) {
 	e := &Engine{tables: tables}
 
 	characters := e.ListCharacters("", "")
-	if len(characters) != 2 || characters[0].ID != 1 || characters[1].ID != 2 {
-		t.Fatalf("visible characters = %+v, want IDs 1 and 2", characters)
+	if len(characters) != 3 || characters[0].ID != 1 || characters[1].ID != 2 || characters[2].ID != 3 {
+		t.Fatalf("characters = %+v, want IDs 1, 2, and 3", characters)
 	}
 	filtered := e.ListCharacters("beta", "")
 	if len(filtered) != 1 || filtered[0].ID != 2 {

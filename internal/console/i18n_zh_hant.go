@@ -62,7 +62,7 @@ var zhHantMessages = map[string]string{
 	"help_ls_usage": `用法: ls <scene|char|item> [關鍵字] [頁碼]`,
 	"help_ls_desc":  `  統一的分頁查詢本地靜態表，每頁 20 筆，型別別名相容單複數與 character / characters`,
 	"help_ls_scene": `  scene  : 場景 ID、顯示名稱與內部場景名，別名 scenes`,
-	"help_ls_char":  `  char   : 角色 ID 與名稱，僅列出 IsShow=true 的角色，別名 chars / character / characters`,
+	"help_ls_char":  `  char   : 角色 ID 與名稱，別名 chars / character / characters`,
 	"help_ls_item":  `  item   : 道具 ID、名稱與標籤，別名 items`,
 	"help_ls_page":  `  頁碼省略時為第 1 頁；第二個參數為正整數時視為頁碼，否則視為關鍵字，第三個正整數視為頁碼`,
 
