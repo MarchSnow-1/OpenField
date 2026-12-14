@@ -20,10 +20,8 @@ import (
 const cosmeticPackChunk = 250
 const blessTreeTimeLayout = "2006-01-02 15:04:05"
 
-// isFunctionUnlockMarker 判断道具是否为 101000000 段功能解锁标记
 // 这类道具由 1006 unlockFunctions 快照静默初始化，登录 1400 重发会让客户端弹出 Feature Unlocked 提示
 //
-// isFunctionUnlockMarker reports whether an item is a 101000000-range function-unlock marker
 // Such items are initialized silently by the 1006 unlockFunctions snapshot, and resending them in login 1400 pops Feature Unlocked tips
 func isFunctionUnlockMarker(id uint32) bool {
 	return id >= 101000000 && id < 101000100
@@ -133,9 +131,6 @@ func (e *Engine) blessTreeNoticeState(pid uint32, now time.Time) map[string]any 
 	return trees
 }
 
-// pushUnlockAll 在 1006 之后推送表情、互动动作、旗标解锁通知，以及全部外观道具
-//
-// pushUnlockAll pushes expression, action, and flag unlock notices plus all cosmetic items right after 1006
 func (e *Engine) pushUnlockAll(sess *netx.Session) {
 	// 1940 无论是否有表情数据都发送
 	//

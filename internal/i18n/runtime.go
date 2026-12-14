@@ -15,25 +15,16 @@ type Runtime struct {
 	lang Language
 }
 
-// NewRuntime 按配置值或命令参数创建运行时语言状态，空值与未支持值回落到 en-US
-//
-// NewRuntime creates the runtime language state from a configuration value or command argument, falling back to en-US for empty or unsupported values
 func NewRuntime(raw string) *Runtime {
 	return &Runtime{lang: ResolveLanguage(raw)}
 }
 
-// Current 返回当前语言，供每次渲染日志或提示时读取最新值
-//
-// Current returns the current language for every log or notice render to read the latest value
 func (r *Runtime) Current() Language {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.lang
 }
 
-// Set 写入已经归一化的语言，控制台语言命令在内存状态更新后调用
-//
-// Set stores an already normalized language, called by the console language command after updating its in-memory state
 func (r *Runtime) Set(lang Language) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -1025,10 +1025,10 @@ func TestWorldExtChallengeFriendRankCarriesChallengeInfos(t *testing.T) {
 }
 
 // TestWorldExtChallengeStarMillisecondBoundaries 验证毫秒用时在秒级阈值的 1000 倍边界上按客户端规则取档
-// 挑战 205001 的 40/80 秒对应 40000/80000 毫秒，边界值保留高档，超出 1 毫秒即降档，挑战 1105001 的实测 32647 毫秒为二星
+// 挑战 205001 的 40/80 秒对应 40000/80000 毫秒，边界值保留高档，超出 1 毫秒即降档，挑战 1105001 的 32647 毫秒为二星
 //
 // TestWorldExtChallengeStarMillisecondBoundaries verifies millisecond elapsed time is tiered at the 1000x boundaries of the second thresholds, following the client rule
-// Challenge 205001 maps 40/80 seconds to 40000/80000 milliseconds, where the boundary keeps the higher star and one more millisecond drops it, and challenge 1105001 at the measured 32647 milliseconds is two stars
+// Challenge 205001 maps 40/80 seconds to 40000/80000 milliseconds, where the boundary keeps the higher star and one more millisecond drops it, and challenge 1105001 at 32647 milliseconds is two stars
 func TestWorldExtChallengeStarMillisecondBoundaries(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -15,33 +15,21 @@ import (
 	"openfield/internal/i18n"
 )
 
-// zhHansMessages 是 Dispatch 就绪提示的简体中文文案
-//
-// zhHansMessages holds the Simplified Chinese readiness notices of Dispatch
 var zhHansMessages = map[string]string{
 	"http_listening":  `[dispatch] HTTP 服务正在监听 %s`,
 	"https_listening": `[dispatch] HTTPS OAuth 服务正在监听 %s (cert=%s)`,
 }
 
-// enUSMessages 是 Dispatch 就绪提示的英文文案，键集与 zhHansMessages 一致
-//
-// enUSMessages holds the English readiness notices of Dispatch, with a key set identical to zhHansMessages
 var enUSMessages = map[string]string{
 	"http_listening":  `[dispatch] HTTP server listening on %s`,
 	"https_listening": `[dispatch] HTTPS OAuth server listening on %s (cert=%s)`,
 }
 
-// zhHantMessages 是 Dispatch 就绪提示的繁体中文文案，键集与 zhHansMessages 一致
-//
-// zhHantMessages holds the Traditional Chinese readiness notices of Dispatch, with a key set identical to zhHansMessages
 var zhHantMessages = map[string]string{
 	"http_listening":  `[dispatch] HTTP 伺服器正在監聽 %s`,
 	"https_listening": `[dispatch] HTTPS OAuth 伺服器正在監聽 %s (cert=%s)`,
 }
 
-// jaJPMessages 是 Dispatch 就绪提示的日语文案，键集与 zhHansMessages 一致
-//
-// jaJPMessages holds the Japanese readiness notices of Dispatch, with a key set identical to zhHansMessages
 var jaJPMessages = map[string]string{
 	"http_listening":  `[dispatch] HTTP サーバーが %s で待ち受けています`,
 	"https_listening": `[dispatch] HTTPS OAuth サーバーが %s で待ち受けています (cert=%s)`,

@@ -26,93 +26,36 @@ const (
 	//
 	// RootNodeID identifies the built-in administrator node, and holding it covers every admin.* node
 	RootNodeID = "admin"
-	// HelpNodeID 是全员可用的帮助命令节点，随内置默认组授予
-	//
-	// HelpNodeID identifies the help command node available to everyone through the built-in default group
 	HelpNodeID = "help"
-	// PingNodeID 是全员可用的连通检测节点，随内置默认组授予
-	//
-	// PingNodeID identifies the ping command node available to everyone through the built-in default group
 	PingNodeID = "ping"
-	// PermCheckNodeID 是玩家查询自身权限的节点，随内置默认组授予
-	//
-	// PermCheckNodeID identifies the self permission-check node granted by the built-in default group
 	PermCheckNodeID = "perm.check"
 	// PermNodeID 是权限管理子树的根，覆盖节点与权限组的增删及全量查询
 	//
 	// PermNodeID is the root of the permission-management subtree covering node and group edits and full checks
 	PermNodeID = "admin.perm"
-	// PermNodeAddNodeID 是向玩家授予节点的权限标识
-	//
-	// PermNodeAddNodeID identifies the permission to grant a node to a player
 	PermNodeAddNodeID = "admin.perm.node.add"
-	// PermNodeDelNodeID 是撤销玩家节点的权限标识
-	//
-	// PermNodeDelNodeID identifies the permission to revoke a node from a player
 	PermNodeDelNodeID = "admin.perm.node.del"
-	// PermGroupAddNodeID 是把玩家加入权限组的权限标识
-	//
-	// PermGroupAddNodeID identifies the permission to add a player to a group
 	PermGroupAddNodeID = "admin.perm.group.add"
-	// PermGroupDelNodeID 是把玩家移出权限组的权限标识
-	//
-	// PermGroupDelNodeID identifies the permission to remove a player from a group
 	PermGroupDelNodeID = "admin.perm.group.del"
-	// PermCheckAllNodeID 是查询任意玩家权限的权限标识
-	//
-	// PermCheckAllNodeID identifies the permission to check any player's permissions
 	PermCheckAllNodeID = "admin.perm.check.all"
 	// PermCheckPrefix 是查询指定玩家权限的动态节点前缀，完整标识为 admin.perm.check.<uid>
 	//
 	// PermCheckPrefix is the dynamic node prefix for checking one player, forming admin.perm.check.<uid>
 	PermCheckPrefix = "admin.perm.check."
-	// AdminChatNodeID 是聊天控制台管理子树的根
-	//
-	// AdminChatNodeID is the root of the chat-console administration subtree
 	AdminChatNodeID = "admin.chat"
 	// ChatMuteNodeID 是聊天禁言节点的标识，沿用历史常量名以平滑迁移既有调用方
 	//
 	// ChatMuteNodeID identifies the chat mute node, keeping its historical name so existing callers migrate smoothly
 	ChatMuteNodeID = "admin.chat.mute"
-	// ChatUnmuteNodeID 是解除禁言节点的标识
-	//
-	// ChatUnmuteNodeID identifies the chat unmute node
 	ChatUnmuteNodeID = "admin.chat.unmute"
-	// GiveNodeID 是发放道具或角色节点的标识
-	//
-	// GiveNodeID identifies the item and character grant node
 	GiveNodeID = "admin.give"
-	// TpNodeID 是传送玩家节点的标识
-	//
-	// TpNodeID identifies the player teleport node
 	TpNodeID = "admin.tp"
-	// AccountNodeID 是账号管理节点的标识
-	//
-	// AccountNodeID identifies the account management node
 	AccountNodeID = "admin.account"
-	// PhotoNodeID 是照片墙限额节点的标识
-	//
-	// PhotoNodeID identifies the photo wall quota node
 	PhotoNodeID = "admin.photo"
-	// DebugNodeID 是报文调试开关节点的标识
-	//
-	// DebugNodeID identifies the packet debugging switch node
 	DebugNodeID = "admin.debug"
-	// OpNodeID 是管理员授予与撤销节点的标识
-	//
-	// OpNodeID identifies the administrator grant and revoke node
 	OpNodeID = "admin.op"
-	// OnlineNodeID 是在线玩家查询节点的标识
-	//
-	// OnlineNodeID identifies the online-player query node
 	OnlineNodeID = "admin.online"
-	// LsNodeID 是静态表查询节点的标识
-	//
-	// LsNodeID identifies the static-table query node
 	LsNodeID = "admin.ls"
-	// TpsNodeID 是运行状态查询节点的标识
-	//
-	// TpsNodeID identifies the runtime-status query node
 	TpsNodeID       = "admin.tps"
 	storeNamespace  = "permission"
 	grantsStoreKey  = "grants_json"
@@ -169,9 +112,6 @@ type Manager struct {
 	order []string
 }
 
-// New 创建使用给定键值存档的管理器并注册全部内置节点
-//
-// New creates a manager backed by the given key-value archive and registers every built-in node
 func New(kv store.ArchiveKVStore) *Manager {
 	m := &Manager{
 		kv:    kv,
@@ -210,9 +150,6 @@ func (m *Manager) Register(node Node) error {
 	return nil
 }
 
-// Nodes 按注册顺序返回全部节点定义的副本
-//
-// Nodes returns a copy of every node definition in registration order
 func (m *Manager) Nodes() []Node {
 	nodes, order := m.graph()
 	out := make([]Node, 0, len(order))
@@ -493,9 +430,6 @@ func loadExpiries(kv store.ArchiveKVStore, ctx context.Context, uid uint32) (map
 	return out, nil
 }
 
-// saveLocked 在调用方持有写锁时把授予集合与到期时间排序后写回键值存档
-//
-// saveLocked sorts and writes the grant set and expiries while the caller holds the write lock
 func (m *Manager) saveLocked(ctx context.Context, uid uint32, granted map[string]bool, expiries map[string]int64) error {
 	ids := make([]string, 0, len(granted))
 	for id := range granted {
@@ -533,9 +467,6 @@ var legacyNodeAliases = map[string]string{
 	"chat.mute": ChatMuteNodeID,
 }
 
-// canonicalNodeID 返回节点标识的统一形式，历史别名折算到 admin.*
-//
-// canonicalNodeID returns the unified form of a node ID, folding historical aliases into admin.*
 func canonicalNodeID(id string) string {
 	value := strings.TrimSpace(id)
 	if canonical, ok := legacyNodeAliases[value]; ok {
@@ -571,9 +502,6 @@ func dynamicNodeParent(id string) string {
 	return id[:index]
 }
 
-// isDynamicCheckNode 判断标识是否为 admin.perm.check.<uid> 动态节点，后缀必须是正整数
-//
-// isDynamicCheckNode reports whether an ID is an admin.perm.check.<uid> dynamic node whose suffix is a positive integer
 func isDynamicCheckNode(id string) bool {
 	if !strings.HasPrefix(id, PermCheckPrefix) {
 		return false

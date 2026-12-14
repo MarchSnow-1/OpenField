@@ -20,18 +20,12 @@ const (
 	socialExtKey       = "state_json"
 )
 
-// WishListEntry 保存玩家心愿单中的单个商店格子记录
-//
-// WishListEntry stores one shop grid item in a player's wish list
 type WishListEntry struct {
 	ShopID uint32 `json:"shop_id"`
 	GridID uint32 `json:"grid_id"`
 	PoolID uint32 `json:"pool_id"`
 }
 
-// SocialExtState 保存好友列表、黑名单、亲密度、篝火、当前乐器与心愿单
-//
-// SocialExtState stores friend/block lists, intimacy, campfires, equipped instrument, and wish list
 type SocialExtState struct {
 	Friends          map[uint32]bool   `json:"friends"`
 	Applies          map[uint32]bool   `json:"applies"`
@@ -183,7 +177,7 @@ func (e *Engine) handleFriendBlack(sess *netx.Session, pkt netx.Packet) {
 	isRemove, _ := req["isRemove"].(bool)
 	// 虚拟好友不在黑名单中，拉黑请求返回失败并补一条说明，取消拉黑按成功处理且不写存档
 	//
-	// The virtual friend is never in the block list, so blocking it fails with an explanation while unblocking succeeds without any archive write
+	// The virtual friend is not in the block list, so blocking it fails with an explanation while unblocking succeeds without any archive write
 	if isVirtualFriendPID(tid) {
 		status := "StatusCode_BAD_REQ"
 		if isRemove {
@@ -222,7 +216,7 @@ func (e *Engine) handleFriendHandle(sess *netx.Session, pkt netx.Packet) {
 
 	// 伪造发往虚拟好友的处理请求不写好友存档，直接回成功，避免把虚拟编号持久化成真实好友
 	//
-	// A crafted handle request aimed at the virtual friend writes no friend archive and replies success, so the virtual ID never becomes a persisted friend
+	// A crafted handle request aimed at the virtual friend writes no friend archive and replies success, so the virtual ID does not become a persisted friend
 	if isVirtualFriendPID(tid) {
 		_ = sess.SendJSON(1736, pkt.Head.PacketID, map[string]any{"status": "StatusCode_OK"})
 		return
@@ -358,10 +352,8 @@ func (e *Engine) broadcastMusicalSync(sess *netx.Session, pid uint32, playerPayl
 	}
 }
 
-// musicalItemSourceName 把乐器来源枚举归一化为协议枚举名
 // protojson 请求通常带枚举名字符串，这里同时兼容客户端直接提交数字 0/1 的情况
 //
-// musicalItemSourceName normalizes the musical item source enum to its protocol name
 // Requests normally carry the enum name under protojson, while numeric 0/1 values are accepted as well
 func musicalItemSourceName(v any) string {
 	switch n := v.(type) {
@@ -576,8 +568,6 @@ func (e *Engine) handleWishListBuy(sess *netx.Session, pkt netx.Packet) {
 		out["info"] = info
 	}
 	_ = sess.SendJSON(2690, pkt.Head.PacketID, out)
-	// 代买成功后向本人推送心愿单购买通知，回传商店编号与格子集合供客户端刷新展示
-	// A successful wish-list purchase pushes a notice to the buyer with the shop ID and grids so the client can refresh display
 	_ = sess.SendJSON(2688, 0, map[string]any{
 		"status": "StatusCode_OK",
 		"shopId": shopID,

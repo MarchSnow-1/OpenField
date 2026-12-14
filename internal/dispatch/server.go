@@ -42,9 +42,6 @@ const (
 	maxRequestBodyBytes = 8 << 20
 )
 
-// AccountSession 表示通过本地 OAuth 登录页签发的轻量账号会话
-//
-// AccountSession represents an account session issued by the local OAuth login page
 type AccountSession struct {
 	UID      uint32
 	Username string
@@ -75,8 +72,7 @@ func NewTokenStore(accounts store.AccountStore) *TokenStore {
 	return s
 }
 
-// IssueOrGet 为指定用户名获取或创建账号会话并确保拥有有效令牌，写库失败时返回错误
-//
+// IssueOrGet 为指定用户名获取或创建账号会话，写库失败时返回错误
 // IssueOrGet looks up or creates an account session for username, returning an error when persistence fails
 func (s *TokenStore) IssueOrGet(username string) (*AccountSession, error) {
 	username = strings.TrimSpace(username)
@@ -236,9 +232,6 @@ func (s *TokenStore) ChangePasswordByUID(uid uint32, newPassword string) (*store
 	return nil, fmt.Errorf("account uid=%d not found", uid)
 }
 
-// ListAccounts 返回所有已注册账号列表
-//
-// ListAccounts returns all registered accounts
 func (s *TokenStore) ListAccounts() ([]*store.Account, error) {
 	if s.accounts != nil {
 		return s.accounts.ListAccounts(context.Background())
@@ -356,9 +349,6 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// Server 封装 HTTP Dispatch 与 HTTPS OAuth 兼容路由
-//
-// Server wraps the HTTP Dispatch and HTTPS OAuth compatibility HTTP handler and server lifecycle
 type Server struct {
 	cfg    *config.Config
 	tokens *TokenStore
@@ -366,9 +356,6 @@ type Server struct {
 	tlsSrv *http.Server
 }
 
-// NewServer 创建绑定指定配置与令牌存储的 HTTP Dispatch/OAuth 服务实例
-//
-// NewServer constructs an HTTP Dispatch/OAuth server bound to cfg and tokens
 func NewServer(cfg *config.Config, tokens *TokenStore) *Server {
 	s := &Server{
 		cfg:    cfg,
@@ -455,9 +442,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/Packages/ForceUpdateConfig.json", s.handleForceUpdateConfig)
 	mux.HandleFunc("/resolve", s.handleResolve)
 
-	// PC SDK OAuth 与在线心跳兼容端点
-	//
-	// PC SDK OAuth login and online heartbeat compatibility endpoints
 	mux.HandleFunc("/openapi/oauth", s.handleOAuthPage)
 	mux.HandleFunc("/open/oauth", s.handleOAuthPage)
 	mux.HandleFunc("/api/register", s.handleAPIRegister)
@@ -470,9 +454,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/openCenter/setGameRoleInfo", s.handleSetGameRoleInfo)
 	mux.HandleFunc("/sync", s.handleSync)
 	mux.HandleFunc("/config", s.handleSDKConfig)
-	// iOS/Android QuickSDK Mobile v2 兼容端点
-	//
-	// iOS/Android QuickSDK Mobile v2 compatibility endpoints
 	mux.HandleFunc("/v2/system/init", s.handleMobileSDKInit)
 	mux.HandleFunc("/v2/user/registerVisitor", s.handleMobileSDKLogin(true))
 	mux.HandleFunc("/v2/user/loginByName", s.handleMobileSDKLogin(false))
@@ -571,13 +552,9 @@ func (s *Server) resolveClientVersion(r *http.Request) string {
 		return reqVer
 	}
 	patchVer := s.cfg.Server.PatchVersion
-	// Android (os=1) 国际服内置资源清单版本为 2026-11-25-17-28-15（与 PC 2026-11-25-17-28-12 不同）
-	// Android (os=1) global client manifest patch version is 2026-11-25-17-28-15 (differs from PC's 2026-11-25-17-28-12)
 	if strings.TrimSpace(r.FormValue("os")) == "1" && patchVer == "2026-11-25-17-28-12" {
 		patchVer = "2026-11-25-17-28-15"
 	}
-	// iOS (os=2) 国际服内置资源清单版本为 2026-11-25-17-28-26（与 PC 2026-11-25-17-28-12 差 14 秒）
-	// iOS (os=2) global client manifest patch version is 2026-11-25-17-28-26 (14s ahead of PC's 2026-11-25-17-28-12)
 	if strings.TrimSpace(r.FormValue("os")) == "2" && patchVer == "2026-11-25-17-28-12" {
 		patchVer = "2026-11-25-17-28-26"
 	}
@@ -736,9 +713,6 @@ func (s *Server) handlePhoto(photoDir string) http.HandlerFunc {
 	}
 }
 
-// validPhotoName 校验清洗后的文件名不含路径分隔符与点序列，仅接受纯数字或数字加 webp 后缀
-//
-// validPhotoName checks that a cleaned name has no path separators or dot sequences and accepts only digits with an optional webp suffix
 func validPhotoName(name string) bool {
 	if name == "" || strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
 		return false
@@ -757,11 +731,11 @@ func validPhotoName(name string) bool {
 
 // handleOAuthPage 渲染本地登录页，并先校验 successUrl/cancelUrl 回跳参数
 // 仅接受相对路径、本机回环地址、证书额外主机与官方回调路径，非法地址返回 400
-// 合法地址经安全转义后注入页面脚本，避免把值当作可执行代码解析
+// 合法地址经安全转义后注入页面脚本，页面脚本只把它们当作字符串值读取
 //
 // handleOAuthPage renders the local login page after validating successUrl/cancelUrl redirect parameters
 // Only relative paths, loopback addresses, configured TLS extra hosts and official callback paths are accepted
-// Validated values are JSON-escaped before injection into the page script so they are never parsed as executable code
+// Validated values are JSON-escaped before injection so the page script reads them only as string values
 func (s *Server) handleOAuthPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	targets := map[string]string{}

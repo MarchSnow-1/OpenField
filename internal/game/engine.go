@@ -1,8 +1,8 @@
-// 本文件实现 OpenField v0.1.0 游戏业务引擎，处理客户端登录握手、大厅初始化推送、心跳保活与基础场景同屏同步
-// 对于 v0.1.0 尚未展开的扩展玩法请求，若协议注册表中存在对应响应消息则自动返回 StatusCode_OK，确保客户端界面顺畅打开不卡死
+// 本文件实现 OpenField 游戏业务引擎，处理客户端登录握手、大厅初始化推送、心跳保活与基础场景同屏同步
+// 对于尚未展开的扩展玩法请求，若协议注册表中存在对应响应消息则自动返回 StatusCode_OK，确保客户端界面顺畅打开不卡死
 //
-// This file implements the OpenField v0.1.0 game engine handling login handshake, hub initialization pushes, heartbeats, and basic multiplayer scene sync
-// For unimplemented gameplay requests in v0.1.0, it replies with StatusCode_OK whenever the response descriptor exists so client UI flows do not stall
+// This file implements the OpenField game engine handling login handshake, hub initialization pushes, heartbeats, and basic multiplayer scene sync
+// For unimplemented gameplay requests, it replies with StatusCode_OK whenever the response descriptor exists so client UI flows do not stall
 package game
 
 import (
@@ -34,17 +34,14 @@ import (
 )
 
 const (
-	// defaultSceneSyncTPS 是未配置时场景同步循环的目标节拍
-	//
-	// defaultSceneSyncTPS is the target scene-sync tick rate when unset
 	defaultSceneSyncTPS = 5
 
 	// defaultSceneSyncCullRadiusMeters 是未配置时按收件人裁剪的水平半径（米）
-	// 实测客户端玩家头顶名字约在 70 米处消失，默认取 80 米留出约 10 米缓冲余量
+	// 客户端玩家头顶名字约在 70 米处消失，默认取 80 米留出约 10 米缓冲余量
 	// 超出视野的玩家会通过 1208 LEAVE 从客户端移除，重新进入视野时通过 1208 ENTER 补发完整外观与状态
 	//
 	// defaultSceneSyncCullRadiusMeters is the default horizontal AOI visibility radius around each recipient in meters
-	// Client player nameplates fade out around 70 m in live testing, so 80 m provides ~10 m of visibility headroom
+	// Client player nameplates fade out around 70 m, so 80 m provides ~10 m of visibility headroom
 	// Peers beyond the visibility range are removed on the client via 1208 LEAVE and respawned via 1208 ENTER upon re-entry
 	defaultSceneSyncCullRadiusMeters = 80
 
@@ -61,9 +58,6 @@ const (
 	defaultSceneSyncCullMaxPeers = 30
 )
 
-// ServerStats 描述服务端实时同步节拍、包吞吐与运行时资源快照，供控制台 tps/status 命令查询
-//
-// ServerStats captures live scene-sync tick rate, packet throughput, and runtime metrics for the console tps/status command
 type ServerStats struct {
 	TargetTPS      int
 	ActualTPS      float64
@@ -94,9 +88,6 @@ type engineMetrics struct {
 	packetRate  float64
 }
 
-// Engine 实现 netx.Handler，负责分派全部客户端游戏与日志 TCP 报文
-//
-// Engine implements netx.Handler and dispatches all incoming game and client-log TCP packets
 type Engine struct {
 	cfg            *config.Config
 	reg            *protocol.Registry
@@ -150,9 +141,6 @@ type Engine struct {
 	shopNow              func() time.Time
 }
 
-// NewEngine 创建绑定配置、协议注册表、令牌存储与统一持久化接口的游戏引擎实例
-//
-// NewEngine creates a game engine instance wired to cfg, reg, tokens, and the unified store.Store interface
 func NewEngine(cfg *config.Config, reg *protocol.Registry, tokens *dispatch.TokenStore, st store.Store) *Engine {
 	targetTPS := defaultSceneSyncTPS
 	cullEnabled := true
@@ -235,9 +223,6 @@ func (e *Engine) Close() {
 	<-e.doneCh
 }
 
-// ServerStats 返回当前服务端的实时 TPS、包速率与资源指标快照
-//
-// ServerStats returns a snapshot of current server tick rate, packet rates, and runtime resource usage
 func (e *Engine) ServerStats() ServerStats {
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
@@ -263,9 +248,6 @@ func (e *Engine) ServerStats() ServerStats {
 	return st
 }
 
-// runSceneSyncLoop 按目标 TPS 节拍（默认 5 TPS / 200ms）将同频道内各玩家的 1203 同步帧合并为单条 1206 批量广播，并统计实时 TPS 与单 tick 耗时
-//
-// runSceneSyncLoop flushes queued per-channel 1203 recorder frames at the configured target TPS (default 5 TPS / 200ms) into a single batched 1206 notice per peer while tracking tick metrics
 func (e *Engine) runSceneSyncLoop(targetTPS int) {
 	if targetTPS <= 0 {
 		targetTPS = defaultSceneSyncTPS
@@ -346,10 +328,8 @@ func (e *Engine) runSceneSyncLoop(targetTPS int) {
 	}
 }
 
-// flushSceneSyncBatches 执行单个同步 tick：换出全部待广播帧，按收件人裁剪后再逐条编码 1206
 // 关闭裁剪时 sceneSyncCullPlans 直接返回 nil，既不收集候选也不构建网格
 //
-// flushSceneSyncBatches runs one sync tick: it swaps out all pending frames, culls per recipient, and then encodes one 1206 per recipient
 // When culling is off, sceneSyncCullPlans returns nil without collecting candidates or building a grid
 func (e *Engine) flushSceneSyncBatches() {
 	batches := e.scenes.DrainPendingSync()
@@ -430,10 +410,8 @@ func (e *Engine) flushSceneSyncBatches() {
 	}
 }
 
-// sceneSyncCullPlans 在一次 tick 内为整个频道构建一次网格，并返回每位收件人的裁剪顺序
 // 关闭裁剪时直接返回 nil，调用方回退到遍历完整 byPID 的旧路径
 //
-// sceneSyncCullPlans builds the channel grid once per tick and returns every recipient's culled order
 // With culling disabled it returns nil immediately, so callers fall back to the legacy full byPID walk
 func (e *Engine) sceneSyncCullPlans(key SceneKey, byPID map[uint32][]*dynamicpb.Message, peers []*netx.Session) map[uint32]sceneSyncCullPlan {
 	if !e.sceneCullOn || len(byPID) == 0 || len(peers) == 0 {
@@ -458,18 +436,12 @@ func (e *Engine) sceneSyncCullPlans(key SceneKey, byPID map[uint32][]*dynamicpb.
 	return e.scenes.planSceneSyncCull(key.SceneID, key.ChannelID, candidates, recipients, e.sceneCullR, e.sceneCullMax)
 }
 
-// SetTables 注入静态游戏配置表索引，供背包分类、角色模板、商店与抽卡系统使用
-//
-// SetTables attaches loaded static game data tables used by inventory tagging, characters, shops, and gacha
 func (e *Engine) SetTables(tables *gamedata.Tables) {
 	if tables != nil {
 		e.tables = tables
 	}
 }
 
-// OnConnect 记录新客户端 TCP 会话建立事件
-//
-// OnConnect logs when a new client TCP session connects
 func (e *Engine) OnConnect(sess *netx.Session) {
 	log.Printf("[game] session %d connected from %s", sess.ID(), sess.RemoteAddr())
 }
@@ -493,9 +465,6 @@ func (e *Engine) markSessionRejected(sess *netx.Session, pid uint32) {
 	e.rejectMu.Unlock()
 }
 
-// isSessionRejected 判断会话是否已被顶号或主动下线标记为拒收业务
-//
-// isSessionRejected reports whether a session has been marked to reject business traffic by takeover or explicit offline
 func (e *Engine) isSessionRejected(sess *netx.Session) bool {
 	if sess == nil {
 		return true
@@ -566,7 +535,7 @@ func (e *Engine) OnDisconnect(sess *netx.Session) {
 
 // OnPacket 根据报文 MsgID 路由到对应业务处理器
 //
-// OnPacket dispatches incoming packets by MsgID to the matching v0.1.0 handler
+// OnPacket dispatches incoming packets by MsgID to the matching handler
 func (e *Engine) OnPacket(sess *netx.Session, pkt netx.Packet) {
 	e.metrics.recvPackets.Add(1)
 	msgID := pkt.Head.MsgID
@@ -1555,9 +1524,6 @@ func (e *Engine) handlePlayerMainData(sess *netx.Session, pkt netx.Packet) {
 	}
 	gardenLikes, furnitureItems, placedCharacters := e.gardenLoginDataFor1006(pid)
 
-	// 1. 回发 1006 PlayerMainDataRsp（携带持久化档案、完整角色列表、编队与基础大厅功能解锁）
-	//
-	// 1. Send 1006 PlayerMainDataRsp with persisted profile fields, full character roster, active team, and core hub unlocks
 	_ = sess.SendJSON(1006, pkt.Head.PacketID, map[string]any{
 		"status":                "StatusCode_OK",
 		"accountType":           16666,
@@ -1613,9 +1579,6 @@ func (e *Engine) handlePlayerMainData(sess *netx.Session, pkt netx.Packet) {
 	// Activity initialization snapshots follow 1006 immediately, because the client activity panel depends on this burst rather than action replies
 	e.PushActivityInitNotices(sess, time.Now().UnixMilli())
 
-	// 2. 推送背包、商店、聊天与场景初始化通知
-	//
-	// 2. Push initial pack, shop, chat, and scene notices
 	inv := e.loadInventory(pid)
 	log.Printf("[game] PlayerMainData sess=%d pid=%d name=%q scene=%d ch=%d chars=%d inv=%d",
 		sess.ID(), profile.PlayerID, profile.PlayerName, profile.SceneID, profile.ChannelID, len(e.loadCharacters(pid)), len(inv))
@@ -1669,10 +1632,8 @@ func (e *Engine) handlePlayerMainData(sess *netx.Session, pkt netx.Packet) {
 	e.enterSceneAndBroadcast(sess, profile.SceneID, profile.ChannelID)
 }
 
-// gardenLoginDataFor1006 从家园存档构造首屏点赞数、家具物品计数与放置角色列表
 // 点赞数裁剪到 uint32 范围，家具按物品 ID 合并数量，仅保留标记为 true 的非零角色 ID
 //
-// gardenLoginDataFor1006 derives login likes, furniture item counts, and placed character IDs from garden state
 // Likes are clamped to uint32, furniture counts are merged by item ID, and only nonzero IDs marked as placed are returned
 func (e *Engine) gardenLoginDataFor1006(pid uint32) (uint32, []map[string]any, []uint32) {
 	garden := e.loadGarden(pid)
@@ -1710,9 +1671,6 @@ func (e *Engine) gardenLoginDataFor1006(pid uint32) (uint32, []map[string]any, [
 	return likes, furniture, placed
 }
 
-// monthCardRewardDaysFor1006 从月卡领奖记录读取已领天数，缺失或非法值按零值处理
-//
-// monthCardRewardDaysFor1006 reads claimed days from month-card state and treats missing or invalid values as zero
 func (e *Engine) monthCardRewardDaysFor1006(pid uint32) uint32 {
 	days, err := strconv.Atoi(commerceLoad(e, pid, monthCardNamespace, "reward_days"))
 	if err != nil || days < 0 {
@@ -1828,9 +1786,6 @@ func (e *Engine) buildLiveScenePlayer(sess *netx.Session) map[string]any {
 	return sp
 }
 
-// enterSceneAndBroadcast 在未携带落点时使用场景出生点进入目标频道
-//
-// enterSceneAndBroadcast enters the target channel using the scene spawn when no position is supplied
 func (e *Engine) enterSceneAndBroadcast(sess *netx.Session, sceneID, channelID uint32) {
 	e.enterSceneAndBroadcastAt(sess, sceneID, channelID, ScenePos{}, false, SceneRot{}, false)
 }
@@ -1932,9 +1887,6 @@ func (e *Engine) enterSceneAndBroadcastAt(sess *netx.Session, sceneID, channelID
 		}
 	}
 
-	// 补发当前场景频道的近期聊天记录
-	//
-	// Replay recent scene channel chat history to the newly joined player
 	e.chatMu.RLock()
 	recent := append([]map[string]any(nil), e.sceneChatHist[SceneKey{SceneID: sceneID, ChannelID: channelID}]...)
 	e.chatMu.RUnlock()
@@ -2216,9 +2168,6 @@ func (e *Engine) handleChangeSceneChannel(sess *netx.Session, pkt netx.Packet) {
 	e.enterSceneAndBroadcastAt(sess, sceneID, channelID, targetPos, hasTargetPos, targetRot, hasTargetRot)
 }
 
-// extractRecorderTransform 从原生 PlayerRecorderData 中提取最新的角色 ID、非零位置与朝向
-//
-// extractRecorderTransform extracts the latest character ID, non-zero position, and rotation from a native PlayerRecorderData message
 func extractRecorderTransform(rec *dynamicpb.Message) (pos ScenePos, hasPos bool, rot SceneRot, hasRot bool, charID uint32) {
 	if rec == nil {
 		return
@@ -2333,11 +2282,9 @@ func (e *Engine) buildSceneSyncNoticeBatch(byPID map[uint32][]*dynamicpb.Message
 	return e.buildSceneSyncNoticeBatchOrdered(byPID, excludePID, nil)
 }
 
-// buildSceneSyncNoticeBatchOrdered 按给定玩家顺序组装 1206，order 为 nil 时保持遍历 byPID 的旧行为
 // 裁剪路径传入已按距离排序的 order，条目编码在筛选之后发生，裁剪掉的同学不会被 dynamicpb 编码
 // 裁剪后 order 为空时 count 保持 0 并返回 false，调用方不会发出空 1206
 //
-// buildSceneSyncNoticeBatchOrdered assembles 1206 in the given player order, keeping the legacy byPID walk when order is nil
 // The culling path passes a distance-sorted order, so encoding happens after filtering and culled peers never reach dynamicpb
 // When order is empty after culling, count stays 0 and the function returns false, so callers never send an empty 1206
 func (e *Engine) buildSceneSyncNoticeBatchOrdered(byPID map[uint32][]*dynamicpb.Message, excludePID uint32, order []uint32) ([]byte, bool) {
@@ -2599,9 +2546,6 @@ func (e *Engine) handleSendChatMsg(sess *netx.Session, pkt netx.Packet) {
 	}
 }
 
-// cancelMultiActionPartners 解散当前玩家所在的多人动作分组，并向同频道广播同伴的 1970 动作取消通知
-//
-// cancelMultiActionPartners dissolves the player's active multiplayer action group and broadcasts 1970 cancel notices for all partners
 func (e *Engine) cancelMultiActionPartners(sess *netx.Session, pid, sceneID, channelID uint32) {
 	partners := e.scenes.DissolveMultiActionGroup(pid)
 	if len(partners) == 0 {
@@ -2708,10 +2652,8 @@ func (e *Engine) handlePopEmoji(sess *netx.Session, pkt netx.Packet) {
 	}
 }
 
-// issueClientLogToken 为每次登录签发随机日志服令牌并覆盖该玩家的旧令牌
 // 令牌仅存于当前进程内存，服务端重启后客户端需重新走 1003 获取新令牌
 //
-// issueClientLogToken issues a fresh random log-server token on each login, replacing the previous token for the player
 // Tokens live only in process memory, so clients must fetch a new one through 1003 after a server restart
 func (e *Engine) issueClientLogToken(pid uint32) string {
 	b := make([]byte, 24)
@@ -2728,10 +2670,8 @@ func (e *Engine) issueClientLogToken(pid uint32) string {
 	return token
 }
 
-// validateClientLogToken 校验 2201 上报的日志服令牌是否等于该玩家最近一次登录签发的令牌
 // pid 为零或令牌为空时一律拒绝，避免未认证连接或空令牌通过校验
 //
-// validateClientLogToken checks that the 2201 token matches the latest token issued to that player on login
 // A zero pid or empty token is always rejected so unauthenticated sessions or empty tokens cannot pass
 func (e *Engine) validateClientLogToken(pid uint32, token string) bool {
 	if pid == 0 || token == "" {
@@ -2906,10 +2846,8 @@ func (e *Engine) handleUpdateCharacterAppearance(sess *netx.Session, pkt netx.Pa
 	}
 }
 
-// notifyPlayerLevelExp 在 1006 之后下发 1520，level 与 exp 使用档案中的新绝对值
 // 纪念模式登录会把等级抬到上限，该通知让已加载的玩家模型同步最终等级经验
 //
-// notifyPlayerLevelExp pushes 1520 right after 1006 with the absolute level and exp from the persisted profile
 // Memorial mode raises the level to the cap at login, so the notice syncs the final level and exp into the loaded player model
 func (e *Engine) notifyPlayerLevelExp(sess *netx.Session, profile *store.PlayerProfile) {
 	if sess == nil || profile == nil {
@@ -2922,17 +2860,13 @@ func (e *Engine) notifyPlayerLevelExp(sess *netx.Session, profile *store.PlayerP
 	})
 }
 
-// sceneTimeSyncInterval 是周期性 1208 对时的间隔
 // 客户端进场后按 Tod_Diurnal_Cycle 倍速本地推进时段，只有 1208 的 TOD 分支能把它重新拉回服务端时间
 //
-// sceneTimeSyncInterval is how often the 1208 time-of-day sync fires
 // After entering a scene the client advances its time of day locally by the Tod_Diurnal_Cycle factor, and only the 1208 TOD branch pulls it back to server time
 const sceneTimeSyncInterval = 30 * time.Second
 
-// buildSceneTimeSyncNotice 构造单帧 1208 的 TOD 对时载荷
 // player_id 必须是接收者之外的同频道玩家，客户端只在该编号与本人不同时才处理 TOD 分支
 //
-// buildSceneTimeSyncNotice builds one 1208 time-of-day frame
 // player_id has to be a same-channel player other than the recipient, since the client only handles the TOD branch when that id differs from itself
 func buildSceneTimeSyncNotice(witnessPID, todTime uint32) map[string]any {
 	return map[string]any{
@@ -2951,10 +2885,8 @@ func buildSceneTimeSyncNotice(witnessPID, todTime uint32) map[string]any {
 	}
 }
 
-// broadcastSceneTimeSync 按场景频道向同频道会话推送 1208 的 TOD 对时帧
 // 客户端在 data.player_id 等于本人时会跳过整条分支，因此每帧都填一个同频道的其他玩家编号
 //
-// broadcastSceneTimeSync pushes 1208 time-of-day frames to sessions sharing one scene channel
 // The client skips the whole branch when data.player_id matches the local player, so every frame carries another peer's id
 func (e *Engine) broadcastSceneTimeSync() {
 	todTime := sceneTimeOfDaySeconds(time.Now())
@@ -2989,17 +2921,13 @@ func (e *Engine) broadcastSceneTimeSync() {
 	}
 }
 
-// timeSyncInterval 是周期性重推 1352 的间隔
 // 客户端拿到 server_real_time 后按本地帧推进时钟，长时间运行会与其它客户端逐渐偏离
 //
-// timeSyncInterval is how often 1352 is re-pushed
 // Clients advance the clock from their own frame time after receiving server_real_time, so long sessions drift apart
 const timeSyncInterval = 20 * time.Second
 
-// broadcastTimeSync 向全部在线会话重推 1352，携带当前毫秒级服务器时间与秒级偏差
 // 与登录阶段的 notifyPlayerTimeOffset 使用同一份载荷结构，使客户端按同一条路径重新对齐
 //
-// broadcastTimeSync re-pushes 1352 to every online session with the current millisecond server time and second-level offset
 // It shares the payload shape of the login-time notifyPlayerTimeOffset so clients realign through the same path
 func (e *Engine) broadcastTimeSync() {
 	now := time.Now().UnixMilli()
@@ -3016,10 +2944,8 @@ func (e *Engine) broadcastTimeSync() {
 	}
 }
 
-// notifyPlayerTimeOffset 在登录阶段下发 1352，携带毫秒级服务器时间与秒级偏差
 // 偏差按服务器领先为正计算，同机服务取零值时 proto3 会省略该字段而客户端按默认零处理
 //
-// notifyPlayerTimeOffset pushes 1352 during login with millisecond server time and a second-level offset
 // The offset is positive when the server leads, and a zero offset on a co-located server is omitted by proto3 while the client defaults to zero
 func (e *Engine) notifyPlayerTimeOffset(sess *netx.Session) {
 	if sess == nil {
@@ -3032,10 +2958,8 @@ func (e *Engine) notifyPlayerTimeOffset(sess *netx.Session) {
 	})
 }
 
-// characterAppearanceForNotice 把外观请求转换为 1674 的补丁式载荷，零值槽位被跳过
 // 客户端把非零值覆盖到对应槽位，因此全零请求返回 nil，不产生空通知
 //
-// characterAppearanceForNotice converts an appearance request into the patch-style payload for 1674 and skips zero slots
 // The client overwrites only nonzero slots, so an all-zero request returns nil and emits no empty notice
 func characterAppearanceForNotice(v any) map[string]any {
 	m, ok := v.(map[string]any)

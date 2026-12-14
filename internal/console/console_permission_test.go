@@ -30,9 +30,6 @@ func permissionConsole(t *testing.T) (*console.Console, *permission.Manager) {
 	return console.NewWithLanguageAndPermissions(&stubTarget{}, "en-US", m), m
 }
 
-// containsMatch 判断补全候选里是否包含指定词，供其他测试复用的公共辅助
-//
-// containsMatch reports whether the completion candidates contain a word, shared by other tests
 func containsMatch(matches []string, want string) bool {
 	for _, match := range matches {
 		if match == want {

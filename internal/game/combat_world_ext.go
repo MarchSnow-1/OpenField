@@ -25,9 +25,6 @@ const (
 	worldExtNamespace = "world_ext"
 	worldExtKey       = "state_json"
 
-	// 语音播放互斥窗口为三秒
-	//
-	// The voice playback mutex window is three seconds
 	voicePlaybackDurationMillis int64 = 3000
 
 	// challengeStarMigrationVersion 是挑战星级迁移的规则版本，重算口径变化时递增即可在下次登录重跑
@@ -101,9 +98,6 @@ func (e *Engine) archaeologyAchieveConfigRewards(aid uint32) []gamedata.RewardIt
 	return nil
 }
 
-// WorldExtState 保存挑战最优用时、解谜、旗标战斗、遭遇战、景点语音与语音播放状态、武器铭文与考古领奖状态
-//
-// WorldExtState stores challenge best times, riddles, flag battles, encounters, voice regions and playback state, weapon inscriptions, and archaeology reward state
 type WorldExtState struct {
 	ChallengeBestTimes map[uint32]uint32 `json:"challenge_best_times"`
 	ChallengeStars     map[uint32]uint32 `json:"challenge_stars"`
@@ -131,10 +125,10 @@ type WorldExtState struct {
 	GatherWeapons           map[uint32]uint32 `json:"gather_weapons"`
 	TreasureRewards         map[uint32]bool   `json:"treasure_rewards"`
 	// SceneOpenedBoxes 记录场景宝箱的已开状态，键为 sceneID:index
-	// 旧 TreasureRewards 保留给图鉴与考古领奖，本字段才是 1016 场景宝箱回显的数据源
+	// TreasureRewards 保留给图鉴与考古领奖，本字段是 1016 场景宝箱回显的数据源
 	//
 	// SceneOpenedBoxes records opened scene boxes keyed by sceneID:index
-	// Legacy TreasureRewards stays with illustration and archaeology rewards, while this field feeds the 1016 treasure box snapshot
+	// TreasureRewards stays with illustration and archaeology rewards, while this field feeds the 1016 treasure box snapshot
 	SceneOpenedBoxes        map[string]bool   `json:"scene_opened_boxes"`
 	SceneBoxRefreshTimes    map[string]int64  `json:"scene_box_refresh_times"`
 	TreasureAchieves        map[uint32]bool   `json:"treasure_achieves"`
@@ -211,10 +205,11 @@ func (e *Engine) loadWorldExt(pid uint32) WorldExtState {
 				if st.SceneBoxRefreshTimes == nil {
 					st.SceneBoxRefreshTimes = make(map[string]int64)
 				}
-				// 旧存档的宝箱刷新时间是秒级，客户端按毫秒解析
-				// 秒级同时表示该箱在旧流程里已经发货，读取时先补拾取账本再归一单位
-				// Legacy archives stored treasure refresh times in seconds while the client parses milliseconds
-				// A second-level value also means the box was already granted by the old flow, so register the pickup ledger before normalizing the unit
+				// 存档可能把宝箱刷新时间存为秒级，客户端按毫秒解析
+				// 秒级值同时表示该箱已经发货，读取时先补拾取账本再归一单位
+				//
+				// Archives may store refresh times in seconds while the client parses milliseconds
+				// A second-level value also means the box was already granted, so register the pickup ledger before normalizing the unit
 				for key, ts := range st.SceneBoxRefreshTimes {
 					if ts > 0 && ts < exploreMilliThreshold {
 						e.migrateLegacyTreasurePickKey(pid, key)
@@ -253,10 +248,10 @@ func (e *Engine) saveWorldExt(pid uint32, st WorldExtState) {
 	}
 }
 
-// normalizeTreasureRefreshUnixMilli 把旧存档的秒级宝箱刷新时间提升为毫秒
+// normalizeTreasureRefreshUnixMilli 把秒级宝箱刷新时间提升为毫秒
 // 时间戳小于毫秒阈值时视为 Unix 秒，非正值按零处理，已是毫秒的值保持原样
 //
-// normalizeTreasureRefreshUnixMilli upgrades second-level treasure refresh times from older archives to milliseconds
+// normalizeTreasureRefreshUnixMilli upgrades second-level treasure refresh times to milliseconds
 // Values below the millisecond threshold are treated as Unix seconds, non-positive values become zero, and existing millisecond values stay unchanged
 func normalizeTreasureRefreshUnixMilli(ts int64) int64 {
 	if ts <= 0 {
@@ -278,10 +273,10 @@ func sceneOpenedBoxKey(sceneID, index uint32) string {
 }
 
 // markSceneBoxOpened 在 WorldExt 中登记场景宝箱已开状态与下次刷新时间并落盘，调用方需持有 invMu
-// 该账本与 1016 快照共用同一把键，避免开箱账本和回显账本再次分裂
+// 该账本与 1016 快照共用同一把键，避免开箱账本和回显账本不一致
 //
 // markSceneBoxOpened records one opened scene box and its next refresh time in WorldExt, with the caller holding invMu
-// The snapshot reads the same key so the claim ledger and the display ledger cannot drift apart again
+// The snapshot reads the same key so the claim ledger and the display ledger cannot drift apart
 func (e *Engine) markSceneBoxOpened(pid, sceneID, index uint32, nextRefreshTime int64) {
 	st := e.loadWorldExt(pid)
 	key := sceneOpenedBoxKey(sceneID, index)
@@ -303,7 +298,7 @@ func dungeonOpenedBoxKey(dungeonID, enterCount, index uint32) string {
 // 副本键与场景键分开存放，避免副本内索引污染大世界场景快照的已开状态
 //
 // markDungeonBoxOpened records one opened dungeon box by its instance key with the next refresh time in WorldExt, with the caller holding invMu
-// Dungeon keys stay separate from scene keys so dungeon-local indices never leak opened state into the overworld snapshot
+// Dungeon keys stay separate from scene keys so dungeon-local indices do not leak opened state into the overworld snapshot
 func (e *Engine) markDungeonBoxOpened(pid uint32, key string, nextRefreshTime int64) {
 	st := e.loadWorldExt(pid)
 	st.SceneOpenedBoxes[key] = true
@@ -332,10 +327,10 @@ func (e *Engine) configStarTimers(pkg, sheet string, id uint32, source string) (
 }
 
 // starFromTimers 按用时与三档阈值计算一星到三星，用时与阈值必须使用同一单位，慢于最宽松阈值仍保留一星
-// 没有用时或阈值不可用时回退三星，让缺少配置的存档保持旧结果
+// 没有用时或阈值不可用时回退三星，避免把无配置存档改成低星
 //
 // starFromTimers maps elapsed time against three descending thresholds to one through three stars, requiring the same unit on both sides, and keeps one star beyond the loosest threshold
-// Missing elapsed time or unusable thresholds fall back to three stars so archives without config keep the previous result
+// Missing elapsed time or unusable thresholds fall back to three stars so archives without config are not downgraded
 func starFromTimers(useTime uint32, t1, t2, t3 uint32) uint32 {
 	if useTime == 0 || t1 == 0 || t2 == 0 || t3 == 0 {
 		return 3
@@ -380,11 +375,11 @@ func (e *Engine) challengeStarFromBest(cid, useTime uint32) (uint32, bool) {
 
 // challengeStar 按 Challenge 表的三星用时门槛和本次请求用时计算挑战星级
 // 客户端上报的 useTime 为毫秒而表中 StarTimer1/2/3 为秒，因此先把阈值换算成毫秒再比较，与客户端 get_Star 的判定一致
-// 表、行或用时缺失时回退三星，与旧行为保持一致
+// 表、行或用时缺失时回退三星
 //
 // challengeStar derives the challenge star from the three time thresholds in the Challenge table and the request elapsed time
 // The client reports useTime in milliseconds while StarTimer1/2/3 are seconds, so the thresholds are converted to milliseconds first, matching the client get_Star rule
-// Missing table, row, or elapsed time falls back to three stars to keep the previous result
+// Missing table, row, or elapsed time falls back to three stars
 func (e *Engine) challengeStar(cid, useTime uint32) uint32 {
 	if star, ok := e.challengeStarFromBest(cid, useTime); ok {
 		return star
@@ -414,11 +409,13 @@ func (e *Engine) dungeonStar(did uint32, consumeTime uint64) uint32 {
 }
 
 // migrateChallengeStarsOnLogin 在登录读档时按毫秒最佳用时重算挑战星级，只提升不降低
-// 旧版本把毫秒用时与秒级阈值比较，存档星级可能偏低；同一字段在用时为零或阈值缺失时也写入过三星回退，因此不能用覆盖
+// 毫秒用时与秒级阈值直接比较时，存档星级可能偏低
+// 该字段也可能来自三星回退，直接覆盖会误改结果
 // 版本号达到常量后直接跳过，重复登录或存档回滚都只会再执行同一确定性计算，阈值口径变化时递增常量即可重跑
 //
 // migrateChallengeStarsOnLogin recomputes challenge stars from millisecond best times on login and only raises them
-// Older builds compared millisecond elapsed time with second thresholds, so stored stars may be too low; the same field also received the three-star fallback for zero time or missing config, so overwriting is unsafe
+// Comparing millisecond elapsed time directly with second thresholds can leave stored stars too low
+// The same field may also hold the three-star fallback, so overwriting is unsafe
 // It skips once the stored version reaches the constant, and repeated logins or archive rollbacks only re-run the same deterministic computation, while a constant bump re-runs it after threshold changes
 func (e *Engine) migrateChallengeStarsOnLogin(pid uint32) {
 	if pid == 0 || e.store == nil {
@@ -560,11 +557,11 @@ func dungeonOperateType(req map[string]any) (uint32, bool) {
 
 // handleChallengeFriendRank 回 1302 好友挑战排行，rankInfo 带好友成绩，selfChallenge 带本玩家成绩
 // 客户端启动时用 StarTimer1×1000 填充占位用时，收到 challengeInfos 后按其中的 useTime 覆盖，两者同为毫秒
-// 官服抓包里 rankInfo 是好友条目而 selfChallenge 才是本人，因此本玩家不进入 rankInfo
+// rankInfo 只收录好友条目，本人成绩走 selfChallenge，因此本玩家不进入 rankInfo
 //
 // handleChallengeFriendRank answers the 1302 friend challenge rank with friend entries in rankInfo and the caller's own results in selfChallenge
 // The client seeds placeholder times from StarTimer1×1000 and overwrites them with the useTime values in challengeInfos, which are milliseconds as well
-// Official captures keep the caller out of rankInfo because the caller's results travel in selfChallenge
+// rankInfo holds friend entries only and the caller's results travel in selfChallenge, so the caller stays out of rankInfo
 func (e *Engine) handleChallengeFriendRank(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	st := e.loadWorldExt(pid)
@@ -576,12 +573,12 @@ func (e *Engine) handleChallengeFriendRank(sess *netx.Session, pkt netx.Packet) 
 }
 
 // buildChallengeFriendRankInfo 用好友列表与各自最佳用时构造 1302.rankInfo，只收录至少有一条成绩的好友
-// 条目形状与官服约定一致为 ChallengeFriendRankInfo{playerInfo, challenge}，其中 challenge.player_id 与 playerInfo.playerId 相同
+// 条目形状为 ChallengeFriendRankInfo{playerInfo, challenge}，其中 challenge.player_id 与 playerInfo.playerId 相同
 // 好友档案查不到时跳过该好友，不为它新建档案，避免只读回包路径写入新账号
 //
 // buildChallengeFriendRankInfo builds 1302.rankInfo from the friend list and each friend's best times, keeping only friends with at least one result
-// An entry matches the official ChallengeFriendRankInfo{playerInfo, challenge} shape where challenge.player_id equals playerInfo.playerId
-// A friend without a stored profile is skipped rather than created, so this read path never writes new accounts
+// An entry uses the ChallengeFriendRankInfo{playerInfo, challenge} shape where challenge.player_id equals playerInfo.playerId
+// A friend without a stored profile is skipped rather than created, so this read path does not write new accounts
 func (e *Engine) buildChallengeFriendRankInfo(pid uint32) []map[string]any {
 	out := make([]map[string]any, 0)
 	if e.store == nil || pid == 0 {
@@ -1028,7 +1025,7 @@ func (e *Engine) handleDungeonOperate(sess *netx.Session, pkt netx.Packet) {
 	var consumeTime uint64
 	star := uint32(3)
 	// 1347 的 START 记录当前副本的计时起点，END 才按实际耗时与 Dungeon 表阈值结算星级
-	// 没有起点或无法识别 operateType 时保持旧的 0/3 回退，避免误报耗时
+	// 没有起点或无法识别 operateType 时保持 0/3 回退，避免误报耗时
 	//
 	// 1347 START records the timer origin of the active dungeon, and END settles the star from measured elapsed time and Dungeon thresholds
 	// Without a recorded origin or with an unknown operateType, the previous 0/3 fallback keeps the reply harmless
@@ -1233,6 +1230,7 @@ func (e *Engine) broadcastGatherWeaponSceneUpdate(sess *netx.Session, charID, we
 		return
 	}
 	// 按快照当前渲染的角色定位槽位，live 状态中的角色优先于编队首位
+	//
 	// The slot is located by the character rendered in the snapshot, and the live state character takes priority over the first team slot
 	slot := "char1"
 	if live, ok := e.scenes.GetLiveState(sess.ID()); ok && live.CharID != 0 {
@@ -1259,10 +1257,10 @@ func (e *Engine) broadcastGatherWeaponSceneUpdate(sess *netx.Session, charID, we
 	})
 }
 
-// disassembleRewardsForWeapon 按真实配置链计算武器分解奖励，链路任一环缺失时返回空并记录告警
+// disassembleRewardsForWeapon 按配置链计算武器分解奖励，链路任一环缺失时返回空并记录告警
 // 配置链：Weapon.Weapon.WeaponPropertyID -> Weapon.WeaponProperty.WeaponPropertyGroupInfo 按等级命中 DisassembleID -> Weapon.WeaponDisassemble.WeaponDisassembleItem
 //
-// disassembleRewardsForWeapon resolves weapon disassembly rewards from the real config chain and logs when any link is missing
+// disassembleRewardsForWeapon resolves weapon disassembly rewards from the config chain and logs when any link is missing
 // Chain: Weapon.Weapon.WeaponPropertyID -> Weapon.WeaponProperty.WeaponPropertyGroupInfo matched by level for DisassembleID -> Weapon.WeaponDisassemble.WeaponDisassembleItem
 func (e *Engine) disassembleRewardsForWeapon(weaponID, level uint32) []gamedata.RewardItem {
 	if e.tables == nil {
@@ -1324,10 +1322,10 @@ func (e *Engine) disassembleRewardsForWeapon(weaponID, level uint32) []gamedata.
 	return e.rollDisassembleItems(configList(disRow, "WeaponDisassembleItem"), "weapon", weaponID, disassembleID)
 }
 
-// disassembleRewardsForArmor 按真实配置链计算护甲/模组分解奖励，链路任一环缺失时返回空并记录告警
+// disassembleRewardsForArmor 按配置链计算护甲/模组分解奖励，链路任一环缺失时返回空并记录告警
 // 配置链：Armor.Armor.ArmorPropertyID -> Armor.ArmorProperty.ArmorPropertyGroupInfo 按等级命中 DisassembleID -> Armor.ArmorDisassemble.ArmorDisassembleItem
 //
-// disassembleRewardsForArmor resolves armor/module disassembly rewards from the real config chain and logs when any link is missing
+// disassembleRewardsForArmor resolves armor/module disassembly rewards from the config chain and logs when any link is missing
 // Chain: Armor.Armor.ArmorPropertyID -> Armor.ArmorProperty.ArmorPropertyGroupInfo matched by level for DisassembleID -> Armor.ArmorDisassemble.ArmorDisassembleItem
 func (e *Engine) disassembleRewardsForArmor(armorID, level uint32) []gamedata.RewardItem {
 	if e.tables == nil {
@@ -1713,7 +1711,7 @@ func (e *Engine) handleTreasureDig(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	tid := readUint32Field(req, "treasure_id")
 
-	// 挖掘奖励必须在配置表存在且按宝藏实例去重，重复请求返回 REPEAT_GET_REWARD 不再发钱
+	// 挖掘奖励必须在配置表存在且按宝藏实例去重，重复请求返回 REPEAT_GET_REWARD 且不发奖
 	// 校验与账本登记在同一 invMu 临界区，避免并发请求各自通过检查
 	//
 	// Dig rewards require a configured treasure and dedup by treasure instance, with repeats returning REPEAT_GET_REWARD and no grant

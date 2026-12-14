@@ -1,8 +1,8 @@
 // 本文件把 TTY 输入接入纯逻辑的行编辑器，处理原始按键、Tab 补全、历史翻页与日志冲刷后的重绘
-// 非 TTY 或非 *os.File 输入不走这里，由 console.go 的行扫描路径保持原有行为
+// 非 TTY 或非 *os.File 输入不走这里，由 console.go 的行扫描路径处理
 //
 // This file connects TTY input to the pure line editor and handles raw keys, Tab completion, history paging, and redraw after log output
-// Non-TTY input and readers other than *os.File stay in the line scanner path in console.go and keep their original behavior
+// Non-TTY input and readers other than *os.File stay in the line scanner path in console.go
 package console
 
 import (
@@ -18,14 +18,8 @@ import (
 	"golang.org/x/term"
 )
 
-// escapeWait 是等待转义序列后续字节的最短时间
-//
-// escapeWait is the shortest wait for the remaining bytes of an escape sequence
 const escapeWait = 60 * time.Millisecond
 
-// interactiveFile 在输入直接来自终端文件时返回文件与描述符
-//
-// interactiveFile returns the file and descriptor when input comes directly from a terminal file
 func interactiveFile(r io.Reader) (*os.File, int, bool) {
 	file, ok := r.(*os.File)
 	if !ok || file == nil {
@@ -49,11 +43,6 @@ func useANSI() bool {
 	return ok
 }
 
-// enableANSI 打开终端的 ANSI 能力并返回退出时恢复终端模式的回调
-// Windows 以虚拟终端模式是否打开成功为准，失败按环境变量判断，非 Windows 直接支持
-//
-// enableANSI enables ANSI capability and returns a callback that restores the terminal mode on exit
-// Windows relies on virtual terminal mode, falls back to environment variables on failure, and non-Windows terminals support ANSI directly
 func enableANSI() (bool, func()) {
 	if os.Getenv("TERM") == "dumb" {
 		return false, func() {}
@@ -216,11 +205,6 @@ func (c *Console) runRaw(ctx context.Context, r io.Reader, file *os.File, fd int
 	}
 }
 
-// readEscape 读取 ESC 之后的有限字节并识别方向键与编辑键序列
-// 无法识别的序列按原样返回，调用方忽略即可
-//
-// readEscape reads the bytes after ESC and recognizes arrow and editing key sequences
-// Unrecognized sequences are returned as-is and can be ignored by the caller
 func readEscape(ctx context.Context, keys <-chan byte) (string, bool) {
 	var seq strings.Builder
 	for i := 0; i < 4; i++ {

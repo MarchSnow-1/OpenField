@@ -1,7 +1,7 @@
-// 本文件验证 ls 命令的场景、角色与道具分页、类型别名、关键词与页码组合、越界提示以及旧独立列表命令移除
-// 测试使用 25 条 example 通用占位记录覆盖两页数据，并断言分页头、行数与首尾条目边界
+// 本文件验证 ls 命令的场景、角色与道具分页、类型别名、关键词与页码组合及越界提示，并断言独立列表命令名未被分派
+// 测试使用 25 条 example 通用占位记录覆盖两页数据，断言分页头、行数与首尾条目边界
 //
-// This file verifies scene, character, and item pagination for the ls command, its type aliases, keyword and page combinations, out-of-range hints, and removal of the old standalone list commands
+// This file verifies ls pagination for scenes, characters, and items, its type aliases, keyword and page combinations, and out-of-range hints, and asserts that standalone list command names stay unassigned
 // Tests use 25 generic example records to cover two pages and assert the page header, row count, and first/last entry boundaries
 package console_test
 

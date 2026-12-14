@@ -13,9 +13,6 @@ import (
 	"openfield/internal/i18n"
 )
 
-// zhHansMessages 是更新检查全部中文日志的唯一来源
-//
-// zhHansMessages is the single source of all Chinese update check log messages
 var zhHansMessages = map[string]string{
 	"unknown_version":  `[updatecheck] 版本未知，请自行检查更新`,
 	"update_available": `[updatecheck] 发现新版本：当前 %s，最新 %s`,
@@ -23,9 +20,6 @@ var zhHansMessages = map[string]string{
 	"compare_failed":   `[updatecheck] 版本比较失败：%v`,
 }
 
-// enUSMessages 是更新检查全部英文日志的唯一来源，键集与 zhHansMessages 一致
-//
-// enUSMessages is the single source of all English update check log messages, with a key set identical to zhHansMessages
 var enUSMessages = map[string]string{
 	"unknown_version":  `[updatecheck] version unknown, check for updates manually`,
 	"update_available": `[updatecheck] update available: current %s, latest %s`,
@@ -33,9 +27,6 @@ var enUSMessages = map[string]string{
 	"compare_failed":   `[updatecheck] compare failed: %v`,
 }
 
-// zhHantMessages 是更新检查全部繁体中文日志的唯一来源，键集与 zhHansMessages 一致
-//
-// zhHantMessages is the single source of all Traditional Chinese update check log messages, with a key set identical to zhHansMessages
 var zhHantMessages = map[string]string{
 	"unknown_version":  `[updatecheck] 版本未知，請自行檢查更新`,
 	"update_available": `[updatecheck] 發現新版本：目前 %s，最新 %s`,
@@ -43,9 +34,6 @@ var zhHantMessages = map[string]string{
 	"compare_failed":   `[updatecheck] 版本比較失敗：%v`,
 }
 
-// jaJPMessages 是更新检查全部日语日志的唯一来源，键集与 zhHansMessages 一致
-//
-// jaJPMessages is the single source of all Japanese update check log messages, with a key set identical to zhHansMessages
 var jaJPMessages = map[string]string{
 	"unknown_version":  `[updatecheck] バージョンが不明なため、手動で更新を確認してください`,
 	"update_available": `[updatecheck] 新しいバージョンがあります：現在 %s、最新 %s`,

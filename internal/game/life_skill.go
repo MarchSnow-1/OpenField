@@ -46,9 +46,7 @@ const (
 // The default proficiency gain applies when a recipe has no configured ProficiencyGain so crafting progress stays visible
 const defaultProficiencyGain uint32 = 200
 
-// LifePlayerState 聚合单个玩家六类生活职业的等级、熟练度、技能、图鉴、等级成就、旧成就进度与领奖账本
 // 图鉴成就以 BookCounts 为权威进度，等级成就以 LevelAchieveCounts 为权威进度，AchieveProgress 仅保留用于兼容既有存档
-// LifePlayerState aggregates one player's life levels, proficiency, skills, book counts, level achievements, legacy achievement progress, and reward ledger
 // BookCounts is authoritative for pictorial-book achievements, LevelAchieveCounts for level achievements, and AchieveProgress remains only for saved-state compatibility
 type LifePlayerState struct {
 	Skills             map[string]map[uint32]uint32 `json:"skills"`
@@ -181,8 +179,8 @@ func (e *Engine) saveLifeState(pid uint32, st LifePlayerState) error {
 	return e.store.SetArchiveKV(context.Background(), pid, lifeStateNamespace, lifeStateStoreKey, string(raw))
 }
 
-// updateLifeAchieveProgress 同步旧成就进度字段，读取与领奖仍只使用 BookCounts 派生值
-// updateLifeAchieveProgress synchronizes the legacy field while reads and claims continue to use values derived from BookCounts
+// 同步旧成就进度字段，读取与领奖仍只使用 BookCounts 派生值
+// Synchronizes the legacy field while reads and claims continue to use values derived from BookCounts
 func (st *LifePlayerState) updateLifeAchieveProgress(lifeType int32, recipeID uint32) {
 	if st == nil {
 		return
@@ -207,8 +205,6 @@ func (e *Engine) lifeLevel(pid uint32, st LifePlayerState, lifeType int32) uint3
 	return lv
 }
 
-// ensureLifeSkills 按静态技能表补全玩家技能字典，返回是否发生初始化写入
-// ensureLifeSkills fills the player's skill map from static tables and reports whether initialization was written
 func (e *Engine) ensureLifeSkills(st *LifePlayerState, lifeType int32) bool {
 	key := lifeKey(lifeType)
 	if st.Skills[key] == nil {
@@ -247,8 +243,8 @@ func (e *Engine) lifeBaseInfoProto(pid uint32, st LifePlayerState, lifeType int3
 	}
 }
 
-// lifeSkillProto 构造 LifeSkill，lifeSkillInfo 按技能 ID 升序输出避免 Map 顺序抖动
-// lifeSkillProto builds a LifeSkill with lifeSkillInfo sorted by skill ID to avoid map order jitter
+// lifeSkillInfo 按技能 ID 升序输出，避免 Map 顺序抖动
+// lifeSkillInfo is sorted by skill ID to avoid map order jitter
 func (e *Engine) lifeSkillProto(st LifePlayerState, lifeType int32) map[string]any {
 	e.ensureLifeSkills(&st, lifeType)
 	byID := st.Skills[lifeKey(lifeType)]
@@ -268,8 +264,6 @@ func (e *Engine) lifeSkillProto(st LifePlayerState, lifeType int32) map[string]a
 	}
 }
 
-// lifeAchieveLink 记录生活配方关联的成就 ID、配方 ID、奖励池 ID 与权威成就条件
-// lifeAchieveLink records the achievement, recipe, reward pool, and authoritative condition linked by a life recipe
 type lifeAchieveLink struct {
 	recipeID  uint32
 	rewardID  uint32
@@ -282,40 +276,38 @@ type lifeAchieveLink struct {
 // EAchieveCondition values used by life level achievements only dispatch by condition type
 // Achievement IDs and target counts are read from the Achieve table
 const (
-	lifeCondCookingDish     uint32 = 20 // CookingNum01 按菜品累计
-	lifeCondCookingTool     uint32 = 21 // UseTypeCookingNum01 按炊具类型累计
-	lifeCondCookingSuccess  uint32 = 22 // CookingSuccessNum0 烹饪成功
-	lifeCondCookingFail     uint32 = 23 // CookingFailNum0 烹饪失败
-	lifeCondCookingSkill    uint32 = 24 // AccumulativeCookingSkill01 烹饪技能累计
-	lifeCondEatFood         uint32 = 75 // EatFood 吃食物，生活域没有进食事件
-	lifeCondFishingSuccess  uint32 = 26 // FishingSuccess1 钓鱼成功
-	lifeCondFishingFail     uint32 = 27 // FishingFail1 钓鱼失败
-	lifeCondFishingDish     uint32 = 28 // FishingSpecialTimesNum12 按鱼类累计
-	lifeCondFishingSkill    uint32 = 29 // AccumulativeFishingSkill 钓鱼技能累计
-	lifeCondFishingWhere    uint32 = 30 // FishingWhereTimesNum12 按钓点累计
-	lifeCondFishingSize     uint32 = 31 // FishingSizeTypeTimesNum12 按鱼的尺寸类型累计
-	lifeCondHandicraftOK    uint32 = 46 // HandicraftSuccess1 工艺成功
-	lifeCondMakeOK          uint32 = 47 // MakeSuccess1 制作成功
-	lifeCondSpinOK          uint32 = 48 // SpinSuccess1 缝纫成功
-	lifeCondHandicraftTry   uint32 = 49 // HandicraftProcess1 工艺尝试
-	lifeCondMakeTry         uint32 = 50 // MakeProcess1 制作尝试
-	lifeCondSpinTry         uint32 = 51 // SpinProcess1 缝纫尝试
-	lifeCondHandicraftSkill uint32 = 52 // AccumulativeHandicraftSkill 工艺技能累计
-	lifeCondMakeSkill       uint32 = 53 // AccumulativeMakeSkill 制作技能累计
-	lifeCondSpinSkill       uint32 = 54 // AccumulativeSpinSkill 缝纫技能累计
-	lifeCondHandicraftDish  uint32 = 55 // HandicraftNum01 按工艺配方累计
-	lifeCondMakeDish        uint32 = 56 // MakeNum01 按制作配方累计
-	lifeCondSpinDish        uint32 = 57 // SpinNum01 按缝纫配方累计
-	lifeCondGatherToolFirst uint32 = 61 // CollectionGloves..Pick 采集工具类条件起点
-	lifeCondGatherToolLast  uint32 = 66 // 采集请求不带工具类型，此类条件保持 0 进度
-	lifeCondGatherGainFirst uint32 = 67 // CollectionGlovesGains..PickGains 采集产出道具条件起点
+	lifeCondCookingDish     uint32 = 20
+	lifeCondCookingTool     uint32 = 21
+	lifeCondCookingSuccess  uint32 = 22
+	lifeCondCookingFail     uint32 = 23
+	lifeCondCookingSkill    uint32 = 24
+	lifeCondEatFood         uint32 = 75
+	lifeCondFishingSuccess  uint32 = 26
+	lifeCondFishingFail     uint32 = 27
+	lifeCondFishingDish     uint32 = 28
+	lifeCondFishingSkill    uint32 = 29
+	lifeCondFishingWhere    uint32 = 30
+	lifeCondFishingSize     uint32 = 31
+	lifeCondHandicraftOK    uint32 = 46
+	lifeCondMakeOK          uint32 = 47
+	lifeCondSpinOK          uint32 = 48
+	lifeCondHandicraftTry   uint32 = 49
+	lifeCondMakeTry         uint32 = 50
+	lifeCondSpinTry         uint32 = 51
+	lifeCondHandicraftSkill uint32 = 52
+	lifeCondMakeSkill       uint32 = 53
+	lifeCondSpinSkill       uint32 = 54
+	lifeCondHandicraftDish  uint32 = 55
+	lifeCondMakeDish        uint32 = 56
+	lifeCondSpinDish        uint32 = 57
+	lifeCondGatherToolFirst uint32 = 61
+	lifeCondGatherToolLast  uint32 = 66
+	lifeCondGatherGainFirst uint32 = 67
 	lifeCondGatherGainLast  uint32 = 72
 )
 
-// lifeAchieveEvent 描述一次生活操作事件，等级成就按配置的条件类型与参数匹配它
 // recipeID 与 outputID 同时参与匹配，因为不同职业的等级条件参数分别指向配方行 ID 或产出道具 ID
 //
-// lifeAchieveEvent describes one life operation that level achievements match by configured condition type and params
 // Both recipeID and outputID take part in matching because level-condition params point at recipe row IDs or output item IDs depending on the profession
 type lifeAchieveEvent struct {
 	lifeType  int32
@@ -329,17 +321,11 @@ type lifeAchieveEvent struct {
 	gainItems []uint32
 }
 
-// lifeAchieveDelta 描述本次操作中某条成就的有效变化，用于 1378 增量推送
-//
-// lifeAchieveDelta describes one achievement entry that actually changed in this operation, used by the 1378 incremental push
 type lifeAchieveDelta struct {
 	AchieveID uint32
 	Count     uint32
 }
 
-// lifeParam 读取条件参数第 i 项，缺失时返回 0
-//
-// lifeParam reads condition param i and returns 0 when absent
 func lifeParam(cond gamedata.AchieveCond, i int) uint32 {
 	if i < 0 || i >= len(cond.Params) {
 		return 0
@@ -359,10 +345,8 @@ func lifeContainsU32(list []uint32, want uint32) bool {
 	return false
 }
 
-// lifeCondMatch 判断一条配置条件是否匹配本次事件，判定只用配置里的 CondType 与 Params
 // 道具类条件同时接受配方行 ID 与产出道具 ID，配置成任一种都能命中
 //
-// lifeCondMatch reports whether one configured condition matches this event, deciding only from the configured CondType and Params
 // Item conditions accept both the recipe row ID and the output item ID so either configuration resolves
 func lifeCondMatch(cond gamedata.AchieveCond, evt lifeAchieveEvent) bool {
 	first := lifeParam(cond, 0)
@@ -441,9 +425,7 @@ func lifeCondMatch(cond gamedata.AchieveCond, evt lifeAchieveEvent) bool {
 	}
 }
 
-// lifeAchieveLinks 仅从指定生活类型的配方构建成就索引，并跳过缺少 Achieve 配置的关联
 // 成就 ID 直接取 CookFoodQuestRewards 等生活表的 AchieveConditionID，条件参数继续对应该配方 ID
-// lifeAchieveLinks builds an achievement index only from the requested life recipes and skips links missing Achieve rows
 // Achievement IDs come directly from life reward fields such as CookFoodQuestRewards, whose condition parameters still identify recipe IDs
 func (e *Engine) lifeAchieveLinks(lifeType int32) map[uint32]lifeAchieveLink {
 	links := make(map[uint32]lifeAchieveLink)
@@ -473,8 +455,6 @@ func (e *Engine) lifeAchieveLinks(lifeType int32) map[uint32]lifeAchieveLink {
 	return links
 }
 
-// lifeRewardedAchieveIDs 读取该生活职业在独立领奖账本中已领取的图鉴成就 ID，按 ID 升序
-// lifeRewardedAchieveIDs returns the pictorial-book achievement IDs already claimed in the separate ledger for one profession, sorted ascending
 func (e *Engine) lifeRewardedAchieveIDs(st LifePlayerState, lifeType int32) []uint32 {
 	links := e.lifeAchieveLinks(lifeType)
 	rewarded := make([]uint32, 0, len(st.RewardedAchieves))
@@ -490,10 +470,8 @@ func (e *Engine) lifeRewardedAchieveIDs(st LifePlayerState, lifeType int32) []ui
 	return rewarded
 }
 
-// lifeAchieveProto 构造该生活职业的完整成就视图，供 1370 与 1392 初始化快照使用
 // 图鉴成就取自 BookCounts 与领奖账本，等级成就取自各等级表的条件列表且未开始的条件回填 0，客户端据此渲染 0/CompleteLimit
 //
-// lifeAchieveProto builds the full achievement view of one profession for the 1370 and 1392 initialization snapshots
 // Pictorial-book entries come from BookCounts and the claim ledger, while level entries come from the level tables' condition lists with untouched ones reported as 0 so the client can render 0/CompleteLimit
 func (e *Engine) lifeAchieveProto(st LifePlayerState, lifeType int32) map[string]any {
 	counts := make(map[uint32]uint32)
@@ -537,8 +515,8 @@ func (e *Engine) lifeAchieveProto(st LifePlayerState, lifeType int32) map[string
 	}
 }
 
-// sortLifeAchieveDeltas 按成就 ID 升序排列增量条目并去掉重复 ID，保持重复推送的字段顺序稳定
-// sortLifeAchieveDeltas sorts deltas by achievement ID ascending and drops duplicate IDs so repeated pushes keep a stable field order
+// 按成就 ID 升序排列并去掉重复 ID，保持重复推送的字段顺序稳定
+// Sorts by achievement ID ascending and drops duplicate IDs so repeated pushes keep a stable field order
 func sortLifeAchieveDeltas(deltas []lifeAchieveDelta) []lifeAchieveDelta {
 	if len(deltas) == 0 {
 		return nil
@@ -560,11 +538,9 @@ func sortLifeAchieveDeltas(deltas []lifeAchieveDelta) []lifeAchieveDelta {
 	return out
 }
 
-// lifeBookAchieveDelta 计算本次配方操作中发生变化的图鉴成就条目
 // 只有 oldCount < CountParam 且 newCount > oldCount 时才返回，达标后的档位不再进入增量列表，客户端因此不会重复弹完成提示
 //
-// lifeBookAchieveDelta computes the pictorial-book entries that changed in this recipe operation
-// An entry is returned only while oldCount < CountParam and newCount > oldCount, so a tier that already reached the target never re-enters the delta list and the client cannot replay its completion toast
+// An entry is returned only while oldCount < CountParam and newCount > oldCount, so a tier that already reached the target does not re-enter the delta list and the client cannot replay its completion toast
 func (e *Engine) lifeBookAchieveDelta(st LifePlayerState, lifeType int32, recipeID uint32, oldCount, newCount uint32) []lifeAchieveDelta {
 	if newCount <= oldCount {
 		return nil
@@ -583,13 +559,11 @@ func (e *Engine) lifeBookAchieveDelta(st LifePlayerState, lifeType int32, recipe
 	return sortLifeAchieveDeltas(deltas)
 }
 
-// advanceLifeLevelAchieves 按配置推进生活等级成就进度并返回本次发生有效变化的条目
 // 只遍历已解锁等级（1 级到当前等级）的条件，进度封顶于 CompleteLimit；已满额的条件不再累加也不再进入增量列表
 // 条件达到 CompleteLimit 的那一刻按配置的 Proficiency 增加一次熟练度，与配方 ProficiencyGain 分开计算，避免每次操作重复累加
 //
-// advanceLifeLevelAchieves advances life level achievements from config and returns the entries that actually changed
 // It walks the conditions of unlocked levels (level 1 through the current level) and caps progress at CompleteLimit, so a full condition neither accumulates nor re-enters the delta list
-// The moment a condition reaches CompleteLimit its configured Proficiency is granted once, separate from the recipe ProficiencyGain, so it never accumulates per operation
+// The moment a condition reaches CompleteLimit its configured Proficiency is granted once, separate from the recipe ProficiencyGain, so it does not accumulate per operation
 func (e *Engine) advanceLifeLevelAchieves(st *LifePlayerState, evt lifeAchieveEvent) []lifeAchieveDelta {
 	if e == nil || e.tables == nil || st == nil || evt.lifeType <= 0 {
 		return nil
@@ -653,9 +627,7 @@ func sortUint32(ids []uint32) {
 	}
 }
 
-// lifeItemBalance 读取背包中单个道具的余额，制作与升级预检用它判断是否所有材料均充足
 // 余额从统一存储接口的背包 KV 读取，与 ConsumeItem 使用的键和 JSON 结构一致
-// lifeItemBalance reads one item's inventory balance so craft and upgrade prechecks can tell whether every material is sufficient
 // The balance is read from the same inventory KV key and JSON shape that ConsumeItem uses through the unified store
 func (e *Engine) lifeItemBalance(pid uint32, itemID uint32) int64 {
 	if e == nil || e.store == nil || pid == 0 || itemID == 0 {
@@ -672,10 +644,8 @@ func (e *Engine) lifeItemBalance(pid uint32, itemID uint32) int64 {
 	return counts[strconv.FormatUint(uint64(itemID), 10)]
 }
 
-// lifeCraftResult 描述一次生活制作的结果与本次需要推送的成就变更
 // Deltas 只包含本次发生有效变化的条目，为空时 HandleLifeCraft 不再发 1378
 //
-// lifeCraftResult describes one life craft outcome together with the achievement changes to push
 // Deltas only holds entries that actually changed, and an empty list makes HandleLifeCraft skip the 1378 push entirely
 type lifeCraftResult struct {
 	ItemID uint32
@@ -684,9 +654,6 @@ type lifeCraftResult struct {
 	Deltas []lifeAchieveDelta
 }
 
-// lifeEventForRecipe 用配方配置构造一次生活操作事件，配方缺失时只保留事件类型与成败
-//
-// lifeEventForRecipe builds one life operation event from a recipe, keeping only the profession and outcome when the recipe is absent
 func lifeEventForRecipe(lifeType int32, def *gamedata.LifeRecipeDef, success bool) lifeAchieveEvent {
 	evt := lifeAchieveEvent{lifeType: lifeType, success: success}
 	if def != nil {
@@ -698,10 +665,8 @@ func lifeEventForRecipe(lifeType int32, def *gamedata.LifeRecipeDef, success boo
 	return evt
 }
 
-// failLifeCraft 记录一次确实发起但材料不足的制作失败，并按配置推进失败类与过程类等级成就
 // 该分支不扣材料、不产出道具也不改图鉴计数，只有匹配的条件会累计，进度变化在返回前写入存档
 //
-// failLifeCraft records a craft attempt that failed for missing materials and advances failure and process level achievements from config
 // This branch consumes nothing, grants no item and leaves book counts untouched, so only matching conditions accumulate and the change is saved before returning
 func (e *Engine) failLifeCraft(pid uint32, st *LifePlayerState, lifeType int32, def *gamedata.LifeRecipeDef) lifeCraftResult {
 	deltas := e.advanceLifeLevelAchieves(st, lifeEventForRecipe(lifeType, def, false))
@@ -715,10 +680,8 @@ func (e *Engine) failLifeCraft(pid uint32, st *LifePlayerState, lifeType int32, 
 	return lifeCraftResult{Status: lifeItemNotEnough, Deltas: deltas}
 }
 
-// craftLifeRecipe 执行一次生活制作：扣原料、发真实产出、更新图鉴与等级成就并返回产出物品
 // 图鉴进度由 BookCounts 的配方累计次数派生，等级成就进度记在 LevelAchieveCounts，旧 AchieveProgress 字段仅同步保留用于兼容既有存档
 //
-// craftLifeRecipe performs one life craft by consuming materials, granting the real output, and updating book counts and level achievements
 // Book progress derives from cumulative BookCounts, level progress is stored in LevelAchieveCounts, and the legacy AchieveProgress field is updated only for saved-state compatibility
 func (e *Engine) craftLifeRecipe(pid uint32, st *LifePlayerState, lifeType int32, recipeID uint32) lifeCraftResult {
 	def, ok := e.tables.LifeRecipe(lifeType, recipeID)
@@ -731,7 +694,7 @@ func (e *Engine) craftLifeRecipe(pid uint32, st *LifePlayerState, lifeType int32
 	// 制作前先按道具汇总材料需求，确认背包余额足够覆盖全部材料后再逐一扣除
 	// 任一材料不足时直接返回，使失败分支不会扣除任何前序材料
 	// Before crafting, aggregate material needs by item and confirm the inventory covers every material, then deduct each item
-	// When any material is short, return immediately so the failure branch never deducts earlier materials
+	// When any material is short, return immediately so the failure branch does not deduct earlier materials
 	needed := make(map[uint32]int64)
 	for _, mat := range def.Materials {
 		if mat.ItemID == 0 || mat.Count == 0 {
@@ -793,10 +756,8 @@ func (e *Engine) pushLifeProficiency(sess *netx.Session, lifeType int32, profici
 	})
 }
 
-// pushLifeAchieves 只推送本次操作中发生有效变化的成就条目，没有变化时不发 1378
 // 全量重发会让客户端对已达标的图鉴档位重复弹完成提示，因此这里严格按增量列表构造 lifeAchieve
 //
-// pushLifeAchieves pushes only the achievement entries that actually changed in this operation and sends no 1378 when nothing changed
 // A full-list resend makes the client replay its completion toast for tiers already at target, so lifeAchieve is built strictly from the delta list
 func (e *Engine) pushLifeAchieves(sess *netx.Session, st LifePlayerState, lifeType int32, deltas []lifeAchieveDelta) {
 	deltas = sortLifeAchieveDeltas(deltas)
@@ -818,10 +779,8 @@ func (e *Engine) pushLifeAchieves(sess *netx.Session, st LifePlayerState, lifeTy
 	})
 }
 
-// pushGatherLifeAchieves 采集成功后按配置推进生活采集等级成就，并只推送发生变化的条目
 // 采集请求不带工具类型，只有按产出道具配置的条件会前进；配置里没有采集等级条件时本函数不产生任何推送
 //
-// pushGatherLifeAchieves advances gathering level achievements from config after a successful gather and pushes only the entries that changed
 // Gather requests carry no tool type, so only conditions configured by output item advance; with no gathering level conditions configured this function pushes nothing
 func (e *Engine) pushGatherLifeAchieves(sess *netx.Session, pid uint32, rewards []gamedata.RewardItem) {
 	if e == nil || sess == nil || pid == 0 || len(rewards) == 0 {
@@ -851,9 +810,6 @@ func (e *Engine) pushGatherLifeAchieves(sess *netx.Session, pid uint32, rewards 
 	e.pushLifeAchieves(sess, st, gamedata.LifeTypeGathering, deltas)
 }
 
-// lifeLevelTaskLimit 读取等级成就条件的目标次数，CompleteLimit 缺失时退回 Achieve.CountParam
-//
-// lifeLevelTaskLimit reads the target count of one level condition, falling back to Achieve.CountParam when CompleteLimit is absent
 func lifeLevelTaskLimit(quest gamedata.LifeLevelQuestDef, cond gamedata.AchieveCond) uint32 {
 	if quest.CompleteLimit > 0 {
 		return quest.CompleteLimit
@@ -861,9 +817,6 @@ func lifeLevelTaskLimit(quest gamedata.LifeLevelQuestDef, cond gamedata.AchieveC
 	return cond.CountParam
 }
 
-// lifeLevelTaskStatus 按进度返回任务条件状态，达到目标次数记为 Completed，其余记为 InProgress
-//
-// lifeLevelTaskStatus returns the quest-condition status of a level task, marking Completed at the target and InProgress otherwise
 func lifeLevelTaskStatus(count, limit uint32) string {
 	if limit > 0 && count >= limit {
 		return "QuestStatus_Completed"
@@ -871,10 +824,8 @@ func lifeLevelTaskStatus(count, limit uint32) string {
 	return "QuestStatus_InProgress"
 }
 
-// lifeLevelTaskQuest 把一条等级成就条件转换成 1718 任务通知里的 Quest
 // 客户端生活面板的任务详情按任务条件集合渲染次数，因此 CompleteCount 与条件 progress 都带当前次数
 //
-// lifeLevelTaskQuest converts one level condition into a Quest of the 1718 quest notice
 // The client life panel renders its task detail from the quest condition set, so both CompleteCount and the condition progress carry the current count
 func lifeLevelTaskQuest(conditionID uint32, count, limit uint32) map[string]any {
 	status := lifeLevelTaskStatus(count, limit)
@@ -891,9 +842,9 @@ func lifeLevelTaskQuest(conditionID uint32, count, limit uint32) map[string]any 
 	}
 }
 
-// lifeLevelTaskConditionSet 汇总该生活职业已解锁等级的成就条件，供快照与增量共用
+// 汇总已解锁等级的成就条件，供快照与增量共用同一来源
 //
-// lifeLevelTaskConditionSet collects the level conditions of unlocked levels for this profession so the snapshot and the delta share one source
+// Collects unlocked level conditions so the snapshot and the delta share one source
 func (e *Engine) lifeLevelTaskConditionSet(st LifePlayerState, lifeType int32) map[uint32]gamedata.LifeLevelQuestDef {
 	set := make(map[uint32]gamedata.LifeLevelQuestDef)
 	if e == nil || e.tables == nil {
@@ -917,10 +868,8 @@ func (e *Engine) lifeLevelTaskConditionSet(st LifePlayerState, lifeType int32) m
 	return set
 }
 
-// lifeLevelTaskQuests 按当前进度构造等级任务的任务条件列表，conditionIDs 为空时输出该职业全部已解锁条件
 // 两种入口都按 ID 升序输出，保证客户端每次收到的顺序一致
 //
-// lifeLevelTaskQuests builds the level-task condition list from current progress, emitting every unlocked condition when conditionIDs is empty
 // Both entry points emit in ascending ID order, so the field order is stable for the same set of conditions
 func (e *Engine) lifeLevelTaskQuests(st LifePlayerState, lifeType int32, conditionIDs []uint32) []map[string]any {
 	set := e.lifeLevelTaskConditionSet(st, lifeType)
@@ -950,9 +899,6 @@ func (e *Engine) lifeLevelTaskQuests(st LifePlayerState, lifeType int32, conditi
 	return quests
 }
 
-// lifeLevelTaskChangedIDs 从本次成就增量中挑出属于该生活职业等级任务的成就 ID
-//
-// lifeLevelTaskChangedIDs picks the achievement IDs of this profession's level tasks out of the achievement deltas
 func (e *Engine) lifeLevelTaskChangedIDs(st LifePlayerState, lifeType int32, deltas []lifeAchieveDelta) []uint32 {
 	if len(deltas) == 0 {
 		return nil
@@ -971,10 +917,8 @@ func (e *Engine) lifeLevelTaskChangedIDs(st LifePlayerState, lifeType int32, del
 	return ids
 }
 
-// pushLifeLevelTaskConditions 把本次变化的等级任务进度通过 1718 任务通知下发，没有变化时不下发
 // 客户端生活面板的任务详情次数来自任务条件集合，1378 只覆盖成就条目，两条通道各自负责各自的界面
 //
-// pushLifeLevelTaskConditions ships the changed level-task progress through the 1718 quest notice and stays silent when nothing changed
 // The life task detail reads the quest condition set while 1378 covers achievement entries, so each channel feeds its own panel
 func (e *Engine) pushLifeLevelTaskConditions(sess *netx.Session, st LifePlayerState, lifeType int32, deltas []lifeAchieveDelta) {
 	if e == nil || sess == nil {
@@ -993,10 +937,8 @@ func (e *Engine) pushLifeLevelTaskConditions(sess *netx.Session, st LifePlayerSt
 	})
 }
 
-// pushLifeLevelTaskSnapshot 在生活面板初始化时下发该职业已解锁等级的全部任务条件进度
 // 客户端重开面板只读本地条件集合，因此查询响应之后补一次 1718 才能显示登录前累积的次数
 //
-// pushLifeLevelTaskSnapshot ships every unlocked level-task condition of this profession when the life panel initializes
 // A reopened panel only reads the local condition set, so one 1718 after the query reply is required to show counts accumulated before this login
 func (e *Engine) pushLifeLevelTaskSnapshot(sess *netx.Session, st LifePlayerState, lifeType int32) {
 	if e == nil || sess == nil {
@@ -1011,8 +953,6 @@ func (e *Engine) pushLifeLevelTaskSnapshot(sess *netx.Session, st LifePlayerStat
 	})
 }
 
-// HandlePictorialBookCount 处理 1365 图鉴计数查询并回 1366
-// HandlePictorialBookCount handles the 1365 pictorial book count query and replies with 1366
 func (e *Engine) HandlePictorialBookCount(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1058,8 +998,6 @@ func lifeIDValue(v any) uint32 {
 	}
 }
 
-// HandleGetLifeInfo 处理 1369 生活总览查询并回 1370，完整回填 base/skill/achieve
-// HandleGetLifeInfo handles the 1369 life overview query and replies with 1370 with base, skill, and achieve fully populated
 func (e *Engine) HandleGetLifeInfo(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1076,14 +1014,9 @@ func (e *Engine) HandleGetLifeInfo(sess *netx.Session, pkt netx.Packet) {
 		"lifeSkill":    e.lifeSkillProto(st, lifeType),
 		"lifeAchieve":  e.lifeAchieveProto(st, lifeType),
 	})
-	// 生活面板打开后会重建任务详情，查询响应之后再补一次任务条件快照，本次登录之前的次数才不会丢失
-	//
-	// The life panel rebuilds its task detail after opening, so one quest-condition snapshot after the reply keeps counts earned before this login
 	e.pushLifeLevelTaskSnapshot(sess, st, lifeType)
 }
 
-// HandleLifeCraft 处理 1379/1381/1383/1385 制作请求并回对应 Rsp，带真实产出物品
-// HandleLifeCraft handles crafting requests 1379/1381/1383/1385 and replies with real output items
 func (e *Engine) HandleLifeCraft(sess *netx.Session, pkt netx.Packet, rspID uint32, lifeType int32, recipeKey string) {
 	pid, _ := sess.PlayerInfo()
 	e.lockPlayer(pid)
@@ -1118,9 +1051,9 @@ func (e *Engine) HandleLifeCraft(sess *netx.Session, pkt netx.Packet, rspID uint
 	e.pushLifeAchieves(sess, st, lifeType, res.Deltas)
 }
 
-// lifeAchievementRewards 先确认奖励池存在于 RewardPool，再展开为确定性保底物品并逐项校验道具配置
+// 先确认奖励池存在于 RewardPool，再展开为确定性保底物品并逐项校验道具配置
 // 生活奖励使用数量区间的最小值，避免把固定配置解释为概率抽奖，任一配置缺失时整笔拒绝
-// lifeAchievementRewards confirms the pool exists in RewardPool before expanding deterministic baseline items and validating every item
+// Confirms the pool exists in RewardPool before expanding deterministic baseline items and validating every item
 // Life rewards use the minimum configured count rather than treating fixed ranges as random draws, and any missing entry rejects the whole claim
 func (e *Engine) lifeAchievementRewards(rewardID uint32) ([]gamedata.RewardItem, bool) {
 	if e == nil || e.tables == nil || rewardID == 0 {
@@ -1148,8 +1081,8 @@ func (e *Engine) lifeAchievementRewards(rewardID uint32) ([]gamedata.RewardItem,
 	return rewards, true
 }
 
-// HandleLifeAchievementReward 处理 1387 成就领奖请求并回 1388，在玩家锁内先持久化领取标记再批量发货
-// HandleLifeAchievementReward handles the 1387 achievement reward request and replies with 1388, persisting the claim before batch grants under the player lock
+// 在玩家锁内先持久化领取标记再批量发货
+// Persists the claim before batch grants under the player lock
 func (e *Engine) HandleLifeAchievementReward(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	e.lockPlayer(pid)
@@ -1207,8 +1140,6 @@ func (e *Engine) HandleLifeAchievementReward(sess *netx.Session, pkt netx.Packet
 	reply(lifeOK, items, []uint32{achieveID})
 }
 
-// HandleLifeLevelUp 处理 1389 生活职业升级请求并回 1390
-// HandleLifeLevelUp handles the 1389 life profession level-up request and replies with 1390
 func (e *Engine) HandleLifeLevelUp(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	e.lockPlayer(pid)
@@ -1251,8 +1182,6 @@ func (e *Engine) HandleLifeLevelUp(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// HandleGetLifeAchieve 处理 1391 成就查询请求并回 1392
-// HandleGetLifeAchieve handles the 1391 achievement query request and replies with 1392
 func (e *Engine) HandleGetLifeAchieve(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1261,14 +1190,9 @@ func (e *Engine) HandleGetLifeAchieve(sess *netx.Session, pkt netx.Packet) {
 	_ = sess.SendJSON(1392, pkt.Head.PacketID, map[string]any{
 		"status": lifeOK, "lifeAchieve": e.lifeAchieveProto(st, lifeType),
 	})
-	// 成就面板与生活面板共用同一份条件集合，这里同样补一次任务条件快照
-	//
-	// The achievement panel shares the condition set with the life panel, so the same quest-condition snapshot follows the reply
 	e.pushLifeLevelTaskSnapshot(sess, st, lifeType)
 }
 
-// HandleLifeSkillLevelUp 处理 1393 技能升级请求并回 1394，同时推 1376
-// HandleLifeSkillLevelUp handles the 1393 skill level-up request and replies with 1394 while pushing 1376
 func (e *Engine) HandleLifeSkillLevelUp(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	e.lockPlayer(pid)
@@ -1376,8 +1300,6 @@ func (e *Engine) HandleLifeSkillLevelUp(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// HandleGetLifeSkill 处理 1395 技能列表请求并回 1396
-// HandleGetLifeSkill handles the 1395 skill list request and replies with 1396
 func (e *Engine) HandleGetLifeSkill(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1405,9 +1327,7 @@ func (e *Engine) HandleGetLifeSkill(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// fishingLength 依据 FishingInfo 的 float 型 MinSize/MaxSize 生成确定性鱼长，表中无尺寸区间时退回 1
 // 长度由鱼 ID 派生，同一条鱼在同一表中长度稳定，有尺寸区间时结果落在配置范围内
-// fishingLength derives a deterministic fish length from the float MinSize/MaxSize in FishingInfo, falling back to 1 when no range is configured
 // The length is derived from the fish ID so one fish keeps a stable length, staying within the configured range when a range exists
 func (e *Engine) fishingLength(fishID uint32) float32 {
 	if e == nil || e.tables == nil {
@@ -1437,18 +1357,16 @@ func (e *Engine) fishingLength(fishID uint32) float32 {
 	return minSize + float32(fishID%uint32(int32(maxSize-minSize)+1))
 }
 
-// fishingEventRef 保存一次钓鱼过程事件的配置引用，ID 与 Index 来自同一条 FishingEventItems 配置
+// ID 与 Index 来自同一条 FishingEventItems 配置
 //
-// fishingEventRef holds one configured fishing event reference whose ID and Index come from the same FishingEventItems entry
+// ID and Index come from the same FishingEventItems entry
 type fishingEventRef struct {
 	id    uint32
 	index uint32
 }
 
-// fishingEventForRound 从 Fishing.FishingEvent 中选出确定性的合法事件，供 1398 的 fishingEventList 使用
 // 取配置编号最小的事件及其最小的正 Index，表中没有可用条目时返回 nil 让回包带空事件列表，不再伪造鱼或配方 ID
 //
-// fishingEventForRound picks a deterministic configured event for the 1398 fishingEventList
 // It selects the lowest event ID with its lowest positive item Index, and returns nil when no configured entry is usable so the reply carries an empty list instead of a forged fish or recipe ID
 func (e *Engine) fishingEventForRound() *fishingEventRef {
 	if e == nil || e.tables == nil {
@@ -1494,14 +1412,14 @@ func (e *Engine) fishingEventForRound() *fishingEventRef {
 // The minimum fishing duration, used when the recipe NeedTime is absent so the client plays a full fishing round
 const fishingMinCostTime uint32 = 3
 
-// lifeBaitItemTag 是鱼饵道具的背包分类标签，只有该分类的道具才会被当作鱼饵扣除
+// 只有该分类的道具才会被当作鱼饵扣除
 //
-// lifeBaitItemTag is the bag tag of bait items, and only items in this category are deducted as bait
+// Only items in this category are deducted as bait
 const lifeBaitItemTag = "EBagItemTag_Baitbox"
 
-// fishingPendingResult 记录一名玩家待下发的钓鱼结果，取消时关闭 cancel 阻止发货
+// 取消时关闭 cancel 阻止待下发结果发货
 //
-// fishingPendingResult tracks one player's pending fishing result, and closing cancel stops the delivery
+// Closing cancel stops the pending result delivery
 type fishingPendingResult struct {
 	cancel chan struct{}
 }
@@ -1514,9 +1432,6 @@ var (
 	fishingResultPending = make(map[*Engine]map[uint32]*fishingPendingResult)
 )
 
-// SetFishingResultDelay 覆盖钓鱼结果通知的延迟，供单测把等待缩到毫秒级
-//
-// SetFishingResultDelay overrides the fishing result delay so tests can shrink the wait to milliseconds
 func (e *Engine) SetFishingResultDelay(d time.Duration) {
 	if d <= 0 {
 		e.fishingDelayOverride.Store(-1)
@@ -1525,9 +1440,6 @@ func (e *Engine) SetFishingResultDelay(d time.Duration) {
 	e.fishingDelayOverride.Store(int64(d))
 }
 
-// fishingResultDelay 返回 1374 的实际延迟，配置耗时按 fishingMinCostTime 兜底
-//
-// fishingResultDelay returns the actual 1374 delay, flooring the configured duration at fishingMinCostTime
 func (e *Engine) fishingResultDelay(costTime uint32) time.Duration {
 	if v := e.fishingDelayOverride.Load(); v != 0 {
 		if v < 0 {
@@ -1541,9 +1453,6 @@ func (e *Engine) fishingResultDelay(costTime uint32) time.Duration {
 	return time.Duration(costTime) * time.Second
 }
 
-// fishingCostTime 依据配方 NeedTime 返回钓鱼耗时，配置缺失或过短时保证客户端至少播完一轮动画
-//
-// fishingCostTime returns the fishing duration from the recipe NeedTime, flooring short or missing values so the client plays a full round
 func (e *Engine) fishingCostTime(needTime uint32) uint32 {
 	if needTime >= fishingMinCostTime {
 		return needTime
@@ -1551,9 +1460,6 @@ func (e *Engine) fishingCostTime(needTime uint32) uint32 {
 	return fishingMinCostTime
 }
 
-// fishingBaitItem 判断请求里的鱼饵 ID 是否为静态表中真实存在的鱼饵道具
-//
-// fishingBaitItem reports whether the requested bait ID is a real bait item in the static tables
 func (e *Engine) fishingBaitItem(itemID uint32) bool {
 	if e == nil || e.tables == nil || itemID == 0 {
 		return false
@@ -1564,9 +1470,9 @@ func (e *Engine) fishingBaitItem(itemID uint32) bool {
 	return e.tables.ItemTagForID(itemID) == lifeBaitItemTag
 }
 
-// takeFishingPending 摘除该玩家的待下发结果，只有登记项仍是本次任务时才返回 true
+// 只有登记项仍是本次任务时才返回 true
 //
-// takeFishingPending removes the player's pending result and returns true only when the registration is still this task
+// Returns true only when the registration is still this task
 func (e *Engine) takeFishingPending(pid uint32, pending *fishingPendingResult) bool {
 	fishingResultMu.Lock()
 	defer fishingResultMu.Unlock()
@@ -1581,9 +1487,6 @@ func (e *Engine) takeFishingPending(pid uint32, pending *fishingPendingResult) b
 	return true
 }
 
-// cancelFishingResult 取消该玩家待下发的钓鱼结果，返回是否取消了一个登记中的任务
-//
-// cancelFishingResult cancels the player's pending fishing result and reports whether a registered task was cancelled
 func (e *Engine) cancelFishingResult(pid uint32) bool {
 	fishingResultMu.Lock()
 	defer fishingResultMu.Unlock()
@@ -1603,9 +1506,9 @@ func (e *Engine) cancelFishingResult(pid uint32) bool {
 	return true
 }
 
-// scheduleFishingResult 在玩家锁外启动一次可取消的钓鱼结果下发，到期后才真正发货
+// 在玩家锁外启动可取消的下发，到期后才真正发货
 //
-// scheduleFishingResult starts one cancellable result delivery outside the player lock and grants only when the delay elapses
+// Starts one cancellable delivery outside the player lock and grants only when the delay elapses
 func (e *Engine) scheduleFishingResult(pid uint32, lifeType int32, chosen *gamedata.LifeRecipeDef, outItemID, pondID, costTime uint32) {
 	e.fishingLifeMu.Lock()
 	if e.fishingClosing {
@@ -1661,9 +1564,6 @@ func (e *Engine) cancelFishingWork() {
 	delete(fishingResultPending, e)
 }
 
-// finishFishingResult 在延迟结束后发放鱼类并推送 1374、1368、1718、1378，玩家离线时不再发放
-//
-// finishFishingResult grants the fish and pushes 1374, 1368, 1718, and 1378 after the delay, and skips granting when the player went offline
 func (e *Engine) finishFishingResult(pid uint32, lifeType int32, chosen *gamedata.LifeRecipeDef, outItemID, pondID uint32) {
 	sess, online := e.getOnlineSession(pid)
 	if !online || sess == nil {
@@ -1715,9 +1615,9 @@ func (e *Engine) finishFishingResult(pid uint32, lifeType int32, chosen *gamedat
 	e.pushLifeAchieves(sess, st, lifeType, deltas)
 }
 
-// sendFishingRsp 按统一字段拼装 1398，result 为空时回填空的过程结构
+// result 为空时回填空的过程结构
 //
-// sendFishingRsp builds 1398 with one shared field set and fills an empty process structure when result is nil
+// Fills an empty process structure when result is nil
 func (e *Engine) sendFishingRsp(sess *netx.Session, pkt netx.Packet, status string, isCancel bool, result map[string]any) {
 	if sess == nil {
 		return
@@ -1733,10 +1633,8 @@ func (e *Engine) sendFishingRsp(sess *netx.Session, pkt netx.Packet, status stri
 	})
 }
 
-// HandleFishing 处理 1397 钓鱼请求并回 1398，把 1374 结果推迟到钓鱼动画结束之后
 // 首次请求只回 1398 并按 costTime 登记定时任务，鱼饵在请求阶段校验并扣除；取消或再次发起会先撤销待下发结果
 //
-// HandleFishing handles the 1397 fishing request and replies with 1398 while deferring the 1374 result until the animation ends
 // The first request only replies 1398 and registers a timer from costTime, bait is validated and deducted up front, and a cancel or a new request revokes the pending result first
 func (e *Engine) HandleFishing(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()

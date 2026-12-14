@@ -1,8 +1,8 @@
 // 本文件实现区域装置（Area）的关闭、解锁与升级处理器：1901/1903/1905/1907
-// 区域状态以 JSON 存入 player_kv（namespace="area"），等级上限取自 AreaLevelData 表；材料与任务条件在调试阶段不做拦截
+// 区域状态以 JSON 存入 player_kv（namespace="area"），等级上限取自 AreaLevelData 表，材料与任务条件不在本文件校验
 //
 // This file implements area device handlers for close, unlock, level-up, and achievement listing: 1901/1903/1905/1907
-// Area state is stored as JSON in player_kv (namespace="area") with level caps from AreaLevelData; materials and mission conditions are not enforced while debugging
+// Area state is stored as JSON in player_kv (namespace="area") with level caps from AreaLevelData, and material and mission conditions are not checked in this file
 package game
 
 import (
@@ -18,9 +18,6 @@ const (
 	areaStateKey  = "areas_json"
 )
 
-// AreaProgress 记录单个区域装置的开关状态与等级
-//
-// AreaProgress records the open state and level of one area device
 type AreaProgress struct {
 	Unlocked bool   `json:"unlocked"`
 	Level    uint32 `json:"level"`
@@ -60,9 +57,6 @@ func (e *Engine) saveAreas(pid uint32, areas map[uint32]AreaProgress) {
 	}
 }
 
-// handleAreaOperate 统一处理区域关闭(1901)、解锁(1903)与升级(1905)，rspID 为对应响应编号
-//
-// handleAreaOperate handles area close (1901), unlock (1903), and level-up (1905), with rspID as the matching response ID
 func (e *Engine) handleAreaOperate(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)

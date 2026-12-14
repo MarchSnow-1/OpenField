@@ -12,19 +12,10 @@ import (
 	"openfield/internal/permission"
 )
 
-// completionMaxCandidates 限制补全提示一次展示的候选数量
-//
-// completionMaxCandidates limits how many candidates one completion hint displays
 const completionMaxCandidates = 8
 
-// completionMaxDistance 定义短词最近建议允许的最大编辑距离
-//
-// completionMaxDistance is the maximum edit distance allowed for a nearest suggestion on short words
 const completionMaxDistance = 3
 
-// commandAliases 把命令别名归一到主命令，供候选表按主命令查表
-//
-// commandAliases normalizes command aliases to primary names so the catalog can be looked up by one key
 var commandAliases = map[string]string{
 	"?":           "help",
 	"list":        "online",
@@ -37,9 +28,6 @@ var commandAliases = map[string]string{
 	"permissions": "perm",
 }
 
-// completionCatalog 描述每个主命令在第二个词位置可补全的取值
-//
-// completionCatalog describes the values that can be completed at the second word of each primary command
 var completionCatalog = map[string][]string{
 	"help":       {"give", "tp", "ls", "account", "photo", "tps", "debug", "language", "lang", "quit", "online", "acc", "photoreset", "status", "exit", "stop", "op", "deop", "perm", "perms", "permissions", "ping"},
 	"online":     {},
@@ -86,24 +74,12 @@ var permissionNodeCandidates = []string{
 	permission.PermCheckNodeID,
 }
 
-// permSubcommandCandidates 返回 perm 的子命令候选
-//
-// permSubcommandCandidates returns the perm subcommand candidates
 var permSubcommandCandidates = []string{"ls", "check", "node", "group", "help"}
 
-// permGroupSubcommandCandidates 返回 perm group 的子命令候选
-//
-// permGroupSubcommandCandidates returns the perm group subcommand candidates
 var permGroupSubcommandCandidates = []string{"list", "show", "create", "delete", "node", "add", "del"}
 
-// permNodeSubcommandCandidates 返回 perm node 与 perm group node 的子命令候选
-//
-// permNodeSubcommandCandidates returns the subcommand candidates of perm node and perm group node
 var permNodeSubcommandCandidates = []string{"add", "del", "remove"}
 
-// isGroupIDSubcommand 判断 perm group 的哪个子命令后面需要组标识参数
-//
-// isGroupIDSubcommand reports which perm group subcommands take a group ID argument
 func isGroupIDSubcommand(word string) bool {
 	switch strings.ToLower(word) {
 	case "add", "del", "remove", "show", "info", "create", "delete", "drop":
@@ -125,9 +101,6 @@ func giveTypeCandidates(target string) []string {
 	return []string{"item", "char"}
 }
 
-// commandWords 返回全部可补全的首词，按字典序排列
-//
-// commandWords returns every completable first word in lexicographic order
 func commandWords() []string {
 	seen := make(map[string]struct{}, len(completionCatalog)+len(commandAliases))
 	for name := range completionCatalog {
@@ -144,9 +117,6 @@ func commandWords() []string {
 	return out
 }
 
-// subcommandWords 返回某个首词对应的后续候选，未知命令返回空切片
-//
-// subcommandWords returns later-word candidates for a first word, and an empty slice for unknown commands
 func subcommandWords(first string) []string {
 	name := strings.ToLower(strings.TrimSpace(first))
 	if primary, ok := commandAliases[name]; ok {
@@ -161,16 +131,11 @@ func subcommandWords(first string) []string {
 	return out
 }
 
-// messageRenderer 按当前语言渲染一条查表文案，供补全提示复用控制台语言状态
-//
-// messageRenderer renders one lookup message in the current language so completion hints can reuse the console language state
 type messageRenderer func(key string, args ...any) string
 
-// CompleteAtWithGiveItems 在 give item 位置追加常用道具 ID 候选
-// itemIDs 为空时行为与 CompleteAt 一致
+// CompleteAtWithGiveItems 在 give item 位置追加常用道具 ID 候选，itemIDs 为空时结果与 CompleteAt 一致
 //
-// CompleteAtWithGiveItems adds common item ID candidates at the give item position
-// An empty itemIDs slice keeps the result identical to CompleteAt
+// CompleteAtWithGiveItems adds common item ID candidates at the give item position, and an empty itemIDs slice keeps the result identical to CompleteAt
 func CompleteAtWithGiveItems(line string, caret int, itemIDs []string) Completion {
 	return completeAt(line, caret, itemIDs, nil)
 }
@@ -184,9 +149,6 @@ func CompleteAtWithDynamicCandidates(line string, caret int, itemIDs, groupIDs [
 	return completeAt(line, caret, itemIDs, groupIDs)
 }
 
-// Completion 描述一次补全的输入位置、匹配结果、公共前缀与最近建议
-//
-// Completion describes the input range, matches, common prefix, and nearest suggestion of one completion
 type Completion struct {
 	Word         string
 	Start        int
@@ -204,11 +166,6 @@ func CompleteAt(line string, caret int) Completion {
 	return completeAt(line, caret, nil, nil)
 }
 
-// completeAt 是补全生成的内部实现
-// giveItemIDs 只在 give item 位置追加，groupIDs 只在 perm group 的组标识位置追加
-//
-// completeAt is the internal completion builder
-// giveItemIDs is appended only at the give item position, and groupIDs only at group ID positions under perm group
 func completeAt(line string, caret int, giveItemIDs, groupIDs []string) Completion {
 	runes := []rune(line)
 	if caret < 0 {
@@ -393,9 +350,6 @@ func nearestSuggestion(word string, candidates []string) string {
 	return best
 }
 
-// editDistance 计算两个 rune 序列之间的 Levenshtein 距离
-//
-// editDistance computes the Levenshtein distance between two rune slices
 func editDistance(a, b []rune) int {
 	prev := make([]int, len(b)+1)
 	curr := make([]int, len(b)+1)
@@ -416,9 +370,6 @@ func editDistance(a, b []rune) int {
 	return prev[len(b)]
 }
 
-// isSpace 判断 rune 是否为空白字符
-//
-// isSpace reports whether a rune is a whitespace character
 func isSpace(r rune) bool {
 	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f'
 }

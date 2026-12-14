@@ -20,9 +20,6 @@ import (
 )
 
 const (
-	// DefaultGroupID 是全体玩家隐式加入的内置权限组
-	//
-	// DefaultGroupID is the built-in group every player joins implicitly
 	DefaultGroupID  = "default"
 	groupsStoreKey  = "groups_json"
 	groupsExpiryKey = "groups_expiry_json"
@@ -34,21 +31,9 @@ const (
 )
 
 var (
-	// ErrGroupNotFound 表示权限组不存在
-	//
-	// ErrGroupNotFound reports that the group does not exist
 	ErrGroupNotFound = errors.New("permission: unknown group")
-	// ErrGroupExists 表示权限组标识已被占用
-	//
-	// ErrGroupExists reports that the group ID is already taken
 	ErrGroupExists = errors.New("permission: group already exists")
-	// ErrBuiltinGroup 表示内置权限组不能删除
-	//
-	// ErrBuiltinGroup reports that a built-in group cannot be deleted
 	ErrBuiltinGroup = errors.New("permission: built-in group cannot be deleted")
-	// ErrDefaultMembership 表示默认组的成员身份由系统隐式维护
-	//
-	// ErrDefaultMembership reports that default-group membership is maintained implicitly by the system
 	ErrDefaultMembership = errors.New("permission: the default group applies to every player")
 )
 
@@ -62,9 +47,6 @@ type Group struct {
 	Builtin bool     `json:"builtin,omitempty"`
 }
 
-// DefaultGroup 返回内置默认组的定义副本，默认节点为聊天帮助与连通检测
-//
-// DefaultGroup returns a copy of the built-in default group, whose default nodes are help, ping, and self permission checking
 func DefaultGroup() Group {
 	return Group{
 		ID:      DefaultGroupID,
@@ -95,9 +77,6 @@ func ValidGroupID(id string) bool {
 	return true
 }
 
-// Groups 按内置默认组在前的顺序返回全部权限组定义
-//
-// Groups returns every group definition with the built-in default group first
 func (m *Manager) Groups(ctx context.Context) ([]Group, error) {
 	kv, err := m.archive()
 	if err != nil {
@@ -106,9 +85,6 @@ func (m *Manager) Groups(ctx context.Context) ([]Group, error) {
 	return loadGroups(kv, ctx)
 }
 
-// CreateGroup 创建空权限组，标识必须合法且不能与已有组重复
-//
-// CreateGroup creates an empty group, requiring a legal ID that no existing group uses
 func (m *Manager) CreateGroup(ctx context.Context, groupID string) error {
 	id := strings.TrimSpace(groupID)
 	if !ValidGroupID(id) {
@@ -133,9 +109,6 @@ func (m *Manager) CreateGroup(ctx context.Context, groupID string) error {
 	return saveGroups(kv, ctx, groups)
 }
 
-// DeleteGroup 删除自定义权限组，内置默认组不能删除
-//
-// DeleteGroup removes a custom group, while the built-in default group cannot be deleted
 func (m *Manager) DeleteGroup(ctx context.Context, groupID string) error {
 	id := strings.TrimSpace(groupID)
 	m.mu.Lock()
@@ -166,9 +139,6 @@ func (m *Manager) DeleteGroup(ctx context.Context, groupID string) error {
 	return saveGroups(kv, ctx, kept)
 }
 
-// GrantGroupNode 向权限组追加节点，节点必须已注册且组必须存在
-//
-// GrantGroupNode adds a node to a group, requiring a registered node and an existing group
 func (m *Manager) GrantGroupNode(ctx context.Context, groupID, nodeID string) error {
 	target := canonicalNodeID(nodeID)
 	if !m.grantableNode(target) {
@@ -253,9 +223,6 @@ func (m *Manager) AddGroupMemberUntil(ctx context.Context, uid uint32, groupID s
 	return saveMemberships(kv, ctx, uid, members, expiries)
 }
 
-// RemoveGroupMember 把玩家移出权限组，默认组的成员身份不能移除
-//
-// RemoveGroupMember removes a player from a group, while default-group membership cannot be removed
 func (m *Manager) RemoveGroupMember(ctx context.Context, uid uint32, groupID string) error {
 	if uid == 0 {
 		return errors.New("permission: uid must be positive")
@@ -294,8 +261,7 @@ func (m *Manager) RemoveGroupMember(ctx context.Context, uid uint32, groupID str
 }
 
 // PlayerGroups 返回玩家所属权限组，默认组固定排在最前且不写入玩家存档
-//
-// PlayerGroups returns the groups of a player, with the default group first and never stored in the player archive
+// PlayerGroups returns the groups of a player, with the default group first and not written into the player archive
 func (m *Manager) PlayerGroups(ctx context.Context, uid uint32) ([]string, error) {
 	if uid == 0 {
 		return []string{DefaultGroupID}, nil
@@ -444,9 +410,6 @@ func (m *Manager) updateGroupNodes(ctx context.Context, groupID string, change f
 	return nil
 }
 
-// loadGroups 读取全局组定义，缺少记录时返回内置默认组，默认组缺失时补在最前
-//
-// loadGroups reads the global group definitions, returning the built-in default group when the record is missing and restoring a missing default group first
 func loadGroups(kv store.ArchiveKVStore, ctx context.Context) ([]Group, error) {
 	raw, err := kv.GetArchiveKV(ctx, globalArchiveUID, storeNamespace, groupsStoreKey)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -461,9 +424,6 @@ func loadGroups(kv store.ArchiveKVStore, ctx context.Context) ([]Group, error) {
 	return normalizeGroups(groups), nil
 }
 
-// saveGroups 在调用方持有写锁时排序并写回全局组定义
-//
-// saveGroups sorts and writes the global group definitions while the caller holds the write lock
 func saveGroups(kv store.ArchiveKVStore, ctx context.Context, groups []Group) error {
 	raw, err := json.Marshal(normalizeGroups(groups))
 	if err != nil {
@@ -475,9 +435,6 @@ func saveGroups(kv store.ArchiveKVStore, ctx context.Context, groups []Group) er
 	return nil
 }
 
-// normalizeGroups 去重并整理组定义，默认组固定在内置位置，其余组按标识升序
-//
-// normalizeGroups deduplicates and orders group definitions, keeping the default group in its built-in position and sorting the rest by ID
 func normalizeGroups(groups []Group) []Group {
 	byID := make(map[string]Group, len(groups))
 	for _, group := range groups {
@@ -575,9 +532,6 @@ func loadMembershipExpiries(kv store.ArchiveKVStore, ctx context.Context, uid ui
 	return out, nil
 }
 
-// saveMemberships 在调用方持有写锁时排序写回玩家显式加入的权限组与到期时间
-//
-// saveMemberships sorts and writes the player's explicit group memberships and expiries while the caller holds the write lock
 func saveMemberships(kv store.ArchiveKVStore, ctx context.Context, uid uint32, members map[string]bool, expiries map[string]int64) error {
 	ids := make([]string, 0, len(members))
 	for id := range members {
@@ -607,9 +561,6 @@ func saveMemberships(kv store.ArchiveKVStore, ctx context.Context, uid uint32, m
 	return nil
 }
 
-// canonicalNodeList 把节点标识归一到统一命名后去重排序
-//
-// canonicalNodeList normalizes node IDs to the unified naming, then deduplicates and sorts them
 func canonicalNodeList(values []string) []string {
 	seen := make(map[string]bool, len(values))
 	out := make([]string, 0, len(values))
@@ -625,9 +576,6 @@ func canonicalNodeList(values []string) []string {
 	return out
 }
 
-// groupExists 判断组定义列表中是否存在指定标识
-//
-// groupExists reports whether the group list contains the given ID
 func groupExists(groups []Group, id string) bool {
 	for _, group := range groups {
 		if group.ID == id {

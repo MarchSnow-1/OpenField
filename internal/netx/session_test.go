@@ -25,10 +25,10 @@ import (
 )
 
 // testRegistry 从外部协议数据编译协议注册表
-// 容器编译进二进制，因此测试在任何机器上都能直接运行
+// 编译时把容器打进二进制，测试运行时不读取外部协议数据文件
 //
 // testRegistry builds the protocol registry from an external protocol data container
-// The container is compiled into the binary, so the tests run on any machine
+// The container is compiled into the binary, so tests do not read an external protocol data file at runtime
 func testRegistry(t *testing.T) *protocol.Registry {
 	t.Helper()
 	data, err := protocoldata.LoadFromEnv()
@@ -42,9 +42,6 @@ func testRegistry(t *testing.T) *protocol.Registry {
 	return reg
 }
 
-// readFrame 从管道读取一帧完整报文并返回帧头与载荷
-//
-// readFrame reads one complete frame from the pipe and returns its decoded head and payload
 func readFrame(t *testing.T, br *bufio.Reader, reg *protocol.Registry) (protocol.PacketHead, []byte) {
 	t.Helper()
 	var lenBuf [2]byte
@@ -67,9 +64,6 @@ func readFrame(t *testing.T, br *bufio.Reader, reg *protocol.Registry) (protocol
 	return head, body
 }
 
-// writeFrame 按帧格式向管道写入一条指定 flag 的报文
-//
-// writeFrame writes one frame with the given flag into the pipe using the wire format
 func writeFrame(t *testing.T, conn net.Conn, reg *protocol.Registry, msgID, flag uint32, body []byte) {
 	t.Helper()
 	headBytes, err := reg.EncodePacketHead(protocol.PacketHead{
@@ -91,9 +85,6 @@ func writeFrame(t *testing.T, conn net.Conn, reg *protocol.Registry, msgID, flag
 	}
 }
 
-// collectHandler 收集会话读循环收到的报文，便于断言解压后的载荷
-//
-// collectHandler collects packets delivered by the session read loop for payload assertions
 type collectHandler struct {
 	connected    chan struct{}
 	disconnected chan struct{}
@@ -320,10 +311,10 @@ func TestEncodeStatusOKRspOnly(t *testing.T) {
 	}
 }
 
-// TestConcurrentSendAndCloseNoPanic 验证多协程并发发送与 Close 或 FlushAndClose 同时运行时不会出现 send on closed channel panic
+// TestConcurrentSendAndCloseNoPanic 验证多协程并发发送与 Close 或 FlushAndClose 同时运行时无 send on closed channel panic
 // 关闭后仍在进行的发送返回 net.ErrClosed 或安全丢弃，测试通过 recover 捕获任何 panic 并转成失败
 //
-// TestConcurrentSendAndCloseNoPanic verifies that concurrent sends racing with Close or FlushAndClose never panic with send on closed channel
+// TestConcurrentSendAndCloseNoPanic verifies that concurrent sends racing with Close or FlushAndClose produce no send-on-closed-channel panic
 // Sends after closure return net.ErrClosed or are safely dropped, and any panic is recovered and turned into a test failure
 func TestConcurrentSendAndCloseNoPanic(t *testing.T) {
 	t.Parallel()

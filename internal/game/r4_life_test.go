@@ -669,10 +669,10 @@ func TestR4LifeLevelTaskNoNoticeWithoutChange(t *testing.T) {
 	_ = env.peer.client.SetReadDeadline(time.Time{})
 }
 
-// TestR4LifeSewingTaskProgressMatchesPanel 复现「加工材料1次 (0/50) 不增加」的场景
+// TestR4LifeSewingTaskProgressMatchesPanel 验证加工材料进度随制作次数增加并与面板一致
 // 纺升级 1 级的加工类条件目标为 50 次，两次制作后 1718 必须依次带 1 与 2，1378 同步携带同一进度
 //
-// TestR4LifeSewingTaskProgressMatchesPanel reproduces the "process materials (0/50) never increases" report
+// TestR4LifeSewingTaskProgressMatchesPanel verifies process-material progress advances with each craft and matches the panel
 // The sewing level-1 process condition targets 50, so two crafts must push 1 then 2 through 1718 while 1378 carries the same progress
 func TestR4LifeSewingTaskProgressMatchesPanel(t *testing.T) {
 	t.Parallel()

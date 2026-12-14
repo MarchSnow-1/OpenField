@@ -20,9 +20,6 @@ const (
 	profileExtKey       = "state_json"
 )
 
-// ProfileExtState 保存玩家扩展资料、世界等级、已领等级奖励与能力等级
-//
-// ProfileExtState stores extended player preferences, world levels, claimed level rewards, and ability levels
 type ProfileExtState struct {
 	IsHideBirthday       bool                `json:"is_hide_birthday"`
 	HideValue            uint32              `json:"hide_value"`
@@ -391,10 +388,8 @@ func (e *Engine) handlePlayerAbilityLevelUp(sess *netx.Session, pkt netx.Packet)
 	})
 }
 
-// notifyAbilityUnlock 在能力升级成功后下发 1616，abilityId 使用 AbilityLevels 表的键
 // 客户端把该 ID 作为配置字典键并刷新父节点红点，随后的 1614 回包写入新等级
 //
-// notifyAbilityUnlock pushes 1616 after a successful ability upgrade with abilityId taken from the AbilityLevels table key
 // The client treats the ID as a config dictionary key and refreshes the parent red dot, while the following 1614 reply carries the new level
 func (e *Engine) notifyAbilityUnlock(sess *netx.Session, abilityID uint32) {
 	if sess == nil || abilityID == 0 {

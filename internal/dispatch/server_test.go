@@ -39,9 +39,6 @@ func TestDispatchAndOAuthRoutes(t *testing.T) {
 	srv := dispatch.NewServer(cfg, tokens)
 	h := srv.Handler()
 
-	// 1. /dispatch/client_hot_update
-	//
-	// 1. /dispatch/client_hot_update
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/dispatch/client_hot_update", nil))
 	if rec.Code != http.StatusOK {
@@ -64,9 +61,6 @@ func TestDispatchAndOAuthRoutes(t *testing.T) {
 		t.Fatalf("unexpected hot_update hotOssUrl: %+v", hot)
 	}
 
-	// 2. /dispatch/region_info
-	//
-	// 2. /dispatch/region_info
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/dispatch/region_info", nil))
 	if rec.Code != http.StatusOK {
@@ -80,9 +74,6 @@ func TestDispatchAndOAuthRoutes(t *testing.T) {
 		t.Fatalf("unexpected region_info response: %+v", reg)
 	}
 
-	// 3. /api/register 创建新账号并校验重复注册与密码登录
-	//
-	// 3. /api/register creates an account and validates duplicate rejection and password login
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/register", bytes.NewBufferString(`{"username":"example","password":"example-pass"}`)))
 	if rec.Code != http.StatusOK {
@@ -96,9 +87,6 @@ func TestDispatchAndOAuthRoutes(t *testing.T) {
 		t.Fatalf("unexpected api/register response: %+v", regRsp)
 	}
 
-	// 错误密码应被拒绝
-	//
-	// Wrong password should be rejected
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"username":"example","password":"wrong-pass"}`)))
 	var badLogin map[string]any
@@ -107,9 +95,6 @@ func TestDispatchAndOAuthRoutes(t *testing.T) {
 		t.Fatalf("expected failed login for wrong password, got %+v", badLogin)
 	}
 
-	// 正确密码登录成功
-	//
-	// Correct password succeeds
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"username":"example","password":"example-pass"}`)))
 	if rec.Code != http.StatusOK {
@@ -134,9 +119,6 @@ func TestDispatchCompatibilityRoutes(t *testing.T) {
 	srv := dispatch.NewServer(testConfig(t), tokens)
 	h := srv.Handler()
 
-	// 登录 URL 列表必须返回合法的 LoginUrlList 数组
-	//
-	// The login URL list must return a valid LoginUrlList array
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/dispatch/get_login_url_list", nil))
 	if rec.Code != http.StatusOK {
@@ -155,9 +137,6 @@ func TestDispatchCompatibilityRoutes(t *testing.T) {
 		t.Fatalf("login_url_list must hold an empty JSON array: %q", rec.Body.String())
 	}
 
-	// 强更配置必须包含空数组键名，匹配 C# JsonUtility 的字段名
-	//
-	// The force-update config must include the empty array key matching the C# JsonUtility field
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Packages/ForceUpdateConfig.json", nil))
 	if rec.Code != http.StatusOK {
@@ -172,9 +151,6 @@ func TestDispatchCompatibilityRoutes(t *testing.T) {
 		t.Fatalf("unexpected force_update response: %+v", force)
 	}
 
-	// HTTPDNS 兜底须返回配置中的网关 IP
-	//
-	// The HTTPDNS fallback must return the gateway IP from configuration
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/resolve?domain=example.com", nil))
 	if rec.Code != http.StatusOK {
@@ -199,9 +175,6 @@ func TestDispatchCompatibilityRoutes(t *testing.T) {
 		t.Fatalf("resolve must include cl array: %+v", resolved)
 	}
 
-	// 公告 URL 列表须只有 data 字段，不带 serverTime
-	//
-	// The notice URL list must only have a data field, without serverTime
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/dispatch/get_notice_url_list", nil))
 	var noticeURLs map[string]any
@@ -511,9 +484,6 @@ func TestNoticeListArrayShape(t *testing.T) {
 		}
 	}
 
-	// 空列表仍须输出合法的 JSON 数组
-	//
-	// An empty list must still emit a valid JSON array
 	cfg.Dispatch.Notices = nil
 	h = dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
 	rec = httptest.NewRecorder()
@@ -568,10 +538,10 @@ func TestMemorialSupplyMailDefault(t *testing.T) {
 }
 
 // TestCheckTokenRequiresToken 验证 checkToken 在缺少全部令牌参数时返回 valid:false
-// 三个参数全缺失、部分缺失但为空串、以及未知令牌三种情形均不得返回 valid:true
+// 三个参数全缺失、部分缺失但为空串、以及未知令牌三种情形都返回 valid:false
 //
 // TestCheckTokenRequiresToken verifies checkToken returns valid:false when all token parameters are missing
-// Missing all three parameters, empty strings, and unknown tokens must never return valid:true
+// Missing all three parameters, empty strings, and unknown tokens all return valid:false
 func TestCheckTokenRequiresToken(t *testing.T) {
 	t.Parallel()
 	tokens := dispatch.NewTokenStore(nil)
@@ -632,9 +602,6 @@ func TestAuthenticateWithoutAccountStoreRejected(t *testing.T) {
 		t.Fatalf("authenticate without account store returned a session: %+v", acc)
 	}
 
-	// 认证失败路径不应创建任何账号
-	//
-	// The failed authentication path must not create any account
 	list, err := tokens.ListAccounts()
 	if err != nil {
 		t.Fatalf("list accounts: %v", err)
@@ -796,7 +763,6 @@ func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
 	tokens := dispatch.NewTokenStore(nil)
 	h := dispatch.NewServer(cfg, tokens).Handler()
 
-	// 1. /v2/user/registerVisitor
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v2/user/registerVisitor?productCode=test", nil))
 	var visRsp map[string]any
@@ -816,7 +782,6 @@ func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
 		t.Fatalf("registerVisitor token not resolvable: ok=%v acc=%+v", ok, acc)
 	}
 
-	// 2. /v2/user/loginByName with MobileDefaultAccount override
 	cfg.Dispatch.MobileDefaultAccount = "example_mobile"
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v2/user/loginByName?productCode=test", nil))
@@ -833,7 +798,6 @@ func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
 		t.Fatalf("loginByName token not resolvable: ok=%v acc=%+v", ok, acc)
 	}
 
-	// 3. /v2/auth/asyUonline
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v2/auth/asyUonline?productCode=test", nil))
 	var onlineRsp map[string]any
@@ -845,9 +809,8 @@ func TestMobileSDKv2LoginAndVisitorFlow(t *testing.T) {
 	}
 }
 
-// TestOAuthLoginFailureStaysOnPage 校验登录失败分支只在页面展示消息且不自动跳转
-//
-// TestOAuthLoginFailureStaysOnPage verifies that login failures stay on the page and never redirect automatically
+// TestOAuthLoginFailureStaysOnPage 校验登录失败分支只在页面展示消息且无自动跳转语句
+// TestOAuthLoginFailureStaysOnPage verifies that login failures stay on the page with no automatic redirect statement
 func TestOAuthLoginFailureStaysOnPage(t *testing.T) {
 	t.Parallel()
 	h := dispatch.NewServer(testConfig(t), dispatch.NewTokenStore(nil)).Handler()

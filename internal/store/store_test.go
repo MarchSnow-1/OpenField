@@ -65,9 +65,6 @@ func TestSQLiteStorePersistence(t *testing.T) {
 		t.Fatalf("close db: %v", err)
 	}
 
-	// 重新打开同一数据库文件，验证所有数据均已落盘保留
-	//
-	// Reopen the same database file to verify all records persisted cleanly
 	st2, err := store.Open(ctx, store.Config{Driver: "sqlite", DSN: dbPath})
 	if err != nil {
 		t.Fatalf("reopen sqlite: %v", err)
@@ -272,9 +269,6 @@ func TestSQLiteDeleteAccountDoesNotRecycleUID(t *testing.T) {
 		t.Fatalf("delete victim account: %v", err)
 	}
 
-	// 级联删除后旧 UID 的档案与键值记录均不可读
-	//
-	// After cascading deletion, the old UID's profile and KV records are no longer readable
 	if _, err := st.GetPlayer(ctx, victim.UID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("deleted player profile still present: %v", err)
 	}

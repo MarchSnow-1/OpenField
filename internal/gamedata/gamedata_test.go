@@ -196,11 +196,11 @@ var (
 	bundledBuildErr error
 )
 
-// bundledTables 从外部协议数据构造一份完整索引，供需要真实配置的用例使用
+// bundledTables 从外部协议数据构造一份完整索引，供需要完整静态索引的用例使用
 // 整轮测试共享同一份解码结果，避免每个用例重复解析容器
-// 容器缺失时跳过用例，容器解析失败则让用例失败，损坏的容器应当在测试阶段立刻暴露
+// 容器缺失时跳过用例，容器解析失败则让用例失败，损坏的容器在测试阶段立刻暴露
 //
-// bundledTables builds a full index set from an external protocol data container for cases that need real configuration
+// bundledTables builds a full index set from an external protocol data container for cases that need the full static indexes
 // The decoded result is shared across the whole run so cases do not reparse the container one by one
 // A missing container skips the case, while a parse failure fails it so corrupt container data surfaces during tests
 func bundledTables(t *testing.T) *Tables {
@@ -326,9 +326,9 @@ func TestSceneSpawnPointFallback(t *testing.T) {
 	}
 }
 
-// TestBornPointExactLookup 验证 BornPoint 只返回精确命中的出生点，未知编号不为主城兜底
+// TestBornPointExactLookup 验证 BornPoint 只返回精确命中的出生点，未知编号不替补主城出生点
 //
-// TestBornPointExactLookup verifies BornPoint returns only an exact hit and never substitutes the main city spawn for an unknown ID
+// TestBornPointExactLookup verifies BornPoint returns only an exact hit without substituting the main city spawn for an unknown ID
 func TestBornPointExactLookup(t *testing.T) {
 	t.Parallel()
 	tables := Empty()
@@ -446,11 +446,9 @@ func TestBundledSceneSpawnAndNewTables(t *testing.T) {
 	}
 }
 
-// TestBundledDungeonBornPoints 验证外部容器按副本编号提供深渊与模拟战场的真实出生点
-// 深渊 99030001 与元素模拟 220101 的坐标来自容器场景段，未知编号不返回主城坐标
+// TestBundledDungeonBornPoints 验证外部容器按副本编号提供深渊与元素模拟战场的出生点，未知编号不回退主城坐标
 //
-// TestBundledDungeonBornPoints verifies the external container exposes the real Abyss and simulated-field born points by dungeon ID
-// The coordinates of Abyss 99030001 and element simulation 220101 come from the container scene section, and an unknown ID never returns the main city coordinates
+// TestBundledDungeonBornPoints verifies the external container exposes Abyss and element-simulation born points by dungeon ID and an unknown ID does not fall back to the main city coordinates
 func TestBundledDungeonBornPoints(t *testing.T) {
 	t.Parallel()
 	tables := bundledTables(t)
@@ -594,11 +592,9 @@ func TestBundledActivityTables(t *testing.T) {
 		t.Fatalf("unexpected activity invite quest pool: entries=%d ok=%v", len(inviteQuests), ok)
 	}
 
-	// 纪念服把活动时间窗强制映射到 2026-01-01 至 2077-01-01，因此按类型筛选会返回该类型的全部主表行
-	// 测试据此断言类型筛选与关键行存在，而不再断言某个时刻下只有少数几行有效
+	// 纪念服强制开放窗口覆盖活动表排期，按类型筛选因此返回该类型的全部主表行
 	//
-	// The memorial server forces the activity window to 2026-01-01 through 2077-01-01, so filtering by type returns every row of that type
-	// The assertions therefore cover the type filter and key row presence instead of a small set of rows that happen to be open at one instant
+	// The memorial server forced open window covers the persisted activity schedule, so filtering by type returns every row of that type
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	signActivities := tables.ActiveActivitiesOfTypes(now, 1)
 	if len(signActivities) < 20 {

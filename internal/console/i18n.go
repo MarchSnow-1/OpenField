@@ -16,27 +16,12 @@ import (
 	"openfield/internal/i18n"
 )
 
-// Language 表示控制台当前使用的输出语言模式
-//
-// Language represents the current console output language mode
 type Language = i18n.Language
 
 const (
-	// LangZhHans 只输出简体中文文案
-	//
-	// LangZhHans renders Simplified Chinese messages only
 	LangZhHans = i18n.LangZhHans
-	// LangZhHant 只输出繁体中文文案
-	//
-	// LangZhHant renders Traditional Chinese messages only
 	LangZhHant = i18n.LangZhHant
-	// LangJaJP 只输出日语文案
-	//
-	// LangJaJP renders Japanese messages only
 	LangJaJP = i18n.LangJaJP
-	// LangEnUS 只输出英文文案
-	//
-	// LangEnUS renders English messages only
 	LangEnUS = i18n.LangEnUS
 )
 
@@ -58,12 +43,10 @@ func IsSupportedLanguage(raw string) bool {
 	return i18n.IsSupportedLanguage(raw)
 }
 
-// render 按指定语言模式渲染一条文案
-// 函数只格式化当前语言对应的一侧，另一侧不参与输出
+// render 按指定语言模式渲染一条文案，其他语言侧条目不参与输出
 // 键缺失时返回键名，便于单测暴露漏配条目
 //
-// render formats one message for the requested language mode
-// Only the entry for the requested language is formatted, and the other entry never contributes to the output
+// render formats one message for the requested language, and entries for other languages stay out of the output
 // A missing key returns the key itself so tests can expose the gap
 func render(lang Language, key string, args ...any) string {
 	zh, hasZh := zhHansMessages[key]
@@ -109,9 +92,6 @@ func (s *languageState) set(lang Language) {
 	s.lang = lang
 }
 
-// zhHansMessages 是控制台全部简体中文文案的唯一来源
-//
-// zhHansMessages is the single source of all Simplified Chinese console messages
 var zhHansMessages = map[string]string{
 	"console_ready":   `[console] 交互式控制台已就绪，输入 'help' 查看可用命令`,
 	"shutdown":        `正在关闭 OpenField 服务端`,
@@ -355,9 +335,6 @@ var zhHansMessages = map[string]string{
 	"perm_grant_path":      `仅路径`,
 }
 
-// enUSMessages 是控制台全部英文文案的唯一来源，键集与 zhHansMessages、zhHantMessages、jaJPMessages 完全一致
-//
-// enUSMessages is the single source of all English console messages, with a key set identical to zhHansMessages, zhHantMessages, and jaJPMessages
 var enUSMessages = map[string]string{
 	"console_ready":   `[console] Interactive console ready. Type 'help' to list available commands.`,
 	"shutdown":        `Shutting down OpenField server...`,

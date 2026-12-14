@@ -1,8 +1,8 @@
 // 本文件回归验证每日免费礼包的免费购买、周期限购、跨日重置、礼包内容发放与旧存档迁移
-// 用例使用真实 1.2.0 配置表、临时 SQLite 库、二进制协议会话与可控服务端时钟
+// 用例使用内置配置表、临时 SQLite 库、二进制协议会话与可控服务端时钟
 //
 // This file regression-tests free purchase, per-cycle limits, cross-day reset, gift contents, and legacy archive migration for the daily free gift
-// Cases use the real 1.2.0 configuration tables, a temporary SQLite database, binary protocol sessions, and a controllable server clock
+// Cases use the bundled configuration tables, a temporary SQLite database, binary protocol sessions, and a controllable server clock
 package game_test
 
 import (

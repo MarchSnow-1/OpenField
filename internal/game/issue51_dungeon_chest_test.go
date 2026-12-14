@@ -1,8 +1,8 @@
-// 本文件回归 Issue #51：副本空间箱子打开无奖励
+// 本文件验证副本空间箱子开箱暂存与拾取发奖
 // 覆盖副本种子解析、1336 下发宝箱、1745 暂存与 1747 入包、1400 通知、防重领、重进刷新与动态宝箱映射
 // 测试只使用 example 通用占位账号，副本与宝箱编号取自客户端配置表中的真实条目
 //
-// This file covers issue #51: opening chests in dungeon space grants no rewards
+// This file verifies dungeon-space chest staging on open and rewards on pickup
 // It verifies dungeon seed parsing, the 1336 treasure box list, 1745 staging with the 1747 pickup grant, 1400 notices, replay rejection, re-entry refresh, and the dynamic box mapping
 // Tests only use generic example accounts, while dungeon and box IDs come from real rows in the client config tables
 package game
@@ -172,7 +172,7 @@ func TestIssue51ParseDungeonTreasureSeeds(t *testing.T) {
 }
 
 // TestIssue51DungeonChestOpenPickupGrantsRewards 验证副本箱子开箱暂存、拾取入包、1400 通知与防重领
-// 副本种子箱配置编号的奖励池为空时按既有最小配置池回退发放，金额与 r2 场景箱用例同源
+// 副本种子箱配置编号的奖励池为空时按既有最小配置池回退发放
 //
 // TestIssue51DungeonChestOpenPickupGrantsRewards verifies dungeon box staging, the pickup grant, 1400 notices, and replay rejection
 // Type-1 dungeon boxes draw from the dungeon RewardID pool (11101 expands to item1 times 225, item102 times 60, item101 times 1000)

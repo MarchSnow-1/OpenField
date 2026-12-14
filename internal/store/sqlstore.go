@@ -35,13 +35,7 @@ type sqlDialect interface {
 	InitSchema(ctx context.Context, db *sql.DB) error
 	UpsertPlayerQuery() string
 	UpsertArchiveKVQuery() string
-	// AllocateUIDQuery 在事务内递增独立序列并返回本轮分配到的 UID
-	//
-	// AllocateUIDQuery increments the dedicated sequence inside a transaction and returns the UID reserved for this round
 	AllocateUIDQuery() string
-	// DeleteAccountCascadeQueries 返回删号同事务级联清理档案与键值存档的语句
-	//
-	// DeleteAccountCascadeQueries returns statements that cascade profile and KV archive cleanup in the same delete transaction
 	DeleteAccountCascadeQueries() []string
 }
 
@@ -82,8 +76,8 @@ func newSQLStore(ctx context.Context, db *sql.DB, dialect sqlDialect, cfg Config
 // ensureReservedUIDAvailable 在启动时确认保留编号没有被旧账号占用，避免真实账号与内置虚拟好友共用编号
 // 旧库正常按序列创建账号时不会到达该编号，此检查只覆盖手工导入或异常数据留下的冲突，冲突时拒绝启动并提示处理
 //
-// ensureReservedUIDAvailable confirms at startup that no legacy account occupies the reserved ID, so a real account never shares it with the built-in virtual friend
-// A normally sequenced legacy database never reaches that ID, so this check only covers conflicts left by manual imports or abnormal data and refuses to start with a clear hint
+// ensureReservedUIDAvailable confirms at startup that no legacy account occupies the reserved ID, keeping that ID for the built-in virtual friend
+// A normally sequenced legacy database does not reach that ID through allocation, so this check only covers conflicts left by manual imports or abnormal data and refuses to start with a clear hint
 func (s *sqlStore) ensureReservedUIDAvailable(ctx context.Context) error {
 	var exists int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM accounts WHERE uid = ?`, ReservedVirtualFriendUID).Scan(&exists)
@@ -184,8 +178,8 @@ func (s *sqlStore) createAccountOnce(ctx context.Context, username, passwordHash
 // 取到保留给内置虚拟好友的编号时继续向后取号，保证真实账号不会占用该编号
 //
 // allocateUID reserves a uid from the dedicated sequence inside a transaction, supporting both RETURNING and update-then-select dialects
-// The sequence only advances on account creation and never rewinds on deletion, so a deleted uid is not reused by the next account
-// When the reserved virtual-friend uid comes up, allocation advances again so a real account never takes that ID
+// The sequence only advances on account creation and does not rewind on deletion, so the next account receives a fresh UID rather than a deleted one
+// When the reserved virtual-friend uid comes up, allocation advances again so real accounts skip that ID
 func (s *sqlStore) allocateUID(ctx context.Context, tx *sql.Tx) (uint32, error) {
 	query := s.dialect.AllocateUIDQuery()
 	returning := strings.Contains(strings.ToUpper(query), "RETURNING")

@@ -13,9 +13,6 @@ import (
 	"openfield/internal/protocol"
 )
 
-// Handler 定义上层游戏引擎或日志服需要实现的会话回调接口
-//
-// Handler defines session lifecycle and packet callbacks implemented by the game engine or log server
 type Handler interface {
 	OnConnect(sess *Session)
 	OnPacket(sess *Session, pkt Packet)
@@ -23,13 +20,9 @@ type Handler interface {
 }
 
 // globalNextSessID 为进程内所有 TCP 网关（如 game-tcp 与 log-tcp）分配全局唯一的会话编号，避免多端口监听共享同一 Engine 时发生会话编号冲突
-//
-// globalNextSessID allocates process-wide unique session IDs across all TCP servers (such as game-tcp and log-tcp) so listeners sharing one Engine never collide on session IDs
+// globalNextSessID allocates process-wide unique session IDs across all TCP servers (such as game-tcp and log-tcp), so listeners sharing one Engine keep distinct session IDs
 var globalNextSessID atomic.Uint64
 
-// Server 封装单端口 TCP 网关监听循环
-//
-// Server manages a TCP listener and dispatches accepted sessions to a Handler
 type Server struct {
 	tag             string
 	addr            string
@@ -39,9 +32,6 @@ type Server struct {
 	readTimeout     time.Duration
 }
 
-// NewServer 创建新的 TCP 网关监听实例
-//
-// NewServer constructs a TCP gateway listener instance
 func NewServer(tag, addr string, reg *protocol.Registry, handler Handler, snappyThreshold int, readTimeout time.Duration) *Server {
 	return &Server{
 		tag:             tag,
@@ -53,9 +43,6 @@ func NewServer(tag, addr string, reg *protocol.Registry, handler Handler, snappy
 	}
 }
 
-// Start 启动 TCP 监听并在 ctx 取消时停止接入新连接
-//
-// Start begins accepting TCP connections and stops cleanly when ctx is canceled
 func (s *Server) Start(ctx context.Context) error {
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {

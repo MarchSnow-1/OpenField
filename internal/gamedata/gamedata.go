@@ -1,8 +1,8 @@
 // 本文件实现基于外部协议数据容器的静态游戏配置表加载器
-// 服务端在启动时把容器里的描述符与 JSON 行集构造成内存索引，以支持道具分类、角色模板、商店商品与抽卡奖池等核心逻辑
+// 启动时把容器描述符与 JSON 行集构造成内存索引，供道具、角色、商店与抽卡等逻辑取数
 //
 // This file implements a static game data table loader backed by an external protocol data container
-// At startup the container's descriptors and JSON row sets become in-memory indexes for item tags, character templates, shop grids, and gacha pools
+// At startup the container descriptors and JSON row sets become in-memory indexes for items, characters, shops, and gacha pools
 package gamedata
 
 import (
@@ -24,13 +24,9 @@ import (
 	"openfield/protocoldata"
 )
 
-// MoonShardItemID 是雪花球场景月影点收集时发放默认奖励所用的道具编号
-// 该常量仅用于月影点的默认奖励
-// 雪花球场景的月影点在 MoonStone.StoneUnlockData 中没有独立奖励行，收集时按该道具单件发放默认奖励
+// MoonShardItemID 是雪花球场景月影点的默认奖励道具，该场景在 MoonStone.StoneUnlockData 中没有独立奖励行，收集时按单件发放
 //
-// MoonShardItemID is the item used as the default reward when collecting snow-globe moon spots
-// This constant is used only for the moon-spot default reward
-// Snow-globe moon spots have no dedicated reward row in MoonStone.StoneUnlockData, so collecting one grants a single unit of this item
+// MoonShardItemID is the default reward item for snow-globe moon spots, which have no dedicated reward row in MoonStone.StoneUnlockData, so collecting one grants a single unit
 const MoonShardItemID uint32 = 124
 
 // ItemDef 描述来自 Item.bytes 的单个道具静态定义
@@ -478,9 +474,6 @@ type Tables struct {
 	LifeSpells  map[int32]map[uint32]*LifeSpellDef
 }
 
-// LaplaceTreeNode 定位星云树的一个节点
-//
-// LaplaceTreeNode identifies one Astral Key node
 type LaplaceTreeNode struct {
 	Page uint32
 	Box  uint32
@@ -517,7 +510,7 @@ type BadgeNodeDef struct {
 	UnlockAchieveIDs []uint32
 }
 
-// BlessTreeNodeDef 描述祈愿树单个节点的解锁消耗与真实奖励
+// BlessTreeNodeDef 描述祈愿树单个节点的解锁消耗与奖励
 //
 // BlessTreeNodeDef describes the unlock cost and reward of one blessing tree node from BlessingTreeInfo
 type BlessTreeNodeDef struct {
@@ -621,9 +614,6 @@ type AchieveQuestDef struct {
 	RewardID       uint32
 }
 
-// Empty 返回初始化完所有映射表但不包含任何条目的空 Tables 实例
-//
-// Empty returns an initialized Tables instance with empty maps
 func Empty() *Tables {
 	return &Tables{
 		sheetCache:               make(map[string]map[int32]*dynamicpb.Message),
@@ -733,9 +723,6 @@ func (t *Tables) warmWithWarnings() {
 	t.warm()
 }
 
-// warm 按固定顺序从外部协议数据预热全部静态索引
-//
-// warm pre-indexes every static table from the containerd protocol data in a fixed order
 func (t *Tables) warm() {
 	t.loadItems()
 	t.loadGlobalBuffs()
@@ -794,11 +781,6 @@ func (t *Tables) LoadSheet(excelName, sheetName string) (map[int32]*dynamicpb.Me
 	return t.loadProtocolDataSheet(excelName, sheetName)
 }
 
-// sheetSchema 返回 Excel 顶层消息、子表字段与 datas 列表字段三个描述符
-// 表名或子表名不在描述符集中时返回错误，外部协议数据的每一张子表都经过这里解析
-//
-// sheetSchema returns the excel top message, sheet field, and datas list field descriptors
-// A table or sheet absent from the descriptor set fails, and every sheet of an external protocol data container resolves through it
 func (t *Tables) sheetSchema(excelName, sheetName string) (all protoreflect.MessageDescriptor, sheet, datas protoreflect.FieldDescriptor, err error) {
 	msgName := protoreflect.FullName("protocol.All" + excelName + "Datas")
 	desc, err := t.files.FindDescriptorByName(msgName)
@@ -914,10 +896,10 @@ func (t *Tables) loadItems() {
 	}
 }
 
-// loadGlobalBuffs 预热 GlobalBuff.GlobalBuff，供跨性别药水按 define type 查找真实 Buff 编号
+// loadGlobalBuffs 预热 GlobalBuff.GlobalBuff，供跨性别药水按 define type 查找 Buff 编号
 // 容器缺少该表时保持空索引，不影响其他静态表使用
 //
-// loadGlobalBuffs warms GlobalBuff.GlobalBuff so cross-gender phials can resolve real buff IDs by define type
+// loadGlobalBuffs warms GlobalBuff.GlobalBuff so cross-gender phials can resolve buff IDs by define type
 // A container without this sheet keeps an empty index and does not affect other static tables
 func (t *Tables) loadGlobalBuffs() {
 	rows, err := t.LoadSheet("GlobalBuff", "GlobalBuff")
@@ -1269,11 +1251,6 @@ func (t *Tables) loadShops() {
 	}
 }
 
-// shopPoolWishlist 从商品池首个条目的首个货币配置读取愿望单价格、折扣比例与递增价格 ID
-// 商品池不存在或字段缺失时返回零值
-//
-// shopPoolWishlist reads wishlist price, discount ratio and increasing price ID from the first currency entry of the first item in a shop pool
-// It returns zero values when the pool or fields are missing
 func (t *Tables) shopPoolWishlist(poolID uint32) (price uint32, discount float64, increasingID uint32) {
 	if poolID == 0 {
 		return 0, 0, 0
@@ -1499,9 +1476,6 @@ func (t *Tables) loadWeathers() {
 	sort.Slice(t.Weathers, func(i, j int) bool { return t.Weathers[i] < t.Weathers[j] })
 }
 
-// loadDungeons 从 Dungeon.bytes 的 Dungeon sheet 预热副本索引
-//
-// loadDungeons warms the dungeon index from the Dungeon sheet of Dungeon.bytes
 func (t *Tables) loadDungeons() {
 	rows, err := t.LoadSheet("Dungeon", "Dungeon")
 	if err != nil {
@@ -1566,11 +1540,6 @@ func (t *Tables) loadAbyssTables() {
 	}
 }
 
-// loadFishInfos 从 Fishing.bytes 的 FishingInfo sheet 预热鱼类尺寸索引
-// 尺寸字段 MinSize 与 MaxSize 是 float，直接读取浮点值
-//
-// loadFishInfos warms the fish size index from the FishingInfo sheet of Fishing.bytes
-// The MinSize and MaxSize fields are floats and are read as floating-point values
 func (t *Tables) loadFishInfos() {
 	rows, err := t.LoadSheet("Fishing", "FishingInfo")
 	if err != nil {
@@ -1593,9 +1562,6 @@ func (t *Tables) loadFishInfos() {
 	}
 }
 
-// FindDungeon 按副本 ID 返回 Dungeon.bytes 中的静态配置
-//
-// FindDungeon returns the dungeon config keyed by ID from Dungeon.bytes
 func (t *Tables) FindDungeon(id uint32) (DungeonDef, bool) {
 	if t == nil {
 		return DungeonDef{}, false
@@ -1604,9 +1570,6 @@ func (t *Tables) FindDungeon(id uint32) (DungeonDef, bool) {
 	return def, ok
 }
 
-// FindAbyssSeason 按赛季 ID 返回 Abyss.bytes 中的赛季配置
-//
-// FindAbyssSeason returns the Abyss season config keyed by ID from Abyss.bytes
 func (t *Tables) FindAbyssSeason(id uint32) (AbyssSeasonDef, bool) {
 	if t == nil {
 		return AbyssSeasonDef{}, false
@@ -1615,9 +1578,6 @@ func (t *Tables) FindAbyssSeason(id uint32) (AbyssSeasonDef, bool) {
 	return def, ok
 }
 
-// FindAbyssStage 按关卡 ID 返回 Abyss.bytes 中的关卡配置与编队副本 ID
-//
-// FindAbyssStage returns the Abyss stage config and team dungeon IDs keyed by ID from Abyss.bytes
 func (t *Tables) FindAbyssStage(id uint32) (AbyssStageDef, bool) {
 	if t == nil {
 		return AbyssStageDef{}, false
@@ -1626,9 +1586,6 @@ func (t *Tables) FindAbyssStage(id uint32) (AbyssStageDef, bool) {
 	return def, ok
 }
 
-// FindFishInfo 按鱼类 ID 返回 Fishing.bytes FishingInfo 中的尺寸配置
-//
-// FindFishInfo returns the fish size config keyed by ID from the FishingInfo sheet of Fishing.bytes
 func (t *Tables) FindFishInfo(id uint32) (FishInfoDef, bool) {
 	if t == nil {
 		return FishInfoDef{}, false
@@ -1637,9 +1594,6 @@ func (t *Tables) FindFishInfo(id uint32) (FishInfoDef, bool) {
 	return def, ok
 }
 
-// FindCharacterAchieveReward 按角色纪念章奖励 ID 返回配置
-//
-// FindCharacterAchieveReward returns the character badge reward config keyed by ID
 func (t *Tables) FindCharacterAchieveReward(id uint32) (CharacterAchieveRewardDef, bool) {
 	if t == nil {
 		return CharacterAchieveRewardDef{}, false
@@ -1648,9 +1602,6 @@ func (t *Tables) FindCharacterAchieveReward(id uint32) (CharacterAchieveRewardDe
 	return def, ok
 }
 
-// FindByNum 按 Num 返回纪念章奖励条目
-//
-// FindByNum returns the badge reward entry keyed by Num
 func (d CharacterAchieveRewardDef) FindByNum(num uint32) (CharacterAchieveRewardEntry, bool) {
 	for _, item := range d.Items {
 		if item.Num == num {
@@ -1660,12 +1611,10 @@ func (d CharacterAchieveRewardDef) FindByNum(num uint32) (CharacterAchieveReward
 	return CharacterAchieveRewardEntry{}, false
 }
 
-// AchieveGroupRewardPool 返回成就分组的整组奖励池 ID
-// 分组编号来自 AchieveQuest.AchieveQuest.AchieveGroupID，与 1755 请求的 groupId 同口径
+// AchieveGroupRewardPool 返回成就分组的整组奖励池 ID，分组编号来自 AchieveQuest.AchieveQuest.AchieveGroupID
 // 表缺失或奖励池为 0 时返回 false，由调用方决定是否走兜底
 //
-// AchieveGroupRewardPool returns the group reward pool ID for an achievement group
-// The group ID comes from AchieveQuest.AchieveQuest.AchieveGroupID and matches the 1755 groupId
+// AchieveGroupRewardPool returns the group reward pool ID for an achievement group, keyed by AchieveGroupID in AchieveQuest.AchieveQuest
 // A missing table or zero pool ID returns false so the caller can decide on a fallback
 func (t *Tables) AchieveGroupRewardPool(groupID uint32) (uint32, bool) {
 	if t == nil {
@@ -1675,12 +1624,10 @@ func (t *Tables) AchieveGroupRewardPool(groupID uint32) (uint32, bool) {
 	return def.RewardID, ok && def.RewardID > 0
 }
 
-// AchieveRewardPool 返回单条成就条件的奖励池 ID
-// 条件编号来自 AchieveQuest.AchieveQuestGroupInfo.AchieveConditionID，与 1759 请求的 achieveId 同口径
+// AchieveRewardPool 返回单条成就条件的奖励池 ID，条件编号来自 AchieveQuest.AchieveQuestGroupInfo.AchieveConditionID
 // 表缺失或奖励池为 0 时返回 false，由调用方决定是否走兜底
 //
-// AchieveRewardPool returns the reward pool ID for one achievement condition
-// The condition ID comes from AchieveQuest.AchieveQuestGroupInfo.AchieveConditionID and matches the 1759 achieveId
+// AchieveRewardPool returns the reward pool ID for one achievement condition, keyed by AchieveConditionID in AchieveQuest.AchieveQuestGroupInfo
 // A missing table or zero pool ID returns false so the caller can decide on a fallback
 func (t *Tables) AchieveRewardPool(achieveID uint32) (uint32, bool) {
 	if t == nil {
@@ -1690,9 +1637,6 @@ func (t *Tables) AchieveRewardPool(achieveID uint32) (uint32, bool) {
 	return poolID, ok && poolID > 0
 }
 
-// QuickTier 描述快速获取材料表中某个玩家等级档位的单次产出与体力消耗
-//
-// QuickTier describes per-sweep output and vitality cost for one player-level tier in the quick obtaining table
 type QuickTier struct {
 	PlayerLevel uint32
 	Num         uint32
@@ -2034,9 +1978,6 @@ func (t *Tables) loadAchieveQuests() {
 	}
 }
 
-// RewardItem 描述奖励池展开后的单个道具与数量
-//
-// RewardItem describes one item and quantity produced by expanding a reward pool
 type RewardItem struct {
 	ItemID uint32
 	Count  uint32
@@ -2113,9 +2054,6 @@ type PoolDrawContext struct {
 	Rand        *rand.Rand
 }
 
-// rewardPoolEntry 是 RewardItemPool 单条目的完整抽取视图
-//
-// rewardPoolEntry is the full draw view of one RewardItemPool entry
 type rewardPoolEntry struct {
 	ItemID    uint32
 	NeedItems []uint32
@@ -2126,9 +2064,6 @@ type rewardPoolEntry struct {
 	MaxLevel  uint32
 }
 
-// itemPoolEntries 读取指定 RewardItemPool 的全部原始条目
-//
-// itemPoolEntries reads every raw entry of one RewardItemPool
 func (t *Tables) itemPoolEntries(id int32) []rewardPoolEntry {
 	rows, err := t.LoadSheet("Reward", "RewardItemPool")
 	if err != nil {
@@ -2161,9 +2096,6 @@ func (t *Tables) itemPoolEntries(id int32) []rewardPoolEntry {
 	return out
 }
 
-// HasItemPool 报告指定编号是否存在 RewardItemPool 行
-//
-// HasItemPool reports whether a RewardItemPool row exists for the given ID
 func (t *Tables) HasItemPool(id uint32) bool {
 	rows, err := t.LoadSheet("Reward", "RewardItemPool")
 	if err != nil {
@@ -2173,7 +2105,6 @@ func (t *Tables) HasItemPool(id uint32) bool {
 	return ok
 }
 
-// hasRewardPool reports whether a RewardPool row exists for the given ID
 func (t *Tables) hasRewardPool(id uint32) bool {
 	rows, err := t.LoadSheet("Reward", "RewardPool")
 	if err != nil {
@@ -2228,10 +2159,10 @@ func (t *Tables) ResolveWorldLevelPool(baseID uint32, worldLv uint32) (uint32, b
 }
 
 // WlBaseForRelate 按字符串拼接构造宝箱关联编号对应的 WorldLevelPool 基号
-// 构造式为前三位拼接数字2再拼接其余位与末尾0，该式已由七组组长行与官服开箱样本交叉验证
+// 构造式为前三位拼接数字 2 再拼接其余位与末尾 0
 //
 // WlBaseForRelate builds the WorldLevelPool base ID for a box relate ID by string splicing
-// The construction splices the first three digits, the digit 2, the remaining digits, and a trailing zero, verified by seven group-leader rows and official open-box samples
+// The construction splices the first three digits, the digit 2, the remaining digits, and a trailing zero
 func WlBaseForRelate(relate uint32) uint32 {
 	s := strconv.FormatUint(uint64(relate), 10)
 	if len(s) < 3 {
@@ -2278,12 +2209,12 @@ func (t *Tables) BoxPoolID(boxID uint32, worldLv uint32) (uint32, bool) {
 	return 0, false
 }
 
-// DrawPoolRewards 按官服两级池语义抽取奖励：组槽位逐个抽取，条目经持有限制与等级带过滤后选一，数量在区间内掷点
-// 同道具分段条目按最窄等级带选档，与官服抓包的货币分段恒定出值一致；多道具组均匀抽一条
+// DrawPoolRewards 按两级池结构抽取奖励，组槽位逐个抽取，条目经持有限制与等级带过滤后选一，数量在区间内掷点
+// 同道具分段条目按最窄等级带选档，多道具组均匀抽一条
 // 本方法不读玩家背包与等级以外的状态，门控通过上下文 Owned 注入
 //
-// DrawPoolRewards draws rewards with official two-level pool semantics, rolling each group slot through ownership and level-band filters to one entry with an in-range count
-// Same-item banded entries select the narrowest band, matching the constant currency band seen in official captures, while multi-item groups pick uniformly
+// DrawPoolRewards draws rewards through the two-level pool structure, rolling each group slot through ownership and level-band filters to one entry with an in-range count
+// Same-item banded entries select the narrowest band, while multi-item groups pick uniformly
 // Ownership is injected through the context so this method reads no player state beyond the given context
 func (t *Tables) DrawPoolRewards(poolID uint32, ctx PoolDrawContext) []RewardItem {
 	if t == nil || poolID == 0 {
@@ -2354,9 +2285,6 @@ func (t *Tables) DrawPoolRewards(poolID uint32, ctx PoolDrawContext) []RewardIte
 	return out
 }
 
-// levelBandPasses 报告玩家等级是否落在条目等级带内，零零带视为不限
-//
-// levelBandPasses reports whether the player level falls inside the entry band, with a zero-zero band meaning unlimited
 func levelBandPasses(minLv, maxLv, playerLv uint32) bool {
 	if minLv == 0 && maxLv == 0 {
 		return true
@@ -2370,9 +2298,6 @@ func levelBandPasses(minLv, maxLv, playerLv uint32) bool {
 	return true
 }
 
-// pickPoolEntry 在候选条目中选一条：同道具分段取最窄带，其余均匀随机
-//
-// pickPoolEntry selects one candidate entry where same-item bands take the narrowest band and everything else picks uniformly
 func pickPoolEntry(candidates []rewardPoolEntry, rng *rand.Rand) rewardPoolEntry {
 	sameItem := true
 	for _, e := range candidates[1:] {
@@ -2395,9 +2320,6 @@ func pickPoolEntry(candidates []rewardPoolEntry, rng *rand.Rand) rewardPoolEntry
 	return best
 }
 
-// bandWidth 计算等级带宽度，上限为零时视为无穷宽
-//
-// bandWidth computes the level band width with a zero upper bound treated as unbounded
 func bandWidth(e rewardPoolEntry) uint32 {
 	if e.MaxLevel == 0 {
 		return ^uint32(0)
@@ -2436,18 +2358,12 @@ func (t *Tables) GiftBagRewards(itemID uint32) ([]RewardItem, bool) {
 	return nil, false
 }
 
-// BreakTier 描述角色突破规则的一个档位：等级到达 TopLevel 时可突破，突破后等级上限为 TopMaxLevel
-//
-// BreakTier describes one character break tier: breaking is allowed at TopLevel and raises the level cap to TopMaxLevel
 type BreakTier struct {
 	TopLevel    uint32
 	TopMaxLevel uint32
 	Needs       []RewardItem
 }
 
-// BreakTiers 返回角色的突破档位，按 TopLevel 升序排列
-//
-// BreakTiers returns the character's break tiers sorted by TopLevel ascending
 func (t *Tables) BreakTiers(charID uint32) []BreakTier {
 	def, ok := t.Characters[charID]
 	if !ok {
@@ -2468,10 +2384,10 @@ func (t *Tables) InitialMaxLevel(charID uint32) uint32 {
 }
 
 // CharacterLevelInfo 返回角色在指定等级的经验配置，等级行缺失时返回 false
-// 角色的等级表由 Character.Character 的 GrowthLevelID 决定，与客户端 GetCharacterLevelInfo 的取表方式一致
+// 角色的等级表由 Character.Character 的 GrowthLevelID 决定
 //
 // CharacterLevelInfo returns the experience configuration of a character at one level, reporting false when the level row is missing
-// A character's level sheet comes from GrowthLevelID in Character.Character, matching how the client GetCharacterLevelInfo picks the sheet
+// A character level sheet comes from GrowthLevelID in Character.Character
 func (t *Tables) CharacterLevelInfo(charID, level uint32) (CharacterLevelInfo, bool) {
 	if t == nil || level == 0 {
 		return CharacterLevelInfo{}, false
@@ -2484,9 +2400,6 @@ func (t *Tables) CharacterLevelInfo(charID, level uint32) (CharacterLevelInfo, b
 	return info, ok
 }
 
-// CharacterMaxLevel 返回角色等级表中的最高等级，无等级表时返回 0
-//
-// CharacterMaxLevel returns the highest level in the character's level sheet, or 0 when the sheet is absent
 func (t *Tables) CharacterMaxLevel(charID uint32) uint32 {
 	if t == nil {
 		return 0
@@ -2511,9 +2424,6 @@ func (t *Tables) characterGrowthLevelID(charID uint32) uint32 {
 	if def, ok := t.Characters[charID]; ok && def.GrowthLevelID != 0 {
 		return def.GrowthLevelID
 	}
-	// 角色行缺失时按 1 号表兜底，客户端对未知角色也不会取到空表
-	//
-	// Fall back to sheet 1 when the character row is absent, so an unknown character still resolves a sheet like the client does
 	if _, ok := t.CharacterLevels[1]; ok {
 		return 1
 	}
@@ -2602,9 +2512,6 @@ func (t *Tables) loadLevelRules() {
 	}
 }
 
-// AreaMaxLevel 返回区域装置的最高等级；未配置时返回 0
-//
-// AreaMaxLevel returns the highest level of an area device, or 0 when unconfigured
 func (t *Tables) AreaMaxLevel(areaID uint32) uint32 {
 	return t.AreaMaxLevels[areaID]
 }
@@ -2791,9 +2698,6 @@ func (t *Tables) loadLocalizedNames() {
 	t.loadLanguageNames(texts)
 }
 
-// applyLocalizedNames 把道具与场景的名称写回条目，优先按 TextID 匹配，缺失时按条目自身 ID 匹配
-//
-// applyLocalizedNames writes item and scene names back onto the entries, preferring the TextID match and falling back to the entry ID
 func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string) {
 	for id, item := range t.Items {
 		if name, ok := itemNames[item.TextID]; ok {
@@ -2816,11 +2720,6 @@ func (t *Tables) applyLocalizedNames(itemNames, sceneNames map[uint32]string) {
 	}
 }
 
-// applyCharacterNames 按 Character.Character 的 NameID 从 StringItemText 回填角色名称
-// NameID 缺失或文本不存在时保留空名称，不阻断其余角色
-//
-// applyCharacterNames fills character names from StringItemText using the NameID of each Character.Character row
-// A missing NameID or text keeps the name empty without blocking the other characters
 func (t *Tables) applyCharacterNames(names map[uint32]string) {
 	rows, err := t.LoadSheet("Character", "Character")
 	if err != nil {
@@ -2872,9 +2771,6 @@ func (t *Tables) loadLanguageNames(texts map[string][]map[string]any) {
 	}
 }
 
-// resolveItemNames 把文本 ID 名称表解析为道具 ID 名称表，优先 TextID 匹配并回退条目 ID
-//
-// resolveItemNames resolves a text-ID name map into an item-ID name map, preferring TextID and falling back to the item ID
 func (t *Tables) resolveItemNames(names map[uint32]string) map[uint32]string {
 	out := make(map[uint32]string, len(t.Items))
 	for id, item := range t.Items {
@@ -2885,9 +2781,6 @@ func (t *Tables) resolveItemNames(names map[uint32]string) map[uint32]string {
 	return out
 }
 
-// resolveSceneNames 把文本 ID 名称表解析为场景 ID 名称表，优先 TextID 匹配并回退条目 ID
-//
-// resolveSceneNames resolves a text-ID name map into a scene-ID name map, preferring TextID and falling back to the scene ID
 func (t *Tables) resolveSceneNames(names map[uint32]string) map[uint32]string {
 	out := make(map[uint32]string, len(t.Scenes))
 	for id, scene := range t.Scenes {
@@ -2898,9 +2791,6 @@ func (t *Tables) resolveSceneNames(names map[uint32]string) map[uint32]string {
 	return out
 }
 
-// resolveCharacterNames 按 Character.Character 的 NameID 把文本名称表解析为角色 ID 名称表
-//
-// resolveCharacterNames resolves a text name map into a character-ID name map through Character.Character.NameID
 func (t *Tables) resolveCharacterNames(names map[uint32]string) map[uint32]string {
 	rows, err := t.LoadSheet("Character", "Character")
 	if err != nil {
@@ -2922,9 +2812,6 @@ func (t *Tables) resolveCharacterNames(names map[uint32]string) map[uint32]strin
 	return out
 }
 
-// textName 按文本 ID 优先、实体 ID 回退取名称，两者都缺失时返回 false
-//
-// textName reads a name by text ID first and falls back to the entity ID, returning false when both are absent
 func textName(names map[uint32]string, textID, entityID uint32) (string, bool) {
 	if name, ok := names[textID]; ok {
 		return name, true
@@ -2972,9 +2859,6 @@ func (t *Tables) LocalizedSceneName(sceneID uint32, lang string) string {
 	return t.Scenes[sceneID].DisplayName
 }
 
-// lookupLocalizedName 在指定语言索引中按实体 ID 查名称，未命中返回空串
-//
-// lookupLocalizedName looks up a name by entity ID in one language index and returns an empty string on a miss
 func lookupLocalizedName(index map[string]map[uint32]string, entityID uint32, lang string) string {
 	names, ok := index[normalizeTextLanguage(lang)]
 	if !ok {
@@ -2983,25 +2867,14 @@ func lookupLocalizedName(index map[string]map[uint32]string, entityID uint32, la
 	return names[entityID]
 }
 
-// normalizeTextLanguage 把语言标签归一为小写并统一用连字符分隔，查询时兼容大小写与下划线写法
-//
-// normalizeTextLanguage lowercases a language tag and uses hyphens consistently so lookups accept case and underscores
 func normalizeTextLanguage(lang string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(lang), "_", "-"))
 }
 
-// protocolDataTextMap 从容器文本段读取某张子表的首条文本
-// 行 ID 为零或首条文本为空时跳过该行
-//
-// protocolDataTextMap reads the first text of one sub-table from the containerd text section
-// A row whose ID is zero or whose first text is empty is skipped
 func (t *Tables) protocolDataTextMap(sheetName string) map[uint32]string {
 	return textMapFromRows(t.protocolData.Texts()[sheetName])
 }
 
-// textMapFromRows 把文本行集转换为 ID 到首条文本的映射，行 ID 为零或首条文本为空时跳过
-//
-// textMapFromRows converts text rows into an ID-to-first-text map and skips zero IDs or empty first texts
 func textMapFromRows(rows []map[string]any) map[uint32]string {
 	out := make(map[uint32]string)
 	for _, row := range rows {
@@ -3098,9 +2971,6 @@ var bagItemTagNames = map[int32]string{
 	58: "EBagItemTag_PetMmaterials",
 }
 
-// BagItemTagName 将静态表中的整型 NewBagItemTag 映射为 Protobuf 枚举名
-//
-// BagItemTagName maps an integer NewBagItemTag from static tables to its Protobuf enum name
 func BagItemTagName(tag int32) string {
 	return bagItemTagNames[tag]
 }

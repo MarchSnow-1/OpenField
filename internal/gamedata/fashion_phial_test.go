@@ -1,6 +1,6 @@
-// 本文件用真实协议数据验证跨性别时装药水的名称族识别与时长解析
+// 本文件验证跨性别时装药水的名称族识别与时长解析
 //
-// This file verifies cross-gender fashion phial name-family recognition and duration parsing against the real protocol data
+// This file verifies cross-gender fashion phial name-family recognition and duration parsing
 package gamedata
 
 import (
@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// TestBundledFashionPhials 验证同类药水按静态表通用识别，且普通药剂不会被误判
-//
-// TestBundledFashionPhials verifies generic static-table recognition for the phial family while ordinary potions stay excluded
 func TestBundledFashionPhials(t *testing.T) {
 	t.Parallel()
 	tables := bundledTables(t)
@@ -62,9 +59,9 @@ func TestBundledFashionPhials(t *testing.T) {
 	}
 }
 
-// TestFashionPhialGlobalBuffFallback 验证旧容器缺少 GlobalBuff 表时仍使用已确认的真实编号
+// TestFashionPhialGlobalBuffFallback 验证容器缺少 GlobalBuff 表时仍使用兜底 Buff 编号
 //
-// TestFashionPhialGlobalBuffFallback verifies older containers without GlobalBuff still use the confirmed real IDs
+// TestFashionPhialGlobalBuffFallback verifies the fallback buff IDs apply when the container has no GlobalBuff table
 func TestFashionPhialGlobalBuffFallback(t *testing.T) {
 	t.Parallel()
 	tables := Empty()

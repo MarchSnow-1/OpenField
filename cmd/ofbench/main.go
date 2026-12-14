@@ -86,9 +86,6 @@ type benchConfig struct {
 	ConfigPath  string        `json:"config_path"`
 }
 
-// counters 汇总一次压测的双向计数 延迟样本与错误分类
-//
-// counters aggregates bidirectional counts latency samples and error categories for one run
 type counters struct {
 	prepareOK     atomic.Int64
 	prepareErr    atomic.Int64
@@ -219,17 +216,11 @@ func (c *counters) observe(kind errorKind, d time.Duration) {
 	}
 }
 
-// opcodeStat 保存单个 opcode 的上下行包数与字节数
-//
-// opcodeStat holds the packet count and byte total of a single opcode
 type opcodeStat struct {
 	count atomic.Int64
 	bytes atomic.Int64
 }
 
-// latencyStats 输出样本数与 p50 p95 p99 三个分位数
-//
-// latencyStats emits sample count and the p50 p95 p99 quantiles
 type latencyStats struct {
 	Count int     `json:"count"`
 	P50   float64 `json:"p50_ms"`
@@ -275,9 +266,6 @@ func makeLatencyStats(samples []float64) latencyStats {
 	}
 }
 
-// report 是一次压测输出的结构化统计根对象
-//
-// report is the structured statistics root emitted by one benchmark run
 type report struct {
 	Config        benchConfig        `json:"config"`
 	DurationMS    int64              `json:"duration_ms"`
@@ -294,32 +282,20 @@ type report struct {
 	Diagnostic    diagnosticStats    `json:"diagnostic"`
 }
 
-// diagnosticStats 保存验证请求相对运行起点的发送偏移分位数
-//
-// diagnosticStats holds quantiles of verify send offsets relative to run start
 type diagnosticStats struct {
 	VerifySendOffset latencyStats `json:"verify_send_offset_ms"`
 }
 
-// resultPair 记录某阶段成功与失败次数
-//
-// resultPair records the success and failure counts of one phase
 type resultPair struct {
 	OK   int64 `json:"ok"`
 	Fail int64 `json:"fail"`
 }
 
-// throughputStats 给出登录每秒与总包每秒
-//
-// throughputStats gives logins per second and total packets per second
 type throughputStats struct {
 	LoginPerSec  float64 `json:"login_per_sec"`
 	PacketPerSec float64 `json:"packet_per_sec"`
 }
 
-// bidirectionalStats 给出上下行包速率 字节速率 每玩家下行速率与按 opcode 的计数矩阵
-//
-// bidirectionalStats gives up/down packet and byte rates, per-player downlink rates, and opcode count matrices
 type bidirectionalStats struct {
 	UpPacketsPerSec      float64              `json:"up_packets_per_sec"`
 	DownPacketsPerSec    float64              `json:"down_packets_per_sec"`
@@ -334,17 +310,11 @@ type bidirectionalStats struct {
 	SendBlockedMS        int64                `json:"send_blocked_ms"`
 }
 
-// opcodeOut 是单个 opcode 的输出结构
-//
-// opcodeOut is the output shape of a single opcode
 type opcodeOut struct {
 	Count int64 `json:"count"`
 	Bytes int64 `json:"bytes"`
 }
 
-// latencyReport 汇总验证 玩家登录 心跳 状态推送与表情五个阶段的延迟
-//
-// latencyReport summarizes verification player login heartbeat status push and action latency
 type latencyReport struct {
 	Verify    latencyStats `json:"verify"`
 	PlayerLog latencyStats `json:"player_login"`
@@ -356,9 +326,6 @@ type latencyReport struct {
 	Sync      latencyStats `json:"movement_visibility"`
 }
 
-// selfResource 给出压测进程自身资源占用
-//
-// selfResource reports the benchmark process own resource usage
 type selfResource struct {
 	Goroutines   int     `json:"goroutines"`
 	HeapAllocMB  float64 `json:"heap_alloc_mb"`
@@ -378,9 +345,6 @@ type behavior struct {
 	kind    errorKind
 }
 
-// behaviorTable 返回按预设权重采样的行为集合
-//
-// behaviorTable returns the behavior set sampled by preset weights
 func behaviorTable() []behavior {
 	return []behavior{
 		{msgSceneRec, "PlayerSceneRecordReq", 83.70, sceneRecordBody, false, errNone},
@@ -401,9 +365,6 @@ func behaviorTable() []behavior {
 	}
 }
 
-// pickBehavior 按权重随机选取一个行为
-//
-// pickBehavior selects one behavior by weight
 func pickBehavior(rng *rand.Rand, list []behavior) behavior {
 	total := 0.0
 	for _, b := range list {
@@ -419,18 +380,12 @@ func pickBehavior(rng *rand.Rand, list []behavior) behavior {
 	return list[0]
 }
 
-// vec3 表示协议中的三维坐标
-//
-// vec3 represents a three-dimensional coordinate in the protocol
 type vec3 struct {
 	X int32 `json:"x"`
 	Y int32 `json:"y"`
 	Z int32 `json:"z"`
 }
 
-// rot2 表示协议中的二维朝向
-//
-// rot2 represents a two-dimensional rotation in the protocol
 type rot2 struct {
 	X int32 `json:"x"`
 	Y int32 `json:"y"`
@@ -459,9 +414,6 @@ type client struct {
 	pending   map[uint32]chan pendingFrame
 }
 
-// frameRequest 按 OverField 帧格式编码请求
-//
-// frameRequest encodes one request using the OverField frame format
 func (cl *client) frameRequest(msgID uint32, body map[string]any) ([]byte, error) {
 	jb, err := json.Marshal(body)
 	if err != nil {
@@ -487,9 +439,6 @@ func (cl *client) frameRequest(msgID uint32, body map[string]any) ([]byte, error
 	return frame, nil
 }
 
-// classify 把请求错误归类为超时 读失败或其他失败
-//
-// classify maps a request error to timeout read failure or another category
 func classify(err error) errorKind {
 	if err == nil {
 		return errNone
@@ -507,9 +456,6 @@ func classify(err error) errorKind {
 	return errVerify
 }
 
-// pendingFrame 是读协程交给等待方的一帧响应
-//
-// pendingFrame is one response frame handed from the reader to a waiter
 type pendingFrame struct {
 	msgID  uint32
 	body   map[string]any
@@ -559,9 +505,6 @@ func (cl *client) sendAndWait(msgID, want uint32, body map[string]any, timeout t
 	}
 }
 
-// sendRequest 发送一个请求并计入上行统计
-//
-// sendRequest sends one request and accounts for its outbound bytes
 func (cl *client) sendRequest(msgID uint32, body map[string]any) (uint32, error) {
 	frame, err := cl.frameRequest(msgID, body)
 	if err != nil {
@@ -628,9 +571,6 @@ func (cl *client) sendTracked(msgID, want uint32, body map[string]any) error {
 	return nil
 }
 
-// handshake 完成 HTTP 取令牌与 TCP 1001 1003 登录
-//
-// handshake completes HTTP token issue and the TCP 1001 and 1003 login steps
 func (cl *client) handshake(stop <-chan struct{}) error {
 	data, err := cl.httpRequest("/api/login", map[string]any{"email": cl.user, "password": cl.cfg.Password})
 	if err != nil {
@@ -710,9 +650,6 @@ func (cl *client) handshake(stop <-chan struct{}) error {
 	return nil
 }
 
-// httpRequest 向 HTTP Dispatch 发起一次 JSON 请求
-//
-// httpRequest sends one JSON request to the HTTP Dispatch
 func (cl *client) httpRequest(path string, body any) ([]byte, error) {
 	return httpRequestRaw(cl.httpCli, cl.cfg.Addr+path, body)
 }
@@ -731,9 +668,6 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{Transport: tr, Timeout: timeout}
 }
 
-// httpRequestRaw 发起一次 POST JSON 请求并返回响应体
-//
-// httpRequestRaw performs one POST JSON request and returns the response body
 func httpRequestRaw(cli *http.Client, target string, body any) ([]byte, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -759,9 +693,6 @@ func httpRequestRaw(cli *http.Client, target string, body any) ([]byte, error) {
 	return data, nil
 }
 
-// prepareAccount 通过 /api/register 准备一个可重复使用的账号
-//
-// prepareAccount provisions one reusable account through /api/register
 func prepareAccount(cfg *benchConfig, cli *http.Client, user string) error {
 	raw, err := httpRequestRaw(cli, cfg.Addr+"/api/register", map[string]any{
 		"username": user,
@@ -783,23 +714,14 @@ func prepareAccount(cfg *benchConfig, cli *http.Client, user string) error {
 	return nil
 }
 
-// emptyBody 返回空请求体
-//
-// emptyBody returns an empty request body
 func emptyBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{}
 }
 
-// pingBody 返回心跳请求体
-//
-// pingBody returns the heartbeat request body
 func pingBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{"client_time_ms": strconv.FormatInt(time.Now().UnixMilli(), 10)}
 }
 
-// sceneRecordBody 构造标准形态的 1203 移动同步包
-//
-// sceneRecordBody constructs a 1203 movement sync packet in the expected protocol shape
 func sceneRecordBody(cl *client, rng *rand.Rand) map[string]any {
 	cl.frame++
 	cl.pos.X += int32(rng.IntN(7) - 3)
@@ -843,9 +765,6 @@ func sceneRecordBody(cl *client, rng *rand.Rand) map[string]any {
 	}
 }
 
-// statusBody 构造 1919 交互状态包
-//
-// statusBody constructs the 1919 interaction status packet
 func statusBody(cl *client, rng *rand.Rand) map[string]any {
 	ids := []int{5002, 80002}
 	pushes := []string{"AddKeepingStatus", "Immediately"}
@@ -855,45 +774,27 @@ func statusBody(cl *client, rng *rand.Rand) map[string]any {
 	}
 }
 
-// actionBody 构造 1967 表情包
-//
-// actionBody constructs the 1967 emote packet
 func actionBody(cl *client, rng *rand.Rand) map[string]any {
 	ids := []int{1010, 1011}
 	return map[string]any{"actionId": ids[rng.IntN(2)]}
 }
 
-// boxOpenBody 构造 1745 宝箱开启包
-//
-// boxOpenBody constructs the 1745 treasure box open packet
 func boxOpenBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{"treasureBoxIndex": 74}
 }
 
-// boxPickBody 构造 1747 宝箱拾取包
-//
-// boxPickBody constructs the 1747 treasure box pickup packet
 func boxPickBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{"boxIndex": 74, "pickIndex": -1}
 }
 
-// gatherBody 构造 1751 采集包
-//
-// gatherBody constructs the 1751 gather packet
 func gatherBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{"gatherItem": map[string]any{"Index": 717468573, "Reward": 300000101}}
 }
 
-// monsterBody 构造 1851 怪物死亡包
-//
-// monsterBody constructs the 1851 monster dead packet
 func monsterBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{"monsterId": 1205}
 }
 
-// archiveBody 构造 1213 档案查询包
-//
-// archiveBody constructs the 1213 archive query packet
 func archiveBody(cl *client, rng *rand.Rand) map[string]any {
 	return map[string]any{"key": "example"}
 }
@@ -1008,9 +909,9 @@ func (cl *client) readLoop(stop <-chan struct{}) {
 	}
 }
 
-// softWait  behaviors whose response mapping is uncertain are counted as unsupported after a short wait
-//
 // softWait 对响应映射不确定的行为在短等待后记为不支持响应
+//
+// softWait counts behaviors whose response mapping is uncertain as unsupported after a short wait
 func softWait(stop <-chan struct{}, d time.Duration) {
 	select {
 	case <-time.After(d):
@@ -1018,9 +919,6 @@ func softWait(stop <-chan struct{}, d time.Duration) {
 	}
 }
 
-// runWorker 驱动一个虚拟玩家的完整生命周期
-//
-// runWorker drives the full lifecycle of one virtual player
 func runWorker(cfg *benchConfig, reg *protocol.Registry, idx int, c *counters, stop <-chan struct{}, user string, httpCli *http.Client) {
 	cl := &client{
 		cfg:     cfg,
@@ -1042,7 +940,7 @@ func runWorker(cfg *benchConfig, reg *protocol.Registry, idx int, c *counters, s
 		tick = tickCapture
 	}
 	// 带响应的行为由独立协程按各自节拍发送 主循环不等待任何响应
-	// Response-bearing behaviors run in their own goroutine while the main loop never waits for a reply
+	// Response-bearing behaviors run in their own goroutine on their own cadence while the main loop does not wait for a reply
 	deadline := time.Now().Add(cfg.Duration)
 	go func() {
 		nextPing := time.Now().Add(tickPing)
@@ -1103,9 +1001,6 @@ func runWorker(cfg *benchConfig, reg *protocol.Registry, idx int, c *counters, s
 	}
 }
 
-// normalizeAddr 把目标地址补齐为带 http 协议的 URL
-//
-// normalizeAddr completes a target address into a URL with the http scheme
 func normalizeAddr(raw string) string {
 	if !strings.Contains(raw, "://") {
 		return "http://" + raw
@@ -1113,14 +1008,11 @@ func normalizeAddr(raw string) string {
 	return raw
 }
 
-// forbiddenPorts 列出压测绝不能连接或监听的默认端口
+// forbiddenPorts 列出服务端默认端口，checkTargetPorts 在连接前拒绝指向这些端口的压测目标，避免压测流量打到按默认配置运行的真实服务端
 //
-// forbiddenPorts lists default ports that benchmark runs must never connect to or bind
+// forbiddenPorts lists the server default ports that checkTargetPorts rejects before dialing, so benchmark traffic does not hit a real server running on its default ports
 var forbiddenPorts = []string{":18881", ":11001", ":21001", ":443", ":444"}
 
-// checkTargetPorts 拒绝指向任何默认端口的目标地址
-//
-// checkTargetPorts rejects target addresses that point at any default port
 func checkTargetPorts(addr, gate string) error {
 	targets := []string{addr, gate}
 	for _, target := range targets {
@@ -1178,9 +1070,6 @@ func runPairWorker(cfg *benchConfig, reg *protocol.Registry, c *counters, stop <
 	}
 }
 
-// uint64ToUint32 把登录响应里的字符串玩家编号转成 uint32
-//
-// uint64ToUint32 converts the string player ID from the login response into uint32
 func uint64ToUint32(raw string) uint32 {
 	v, err := strconv.ParseUint(raw, 10, 32)
 	if err != nil {
@@ -1200,9 +1089,6 @@ func loadRegistry(tablesPath string) (*protocol.Registry, error) {
 	return protocol.LoadRegistryBytes(data.NetDescriptors())
 }
 
-// buildOpcodeMap 把 sync.Map 中的统计导出为 JSON 映射
-//
-// buildOpcodeMap exports statistics in a sync.Map into a JSON map
 func buildOpcodeMap(m *sync.Map) map[string]opcodeOut {
 	out := make(map[string]opcodeOut)
 	m.Range(func(k, v any) bool {
@@ -1214,9 +1100,6 @@ func buildOpcodeMap(m *sync.Map) map[string]opcodeOut {
 	return out
 }
 
-// buildReport 根据计数与采集窗口生成最终结构化报告
-//
-// buildReport generates the final structured report from counters and the observation window
 func buildReport(cfg *benchConfig, c *counters, elapsed time.Duration) report {
 	c.latencyMu.Lock()
 	defer c.latencyMu.Unlock()
@@ -1286,9 +1169,6 @@ func buildReport(cfg *benchConfig, c *counters, elapsed time.Duration) report {
 	}
 }
 
-// pingErrForReport 心跳失败次数由读错误与超时共同构成
-//
-// pingErrForReport derives heartbeat failures from read errors and timeouts
 func (c *counters) pingErrForReport() int64 {
 	return c.classRead.Load() + c.classTimeout.Load()
 }
@@ -1324,7 +1204,7 @@ func main() {
 		log.Fatal("-tables is required; the benchmark tool ships no protocol data")
 	}
 	if cfg.ConfigPath == "" {
-		log.Fatal("-config is required; benchmark runs must never fall back to default ports 18881/11001/21001/443/444")
+		log.Fatal("-config is required to prove which ports are in use; the tool exits here rather than falling back to default ports 18881/11001/21001/443/444")
 	}
 	if cfg.Password == "" {
 		log.Fatal("-password is required; benchmark credentials must be provided explicitly")

@@ -7,21 +7,13 @@ package console
 
 import "strings"
 
-// defaultHistoryLimit 是未指定容量时保留的历史条数
-//
-// defaultHistoryLimit is the number of entries kept when no capacity is given
 const defaultHistoryLimit = 128
 
-// maxHistoryRunes 是单条历史记录保留的最大 rune 数
-//
-// maxHistoryRunes is the maximum number of runes kept for one history entry
 const maxHistoryRunes = 4096
 
-// History 保存提交过的命令行与上下翻页游标
-// cursor 等于条目数时表示当前处于可编辑的新行状态
+// History 保存已提交的命令行与上下翻页游标，游标等于条目数时表示当前处于可编辑的新行状态
 //
-// History stores committed command lines and the up/down paging cursor
-// A cursor equal to the entry count means the user is back on a fresh editable line
+// History stores committed command lines and the paging cursor, where a cursor equal to the entry count means a fresh editable line
 type History struct {
 	entries []string
 	cursor  int
@@ -29,9 +21,6 @@ type History struct {
 	limit   int
 }
 
-// NewHistory 创建历史容器，容量非正数时采用默认上限
-//
-// NewHistory creates a history container and uses the default limit for non-positive capacities
 func NewHistory(limit int) *History {
 	if limit <= 0 {
 		limit = defaultHistoryLimit
@@ -102,16 +91,10 @@ func (h *History) Down(current string) string {
 	return h.entries[h.cursor]
 }
 
-// Len 返回已保存的历史条数
-//
-// Len returns the number of stored history entries
 func (h *History) Len() int {
 	return len(h.entries)
 }
 
-// AtLive 报告游标是否处于可编辑的新行状态
-//
-// AtLive reports whether the cursor is back on a fresh editable line
 func (h *History) AtLive() bool {
 	return h.cursor >= len(h.entries)
 }

@@ -45,9 +45,6 @@ type activityNoticeSender interface {
 	SendJSON(msgID, packetID uint32, v any) error
 }
 
-// activityInitNoticePayload 保存一条活动初始化通知的编号与 Protobuf JSON 载荷
-//
-// activityInitNoticePayload stores one activity initialization notice ID and its Protobuf JSON payload
 type activityInitNoticePayload struct {
 	msgID   uint32
 	payload map[string]any
@@ -69,10 +66,10 @@ func activityWindowCloseMS() int64 {
 }
 
 // buildActivityInitNotices 按当前有效活动构造六条登录快照，新账号的领取位掩码与成就状态均为空
-// 某类活动没有有效主表行时仍发送空列表，保持与官服登录批量通知的时序一致
+// 某类活动没有有效主表行时仍发送空列表，保持登录快照字段齐全
 //
 // buildActivityInitNotices builds six login snapshots from current activities with empty claim masks and achievement state for new accounts
-// Empty lists are still sent for activity types without a valid main row, matching the official login notice batch
+// Empty lists are still sent for activity types without a valid main row so every login snapshot carries the same fields
 func (e *Engine) buildActivityInitNotices(pid uint32, now time.Time) []activityInitNoticePayload {
 	claims := e.extRouteClaimState(pid)
 	prog := e.loadProgression(pid)
@@ -133,11 +130,12 @@ func (e *Engine) buildActivityInitNotices(pid uint32, now time.Time) []activityI
 		if !ok {
 			continue
 		}
-		// isReward 反映 ext_route 领奖账本的真实状态：每日池键带当日日期，累计池键为永久键
-		// 硬编码 false 会让客户端在重登后把已领成就再次展示为可领取
+		// isReward 反映 ext_route 领奖账本的真实状态
+		// 每日池键带当日日期，累计池键不带日期
+		// 硬编码的 false 会让客户端在重登后把已领成就再次展示为可领取
 		//
-		// isReward reflects the real ext_route claim ledger: daily pool keys carry the day while
-		// cumulative pool keys are permanent
+		// isReward reflects the real ext_route claim ledger
+		// Daily pool keys carry the day while cumulative pool keys carry no date
 		// A hardcoded false would reshow claimed achieves as claimable after relogin
 		claimed := func(achieveID uint32) bool {
 			return regularAchieveClaimed(claims, activity.ID, achieveID, dayKey)
@@ -158,9 +156,9 @@ func (e *Engine) buildActivityInitNotices(pid uint32, now time.Time) []activityI
 		if _, ok := e.tables.ActivityGift(activity.ActivityID); !ok {
 			continue
 		}
-		// rewardedIdLst 携带永久领取的礼包成就编号，与 2121 的永久账本键保持一致
+		// rewardedIdLst 携带按不带日期键领取的礼包成就编号，与 2121 的领取键保持一致
 		//
-		// rewardedIdLst carries permanently claimed gift achieve ids and matches the permanent 2121 ledger keys
+		// rewardedIdLst carries gift achieve ids claimed under dateless keys and matches the 2121 claim keys
 		rewardedIDs := make([]uint32, 0)
 		if giftDef, ok := e.tables.ActivityGift(activity.ActivityID); ok {
 			for _, item := range giftDef.Items {
@@ -334,18 +332,15 @@ func (e *Engine) extRouteClaimState(pid uint32) map[string]any {
 	return e.extRouteLoadState(pid, "claims")
 }
 
-// regularRewardClaimKey 返回常规活动成就的领奖账本业务键
-//
-// regularRewardClaimKey returns the business claim key of one regular activity achieve
 func regularRewardClaimKey(activityID, achieveID uint32) string {
 	return fmt.Sprintf("regular:%d:%d", activityID, achieveID)
 }
 
 // regularAchieveClaimed 判断一条常规活动成就是否已领取
-// 永久键存在即已领取；否则检查键加当日日期的每日键
+// 不带日期的键存在即已领取；否则检查键加当日日期的每日键
 //
 // regularAchieveClaimed reports whether one regular activity achieve has been claimed
-// A permanent key means claimed, otherwise the daily key suffixed with today's date is checked
+// A dateless key means claimed, otherwise the daily key suffixed with today's date is checked
 func regularAchieveClaimed(claims map[string]any, activityID, achieveID uint32, dayKey string) bool {
 	if claims == nil {
 		return false
@@ -358,9 +353,9 @@ func regularAchieveClaimed(claims map[string]any, activityID, achieveID uint32, 
 	return ok
 }
 
-// extRouteClaimPermanent 登记一个永久领取键，已登记时返回 false 且不重复发奖
+// extRouteClaimPermanent 登记一个不带日期的领取键，已登记时返回 false 且不重复发奖
 //
-// extRouteClaimPermanent records a permanent claim key and returns false without regranting when it exists
+// extRouteClaimPermanent records a dateless claim key and returns false without regranting when it exists
 func (e *Engine) extRouteClaimPermanent(pid uint32, key string) bool {
 	state := e.extRouteLoadState(pid, "claims")
 	if _, ok := state[key]; ok {
@@ -370,16 +365,13 @@ func (e *Engine) extRouteClaimPermanent(pid uint32, key string) bool {
 	return e.extRouteSaveState(pid, "claims", state)
 }
 
-// activityTurntableStateKey 返回主表活动编号对应的转盘玩家状态键
-//
-// activityTurntableStateKey returns the player turntable state key for one main-sheet activity ID
 func activityTurntableStateKey(activityID uint32) string {
 	return fmt.Sprintf("turntable:%d", activityID)
 }
 
-// activityTurntableTotalDraws 读取转盘累计抽数，旧状态只有记录时用记录长度判断是否已经抽过
+// activityTurntableTotalDraws 读取转盘累计抽数，只有记录没有累计计数时用记录长度判断是否已经抽过
 //
-// activityTurntableTotalDraws reads the total draw count and treats legacy record-only state as already drawn
+// activityTurntableTotalDraws reads the total draw count and uses the record count when only records are stored
 func activityTurntableTotalDraws(state map[string]any) uint32 {
 	if total := readUint32Field(state, "draw_count"); total != 0 {
 		return total
@@ -586,10 +578,10 @@ func activityTurntableWeightTotal(items []gamedata.ActivityTurntablePoolItemDef,
 }
 
 // extRouteEnumName 从 protojson 解码后的 map 中读取 enum 字符串名，数值形式也兼容
-// 请求帧经 MarshalJSON 输出 enum 名，十进制数值仅作为旧客户端兜底
+// 请求帧经 MarshalJSON 输出 enum 名，十进制数值也接受
 //
 // extRouteEnumName reads a protojson enum name from a decoded map and also accepts numeric values
-// Request frames expose enum names after MarshalJSON, and decimal numbers remain as a legacy fallback
+// Request frames expose enum names after MarshalJSON, and decimal numbers are also accepted
 func extRouteEnumName(m map[string]any, key string) string {
 	if name, ok := m[key].(string); ok {
 		return name
@@ -607,11 +599,6 @@ func extRouteEnumName(m map[string]any, key string) string {
 // Gomoku staking uses a separate item ID defined in gomoku.go, and the exchange ratio is resolved by extRouteGameCoinBuy
 const extRouteGameCoinItemID uint32 = 101
 
-// extRouteTableInt 读取静态表行中的整型字段，字段缺失或类型不符时返回 0
-// 静态表通过 dynamicpb 解码，数值型字段统一用 Int 读取后再按目标类型收窄
-//
-// extRouteTableInt reads an integer field from a static table row and returns 0 when the field is absent or not numeric
-// Static rows decode into dynamicpb, so numeric fields are read through Int and narrowed by the caller
 func extRouteTableInt(row *dynamicpb.Message, name string) int64 {
 	fd := row.Descriptor().Fields().ByName(protoreflect.Name(name))
 	if fd == nil {
@@ -625,9 +612,6 @@ func extRouteTableInt(row *dynamicpb.Message, name string) int64 {
 	}
 }
 
-// extRouteTableRows 读取静态表行的消息列表字段，字段缺失或不是消息列表时返回 nil
-//
-// extRouteTableRows reads a repeated message field from a static table row and returns nil when it is absent or not a message list
 func extRouteTableRows(row *dynamicpb.Message, name string) []*dynamicpb.Message {
 	fd := row.Descriptor().Fields().ByName(protoreflect.Name(name))
 	if fd == nil || !fd.IsList() || fd.Kind() != protoreflect.MessageKind {
@@ -644,10 +628,10 @@ func extRouteTableRows(row *dynamicpb.Message, name string) []*dynamicpb.Message
 }
 
 // extRouteGameCoinBuy 从 GlobalConfig.GameCoinBuy 读取支付币种、每份扣费与每份游戏币数量
-// 三项均为正时才视为有效配置，任一项缺失或非正时调用方沿用兼容比例
+// 三项均为正时才视为有效配置，任一项缺失或非正时调用方使用未配置时的比例
 //
 // extRouteGameCoinBuy reads the paying currency, per-batch cost, and per-batch coin count from GlobalConfig.GameCoinBuy
-// The configuration counts only when all three values are positive, otherwise callers use the legacy ratio
+// The configuration counts only when all three values are positive, otherwise callers use the unconfigured fallback ratio
 func (e *Engine) extRouteGameCoinBuy() (costItemID uint32, costPerBatch, coinsPerBatch int64, ok bool) {
 	if e == nil || e.tables == nil {
 		return 0, 0, 0, false
@@ -723,10 +707,10 @@ func (e *Engine) extRouteSaveState(pid uint32, key string, state map[string]any)
 }
 
 // extRouteClaimOnce 以日期为键检查并登记单次领奖，已领取时返回 false
-// 同一天内对同一业务键重复请求时不会再次发奖，避免客户端重放造成刷奖
+// 同一天内对同一业务键重复请求不再次发奖，避免客户端重放刷奖
 //
 // extRouteClaimOnce checks and records a one-time daily claim for a business key and returns false when already claimed
-// Repeated requests for the same key within one day never grant rewards twice, so client replays cannot farm rewards
+// Repeated requests for the same key within one day do not grant rewards twice, so client replays cannot farm rewards
 func (e *Engine) extRouteClaimOnce(pid uint32, key string) bool {
 	dayKey := fmt.Sprintf("%s:%s", key, time.Now().Format("2006-01-02"))
 	state := e.extRouteLoadState(pid, "claims")
@@ -781,7 +765,7 @@ func (e *Engine) handleActivityGiftReward(sess *netx.Session, pkt netx.Packet) {
 
 	// 登录天数条件成就先校验进度，避免未达成即领取
 	//
-	// Login-days achieves check progress first so an unmet target can never claim
+	// Login-days achieves check progress first so an unmet target cannot claim
 	if e.tables != nil {
 		if cond, has := e.tables.Achieves[achieveID]; has && cond.CondType == activityLoginDaysCondType {
 			target := uint32(1)
@@ -795,9 +779,9 @@ func (e *Engine) handleActivityGiftReward(sess *netx.Session, pkt netx.Packet) {
 		}
 	}
 
-	// 先校验配置与账本再发货，发货成功后写入永久领取键，避免发货失败把领取机会消耗掉
+	// 先校验配置与账本再发货，发货成功后写入不带日期的领取键，避免发货失败消耗领取机会
 	//
-	// Validation and ledger checks run before granting, and the permanent key is written only after a successful grant so a failed grant never consumes the claim
+	// Validation and ledger checks run before granting, and the dateless key is written only after a successful grant so a failed grant does not consume the claim
 	if claimed, _ := e.extRouteClaimState(pid)[key].(bool); claimed {
 		_ = sess.SendJSON(2122, pkt.Head.PacketID, map[string]any{"status": extRouteRepeated})
 		return
@@ -877,11 +861,11 @@ func (e *Engine) handleReport(sess *netx.Session, pkt netx.Packet) {
 
 // handleBuyGameCoin 处理 2531 BuyGameCoinReq，按 GlobalConfig.GameCoinBuy 的币种与比例扣费后发放游戏币并返回 2532
 // 请求份数为零或余额不足时不发货，购买份数上限固定为十以避免单包异常放大
-// 配置缺失或字段非正时沿用兼容比例，即扣 102×100 发游戏币×100
+// 配置缺失或字段非正时使用未配置时的比例，即扣 102×100 发游戏币×100
 //
 // handleBuyGameCoin handles 2531 BuyGameCoinReq by charging the configured currency per batch and granting game coins in 2532
 // A zero batch count or insufficient balance grants nothing and the batch count is capped at ten to avoid a single-packet amplification
-// A missing or invalid configuration falls back to the legacy ratio of 100 currency units per 100 coins
+// A missing or invalid configuration falls back to the unconfigured ratio of 100 currency units per 100 coins
 func (e *Engine) handleBuyGameCoin(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	pid, _ := sess.PlayerInfo()
@@ -1231,11 +1215,11 @@ func (e *Engine) handleRestaurantGameEat(sess *netx.Session, pkt netx.Packet) {
 
 // restaurantQuestRewards 按 GameQuestID 从 RestaurantGame.RestaurantGameQuest 读取真实奖励
 // 同一任务编号可能出现在多行中，按行 ID 升序取第一份有效配置，避免 map 遍历顺序造成奖励漂移
-// 表、任务或关键字段缺失时返回空切片，调用方据此回退到兼容奖励
+// 表、任务或关键字段缺失时返回空切片，调用方据此回退到兜底奖励
 //
 // restaurantQuestRewards reads real rewards by GameQuestID from RestaurantGame.RestaurantGameQuest
 // One quest ID may appear in several rows, so the lowest row ID wins to keep rewards stable across map iterations
-// A missing sheet, quest, or key field returns an empty slice so callers use the legacy reward
+// A missing sheet, quest, or key field returns an empty slice so callers use the fallback reward
 func (e *Engine) restaurantQuestRewards(questID uint32) []gamedata.RewardItem {
 	if e == nil || e.tables == nil || questID == 0 {
 		return nil
@@ -1273,11 +1257,11 @@ func (e *Engine) restaurantQuestRewards(questID uint32) []gamedata.RewardItem {
 
 // handleRestaurantGameQuestReward 处理 2739 RestaurantGameQuestRewardReq，按任务编号每日发放一次餐厅任务真实奖励
 // 与活动礼包共用按日账本，同一任务当天重复请求返回 REPEAT_GET_REWARD
-// 配置表缺失或任务未配置时沿用兼容奖励 102×50
+// 配置表缺失或任务未配置时发放兜底奖励 102×50
 //
 // handleRestaurantGameQuestReward handles 2739 RestaurantGameQuestRewardReq with one daily configured reward per quest ID
 // It shares the daily claim ledger so repeated requests for the same quest on the same day return REPEAT_GET_REWARD
-// A missing sheet or unconfigured quest falls back to the legacy reward of 102×50
+// A missing sheet or unconfigured quest falls back to the fallback reward of 102×50
 func (e *Engine) handleRestaurantGameQuestReward(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	pid, _ := sess.PlayerInfo()
@@ -1323,9 +1307,6 @@ func (e *Engine) extRouteClaimReward(pid uint32, key string, itemID uint32, coun
 	return []map[string]any{e.buildSinglePackItem(itemID, count)}, true
 }
 
-// handleCharacterAchievementBadgeAward 处理 1485 GetCharacterAchievementBadgeAwardReq，按角色成就键每日发放一次徽章奖励
-//
-// handleCharacterAchievementBadgeAward handles 1485 GetCharacterAchievementBadgeAwardReq with one daily badge reward per character achievement key
 func (e *Engine) handleCharacterAchievementBadgeAward(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	pid, _ := sess.PlayerInfo()
@@ -1351,15 +1332,12 @@ func (e *Engine) handleCharacterAchievementBadgeAward(sess *netx.Session, pkt ne
 }
 
 // handleActivityRegularReward 处理 1995 ActivityRegularRewardReq，构成活动每日任务的领取闭环
-// 成就在奖池配置内且条件为登录天数（82）时：进度达标才发放配置奖励，每日键或永久键登记领取
-// 其余情况保留旧兜底：按活动/参数/池类型键每日发放一次固定奖励
+// 奖池内且条件为登录天数（82）的成就在进度达标后按配置发放，并按每日键或不带日期的键登记
+// 其余情况按活动、参数与池类型键每日发放一次固定奖励
 //
 // handleActivityRegularReward handles 1995 ActivityRegularRewardReq and closes the activity daily task
-// claim loop
-// When the achieve resolves inside the pool config with the login-days condition (82), the configured
-// rewards are granted only after the progress gate, and the claim is recorded under a daily or permanent
-// ledger key
-// All other cases keep the former fallback: one fixed reward per day keyed by activity, parameter, and pool type
+// A pooled login-days achieve (82) grants configured rewards only after the progress gate and records a daily or dateless key
+// Other cases grant one fixed reward per day keyed by activity, parameter, and pool type
 func (e *Engine) handleActivityRegularReward(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	pid, _ := sess.PlayerInfo()
@@ -1367,8 +1345,9 @@ func (e *Engine) handleActivityRegularReward(sess *netx.Session, pkt netx.Packet
 	param := readUint32Field(req, "param")
 	poolType := readUint32Field(req, "poolType")
 	if activityID == 0 {
-		// 空请求保留旧兜底行为只回 OK，使客户端刷新活动面板时不会因缺少活动编号而中断
-		// An empty request keeps the former fallback behaviour and replies OK so the client activity panel refresh is not interrupted
+		// 空请求只回 OK，使客户端刷新活动面板时不会因缺少活动编号而中断
+		//
+		// An empty request replies OK so the client activity panel refresh is not interrupted
 		_ = sess.SendJSON(1996, pkt.Head.PacketID, map[string]any{
 			"status": extRouteOK, "param": param, "poolType": poolType,
 		})
@@ -1377,9 +1356,9 @@ func (e *Engine) handleActivityRegularReward(sess *netx.Session, pkt netx.Packet
 	rewards, kind, ok := e.activityRegularAchieveRewards(activityID, param)
 	if ok {
 		if cond, has := e.tables.Achieves[param]; has && cond.CondType == activityLoginDaysCondType {
-			// 登录天数条件成就：进度达标才可领取，每日池按当日登记，累计池按永久登记
+			// 登录天数条件成就：进度达标才可领取，每日池按当日登记，累计池按不带日期键登记
 			//
-			// Login-days achieves claim only after the progress gate; daily pools record the day while cumulative pools record permanently
+			// Login-days achieves claim only after the progress gate; daily pools record the day while cumulative pools record a dateless key
 			target := uint32(1)
 			if cond.CountParam > 0 {
 				target = cond.CountParam
@@ -1394,9 +1373,9 @@ func (e *Engine) handleActivityRegularReward(sess *netx.Session, pkt netx.Packet
 			return
 		}
 	}
-	// 成就不在登录天数条件内或未在奖池配置中找到时，保留旧的每日固定奖励兜底
+	// 成就不在登录天数条件内或未在奖池配置中找到时走每日固定奖励兜底
 	//
-	// The former daily fixed-reward fallback stays for achieves outside the login-days condition or absent from the pool config
+	// Achieves outside the login-days condition or absent from the pool config use the daily fixed-reward fallback
 	fallback, claimed := e.extRouteClaimReward(pid, fmt.Sprintf("regular:%d:%d:%d", activityID, param, poolType), 102, 100)
 	if !claimed {
 		_ = sess.SendJSON(1996, pkt.Head.PacketID, map[string]any{"status": extRouteRepeated})
@@ -1410,9 +1389,8 @@ func (e *Engine) handleActivityRegularReward(sess *netx.Session, pkt netx.Packet
 // claimRegularAchieveReward 按每日/累计语义登记领奖并发放常规活动成就的配置奖励
 // 采用先发货后登记的顺序，发货失败不占用领取机会
 //
-// claimRegularAchieveReward records the claim under the daily or permanent semantics and grants the
-// configured rewards of one regular activity achieve
-// Granting runs before the ledger write so a failed grant never consumes the claim chance
+// claimRegularAchieveReward records the claim under daily or dateless semantics and grants the configured rewards
+// Granting runs before the ledger write so a failed grant does not consume the claim chance
 func (e *Engine) claimRegularAchieveReward(sess *netx.Session, pid, packetID, activityID, achieveID, poolType uint32, kind activityLoginKind, rewards []gamedata.RewardItem) {
 	key := regularRewardClaimKey(activityID, achieveID)
 	dayKey := activityDailyKey(time.Now())
@@ -1450,10 +1428,8 @@ func (e *Engine) claimRegularAchieveReward(sess *netx.Session, pid, packetID, ac
 // activityRegularAchieveRewards 在常规活动三类奖池中定位成就，返回配置奖励与每日/累计语义
 // 活动主表、玩法配置、奖池或奖励清单任一缺失都返回 false，由调用方走未配置兜底
 //
-// activityRegularAchieveRewards locates one achieve across the three regular activity pools and returns
-// its configured rewards with daily or cumulative semantics
-// A missing main row, gameplay config, pool, or reward list returns false so the caller uses the
-// unconfigured fallback
+// activityRegularAchieveRewards locates one achieve across the three regular activity pools and returns configured rewards with daily or cumulative semantics
+// A missing main row, gameplay config, pool, or reward list returns false so the caller uses the unconfigured fallback
 func (e *Engine) activityRegularAchieveRewards(activityID, achieveID uint32) ([]gamedata.RewardItem, activityLoginKind, bool) {
 	if e == nil || e.tables == nil {
 		return nil, 0, false
@@ -1493,10 +1469,10 @@ func (e *Engine) activityRegularAchieveRewards(activityID, achieveID uint32) ([]
 }
 
 // activityInviteQuestRewards 按活动与条件键从邀请任务链读取真实奖励
-// 活动主表、任务链或对应成就节点缺失时返回空切片，调用方据此回退到兼容奖励
+// 活动主表、任务链或对应成就节点缺失时返回空切片，调用方据此回退到兜底奖励
 //
 // activityInviteQuestRewards reads real rewards from the invite quest chain by activity and condition keys
-// A missing main row, quest chain, or achievement node returns an empty slice so callers use the legacy reward
+// A missing main row, quest chain, or achievement node returns an empty slice so callers use the fallback reward
 func (e *Engine) activityInviteQuestRewards(activityID, conditionID uint32) []gamedata.RewardItem {
 	if e == nil || e.tables == nil {
 		return nil
@@ -1518,7 +1494,7 @@ func (e *Engine) activityInviteQuestRewards(activityID, conditionID uint32) []ga
 }
 
 // handleActivityInviteRewardClaim 处理 2252 ActivityInviteRewardClaimReq，按活动与条件键每日发放一次邀请任务真实奖励
-// 条件键对应邀请任务链的 AchieveID，配置缺失时沿用兼容奖励 102×80
+// 条件键对应邀请任务链的 AchieveID，配置缺失时发放兜底奖励 102×80
 //
 // handleActivityInviteRewardClaim handles 2252 ActivityInviteRewardClaimReq with one daily configured invite reward per activity and condition key
 // The condition key maps to an AchieveID in the invite quest chain, and a missing configuration falls back to 102×80
@@ -1542,7 +1518,7 @@ func (e *Engine) handleActivityInviteRewardClaim(sess *netx.Session, pkt netx.Pa
 }
 
 // handleActivityRecallRewardClaim 处理 4511 ActivityRecallRewardClaimReq，按活动与条件键每日发放一次召回任务真实奖励
-// 召回与邀请共用邀请任务链配置，条件键对应 AchieveID，配置缺失时沿用兼容奖励 102×80
+// 召回与邀请共用邀请任务链配置，条件键对应 AchieveID，配置缺失时发放兜底奖励 102×80
 //
 // handleActivityRecallRewardClaim handles 4511 ActivityRecallRewardClaimReq with one daily configured invite-quest reward per activity and condition key
 // Recall shares the invite quest chain, the condition key maps to an AchieveID, and a missing configuration falls back to 102×80
@@ -1586,9 +1562,6 @@ func (e *Engine) handleInviteCodeUse(sess *netx.Session, pkt netx.Packet) {
 	_ = sess.SendJSON(2255, pkt.Head.PacketID, map[string]any{"status": extRouteOK, "rewards": rewards})
 }
 
-// handleAccountNameBindingCancel 处理 2263 AccountNameBindingCancelReq，清除该玩家的外部账号绑定标记并回显玩家编号
-//
-// handleAccountNameBindingCancel handles 2263 AccountNameBindingCancelReq by clearing the external account binding marker and echoing the player ID
 func (e *Engine) handleAccountNameBindingCancel(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	state := e.extRouteLoadState(pid, "account_binding")
@@ -1673,9 +1646,6 @@ func (e *Engine) handleActivitySandbagHit(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// handleActivitySandbagReward 处理 4501 ActivitySandbagRewardReq，校验服务端命中数达标后每日发放一次沙袋奖励
-//
-// handleActivitySandbagReward handles 4501 ActivitySandbagRewardReq with one daily reward once the server-side hit count reaches the threshold
 func (e *Engine) handleActivitySandbagReward(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	pid, _ := sess.PlayerInfo()
@@ -1764,10 +1734,10 @@ func genericGameAIntParam(v int64) map[string]any {
 }
 
 // GenericGameAIntParams 构造 2302 单整型 Params，供按 gid 分发后回填业务编号或频道值
-// 返回切片始终含一个元素，调用方不需要再判空即可读取 Params[0].IntValue
+// 返回切片含一个元素，调用方不需要再判空即可读取 Params[0].IntValue
 //
 // GenericGameAIntParams builds single-integer 2302 Params for filling a business id or channel value after gid dispatch
-// The returned slice always holds one element so callers can read Params[0].IntValue without an extra nil check
+// The returned slice holds one element so callers can read Params[0].IntValue without an extra nil check
 func GenericGameAIntParams(v int64) []map[string]any {
 	return []map[string]any{genericGameAIntParam(v)}
 }
@@ -1776,7 +1746,7 @@ func GenericGameAIntParams(v int64) []map[string]any {
 // nil 的 params 会被替换为空数组，避免客户端在只读 Params 长度时遇到缺失字段
 //
 // GenericGameARspBody builds the 2302 GenericGameARsp reply skeleton, with params filled by the caller according to gid
-// A nil params slice is replaced by an empty array so a client that only reads Params length never sees a missing field
+// A nil params slice is replaced by an empty array so a client that only reads Params length does not encounter a missing field
 func GenericGameARspBody(status string, gid uint32, params []map[string]any) map[string]any {
 	if params == nil {
 		params = []map[string]any{}
@@ -1797,9 +1767,6 @@ func GenericSceneBRspBody(status string, gid uint32, params []map[string]any) ma
 	return GenericGameARspBody(status, gid, params)
 }
 
-// GenericWeatherForecastParams 构造 2308 gid=4 天气预报的 Params，覆盖从当前小时起的十二个整点
-//
-// GenericWeatherForecastParams builds the 2308 gid=4 weather-forecast Params covering twelve hours from the current one
 func GenericWeatherForecastParams(now time.Time) []map[string]any {
 	params := make([]map[string]any, 0, 12)
 	for i := 0; i < 12; i++ {

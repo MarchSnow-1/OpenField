@@ -1,8 +1,8 @@
-// 本文件对引擎会话域与 MP 联机域的 R2 修复做回归测试
+// 本文件对引擎会话域与 MP 联机域做回归测试
 // 覆盖重复开局领奖、同会话重绑、跨频道累积、押注真实扣费、顶号冲刷窗口与未授权跟随
 // 全部测试数据使用 example 通用占位值，会话经 net.Pipe 构造并直接分派报文以避免时序抖动
 //
-// This file holds regression tests for the R2 fixes in the engine session and multiplayer domains
+// This file holds regression tests for the engine session and multiplayer domains
 // It covers repeated game-start rewards, same-session rebinding, cross-channel accumulation, real stake deduction, takeover flush windows, and unauthorized following
 // All fixtures use generic example placeholders and sessions are built over net.Pipe with direct packet dispatch to avoid timing flakiness
 package game
@@ -58,9 +58,9 @@ type r2Frame struct {
 	body  map[string]any
 }
 
-// newR2EngineHarness 创建仅使用 example 占位数据的 R2 引擎测试环境
+// newR2EngineHarness 创建仅使用 example 占位数据的引擎测试环境
 //
-// newR2EngineHarness creates an R2 engine test environment using example fixtures only
+// newR2EngineHarness creates an engine test environment using example fixtures only
 func newR2EngineHarness(t *testing.T) *r2EngineHarness {
 	t.Helper()
 	reg := sharedClientRegistry(t)

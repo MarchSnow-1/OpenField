@@ -1,15 +1,12 @@
-// 星云树节点奖励表，按页与格索引，一行对应一条奖励
-// 有 4 个节点没有奖励行，激活时只扣成本不发道具：page2/box2、page4/box38、page4/box39、page4/box40
+// 星云树节点奖励表按页与格索引，一行对应一条奖励
+// 部分节点没有奖励行，激活时只扣成本不发道具
 //
-// Laplace Tree node reward table indexed by page and box, one row per reward
-// Four nodes carry no reward row, so activating them consumes the cost without granting items: page2/box2, page4/box38, page4/box39, page4/box40
+// The Laplace Tree node reward table is indexed by page and box, one row per reward
+// Some nodes carry no reward row, so activating them consumes the cost without granting items
 package gamedata
 
 import "log"
 
-// LaplaceTreeRewardRow 描述星云树单个节点的一条奖励
-//
-// LaplaceTreeRewardRow describes one reward entry of a single Astral Key node
 type LaplaceTreeRewardRow struct {
 	Page   uint32
 	Box    uint32
@@ -17,9 +14,6 @@ type LaplaceTreeRewardRow struct {
 	Count  int64
 }
 
-// laplaceTreeRewardRows 为星云树节点奖励的最终数据，按 Page、Box、ItemID 升序排列
-//
-// laplaceTreeRewardRows holds the final Astral Key node reward data, sorted by Page, then Box, then ItemID
 var laplaceTreeRewardRows = []LaplaceTreeRewardRow{
 	{1, 1, 1002001, 1},
 	{1, 1, 100000013, 1},

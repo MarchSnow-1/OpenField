@@ -7,9 +7,6 @@
 // Non-Windows terminals support ANSI by default, so no system state needs changing
 package console
 
-// enableVirtualTerminal 在非 Windows 平台不做事，返回值表示无需特殊开启
-//
-// enableVirtualTerminal does nothing on non-Windows platforms and reports that no special enablement is needed
 func enableVirtualTerminal() (bool, func()) {
 	return false, func() {}
 }

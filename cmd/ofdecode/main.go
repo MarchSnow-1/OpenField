@@ -22,9 +22,6 @@ import (
 	"openfield/protocoldata"
 )
 
-// DecodedRecord 表示单条解码后的游戏报文记录，用于输出 JSONL 归档
-//
-// DecodedRecord represents a single decoded game packet emitted to JSONL output
 type DecodedRecord struct {
 	Timestamp string          `json:"timestamp"`
 	Direction string          `json:"direction"`
@@ -97,9 +94,6 @@ func main() {
 	}
 	log.Printf("Read %d TCP payload segments from %s", len(segs), *pcapPath)
 
-	// 按端口和可选主机地址筛选目标连接并按单向流分组
-	//
-	// Filter target connections by port and optional host IP and group segments by unidirectional flow
 	streams := make(map[pcapreader.StreamKey][]pcapreader.TCPSegment)
 	for _, s := range segs {
 		if *serverPort > 0 && int(s.SrcPort) != *serverPort && int(s.DstPort) != *serverPort {

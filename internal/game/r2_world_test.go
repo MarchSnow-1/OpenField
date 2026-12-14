@@ -62,9 +62,6 @@ func TestR2CollectMoonValidatesConfigAndRepeat(t *testing.T) {
 	h.engine.handleCollectMoon(peer.sess, requestPacket(t, h, 2575, 3, map[string]any{"moonId": uint32(11009999)}))
 	rsp = readFrameWant(t, h, peer, 2576)
 	r2WorldWantStatus(t, rsp, "StatusCode_CFG_NOT_FOUND")
-	// 确认未落库
-	//
-	// Confirm the rejected moon was not persisted
 	st := h.engine.loadWorldState(pid)
 	if st.CollectedMoons[11009999] {
 		t.Fatalf("rejected moon must not be persisted as collected")

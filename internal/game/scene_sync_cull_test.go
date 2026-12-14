@@ -423,6 +423,7 @@ func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
 	}
 
 	// B 在 50m 处加入，双方互相可见
+	// B joins at 50m and both sides see each other
 	sessB := addSceneCullPeer(t, sm, 2, 1000002, ScenePos{X: 5000, Z: 0})
 	visB, enterToB, _ := sm.InitSessionAOI(sessB, DefaultHubSceneID, 1, enterR, topN)
 	if len(visB) != 1 || len(enterToB) != 1 {
@@ -441,6 +442,7 @@ func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
 	}
 
 	// 移动到 85m（迟滞区间内）：保持可见，不触发 LEAVE
+	// Move to 85m (inside the hysteresis band): stays visible without a LEAVE
 	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 8500, Z: 0}, true, SceneRot{}, false, 0, nil)
 	dA := diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
 	if len(dA.Exited) != 0 || len(dA.Entered) != 0 || len(dA.Visible) != 1 {
@@ -448,6 +450,7 @@ func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
 	}
 
 	// 移动到 95m（超出 90m 离开半径）：触发 LEAVE，从视野移除
+	// Move to 95m (past the 90m leave radius): emits LEAVE and leaves the visible set
 	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 9500, Z: 0}, true, SceneRot{}, false, 0, nil)
 	dA = diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
 	if len(dA.Exited) != 1 || dA.Exited[0] != 1000002 || len(dA.Visible) != 0 {
@@ -455,6 +458,7 @@ func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
 	}
 
 	// 回到 85m（大于 80m 进入半径）：尚未重新进入，避免边界抖动
+	// Return to 85m (beyond the 80m enter radius): not yet re-entered, avoiding boundary churn
 	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 8500, Z: 0}, true, SceneRot{}, false, 0, nil)
 	dA = diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
 	if len(dA.Entered) != 0 || len(dA.Visible) != 0 {
@@ -462,6 +466,7 @@ func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
 	}
 
 	// 走近到 75m（<= 80m 进入半径）：触发 ENTER，重新出现在视野中
+	// Approach to 75m (within the 80m enter radius): emits ENTER and becomes visible again
 	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 7500, Z: 0}, true, SceneRot{}, false, 0, nil)
 	dA = diffByPID(sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN), 1000001)
 	if len(dA.Entered) != 1 || len(dA.Visible) != 1 || dA.Visible[0] != 1000002 {
@@ -469,6 +474,7 @@ func TestSceneAOIEnterLeaveHysteresis(t *testing.T) {
 	}
 
 	// B 再次走到 95m 离开视野后真正下线，Leave 不再向 A 重复发 LEAVE
+	// B moves to 95m out of view and then truly goes offline, so Leave emits no second LEAVE to A
 	sm.UpdateLiveState(sessB.ID(), ScenePos{X: 9500, Z: 0}, true, SceneRot{}, false, 0, nil)
 	sm.ReconcileAOI(DefaultHubSceneID, 1, enterR, leaveR, topN)
 	if peers := sm.Leave(sessB); len(peers) != 0 {

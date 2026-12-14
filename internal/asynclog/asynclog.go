@@ -23,33 +23,21 @@ import (
 )
 
 const (
-	// ChannelSize 是异步队列容量，按既定参数固定为 32768 条
-	// ChannelSize is the asynchronous queue capacity, fixed at 32768 entries by the agreed parameter
 	ChannelSize = 32768
 
 	// maxEntryBytes 是单条日志的硬上限，包含截断标记在内共 1 KiB
 	// maxEntryBytes is the hard cap of a single entry, including the truncation marker, at 1 KiB in total
 	maxEntryBytes = 1024
 
-	// slowWriteThreshold 是底层单次写被视为慢写的耗时阈值
-	// slowWriteThreshold is the duration threshold for counting one underlying write as slow
 	slowWriteThreshold = 50 * time.Millisecond
 
-	// statsInterval 是服务端输出异步日志统计的周期
-	// statsInterval is the interval at which the server prints asynchronous log statistics
 	statsInterval = 30 * time.Second
 
-	// flushTimeout 是退出时等待异步队列排空的上限
-	// flushTimeout is the upper bound for waiting on the asynchronous queue to drain during shutdown
 	flushTimeout = 10 * time.Second
 
-	// pendingWarnRatio 是触发统计输出的队列占用阈值，占容量四分之一
-	// pendingWarnRatio is the queue occupancy threshold that triggers a stats line, one quarter of capacity
 	pendingWarnRatio = 4
 )
 
-// Writer 是标准库 log.SetOutput 的入口，所有日志统一经此进入异步队列
-// Writer is the entry point for log.SetOutput, and every log line enters the asynchronous queue through it
 type Writer struct {
 	async      *phuslu.AsyncWriter
 	directSink io.Writer
@@ -142,14 +130,10 @@ func (w *Writer) PrintStats() {
 		pending, ChannelSize, puts, truncated, slowWrites, slowTotal.Milliseconds(), time.Since(w.started).Truncate(time.Second))
 }
 
-// Stats 返回累计入队、截断与慢写次数，供测试与统计输出读取
-// Stats returns cumulative enqueue, truncation, and slow-write counts for tests and statistics output
 func (w *Writer) Stats() (puts, truncated, slowWrites uint64, slowTotal time.Duration) {
 	return w.puts.Load(), w.truncated.Load(), w.slowWrites.Load(), time.Duration(w.slowTotal.Load())
 }
 
-// Pending 返回当前排队等待写出的条目数，等于已入队条目减去已完成写入条目
-// Pending returns the number of entries waiting to be written, equal to accepted entries minus completed writes
 func (w *Writer) Pending() int {
 	return int(w.puts.Load() - w.completed.Load())
 }

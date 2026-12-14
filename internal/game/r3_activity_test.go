@@ -66,10 +66,10 @@ func TestActivityInitNoticeSnapshots(t *testing.T) {
 			t.Fatalf("sign-in rewardId = %d, want empty claim mask", got)
 		}
 	}
-	// 基线活动 2001 与 2003 各自独占一份签到时子配置，因此必然出现在快照里
+	// 基线活动 2001 与 2003 各自独占一份签到时子配置，因此会出现在快照里
 	// 而 260830105 与另外四个主表行共享 ActivitySign.ID=2027，去重后只有其中一个能成为代表，不能写死这一条
 	//
-	// Baseline activities 2001 and 2003 each own their own sign-in sub-config and therefore always appear
+	// Baseline activities 2001 and 2003 each own their own sign-in sub-config and therefore appear
 	// Activity 260830105 shares ActivitySign.ID=2027 with four other main rows, so only one representative survives dedupe and cannot be pinned here
 	for _, id := range []uint32{2001, 2003} {
 		if _, ok := findActivityNoticeInfo(signInfo, id); !ok {

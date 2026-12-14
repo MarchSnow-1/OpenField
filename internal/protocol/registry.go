@@ -23,9 +23,6 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-// PacketHead 表示解码后的 OverField TCP 协议帧头
-//
-// PacketHead represents a decoded OverField TCP frame header
 type PacketHead struct {
 	MsgID          uint32
 	Flag           uint32
@@ -35,9 +32,6 @@ type PacketHead struct {
 	TotalPackCount uint32
 }
 
-// Registry 保存动态加载的 Protobuf 文件描述符集合与 MsgID 双向映射表
-//
-// Registry holds dynamically loaded Protobuf file descriptors and bidirectional MsgID lookup tables
 type Registry struct {
 	Files       *protoregistry.Files
 	ByMsgID     map[uint32]protoreflect.MessageDescriptor
@@ -73,9 +67,6 @@ func LoadRegistryBytes(raw []byte) (*Registry, error) {
 		return nil, fmt.Errorf("unmarshal FileDescriptorSet: %w", err)
 	}
 
-	// 从扩展定义中定位挂在 google.protobuf.MessageOptions 上的 msg_id 字段编号
-	//
-	// Locate the custom msg_id extension field number attached to google.protobuf.MessageOptions
 	var msgIDExtNum protoreflect.FieldNumber
 	for _, fd := range fds.File {
 		for _, ext := range fd.Extension {
@@ -130,9 +121,6 @@ func LoadRegistryBytes(raw []byte) (*Registry, error) {
 		ByFullName: make(map[protoreflect.FullName]uint32),
 	}
 
-	// 遍历全部消息描述符，查找 PacketHead 并从未知扩展字段读取 msg_id 值
-	//
-	// Walk all message descriptors to find PacketHead and read msg_id values from unknown option fields
 	var walkMsgs func(msgs protoreflect.MessageDescriptors)
 	walkMsgs = func(msgs protoreflect.MessageDescriptors) {
 		for i := 0; i < msgs.Len(); i++ {
@@ -187,9 +175,6 @@ func readUint32UnknownField(raw protoreflect.RawFields, target protoreflect.Fiel
 	return 0, false
 }
 
-// DecodePacketHead 使用动态描述符反序列化 PacketHead 字节切片
-//
-// DecodePacketHead unmarshals raw PacketHead protobuf bytes using the dynamic descriptor
 func (r *Registry) DecodePacketHead(headBytes []byte) (PacketHead, error) {
 	msg := dynamicpb.NewMessage(r.PacketHeadD)
 	if err := proto.Unmarshal(headBytes, msg); err != nil {
@@ -247,9 +232,6 @@ func (r *Registry) DecodeBody(msgID uint32, flag uint32, raw []byte) (string, *d
 	return string(md.Name()), msg, payload, nil
 }
 
-// MarshalJSON 将动态 Protobuf 消息序列化为使用原始 proto 字段名的紧凑 JSON
-//
-// MarshalJSON formats a dynamic Protobuf message into compact JSON preserving proto field names
 func MarshalJSON(msg proto.Message) ([]byte, error) {
 	return protojson.MarshalOptions{
 		UseProtoNames:   true,
@@ -257,9 +239,6 @@ func MarshalJSON(msg proto.Message) ([]byte, error) {
 	}.Marshal(msg)
 }
 
-// EncodePacketHead 将 PacketHead 结构按动态描述符编码为 Protobuf 字节切片
-//
-// EncodePacketHead marshals a PacketHead struct into Protobuf bytes using the loaded descriptor
 func (r *Registry) EncodePacketHead(head PacketHead) ([]byte, error) {
 	msg := dynamicpb.NewMessage(r.PacketHeadD)
 	setU32 := func(name protoreflect.Name, val uint32) {
@@ -333,10 +312,10 @@ func (r *Registry) EncodeStatusOK(msgID uint32) ([]byte, bool) {
 }
 
 // EncodeStatusOKRspOnly 在未路由的请求消息上做安全兜底，返回按相邻 msgID 推导出的响应编号与最小 OK 载荷
-// 仅当入站消息以 Req 结尾、相邻 msgID 存在且以 Rsp 结尾时才返回成功，避免把请求误回给 Notice 或其他类型的消息
+// 仅当入站消息以 Req 结尾、相邻 msgID 存在且以 Rsp 结尾时才返回成功，该分支对 Notice 与无关消息类型不返回载荷
 //
 // EncodeStatusOKRspOnly provides a safe fallback for unrouted requests by deriving the response ID from the adjacent msgID
-// It succeeds only when the inbound message ends with Req and the adjacent msgID exists and ends with Rsp, so requests are never answered with a Notice or an unrelated message type
+// It succeeds only when the inbound message ends with Req and the adjacent msgID exists and ends with Rsp, so that branch returns no payload for a Notice or an unrelated message type
 func (r *Registry) EncodeStatusOKRspOnly(reqMsgID uint32) (uint32, []byte, bool) {
 	reqMD, ok := r.ByMsgID[reqMsgID]
 	if !ok || !strings.HasSuffix(string(reqMD.Name()), "Req") {
@@ -351,18 +330,12 @@ func (r *Registry) EncodeStatusOKRspOnly(reqMsgID uint32) (uint32, []byte, bool)
 	return rspID, body, ok
 }
 
-// OpcodeEntry 表示按 MsgID 排序后的单条协议映射记录
-//
-// OpcodeEntry represents a single MsgID-to-message mapping entry
 type OpcodeEntry struct {
 	MsgID    uint32
 	Name     string
 	FullName string
 }
 
-// SortedOpcodes 返回按 MsgID 升序排列的全部已索引网络协议条目
-//
-// SortedOpcodes returns all indexed network opcodes sorted ascending by MsgID
 func (r *Registry) SortedOpcodes() []OpcodeEntry {
 	entries := make([]OpcodeEntry, 0, len(r.ByMsgID))
 	for id, md := range r.ByMsgID {

@@ -1,7 +1,7 @@
-// 本文件实现 OpenField v0.1.0 的场景频道玩家管理与同屏广播逻辑
+// 本文件实现 OpenField 的场景频道玩家管理与同屏广播逻辑
 // 通过按 (scene_id, channel_id) 分组维护在线会话，支持多人同屏进入、离开、移动同步、聊天与动作广播
 //
-// This file implements scene-channel player tracking and multiplayer broadcast helpers for OpenField v0.1.0
+// This file implements scene-channel player tracking and multiplayer broadcast helpers for OpenField
 // Online sessions are indexed by (scene_id, channel_id) to support entering, leaving, movement sync, chat, and emote broadcasts
 package game
 
@@ -17,19 +17,10 @@ import (
 )
 
 const (
-	// DefaultGuideSceneID 表示新玩家首次登录进入的新手创角与引导场景编号（SceneGuide）
-	//
-	// DefaultGuideSceneID is the onboarding and character creation guide scene ID for new players
 	DefaultGuideSceneID uint32 = 100
 
-	// DefaultHubSceneID 表示罗塔广场主大厅的场景编号
-	//
-	// DefaultHubSceneID is the Rota Plaza main hub scene ID
 	DefaultHubSceneID uint32 = 9999
 
-	// DefaultStarterCharID 表示默认初始探索员角色编号（菲）
-	//
-	// DefaultStarterCharID is the starter character ID assigned to newly initialized local profiles
 	DefaultStarterCharID uint32 = 101001
 
 	// DefaultStarterClothesID 与 DefaultStarterHairID 为初始角色的默认服装与发型，缺失会导致客户端不渲染人物网格
@@ -40,9 +31,6 @@ const (
 	DefaultStarterWeaponID  uint32 = 1403401
 )
 
-// SceneKey 标识单个场景下的独立频道房间
-//
-// SceneKey identifies a specific channel instance within a scene
 type SceneKey struct {
 	SceneID   uint32
 	ChannelID uint32
@@ -66,9 +54,6 @@ type SceneRot struct {
 	Z int32
 }
 
-// PlayerLiveState 缓存在线玩家在当前场景内的最新坐标、朝向、角色 ID、乐器演奏状态与最近一帧同步快照
-//
-// PlayerLiveState caches an online player's latest scene position, rotation, character ID, musical state, and last PlayerRecorderData snapshot
 type PlayerLiveState struct {
 	HasPos             bool
 	Pos                ScenePos
@@ -99,17 +84,11 @@ type sceneSyncCullPlan struct {
 	PIDs []uint32
 }
 
-// sceneSyncCullMover 记录参与网格分桶的移动玩家及其最新坐标
-//
-// sceneSyncCullMover records one moving player and its latest position for grid bucketing
 type sceneSyncCullMover struct {
 	PID uint32
 	Pos ScenePos
 }
 
-// sceneSyncGridCell 表示水平 XZ 平面上的一个正方形网格单元
-//
-// sceneSyncGridCell identifies one square cell on the horizontal XZ plane
 type sceneSyncGridCell struct {
 	X int64
 	Z int64
@@ -123,9 +102,6 @@ type KeptActionStatus struct {
 	PushType any
 }
 
-// sceneAOIDiff 描述单次视野对账后某位收件人的进出视野变化及当前可见同伴列表
-//
-// sceneAOIDiff describes one recipient's AOI enter/leave transitions and current ordered visible peer list after reconciliation
 type sceneAOIDiff struct {
 	Peer    *netx.Session
 	Entered []*netx.Session
@@ -133,9 +109,6 @@ type sceneAOIDiff struct {
 	Visible []uint32
 }
 
-// SceneManager 维护全部在线玩家在各场景频道中的分布与实时位置快照，提供广播能力
-//
-// SceneManager tracks online sessions and live transform snapshots across scene channels and provides broadcast helpers
 type SceneManager struct {
 	mu               sync.RWMutex
 	channels         map[SceneKey]map[uint64]*netx.Session
@@ -146,9 +119,6 @@ type SceneManager struct {
 	visible          map[uint64]map[uint32]struct{}
 }
 
-// NewSceneManager 初始化空的场景频道管理器
-//
-// NewSceneManager creates an empty scene channel manager
 func NewSceneManager() *SceneManager {
 	return &SceneManager{
 		channels:         make(map[SceneKey]map[uint64]*netx.Session),
@@ -160,10 +130,8 @@ func NewSceneManager() *SceneManager {
 	}
 }
 
-// Join 将会话加入目标场景频道并返回同频道内的其他在线会话列表
 // 加入前按玩家编号清理该玩家在其他频道及目标频道内的旧会话条目与实时缓存，避免重放 1005 造成同一玩家跨频道累积
 //
-// Join adds sess to the target scene channel and returns the other sessions currently in that channel
 // Before adding, it removes this player's older session entries and live caches from every channel by player ID so replayed 1005 requests cannot accumulate one player across channels
 func (m *SceneManager) Join(sess *netx.Session, sceneID, channelID uint32) []*netx.Session {
 	pid, _ := sess.PlayerInfo()
@@ -216,9 +184,6 @@ func (m *SceneManager) Join(sess *netx.Session, sceneID, channelID uint32) []*ne
 	return peers
 }
 
-// Leave 将会话从其当前所在场景频道移除，清理实时位置缓存并返回同频道内剩余的其他在线会话
-//
-// Leave removes sess from its current scene channel, clears its cached transform, and returns the remaining peer sessions
 func (m *SceneManager) Leave(sess *netx.Session) []*netx.Session {
 	if sess == nil {
 		return nil
@@ -294,18 +259,12 @@ func (m *SceneManager) SetKeptActionStatus(sceneID, channelID, pid uint32, statu
 	m.keptActionStatus[channelKey][pid] = KeptActionStatus{Status: cloned, PushType: pushType}
 }
 
-// ClearKeptActionStatus 清除指定玩家在场景频道中的持久交互姿态
-//
-// ClearKeptActionStatus removes one player's persistent interaction status from the given scene channel
 func (m *SceneManager) ClearKeptActionStatus(sceneID, channelID, pid uint32) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.clearKeptActionStatusLocked(SceneKey{SceneID: sceneID, ChannelID: channelID}, pid)
 }
 
-// GetKeptActionStatus 读取指定玩家在场景频道中的持久交互姿态
-//
-// GetKeptActionStatus returns one player's persistent interaction status in the given scene channel
 func (m *SceneManager) GetKeptActionStatus(sceneID, channelID, pid uint32) (KeptActionStatus, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -340,10 +299,8 @@ func (m *SceneManager) clearKeptActionStatusForPlayerLocked(pid uint32) {
 	}
 }
 
-// liveEntryForSessionLocked 在持锁状态下查找会话所属频道并复用其 live 条目
 // 仅当会话确实位于某个有效频道桶内时才允许写入缓存，避免离线或尚未入频的会话残留僵尸条目
 //
-// liveEntryForSessionLocked finds a session's channel and reuses its live entry while the lock is held
 // A cache entry is only writable when the session belongs to a valid channel bucket, which prevents stale entries for offline or not-yet-joined sessions
 func (m *SceneManager) liveEntryForSessionLocked(sessID uint64) *PlayerLiveState {
 	if sessID == 0 {
@@ -366,10 +323,8 @@ func (m *SceneManager) liveEntryForSessionLocked(sessID uint64) *PlayerLiveState
 	return nil
 }
 
-// UpdateLiveState 更新指定会话的最新位置、朝向、角色与原始同步消息快照
 // 会话不在任何有效频道桶内时直接返回，不创建 live 缓存条目
 //
-// UpdateLiveState updates the cached position, rotation, character ID, and native recorder snapshot for a session
 // It returns without creating a live entry when the session is not present in any valid channel bucket
 func (m *SceneManager) UpdateLiveState(sessID uint64, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool, charID uint32, rec *dynamicpb.Message) {
 	m.mu.Lock()
@@ -396,10 +351,8 @@ func (m *SceneManager) UpdateLiveState(sessID uint64, pos ScenePos, hasPos bool,
 	}
 }
 
-// SetMusicalItem 更新指定会话当前手持或放置的乐器状态，放下乐器时同步清空正在演奏的音符
 // 会话不在任何有效频道桶内时直接返回，不创建 live 缓存条目
 //
-// SetMusicalItem updates the equipped musical instrument state for a session and clears the active note when unequipped
 // It returns without creating a live entry when the session is not present in any valid channel bucket
 func (m *SceneManager) SetMusicalItem(sessID uint64, itemID uint32, instID int64, source any) {
 	m.mu.Lock()
@@ -419,10 +372,8 @@ func (m *SceneManager) SetMusicalItem(sessID uint64, itemID uint32, instID int64
 	}
 }
 
-// SetPlayingMusicNote 更新指定会话当前正在演奏的音符编号与起始毫秒时间戳
 // 会话不在任何有效频道桶内时直接返回，避免离线会话残留 live 缓存条目
 //
-// SetPlayingMusicNote updates the currently playing music note ID and start timestamp in milliseconds for a session
 // It returns without creating a live entry when the session is not present in any valid channel bucket
 func (m *SceneManager) SetPlayingMusicNote(sessID uint64, noteID uint32, startMs int64) {
 	m.mu.Lock()
@@ -469,9 +420,6 @@ func (m *SceneManager) EnqueueSyncRecord(sceneID, channelID, playerID uint32, se
 	return true
 }
 
-// DrainPendingSync 原子取出并清空全部频道已累积的待广播移动同步批次
-//
-// DrainPendingSync atomically swaps out all queued per-channel recorder frames for batched 1206 broadcast
 func (m *SceneManager) DrainPendingSync() map[SceneKey]map[uint32][]*dynamicpb.Message {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -483,10 +431,8 @@ func (m *SceneManager) DrainPendingSync() map[SceneKey]map[uint32][]*dynamicpb.M
 	return drained
 }
 
-// SuppressSync 在多人动作达成后短时间内丢弃参与者未对齐前的在途位置帧，并清除队列中残留的旧帧
 // 仅对指定频道桶内实际存在的会话生效，不在此频道内的会话不会创建 live 缓存条目
 //
-// SuppressSync drops in-flight pre-snap movement frames for participants right after a multiplayer action starts and purges already-queued frames
 // Only sessions present in the target channel bucket are affected, and sessions outside that bucket do not create live cache entries
 func (m *SceneManager) SuppressSync(sessIDs []uint64, pids []uint32, key SceneKey, duration time.Duration) {
 	until := time.Now().Add(duration)
@@ -520,9 +466,6 @@ func (m *SceneManager) SuppressSync(sessIDs []uint64, pids []uint32, key SceneKe
 	}
 }
 
-// ClearSyncSuppression 立即解除指定会话的同步帧保护窗口
-//
-// ClearSyncSuppression clears the movement sync suppression window for the given sessions immediately
 func (m *SceneManager) ClearSyncSuppression(sessIDs []uint64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -533,9 +476,6 @@ func (m *SceneManager) ClearSyncSuppression(sessIDs []uint64) {
 	}
 }
 
-// IsSyncSuppressed 检查指定会话当前是否处于多人动作入场同步帧保护窗口内
-//
-// IsSyncSuppressed reports whether the session is currently inside the multiplayer-action sync suppression window
 func (m *SceneManager) IsSyncSuppressed(sessID uint64) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -543,9 +483,6 @@ func (m *SceneManager) IsSyncSuppressed(sessID uint64) bool {
 	return st != nil && !st.SuppressSyncUntil.IsZero() && time.Now().Before(st.SuppressSyncUntil)
 }
 
-// SetMultiActionGroup 记录正在共同执行多人动作的玩家组，替换旧分组关系
-//
-// SetMultiActionGroup records the active multiplayer action participant group, replacing any previous membership
 func (m *SceneManager) SetMultiActionGroup(pids []uint32) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -564,9 +501,6 @@ func (m *SceneManager) SetMultiActionGroup(pids []uint32) {
 	}
 }
 
-// DissolveMultiActionGroup 解散玩家所在的多人动作分组并返回除其本人外的同伴 ID 列表
-//
-// DissolveMultiActionGroup removes the player's active multiplayer action group and returns the other participant IDs
 func (m *SceneManager) DissolveMultiActionGroup(pid uint32) []uint32 {
 	if pid == 0 {
 		return nil
@@ -587,9 +521,6 @@ func (m *SceneManager) DissolveMultiActionGroup(pid uint32) []uint32 {
 	return partners
 }
 
-// GetLiveState 读取指定会话当前缓存的实时位置与角色状态
-//
-// GetLiveState returns the cached transform and character state for a session
 func (m *SceneManager) GetLiveState(sessID uint64) (PlayerLiveState, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -764,10 +695,8 @@ func sceneSyncFloorDiv(value, divisor int64) int64 {
 	return quotient
 }
 
-// InitSessionAOI 在会话刚加入或同频传送后初始化其视野集合，并同步更新同频道其他会话的视野
 // 返回新会话初始可见同伴（用于 1016/1922/1206）、应收到新会话 ENTER 的同伴，以及因新会话传送远离而应收到 LEAVE 的同伴
 //
-// InitSessionAOI initializes the AOI visibility set for a newly joined or teleported session and updates peer visibility
 // It returns peers initially visible to sess (for 1016/1922/1206), peers that should receive ENTER, and peers that should receive LEAVE if sess teleported away
 func (m *SceneManager) InitSessionAOI(sess *netx.Session, sceneID, channelID uint32, enterRadius int32, topN int) (visiblePeers []*netx.Session, notifyEnterTo []*netx.Session, notifyLeaveTo []*netx.Session) {
 	if sess == nil || enterRadius <= 0 || topN <= 0 {
@@ -872,10 +801,8 @@ func (m *SceneManager) InitSessionAOI(sess *netx.Session, sceneID, channelID uin
 	return visiblePeers, notifyEnterTo, notifyLeaveTo
 }
 
-// ReconcileAOI 按进入半径、离开迟滞半径与人数上限对整个频道做一次视野对账
 // 仅需构建一次 XZ 网格并在频道内所有收件人间复用，返回每位收件人新进视野（需 1208 ENTER）、离开视野（需 1208 LEAVE）与当前有序可见列表
 //
-// ReconcileAOI reconciles AOI visibility for every session in a scene channel using enter radius, hysteresis leave radius, and a top-N peer cap
 // It builds the XZ spatial grid once per tick and returns per-recipient entered sessions (1208 ENTER), exited PIDs (1208 LEAVE), and ordered visible PIDs
 func (m *SceneManager) ReconcileAOI(sceneID, channelID uint32, enterRadius, leaveRadius int32, topN int) []sceneAOIDiff {
 	if enterRadius <= 0 || topN <= 0 {
@@ -1039,18 +966,12 @@ func (m *SceneManager) ReconcileAOI(sceneID, channelID uint32, enterRadius, leav
 	return diffs
 }
 
-// ActiveChannels 返回当前至少有一名在线玩家的场景频道数量
-//
-// ActiveChannels returns the number of scene channels with at least one online session
 func (m *SceneManager) ActiveChannels() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return len(m.channels)
 }
 
-// Peers 返回指定场景频道内的全部在线会话，excludeID 非 0 时跳过对应会话
-//
-// Peers returns all sessions in the given scene channel, optionally excluding excludeID when non-zero
 func (m *SceneManager) Peers(sceneID, channelID uint32, excludeID uint64) []*netx.Session {
 	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
 	m.mu.RLock()
@@ -1070,10 +991,8 @@ func (m *SceneManager) Peers(sceneID, channelID uint32, excludeID uint64) []*net
 	return peers
 }
 
-// ResolveDefaultSpawn 按场景编号返回 ScenesConfigAsset.json Born[0]×100 定点出生点
 // 内置 11 个场景的精确坐标与朝向，未知场景回退到主城 9999 的出生点，供场景 1016 与 gamedata.SceneSpawnPoint 共用
 //
-// ResolveDefaultSpawn returns the ScenesConfigAsset.json Born[0]×100 fixed-point spawn for a scene ID
 // It carries 11 built-in scenes and falls back to hub 9999 for unknown IDs, shared by 1016 and the gamedata.SceneSpawnPoint path
 func ResolveDefaultSpawn(sceneID uint32) (ScenePos, SceneRot) {
 	switch sceneID {
@@ -1102,10 +1021,8 @@ func ResolveDefaultSpawn(sceneID uint32) (ScenePos, SceneRot) {
 	}
 }
 
-// BroadcastSceneAction 向同频道会话广播 1208 ServerSceneSyncDataNotice
 // 遍历时跳过 player_id 与 actorPID 相等的会话，客户端在 1208.player_id 等于本人时会跳过整个 switch
 //
-// BroadcastSceneAction broadcasts a 1208 ServerSceneSyncDataNotice to the given peers
 // It skips any peer whose player ID equals actorPID because the client skips the whole switch when 1208.player_id matches the local player
 func (m *SceneManager) BroadcastSceneAction(peers []*netx.Session, actorPID uint32, serverData []map[string]any) {
 	if actorPID == 0 || len(peers) == 0 || len(serverData) == 0 {
@@ -1132,20 +1049,16 @@ func (m *SceneManager) BroadcastSceneAction(peers []*netx.Session, actorPID uint
 	}
 }
 
-// BuildScenePlayer 构造供 1016 SceneDataNotice 与 1208 ServerSceneSyncDataNotice 使用的完整玩家场景快照
 // 默认坐标取主城 9999 出生点，使客户端在罗塔广场渲染玩家角色模型
 //
-// BuildScenePlayer builds a complete ScenePlayer payload for 1016 SceneDataNotice and 1208 ServerSceneSyncDataNotice
 // The default position uses hub 9999 spawn so the client renders the player model in Rota Plaza
 func BuildScenePlayer(playerID uint32, playerName string) map[string]any {
 	pos, rot := ResolveDefaultSpawn(DefaultHubSceneID)
 	return BuildScenePlayerAt(playerID, playerName, DefaultStarterCharID, DefaultStarterWeaponID, 1, pos, true, rot, true)
 }
 
-// BuildScenePlayerAt 使用指定角色、武器配置 ID、武器星级、实时坐标与朝向构造 ScenePlayer 快照
 // 武器参数由调用方按玩家实际装备解析，char1.weaponId 写入的是武器配置 ID 而不是装备实例号
 //
-// BuildScenePlayerAt builds a ScenePlayer payload using the given character, weapon config ID, weapon star, and live position/rotation
 // The caller resolves the weapon from the player's actual equipment, and char1.weaponId carries the weapon config ID rather than the equipment instance ID
 func BuildScenePlayerAt(playerID uint32, playerName string, charID, weaponID, weaponStar uint32, pos ScenePos, hasPos bool, rot SceneRot, hasRot bool) map[string]any {
 	if charID == 0 {
@@ -1210,9 +1123,6 @@ func BuildScenePlayerAt(playerID uint32, playerName string, charID, weaponID, we
 	}
 }
 
-// BuildStarterCharacter 构造供 1006 PlayerMainDataRsp 使用的初始角色完整数据（含默认时装预设、装备预设与技能）
-//
-// BuildStarterCharacter builds the starter Character payload for 1006 PlayerMainDataRsp including outfit presets, equipment presets, and skills
 func BuildStarterCharacter() map[string]any {
 	return map[string]any{
 		"characterId": DefaultStarterCharID,

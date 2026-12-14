@@ -1,7 +1,7 @@
-// 本文件对 B-23 角色养成修复做端到端二进制协议回归测试
+// 本文件对角色养成做端到端二进制协议回归测试
 // 覆盖未拥有角色拒绝、突破余额不足拒绝与正常突破落库、升级真实经验和等级、升星与技能升级材料校验
 //
-// This file runs end-to-end binary protocol regression tests for the B-23 character progression fixes
+// This file runs end-to-end binary protocol regression tests for character progression
 // It covers rejection of unowned characters, rejected and successful breaks with persistence, real level and experience updates, and star and skill material checks
 package game_test
 
@@ -241,10 +241,10 @@ func TestCharacterLevelUpIncreasesExpAndLevel(t *testing.T) {
 }
 
 // TestCharacterLevelUpHighTierBookGainsMultipleLevels 验证 autoselect 选 1 本高阶经验书时一次连升多级
-// 用例取最后一档经验书并只在其下标放 1 本，其余下标保持 0，覆盖 Issue #34 报告的单本高阶书只升 1 级
+// 用例取最后一档经验书并只在其下标放 1 本，其余下标保持 0，覆盖单本高阶书只升 1 级的情形
 //
 // TestCharacterLevelUpHighTierBookGainsMultipleLevels verifies one high-tier book from auto selection grants multiple levels at once
-// The case puts a single book on the last tier index with the other indexes at 0, covering the reported issue where one high-tier book gained only one level
+// The case puts a single book on the last tier index with the other indexes at 0, covering the case where one high-tier book gained only one level
 func TestCharacterLevelUpHighTierBookGainsMultipleLevels(t *testing.T) {
 	t.Parallel()
 	env := newCharTestEnv(t)

@@ -40,17 +40,11 @@ const (
 	vitalityBuyConfigKey = "Player_Vitality_Buy_Times"
 )
 
-// MailRewardItem 描述邮件附件中的单个道具奖励
-//
-// MailRewardItem describes one attached item reward inside a player mail
 type MailRewardItem struct {
 	ItemID uint32 `json:"item_id"`
 	Count  int64  `json:"count"`
 }
 
-// PlayerMail 记录玩家单封邮件的标题、正文、状态与附件列表
-//
-// PlayerMail stores one player mail record with title, content, state, and attachments
 type PlayerMail struct {
 	MailID     uint32           `json:"mail_id"`
 	State      string           `json:"state"`
@@ -85,10 +79,10 @@ func (m PlayerMail) toProtoMap(e *Engine) map[string]any {
 	}
 }
 
-// validMailReward 在邮件展示与发货前校验道具表及六类实例配置，避免无效 ItemDetail 触发客户端空引用
+// 在邮件展示与发货前校验道具表及六类实例配置，避免无效 ItemDetail 触发客户端空引用
 // 未知道具与缺失实例配置的条目会被跳过，角色配置同时接受 CharacterID 与 CharacterDef.ItemID 两种映射
 //
-// validMailReward validates the item table and six instance categories before a mail reward is shown or granted
+// Validates the item table and six instance categories before a mail reward is shown or granted
 // Unknown items and entries without instance configuration are skipped, accepting both CharacterID and CharacterDef.ItemID mappings
 func (e *Engine) validMailReward(reward MailRewardItem) bool {
 	if reward.ItemID == 0 || reward.Count <= 0 {
@@ -118,10 +112,8 @@ func (e *Engine) validMailReward(reward MailRewardItem) bool {
 	return true
 }
 
-// mailInstanceConfigured 校验武器、护甲、映象、宝藏、宠物与角色卡对应的客户端配置
 // BaseItem 与时装不走这里的实例配置查询，道具表有效性由 validMailReward 单独校验
 //
-// mailInstanceConfigured checks client configuration for weapon, armor, poster, treasure, pet, and character-card instances
 // BaseItem and outfit entries bypass these instance lookups, while validMailReward separately checks the Item table
 func (e *Engine) mailInstanceConfigured(tag string, itemID uint32) bool {
 	if e.tables == nil || itemID == 0 {
@@ -156,9 +148,6 @@ func (e *Engine) mailInstanceConfigured(tag string, itemID uint32) bool {
 	}
 }
 
-// mailCharacterID 解析角色卡道具对应的角色 ID，并确认角色配置实际存在
-//
-// mailCharacterID resolves a character-card item to an existing character configuration ID
 func (e *Engine) mailCharacterID(itemID uint32) (uint32, bool) {
 	if e.tables == nil {
 		return 0, false
@@ -174,9 +163,9 @@ func (e *Engine) mailCharacterID(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// sendMailNotice 推送单封新增邮件，删除通知不携带 mail 字段以匹配客户端 OnMailNotice 的读取路径
+// 删除通知不携带 mail 字段以匹配客户端 OnMailNotice 的读取路径
 //
-// sendMailNotice pushes one added mail, while deletion notices omit mail to match the client OnMailNotice path
+// Deletion notices omit the mail field to match the client OnMailNotice read path
 func (e *Engine) sendMailNotice(sess *netx.Session, mail *PlayerMail, deletedMailID uint32) {
 	if sess == nil {
 		return
@@ -191,9 +180,6 @@ func (e *Engine) sendMailNotice(sess *netx.Session, mail *PlayerMail, deletedMai
 	_ = sess.SendJSON(1128, 0, payload)
 }
 
-// filterExpiredMails 按 Unix 秒发送时间与 overdueDay 划分有效邮件和到期邮件
-//
-// filterExpiredMails partitions mails by their Unix-second send time and overdueDay duration
 func filterExpiredMails(mails []PlayerMail, now int64) ([]PlayerMail, []uint32) {
 	kept := make([]PlayerMail, 0, len(mails))
 	var expired []uint32
@@ -207,10 +193,10 @@ func filterExpiredMails(mails []PlayerMail, now int64) ([]PlayerMail, []uint32) 
 	return kept, expired
 }
 
-// GrantMail 在玩家锁内去重并持久化新增邮件，在线时推送 1128 ReceiveMailNotice
+// 在玩家锁内去重并持久化新增邮件，在线时推送 1128 ReceiveMailNotice
 // 同一 mailId 已存在时拒绝重复写入和推送
 //
-// GrantMail deduplicates and persists a new mail under the player lock, then pushes 1128 ReceiveMailNotice when online
+// Deduplicates and persists a new mail under the player lock, then pushes 1128 ReceiveMailNotice when online
 // An existing mailId rejects both the write and the push
 func (e *Engine) GrantMail(playerID uint32, mail PlayerMail) error {
 	if playerID == 0 || mail.MailID == 0 {
@@ -259,11 +245,9 @@ func isStackableSupplyTag(tag int32) bool {
 	}
 }
 
-// buildWelcomeMail 构造不含全物品补给的常规欢迎邮件
 // 常规服新号只收到这封邮件，避免一键领取全物品×10000 击穿经济系统
 //
-// buildWelcomeMail builds the regular welcome mail without all-items supplies
-// New accounts on regular servers only receive this mail so claiming all items x10000 cannot bypass the economy
+// New accounts on regular servers only receive this mail, avoiding an all-items x10000 claim that would break the economy
 func (e *Engine) buildWelcomeMail() []PlayerMail {
 	return []PlayerMail{
 		{
@@ -493,25 +477,22 @@ func (e *Engine) handleOperateMails(sess *netx.Session, pkt netx.Packet) {
 	}
 }
 
-// dailyBuyState 记录玩家当日体力与活力的已购买次数，日期变化时计数自动归零
+// 日期变化时计数自动归零
 //
-// dailyBuyState tracks the player's daily energy and vitality purchase counts, which reset when the calendar day changes
+// Counts reset when the calendar day changes
 type dailyBuyState struct {
 	Day            string `json:"day"`
 	EnergyBuyNum   uint32 `json:"energy_buy_num"`
 	VitalityBuyNum uint32 `json:"vitality_buy_num"`
 }
 
-// buyDayKey 返回当前日期的本地日历日键，用于每日次数重置
-//
-// buyDayKey returns the local calendar day key used for daily count resets
 func buyDayKey(now time.Time) string {
 	return now.Format("2006-01-02")
 }
 
-// loadDailyBuyState 读取并校验持久化购买状态，日期与今日不一致时返回全新的计数
+// 日期与今日不一致时返回全新的计数
 //
-// loadDailyBuyState reads persisted state and returns fresh counts when the stored day differs from today
+// Returns fresh counts when the stored day differs from today
 func (e *Engine) loadDailyBuyState(pid uint32) dailyBuyState {
 	var state dailyBuyState
 	if e.store == nil || pid == 0 {
@@ -530,9 +511,6 @@ func (e *Engine) loadDailyBuyState(pid uint32) dailyBuyState {
 	return state
 }
 
-// saveDailyBuyState 将当日购买次数写入存档，供后续请求与每日重置使用
-//
-// saveDailyBuyState persists the daily purchase counts for later requests and the daily reset
 func (e *Engine) saveDailyBuyState(pid uint32, state dailyBuyState) {
 	if e.store == nil || pid == 0 {
 		return
@@ -542,18 +520,12 @@ func (e *Engine) saveDailyBuyState(pid uint32, state dailyBuyState) {
 	}
 }
 
-// buyTier 描述单次购买使用的币种、单价与产出数量
-//
-// buyTier holds the currency, unit price, and grant count of one purchase tier
 type buyTier struct {
 	currency uint32
 	cost     int64
 	gain     int64
 }
 
-// buyTiers 从 GlobalConfig 解析指定键的购买档位，单档格式为“币种ID:价格:产出数量”
-//
-// buyTiers parses the purchase tiers of one GlobalConfig key, with each tier encoded as "currency_id:price:grant_count"
 func (e *Engine) buyTiers(key string) []buyTier {
 	fallback := buyTier{currency: buyDefaultCurrencyID, cost: buyDefaultCost, gain: buyDefaultGain}
 	tiers := make([]buyTier, buyDefaultTierCount)
@@ -589,10 +561,8 @@ func (e *Engine) buyTiers(key string) []buyTier {
 	return parsed
 }
 
-// purchaseEnergyOrVitality 在玩家锁内完成每日限购校验、货币扣费与发货并回包真实购买次数
 // 购买成功后写入买入道具的全量余额与递增后的当日次数，任一步失败则不改次数且不发货
 //
-// purchaseEnergyOrVitality validates the daily limit, deducts currency, grants the item, and replies with the real count under the player lock
 // A successful purchase returns the full item balance and incremented daily count, while any failure leaves the count and grants untouched
 func (e *Engine) purchaseEnergyOrVitality(sess *netx.Session, pkt netx.Packet, itemID uint32, rspID uint32, countField string) {
 	pid, _ := sess.PlayerInfo()
@@ -622,8 +592,6 @@ func (e *Engine) purchaseEnergyOrVitality(sess *netx.Session, pkt netx.Packet, i
 	tier := tiers[bought]
 	ok, err := e.ConsumeItem(pid, tier.currency, tier.cost)
 	if !ok || err != nil {
-		// 余额不足或扣费失败时立即返回，不发货也不递增当日次数
-		// Return immediately when balance is insufficient or deduction fails, granting nothing and leaving the count unchanged
 		_ = sess.SendJSON(rspID, pkt.Head.PacketID, map[string]any{
 			"status":   statusItemNotEnough,
 			countField: bought,

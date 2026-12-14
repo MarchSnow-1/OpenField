@@ -1,12 +1,8 @@
-// 本文件实现 OpenField 的交互式服务端命令行控制台，支持 help、give、online、tp（切世界/切频道）、ls（分页查询静态表）、photo（重置照片墙每日上传限额）与 quit 等管理指令
-// 权限管理命令 op、deop、perm 在独立文件中实现，由 Execute 直接分派到对应方法
-// 指令解析与标准输入循环解耦，便于单元测试直接调用 Execute 验证全部命令行为
-// 全部输出文案经 i18n.go 的查表渲染，语言由构造参数或运行时 language 命令决定
+// 本文件实现服务端本地控制台的命令分派，解析与标准输入循环解耦，便于单测直接调用 Execute
+// 全部输出经 i18n.go 查表渲染，语言由构造参数或运行时 language 命令决定
 //
-// This file implements the OpenField interactive server console supporting help, give, online, tp (world/channel), ls (paginated static table queries), photo (photo wall daily upload quota reset), and quit commands
-// Permission commands op, deop, and perm live in a separate file and are dispatched by Execute directly
-// Command execution is decoupled from stdin reading so unit tests can exercise all commands directly via Execute
-// All output text is rendered through the lookup tables in i18n.go, with the language chosen at construction or by the runtime language command
+// This file implements local server console dispatch, decoupled from the stdin loop so tests can call Execute directly
+// All output is rendered through the i18n.go tables, with the language chosen at construction or by the runtime language command
 package console
 
 import (
@@ -93,18 +89,12 @@ func (c *Console) SetLanguageSaver(fn func(string) error) {
 	c.saverFunc = fn
 }
 
-// languageSaver 返回当前注册的持久化回调，未注册时返回 nil
-//
-// languageSaver returns the registered persistence callback, or nil when none is registered
 func (c *Console) languageSaver() func(string) error {
 	c.callbackMu.RLock()
 	defer c.callbackMu.RUnlock()
 	return c.saverFunc
 }
 
-// t 按当前语言渲染一条查表文案
-//
-// t renders one lookup message in the current language
 func (c *Console) t(key string, args ...any) string {
 	return render(c.lang.current(), key, args...)
 }
@@ -123,9 +113,6 @@ func (c *Console) Run(ctx context.Context, r io.Reader, w io.Writer, onQuit func
 	c.runLines(ctx, r, w, onQuit)
 }
 
-// runLines 按行读取非终端输入，行为与引入行编辑器之前一致
-//
-// runLines reads non-terminal input line by line and keeps the behavior from before the line editor was introduced
 func (c *Console) runLines(ctx context.Context, r io.Reader, w io.Writer, onQuit func()) {
 	scanner := bufio.NewScanner(r)
 	fmt.Fprint(w, consolePrompt)
@@ -379,9 +366,6 @@ func (c *Console) cmdDebug(args []string) string {
 	return c.t("debug_off")
 }
 
-// cmdPing 返回控制台存活回执，本地控制台与游戏内聊天控制台共用同一文案
-//
-// cmdPing returns the console liveness reply shared by the local console and the in-game chat console
 func (c *Console) cmdPing() string {
 	return c.t("ping_pong")
 }
@@ -429,9 +413,6 @@ func (c *Console) cmdScenes(args []string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// lsPageSize 是 ls 命令每一页展示的最大条目数
-//
-// lsPageSize is the maximum number of entries shown on one page of the ls command
 const lsPageSize = 20
 
 // cmdLS 按场景、角色或道具分页查询静态表，页码缺省为 1
@@ -522,9 +503,6 @@ func (c *Console) cmdLS(args []string) string {
 	}
 }
 
-// normalizeLSKind 把 ls 的类型别名归一到 scene、char 或 item
-//
-// normalizeLSKind maps ls type aliases to scene, char, or item
 func normalizeLSKind(raw string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "scene", "scenes":
@@ -538,9 +516,6 @@ func normalizeLSKind(raw string) (string, bool) {
 	}
 }
 
-// positiveInt 把十进制字符串解析为正整数
-//
-// positiveInt parses a decimal string as a positive integer
 func positiveInt(raw string) (int, bool) {
 	n, err := strconv.Atoi(raw)
 	if err != nil || n <= 0 {
@@ -549,9 +524,6 @@ func positiveInt(raw string) (int, bool) {
 	return n, true
 }
 
-// slicePage 截取指定页的条目并返回总页数，页码越界时返回 false
-//
-// slicePage returns the entries of one page and the total page count, or false when the page is out of range
 func slicePage[T any](rows []T, page int) ([]T, int, bool) {
 	pages := (len(rows) + lsPageSize - 1) / lsPageSize
 	if page < 1 || page > pages {
@@ -562,9 +534,6 @@ func slicePage[T any](rows []T, page int) ([]T, int, bool) {
 	return rows[start:end], pages, true
 }
 
-// lsEmpty 按类型与关键词生成空结果提示，关键词为空时只提示该类型暂无条目
-//
-// lsEmpty renders an empty-result hint for one type and keyword, or only reports an empty type when the keyword is empty
 func (c *Console) lsEmpty(kind, keyword string) string {
 	label := c.lsKindLabel(kind)
 	if keyword == "" {
@@ -573,9 +542,6 @@ func (c *Console) lsEmpty(kind, keyword string) string {
 	return c.t("ls_empty", label, keyword)
 }
 
-// lsKindLabel 返回 ls 类型在当前语言下的展示名称
-//
-// lsKindLabel returns the localized display name of one ls type for the current language
 func (c *Console) lsKindLabel(kind string) string {
 	switch kind {
 	case "scene":
@@ -601,9 +567,9 @@ func (c *Console) cmdGive(args []string) string {
 	}
 }
 
-// giveLegacyItems 兼容原有纯数字道具语法 give <uid|all> <item_id|all> [amount]
+// giveLegacyItems 兼容纯数字道具语法 give <uid|all> <item_id|all> [amount]
 //
-// giveLegacyItems keeps the original numeric item form give <uid|all> <item_id|all> [amount]
+// giveLegacyItems keeps the numeric item form give <uid|all> <item_id|all> [amount]
 func (c *Console) giveLegacyItems(args []string) string {
 	if len(args) < 2 || len(args) > 3 {
 		return c.t("give_usage")
@@ -611,9 +577,6 @@ func (c *Console) giveLegacyItems(args []string) string {
 	return c.giveItems(args[0], args[1:])
 }
 
-// giveItems 解析道具目标、道具编号与可选数量，并统一处理单玩家与全体在线玩家
-//
-// giveItems parses the item target, item ID, and optional amount, then handles one player or every online player
 func (c *Console) giveItems(target string, rest []string) string {
 	if len(rest) < 1 || len(rest) > 2 {
 		return c.t("give_usage")
@@ -954,16 +917,10 @@ func (c *Console) cmdAccount(args []string) string {
 	}
 }
 
-// formatCharacterIDs 将角色编号格式化为英文逗号分隔的文本，空列表渲染为本地化占位词
-//
-// formatCharacterIDs renders character IDs as a comma-separated list and empty lists as the localized placeholder
 func (c *Console) formatCharacterIDs(ids []uint32) string {
 	return c.formatCharacterIDsWithNames(ids, nil)
 }
 
-// characterNameMap 按当前控制台语言构建角色编号到名称的查找表，供发放回执附加括号名称
-//
-// characterNameMap builds a character-ID-to-name lookup in the active console language for parenthesized grant receipts
 func (c *Console) characterNameMap() map[uint32]string {
 	rows := c.target.ListCharacters("", string(c.lang.current()))
 	if len(rows) == 0 {
@@ -978,9 +935,6 @@ func (c *Console) characterNameMap() map[uint32]string {
 	return names
 }
 
-// formatCharacterIDsWithNames 将角色编号格式化为英文逗号分隔的文本，查到名称时附加 " (名称)"，空列表渲染为本地化占位词
-//
-// formatCharacterIDsWithNames renders character IDs as a comma-separated list with " (name)" when available, or the localized placeholder when empty
 func (c *Console) formatCharacterIDsWithNames(ids []uint32, names map[uint32]string) string {
 	if len(ids) == 0 {
 		return c.t("give_char_none")

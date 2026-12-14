@@ -1,10 +1,10 @@
-// 本文件是 OpenField v0.1.0 主服务端的命令行入口，负责加载配置与协议描述集并并发启动 HTTP Dispatch、游戏 TCP 网关与日志 TCP 网关
+// 本文件是 OpenField 主服务端的命令行入口，负责加载配置与协议描述集并并发启动 HTTP Dispatch、游戏 TCP 网关与日志 TCP 网关
 // 捕获 SIGINT/SIGTERM 信号后通过共享上下文触发全组件优雅退出
 // 启动日志之后按 update_check 配置在独立协程中做一次版本更新检查，检查失败只记日志
 // 标准库日志输出统一接到有界异步队列，队列满时阻塞，退出前等待排空
 // 启动横幅、协议数据容器版本与退出提示读取共享运行时语言，控制台 language 命令切换后关服提示立即跟随，协议与存储排错日志保持英文
 //
-// This file is the CLI entrypoint for the OpenField v0.1.0 server, loading configuration and descriptors and starting HTTP Dispatch, the game TCP gateway, and the client log TCP gateway
+// This file is the CLI entrypoint for the OpenField server, loading configuration and descriptors and starting HTTP Dispatch, the game TCP gateway, and the client log TCP gateway
 // It listens for SIGINT/SIGTERM to trigger coordinated graceful shutdown across all services via a shared context
 // After the startup log it starts one update check in a separate goroutine when update_check is enabled, and any failure only produces a log line
 // Standard library log output goes to a bounded asynchronous queue that blocks when full and is drained before exit
@@ -128,11 +128,11 @@ func main() {
 		version, len(reg.ByMsgID), len(tables.Items), len(tables.Characters), len(tables.Gachas), len(tables.Shops),
 		cfg.Storage.Driver, cfg.Server.Region, cfg.Server.CurrentVersion()))
 
-	// 版本未知时无论开关如何都提示自行检查更新且不发请求
+	// 版本未知时不读取检查开关，直接提示自行检查且不发请求
 	// 开关关闭且版本已知时保持静默，开启时用内置地址启动检查
 	// 日志语种取运行时语言，控制台 language 命令切换后立即生效
 	//
-	// An unknown version always prompts a manual check without a request, regardless of the switch
+	// When the version is unknown the check skips the switch, prompts for a manual check, and sends no request
 	// With the switch off and a known version the check stays silent, and when on it checks the built-in endpoints
 	// The log language comes from the runtime state, so a console language switch takes effect immediately
 	if cfg.UpdateCheck.Enabled {

@@ -12,19 +12,10 @@ import (
 	"unicode/utf8"
 )
 
-// maxLineRunes 是编辑缓冲区保留的最大 rune 数
-//
-// maxLineRunes is the maximum number of runes kept in the editing buffer
 const maxLineRunes = 4096
 
-// consolePrompt 是非 TTY 与 TTY 两条路径共用的提示符
-//
-// consolePrompt is the prompt shared by the TTY and non-TTY paths
 const consolePrompt = "openfield> "
 
-// LineEditor 保存当前输入文本与 rune 光标，并借助 History 支持上下翻页
-//
-// LineEditor keeps the current text and a rune-indexed caret and uses History for up/down paging
 type LineEditor struct {
 	buf     []rune
 	caret   int
@@ -38,16 +29,10 @@ func NewLineEditor(history *History) *LineEditor {
 	return &LineEditor{history: history}
 }
 
-// Text 返回当前输入文本
-//
-// Text returns the current input text
 func (e *LineEditor) Text() string {
 	return string(e.buf)
 }
 
-// Caret 返回 rune 下标形式的光标位置
-//
-// Caret returns the caret position as a rune index
 func (e *LineEditor) Caret() int {
 	return e.caret
 }
@@ -65,9 +50,6 @@ func (e *LineEditor) SetCaret(caret int) {
 	e.caret = caret
 }
 
-// Len 返回当前输入的 rune 数
-//
-// Len returns the number of runes in the current input
 func (e *LineEditor) Len() int {
 	return len(e.buf)
 }
@@ -84,9 +66,6 @@ func (e *LineEditor) SetText(text string) {
 	e.caret = len(e.buf)
 }
 
-// Clear 清空输入并把光标归零
-//
-// Clear empties the input and resets the caret to zero
 func (e *LineEditor) Clear() {
 	e.buf = e.buf[:0]
 	e.caret = 0
@@ -110,9 +89,6 @@ func (e *LineEditor) Insert(text string) {
 	e.caret += len(runes)
 }
 
-// Backspace 删除光标前一个 rune，光标在行首时不改动
-//
-// Backspace removes the rune before the caret and does nothing at the start of the line
 func (e *LineEditor) Backspace() {
 	if e.caret == 0 {
 		return
@@ -121,9 +97,6 @@ func (e *LineEditor) Backspace() {
 	e.caret--
 }
 
-// Delete 删除光标所在 rune，光标在行尾时不改动
-//
-// Delete removes the rune at the caret and does nothing at the end of the line
 func (e *LineEditor) Delete() {
 	if e.caret >= len(e.buf) {
 		return
@@ -131,34 +104,22 @@ func (e *LineEditor) Delete() {
 	e.buf = append(e.buf[:e.caret], e.buf[e.caret+1:]...)
 }
 
-// MoveLeft 把光标左移一个 rune
-//
-// MoveLeft moves the caret one rune to the left
 func (e *LineEditor) MoveLeft() {
 	if e.caret > 0 {
 		e.caret--
 	}
 }
 
-// MoveRight 把光标右移一个 rune
-//
-// MoveRight moves the caret one rune to the right
 func (e *LineEditor) MoveRight() {
 	if e.caret < len(e.buf) {
 		e.caret++
 	}
 }
 
-// MoveHome 把光标移到行首
-//
-// MoveHome moves the caret to the start of the line
 func (e *LineEditor) MoveHome() {
 	e.caret = 0
 }
 
-// MoveEnd 把光标移到行尾
-//
-// MoveEnd moves the caret to the end of the line
 func (e *LineEditor) MoveEnd() {
 	e.caret = len(e.buf)
 }
@@ -233,9 +194,6 @@ func RenderLine(w io.Writer, prompt, text string, caret int, hint string, ansi b
 	fmt.Fprintf(w, "\r\x1b[%dC", offset)
 }
 
-// CommitLine 结束当前行的显示并换行，ansi 为真时同时回到行首
-//
-// CommitLine ends the display of the current line and starts a new one, returning to column zero when ansi is set
 func CommitLine(w io.Writer, ansi bool) {
 	if ansi {
 		fmt.Fprint(w, "\r\n")
@@ -261,9 +219,6 @@ func displayWidth(text string) int {
 	return width
 }
 
-// isWideRune 判断 rune 是否按两列宽度显示
-//
-// isWideRune reports whether a rune is normally rendered in two columns
 func isWideRune(r rune) bool {
 	return r == 0x2329 || r == 0x232a ||
 		(r >= 0x1100 && r <= 0x115f) ||
@@ -276,11 +231,6 @@ func isWideRune(r rune) bool {
 		(r >= 0xffe0 && r <= 0xffe6)
 }
 
-// decodePending 把收到的字节追加到待解析缓冲并尽量解析出一个 UTF-8 rune
-// 返回 rune、是否解析成功与已消费的字节数
-//
-// decodePending appends a byte to the pending buffer and tries to decode one UTF-8 rune
-// It returns the rune, whether a rune is ready, and the number of consumed bytes
 func decodePending(pending *[]byte, b byte) (rune, bool, int) {
 	*pending = append(*pending, b)
 	for len(*pending) > 0 {
@@ -297,9 +247,6 @@ func decodePending(pending *[]byte, b byte) (rune, bool, int) {
 	return 0, false, 0
 }
 
-// trimHint 去掉提示文本首尾空白，便于与输入拼接
-//
-// trimHint removes leading and trailing whitespace from a hint before concatenation
 func trimHint(hint string) string {
 	return strings.TrimSpace(hint)
 }

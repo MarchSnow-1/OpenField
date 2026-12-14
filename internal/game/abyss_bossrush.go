@@ -28,9 +28,6 @@ const (
 	bossRushMaxCharacters = 4
 )
 
-// AbyssBossRushState 保存深渊赛季领奖、编队与 BossRush 阶段最佳分数记录
-//
-// AbyssBossRushState stores Abyss claimed rewards/teams and BossRush stage/best score records
 type AbyssBossRushState struct {
 	AbyssClaimed          map[uint32]bool             `json:"abyss_claimed"`
 	AbyssTeams            map[uint32]TeamState        `json:"abyss_teams"`
@@ -44,9 +41,6 @@ type AbyssBossRushState struct {
 	BossRushBattleTime    int64                       `json:"boss_rush_battle_time"`
 }
 
-// BossRushStageStat 保存单个 BossRush 阶段的最佳成绩、通关状态与总消耗时间
-//
-// BossRushStageStat stores the best score, pass state, and total consume time of one BossRush stage
 type BossRushStageStat struct {
 	BestScore        uint64 `json:"best_score"`
 	IsPassed         bool   `json:"is_passed"`
@@ -56,11 +50,11 @@ type BossRushStageStat struct {
 }
 
 // readUint64Field 读取 protojson 编码为 JSON 字符串的 uint64 字段
-// descriptor 中的 uint64 字段经 protojson 编码后是十进制字符串，直接断言 float64 恒失败导致伤害恒为零
+// descriptor 中的 uint64 字段经 protojson 编码后是十进制字符串，float64 断言读不到该编码，伤害会按零处理
 // 同时也兼容数字形式与引擎内部直接构造的 uint64 值，其他类型返回零
 //
 // readUint64Field reads a uint64 field encoded as a JSON string by protojson
-// uint64 fields in the descriptor become decimal strings, so a float64 type assertion always fails and leaves damage at zero
+// uint64 fields in the descriptor become decimal strings, so a float64 assertion cannot read that encoding and leaves damage at zero
 // Numeric JSON values and in-process uint64 values are also accepted, while other types return zero
 func readUint64Field(m map[string]any, key string) uint64 {
 	if m == nil {
@@ -172,18 +166,12 @@ func abyssTableRows(rows map[int32]*dynamicpb.Message) []*dynamicpb.Message {
 	return out
 }
 
-// bossRushStageDef 保存 BossRushStage 表中单个阶段的配置摘要
-//
-// bossRushStageDef stores the configuration summary of one stage from the BossRushStage sheet
 type bossRushStageDef struct {
 	DungeonID uint32
 	BeginDay  int32
 	MaxHP     uint32
 }
 
-// abyssTableRowsOfMessage 读取动态表行中指定名称为 name 的 repeated message 子列表
-//
-// abyssTableRowsOfMessage reads a repeated message sublist with the given name from a dynamic table row
 func abyssTableRowsOfMessage(row *dynamicpb.Message, name protoreflect.Name) []*dynamicpb.Message {
 	if row == nil {
 		return nil
@@ -287,10 +275,10 @@ func (e *Engine) bossRushQuestRewardPoolID(seasonID, achieveID uint32) uint32 {
 }
 
 // bossRushCurrentSeason 按当前时间从 BossRushSeason 表选出生效赛季配置
-// 表中 1001 与 1002 两行均无匹配时返回零值，由调用方以请求赛季号兜底
+// 没有任何一行落在当前时间区间内时返回零值，由调用方以请求赛季号兜底
 //
 // bossRushCurrentSeason picks the active BossRushSeason row by current time
-// It returns a zero value when neither row 1001 nor 1002 matches, leaving callers to fall back to the requested season
+// It returns a zero value when no row covers the current time, leaving callers to fall back to the requested season
 func (e *Engine) bossRushCurrentSeason(now time.Time) (id int32, row *dynamicpb.Message) {
 	if e.tables == nil {
 		return 0, nil
@@ -310,9 +298,6 @@ func (e *Engine) bossRushCurrentSeason(now time.Time) (id int32, row *dynamicpb.
 	return 0, nil
 }
 
-// bossRushStageDefs 按赛季 ID 查 BossRushStage 表并返回按 BeginDay 排序的阶段配置
-//
-// bossRushStageDefs looks up BossRushStage by season ID and returns stage configs sorted by BeginDay
 func (e *Engine) bossRushStageDefs(seasonID uint32) []bossRushStageDef {
 	if e.tables == nil || seasonID == 0 {
 		return nil
@@ -338,9 +323,6 @@ func (e *Engine) bossRushStageDefs(seasonID uint32) []bossRushStageDef {
 	return defs
 }
 
-// bossRushTimeValue 解析 BossRushSeason 配置中的时间字符串，无效时返回零值
-//
-// bossRushTimeValue parses a time string from BossRushSeason config and returns zero when invalid
 func bossRushTimeValue(row *dynamicpb.Message, name protoreflect.Name) int64 {
 	const layout = "2006-01-02 15:04:05"
 	t, err := time.ParseInLocation(layout, abyssTableString(row, name), time.Local)
@@ -350,9 +332,6 @@ func bossRushTimeValue(row *dynamicpb.Message, name protoreflect.Name) int64 {
 	return t.Unix()
 }
 
-// buildBossRushStageInfoProto 按 BossRushStageInfo 真实字段构造阶段快照
-//
-// buildBossRushStageInfoProto builds a stage snapshot using real BossRushStageInfo fields
 func buildBossRushStageInfoProto(index int32, stat BossRushStageStat, characters []uint32) map[string]any {
 	teamChars := characters
 	if teamChars == nil {
@@ -375,11 +354,11 @@ func buildBossRushStageInfoProto(index int32, stat BossRushStageStat, characters
 	}
 }
 
-// currentAbyssSeasonID 返回内置 2026 赛季区间中当前生效的深渊赛季编号
-// 超出全部区间时回退 9000001 常驻赛季，供无静态表或加载失败时使用
+// currentAbyssSeasonID 返回内置赛季区间中当前生效的深渊赛季编号
+// 超出全部区间时回退 9000001 赛季，供无静态表或加载失败时使用
 //
-// currentAbyssSeasonID returns the active Abyss season ID from built-in 2026 intervals
-// It returns the permanent 9000001 season beyond all intervals, serving as the no-table fallback
+// currentAbyssSeasonID returns the active Abyss season ID from the built-in intervals
+// It returns season 9000001 beyond all intervals, serving as the no-table fallback
 func currentAbyssSeasonID(now time.Time) uint32 {
 	const layout = "2006-01-02 15:04:05"
 	intervals := []struct {
@@ -415,10 +394,10 @@ func currentAbyssSeasonID(now time.Time) uint32 {
 }
 
 // currentAbyssSeasonID 返回当前生效的深渊赛季编号，优先从 Abyss.bytes 的 AbyssSeasonConfigure 动态读取赛季区间
-// 无静态表或加载失败时回退内置 2026 赛季区间，超出全部区间时回退 9000001 常驻赛季
+// 无静态表或加载失败时回退内置赛季区间，超出全部区间时回退 9000001 赛季
 //
 // currentAbyssSeasonID returns the active Abyss season ID, reading intervals from Abyss.bytes AbyssSeasonConfigure when available
-// It falls back to built-in 2026 intervals without tables, and returns the permanent 9000001 season beyond all intervals
+// It falls back to the built-in intervals without tables, and returns season 9000001 beyond all intervals
 func (e *Engine) currentAbyssSeasonID(now time.Time) uint32 {
 	const layout = "2006-01-02 15:04:05"
 	if e.tables != nil {
@@ -721,7 +700,7 @@ func (e *Engine) handleBossRushLeaveStage(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
 	// total_damage_hp 在 descriptor 中是 uint64，protojson 编码为字符串，需用 readUint64Field 解析
-	// 未解析出有效伤害时按零处理，不再因为 float64 断言失败而丢弃真实伤害
+	// 未解析出有效伤害时按零处理，真实伤害不会因断言失败而丢失
 	//
 	// total_damage_hp is uint64 in the descriptor and encoded as a JSON string, so readUint64Field is required
 	// A missing or invalid value stays at zero instead of dropping real damage through a failed float64 assertion

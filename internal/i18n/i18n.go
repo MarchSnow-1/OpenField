@@ -17,21 +17,9 @@ import "strings"
 type Language string
 
 const (
-	// LangZhHans 只输出简体中文文案
-	//
-	// LangZhHans renders Simplified Chinese messages only
 	LangZhHans Language = "zh-Hans"
-	// LangZhHant 只输出繁体中文文案
-	//
-	// LangZhHant renders Traditional Chinese messages only
 	LangZhHant Language = "zh-Hant"
-	// LangJaJP 只输出日语文案
-	//
-	// LangJaJP renders Japanese messages only
 	LangJaJP Language = "ja-JP"
-	// LangEnUS 只输出英文文案
-	//
-	// LangEnUS renders English messages only
 	LangEnUS Language = "en-US"
 )
 

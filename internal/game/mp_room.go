@@ -62,31 +62,23 @@ const (
 	mpBeaconStarted   uint32 = 4
 )
 
-// MPPlayRoomEvent_GameFinish 的事件数值，收到该事件时服务端自动结算并结束房间
-// The MPPlayRoomEvent_GameFinish value triggers automatic settlement and room teardown on the server
+// 收到该事件时服务端自动结算并结束房间
+// Receiving this event triggers automatic settlement and room teardown on the server
 const mpPlayRoomEventGameFinish uint32 = 3
 
-// mpRoomRewardItemID 与 mpRoomRewardNum 定义 2514 结算时实际入包的通用奖励道具与数量
-// mpRoomRewardItemID and mpRoomRewardNum define the generic reward item and amount granted at 2514 settlement
 const (
 	mpRoomRewardItemID uint32 = 101
 	mpRoomRewardNum    int64  = 100
 )
 
-// TeamModeLimits 为静态表回调，按模式与子模式返回队伍人数上下限
-// TeamModeLimits is a static-table callback returning team member limits for a mode and submode pair
 type TeamModeLimits func(modeID, subModeID uint32) (uint32, uint32)
 
-// MPMember 描述队伍内单个玩家的角色编号与准备状态
-// MPMember describes one player's character ID and ready state inside a team
 type MPMember struct {
 	PlayerID uint32
 	CharID   uint32
 	Ready    bool
 }
 
-// MPGameModeInfoState 保存队伍当前选择的多人玩法模式信息
-// MPGameModeInfoState keeps the multiplayer mode information selected by a team
 type MPGameModeInfoState struct {
 	ModeID     uint32
 	SubModeID  uint32
@@ -94,8 +86,6 @@ type MPGameModeInfoState struct {
 	GameplayID uint32
 }
 
-// MPBeaconState 描述放置在场景频道中的信标及其成员准备态
-// MPBeaconState describes a beacon placed in a scene channel and the ready state of its members
 type MPBeaconState struct {
 	BeaconID  uint32
 	OwnerID   uint32
@@ -111,8 +101,6 @@ type MPBeaconState struct {
 	CanStart  bool
 }
 
-// MPRoomState 描述开局后创建的玩法房间与房主、准备与结算状态
-// MPRoomState describes a play room created at game start with its host, readiness, and settlement state
 type MPRoomState struct {
 	RoomID     uint32
 	TeamID     uint32
@@ -125,8 +113,6 @@ type MPRoomState struct {
 	Settled    bool
 }
 
-// MPTeam 描述一支联机队伍的编号、模式、成员限制、信标与房间
-// MPTeam describes a multiplayer team with its ID, mode, member limits, beacon, and room
 type MPTeam struct {
 	TeamID     uint32
 	Name       string
@@ -137,16 +123,14 @@ type MPTeam struct {
 	Members    map[uint32]*MPMember
 	Beacon     *MPBeaconState
 	Room       *MPRoomState
-	// SettledRoom 保存最近一次已结算房间，供结算后的 2515 与 2517 继续查询与退出
-	// SettledRoom keeps the most recently settled room so 2515 and 2517 still work after settlement
+	// 最近一次已结算房间，供结算后的 2515 与 2517 继续查询与退出
+	// The most recently settled room so 2515 and 2517 still work after settlement
 	SettledRoom *MPRoomState
-	// settledRooms 是本队伍按房间编号记录的结算账本，同一房间只发放一次奖励
-	// settledRooms is this team's per-room settlement ledger so one room grants rewards only once
+	// 本队伍按房间编号记录的结算账本，同一房间只发放一次奖励
+	// This team's per-room settlement ledger so one room grants rewards only once
 	settledRooms map[uint32]bool
 }
 
-// MPManager 集中维护全部队伍、玩家到队伍的索引与自增编号，并暴露人数限制回调供静态表接入
-// MPManager centralizes all teams, the player-to-team index, monotonically increasing IDs, and a limits callback for static tables
 type MPManager struct {
 	mu             sync.RWMutex
 	teams          map[uint32]*MPTeam
@@ -156,8 +140,6 @@ type MPManager struct {
 	TeamModeLimits TeamModeLimits
 }
 
-// NewMPManager 创建空的联机队伍管理器
-// NewMPManager creates an empty multiplayer team manager
 func NewMPManager() *MPManager {
 	return &MPManager{
 		teams: make(map[uint32]*MPTeam),
@@ -368,10 +350,8 @@ func mpBeaconProto(b *MPBeaconState) map[string]any {
 	}
 }
 
-// mpTeamCanStart 判断队伍是否满足开局条件，人数达到下限且全员已准备时才为 true
 // 放置信标与成员准备两条路径共用同一判定，避免两处规则出现分歧
 //
-// mpTeamCanStart reports whether the team may start, requiring the minimum member count and every member ready
 // Beacon placement and member readiness share this check so the two paths cannot disagree
 func mpTeamCanStart(team *MPTeam) bool {
 	if team == nil || uint32(len(team.Members)) < team.MinMembers {
@@ -385,10 +365,10 @@ func mpTeamCanStart(team *MPTeam) bool {
 	return true
 }
 
-// mpSyncBeaconMembers 在持锁状态下按队伍成员重建信标的成员表，并写入每位成员当前的准备状态
+// 在持锁状态下按队伍成员重建信标成员表，并写入每位成员当前的准备状态
 // 客户端把该表当作全量快照渲染信标人数，因此放置信标与队伍成员变化后都需要刷新一次
 //
-// mpSyncBeaconMembers rebuilds the beacon member map from the roster with each member's readiness while the lock is held
+// Rebuilds the beacon member map from the roster with each member's readiness while the lock is held
 // The client renders the beacon member count from this map as a full snapshot, so placement and roster changes both refresh it
 func mpSyncBeaconMembers(team *MPTeam) {
 	if team == nil || team.Beacon == nil {
@@ -411,13 +391,11 @@ func mpRoomInfo(room *MPRoomState) map[string]any {
 	}
 }
 
-// mpRankInfo 按玩法模式构造 2514 结算所需的排行榜字段
 // 客户端读取 star 与当前模式对应的条目列表，其它模式的列表无需下发
 // 服务端尚未记录局内得分，因此条目按房间成员生成并保留零值计数
 //
-// mpRankInfo builds the rank payload that 2514 settlement needs for the selected play mode
 // The client reads star and the entry list matching the current mode, so other mode lists are omitted
-// In-room scores are not persisted yet, so entries are generated from the room roster with zero counters
+// In-room scores are not recorded, so entries are generated from the room roster with zero counters
 func mpRankInfo(room *MPRoomState, pids []uint32) map[string]any {
 	rank := map[string]any{"star": int32(1)}
 	destroyList := make([]any, 0, len(pids))
@@ -461,8 +439,6 @@ func sendMPNotice(e *Engine, pid uint32, msgID uint32, body map[string]any) {
 	}
 }
 
-// BindMPSession 将在线会话登记到引擎的 PlayerID 索引，供 MP 与 Generic 通知按玩家编号投递
-// BindMPSession registers an online session in the engine's PlayerID index for MP and Generic notice delivery
 func (e *Engine) BindMPSession(pid uint32, sess *netx.Session) {
 	if e == nil || pid == 0 || sess == nil {
 		return
@@ -487,10 +463,8 @@ func sendMPNotices(e *Engine, pids []uint32, msgID uint32, body map[string]any, 
 	}
 }
 
-// sendMPNotInTeamNotice 在玩家不在队伍时回推 2456 并回填原请求号与包号
 // 客户端按 msg_id 与 packet_id 把通知对应到未完成的队伍请求，字段语义沿用场景域 1988 的重试约定
 //
-// sendMPNotInTeamNotice pushes 2456 when the player has no team and echoes the original request and packet IDs
 // The client matches the notice to its pending team request through those IDs, following the scene-domain 1988 retry convention
 func sendMPNotInTeamNotice(sess *netx.Session, pkt netx.Packet) {
 	if sess == nil {
@@ -503,10 +477,8 @@ func sendMPNotInTeamNotice(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// broadcastMPRoomDismiss 向队伍成员广播 2467 房间解散通知
 // 解散、队长断线或最后一人退房导致房间回收时调用，退出者可由 excludePID 排除
 //
-// broadcastMPRoomDismiss pushes the 2467 room dismissal notice to team members
 // It is called when dismissal, leader disconnect, or the last exit reclaims a room, with an optional excluded leaver
 func (mp *MPManager) broadcastMPRoomDismiss(e *Engine, pids []uint32, teamID uint32, excludePID uint32) {
 	sendMPNotices(e, pids, 2467, map[string]any{
@@ -515,19 +487,17 @@ func (mp *MPManager) broadcastMPRoomDismiss(e *Engine, pids []uint32, teamID uin
 	}, excludePID)
 }
 
-// sendMPTeamBeaconNotice 把 2418 队伍信标通知发给队伍成员，成员编号由调用方在持锁时取好
+// 成员编号由调用方在持锁时取好
 // 通知里的信标快照已带全量成员表，客户端据此刷新队伍信标标题与人数
 //
-// sendMPTeamBeaconNotice sends the 2418 team beacon notice to team members captured by the caller under the lock
+// Member IDs are captured by the caller under the lock
 // The beacon snapshot already carries the full member map so the client refreshes the team beacon title and count
 func (mp *MPManager) sendMPTeamBeaconNotice(e *Engine, pids []uint32, body map[string]any, excludePID uint32) {
 	sendMPNotices(e, pids, 2418, body, excludePID)
 }
 
-// sendMPSceneBeaconNotice 把 2424 场景信标通知发给信标所在频道的非队员会话
 // 队员客户端由 2418 维护本队信标，再把 2424 发给他们会让同一信标在场上出现两个标题
 //
-// sendMPSceneBeaconNotice sends the 2424 scene beacon notice to non-member sessions in the beacon channel
 // Member clients keep their own beacon through 2418, so a second 2424 would draw two titles for the same beacon
 func (mp *MPManager) sendMPSceneBeaconNotice(e *Engine, teamPIDs []uint32, beacon *MPBeaconState, body map[string]any, excludePID uint32) {
 	if beacon == nil {
@@ -546,10 +516,10 @@ func (mp *MPManager) sendMPSceneBeaconNotice(e *Engine, teamPIDs []uint32, beaco
 	}
 }
 
-// removeMPBeaconNotices 广播信标撤除，2418 清掉队伍信标状态，2424 墓碑按 owner_id 让场景信标消失
+// 2418 清掉队伍信标状态，2424 墓碑按 owner_id 让场景信标消失
 // 队伍解散或队长断线后队伍记录已被删除，因此成员名单与信标快照都由调用方在删除前取好
 //
-// removeMPBeaconNotices broadcasts beacon removal, where 2418 clears the team beacon state and the 2424 tombstone removes the scene beacon by owner_id
+// 2418 clears the team beacon state and the 2424 tombstone removes the scene beacon by owner_id
 // The team record is already gone after dismissal or leader disconnect, so callers capture the roster and beacon before deletion
 func (mp *MPManager) removeMPBeaconNotices(e *Engine, teamPIDs []uint32, teamID uint32, beacon *MPBeaconState) {
 	if beacon == nil {
@@ -595,10 +565,10 @@ func (mp *MPManager) teamOfLocked(pid uint32) (*MPTeam, bool) {
 	return team, true
 }
 
-// ensureTeamMaps 在持锁状态下补齐队伍的成员表与结算账本，避免 nil map 写入 panic
+// 在持锁状态下补齐成员表与结算账本，避免 nil map 写入 panic
 // 建队与入队路径都调用该方法，使未准备成员同样被真实成员列表覆盖
 //
-// ensureTeamMaps initializes a team's member map and settlement ledger while the lock is held to avoid nil-map writes
+// Initializes the member map and settlement ledger while the lock is held to avoid nil-map writes
 // Team creation and join paths both call it so members who have not readied up are still tracked in the real member list
 func (mp *MPManager) ensureTeamMaps(team *MPTeam) {
 	if team.Members == nil {
@@ -609,10 +579,8 @@ func (mp *MPManager) ensureTeamMaps(team *MPTeam) {
 	}
 }
 
-// AreTeammates 判断两名玩家是否在同一支 MP 队伍或同一个玩法房间内
 // 供 1201 跟随频道校验使用，任一方不在队伍或队伍已解散时返回 false
 //
-// AreTeammates reports whether two players share one MP team or one play room
 // It backs the 1201 channel-follow check and returns false when either player has no team or the team was dissolved
 func (mp *MPManager) AreTeammates(a, b uint32) bool {
 	if a == 0 || b == 0 || a == b {
@@ -628,10 +596,8 @@ func (mp *MPManager) AreTeammates(a, b uint32) bool {
 	return true
 }
 
-// HandlePlayerDisconnect 在玩家连接断开时将其移出 MP 队伍与房间并广播对应通知
 // 队长断线时解散整支队伍，普通成员断线时仅移除本人，房间无人时一并回收
 //
-// HandlePlayerDisconnect removes a disconnected player from the MP team and room and broadcasts the matching notices
 // A leader disconnect dissolves the whole team while an ordinary member disconnect removes only that member, reclaiming the room when no one remains
 func (mp *MPManager) HandlePlayerDisconnect(e *Engine, pid uint32) {
 	if pid == 0 {
@@ -680,9 +646,6 @@ func (mp *MPManager) HandlePlayerDisconnect(e *Engine, pid uint32) {
 	sendMPNotices(e, remaining, 2458, memberNotice, 0)
 	sendMPNotices(e, pids, 2453, map[string]any{"status": mpOK}, pid)
 	if dissolved {
-		// 队长断线会解散整支队伍，信标按解散前的快照撤除，频道内其他玩家才不会继续看到它
-		//
-		// A leader disconnect dissolves the whole team, and the beacon is removed from the captured snapshot so other channel players stop seeing it
 		mp.removeMPBeaconNotices(e, pids, teamID, beacon)
 	}
 	if hadRoom || roomReclaimed {
@@ -690,8 +653,6 @@ func (mp *MPManager) HandlePlayerDisconnect(e *Engine, pid uint32) {
 	}
 }
 
-// HandleTeamCreate 处理 2406 建队请求，校验队名并回 2407 与 2458
-// HandleTeamCreate handles the 2406 team creation request and replies with 2407 and 2458
 func (mp *MPManager) HandleTeamCreate(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -804,8 +765,6 @@ func mpModeFor(e *Engine, modeID, subModeID uint32) MPGameModeInfoState {
 	return mode
 }
 
-// HandleSwapCharacter 处理 2412 换角色请求并回 2413
-// HandleSwapCharacter handles the 2412 character swap request and replies with 2413
 func (mp *MPManager) HandleSwapCharacter(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -828,8 +787,6 @@ func (mp *MPManager) HandleSwapCharacter(e *Engine, sess *netx.Session, pkt netx
 	})
 }
 
-// HandleGameModeChange 处理 2419 换模式请求，回 2420 并向队伍推 2421
-// HandleGameModeChange handles the 2419 mode change request and replies with 2420 and pushes 2421
 func (mp *MPManager) HandleGameModeChange(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -869,8 +826,6 @@ func (mp *MPManager) HandleGameModeChange(e *Engine, sess *netx.Session, pkt net
 	sendMPNotices(e, pids, 2421, notice, pid)
 }
 
-// HandleTeamInfo 处理 2422 查看他人队伍请求并回 2423
-// HandleTeamInfo handles the 2422 team inspection request and replies with 2423
 func (mp *MPManager) HandleTeamInfo(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	targetID := readUint32Field(req, "team_id")
@@ -892,8 +847,6 @@ func (mp *MPManager) HandleTeamInfo(e *Engine, sess *netx.Session, pkt netx.Pack
 	})
 }
 
-// HandleTeamRename 处理 2441 改名请求，回 2442 并推 2460
-// HandleTeamRename handles the 2441 rename request and replies with 2442 and pushes 2460
 func (mp *MPManager) HandleTeamRename(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -932,10 +885,8 @@ func (mp *MPManager) HandleTeamRename(e *Engine, sess *netx.Session, pkt netx.Pa
 	sendMPNotices(e, pids, 2460, notice, 0)
 }
 
-// HandleBeaconAction 处理 2414 信标动作请求，回 2415 并广播 2418 与 2424
 // 2418 只发给队伍成员，2424 只发给信标频道内的非队员，同一玩家因此只会看到一份信标
 //
-// HandleBeaconAction handles the 2414 beacon action request and replies with 2415 while broadcasting 2418 and 2424
 // 2418 goes to team members only and 2424 to non-member peers in the beacon channel, so one player renders one beacon
 func (mp *MPManager) HandleBeaconAction(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
@@ -1098,8 +1049,6 @@ func (mp *MPManager) HandleBeaconAction(e *Engine, sess *netx.Session, pkt netx.
 	}, 0)
 }
 
-// BeaconsInChannel 返回指定场景频道内的全部信标协议结构供 1016 填充 m_p_beacons
-// BeaconsInChannel returns all beacon protocol maps in a scene channel for 1016 m_p_beacons
 func (mp *MPManager) BeaconsInChannel(sceneID, chanID uint32) []map[string]any {
 	mp.mu.RLock()
 	defer mp.mu.RUnlock()
@@ -1114,8 +1063,6 @@ func (mp *MPManager) BeaconsInChannel(sceneID, chanID uint32) []map[string]any {
 	return out
 }
 
-// HandleTeamInvite 处理 2443 邀请请求，回 2444 并向被邀请者推 2454
-// HandleTeamInvite handles the 2443 invite request and replies with 2444 while pushing 2454 to the target
 func (mp *MPManager) HandleTeamInvite(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1151,8 +1098,6 @@ func (mp *MPManager) HandleTeamInvite(e *Engine, sess *netx.Session, pkt netx.Pa
 	sendMPNotice(e, targetID, 2454, notice)
 }
 
-// HandleTeamJoin 处理 2445 加入请求，回 2446 并推 2458 与 2462
-// HandleTeamJoin handles the 2445 join request and replies with 2446 while pushing 2458 and 2462
 func (mp *MPManager) HandleTeamJoin(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1207,8 +1152,6 @@ func (mp *MPManager) HandleTeamJoin(e *Engine, sess *netx.Session, pkt netx.Pack
 	_ = sess.SendJSON(2462, 0, fullNotice)
 }
 
-// HandleTeamQuit 处理 2447 退队请求，回 2448 并推 2458
-// HandleTeamQuit handles the 2447 quit request and replies with 2448 while pushing 2458
 func (mp *MPManager) HandleTeamQuit(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	mp.mu.Lock()
@@ -1239,8 +1182,6 @@ func (mp *MPManager) HandleTeamQuit(e *Engine, sess *netx.Session, pkt netx.Pack
 	sendMPNotices(e, pids, 2458, memberNotice, 0)
 }
 
-// HandleTeamKick 处理 2449 踢人请求，回 2450 并向被踢者推 2455、向队伍推 2458
-// HandleTeamKick handles the 2449 kick request and replies with 2450 while pushing 2455 and 2458
 func (mp *MPManager) HandleTeamKick(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1277,8 +1218,6 @@ func (mp *MPManager) HandleTeamKick(e *Engine, sess *netx.Session, pkt netx.Pack
 	sendMPNotices(e, pids, 2458, memberNotice, 0)
 }
 
-// HandleTeamDismiss 处理 2451 解散请求，回 2452 并向原成员推 2453
-// HandleTeamDismiss handles the 2451 dismissal request and replies with 2452 while pushing 2453
 func (mp *MPManager) HandleTeamDismiss(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	mp.mu.Lock()
@@ -1304,17 +1243,14 @@ func (mp *MPManager) HandleTeamDismiss(e *Engine, sess *netx.Session, pkt netx.P
 	mp.mu.Unlock()
 	_ = sess.SendJSON(2452, pkt.Head.PacketID, map[string]any{"status": mpOK})
 	sendMPNotices(e, pids, 2453, map[string]any{"status": mpOK}, 0)
-	// 解散后队伍记录已删除，信标不会随队伍回收，必须按解散前的快照向原队员与频道内其他玩家广播撤除
-	//
-	// The team record is gone after dismissal, so the beacon is broadcast as removed from the captured snapshot to former members and other channel players
 	mp.removeMPBeaconNotices(e, pids, teamID, beacon)
 	if hadRoom {
 		mp.broadcastMPRoomDismiss(e, pids, teamID, 0)
 	}
 }
 
-// SetMemberReady 更新指定玩家的准备状态并在满足条件时推送 2430，供 2469 与 Generic 2305 复用
-// SetMemberReady updates a player's ready state and pushes 2430 when conditions hold, shared by 2469 and Generic 2305
+// 满足条件时推送 2430，供 2469 与 Generic 2305 复用
+// Pushes 2430 when conditions hold, shared by 2469 and Generic 2305
 func (mp *MPManager) SetMemberReady(e *Engine, pid uint32, ready bool) bool {
 	mp.mu.Lock()
 	team, ok := mp.teamOfLocked(pid)
@@ -1361,8 +1297,6 @@ func (mp *MPManager) SetMemberReady(e *Engine, pid uint32, ready bool) bool {
 	return true
 }
 
-// HandleBeaconReady 处理 2469 准备请求并回 2470
-// HandleBeaconReady handles the 2469 ready request and replies with 2470
 func (mp *MPManager) HandleBeaconReady(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1375,8 +1309,8 @@ func (mp *MPManager) HandleBeaconReady(e *Engine, sess *netx.Session, pkt netx.P
 	sendMPNotInTeamNotice(sess, pkt)
 }
 
-// HandleGameStart 处理 2431 开局请求，服务端强制校验队长、人数与全员准备后建房推 2465/2468
-// HandleGameStart handles the 2431 start request and creates a room only after server-side checks, then pushes 2465 and 2468
+// 服务端强制校验队长、人数与全员准备后才建房
+// Creates a room only after server-side checks of the leader, member count, and full readiness
 func (mp *MPManager) HandleGameStart(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	mp.mu.Lock()
@@ -1432,7 +1366,7 @@ func (mp *MPManager) HandleGameStart(e *Engine, sess *netx.Session, pkt netx.Pac
 	// 建房间时按真实队伍成员初始化 Members，未发送 2505 的成员同样计入房间
 	// 退房回收因此按真实成员列表判定，不会因为 Members 为空而提前拆房
 	//
-	// Initialize Members from the real team roster at room creation so members who never send 2505 are still counted
+	// Initialize Members from the real team roster at room creation so members who do not send 2505 are still counted
 	// Room reclamation therefore follows the real member list and cannot tear down early because Members stayed empty
 	room.Members = make(map[uint32]bool, len(team.Members))
 	for memberPID := range team.Members {
@@ -1466,7 +1400,7 @@ func (mp *MPManager) HandleGameStart(e *Engine, sess *netx.Session, pkt netx.Pac
 	// 没有这条推送时客户端只会在主动查询时拿到时长，进入房间后倒计时不会自启动
 	//
 	// The remaining duration is pushed right after the match starts because the client OnSetDuration reads Params[0].IntValue
-	// Without this push the client only learns the duration when it actively queries, so the in-room countdown never starts
+	// Without this push the client only learns the duration when it actively queries, so the in-room countdown does not start
 	mp.PushGenericRoomDurationNotice(e, team, room, genericRoomDurationSeconds, time.Now())
 }
 
@@ -1491,8 +1425,6 @@ func (mp *MPManager) roomOfLocked(pid uint32) (*MPTeam, *MPRoomState, bool) {
 	return nil, nil, false
 }
 
-// HandleRoomReady 处理 2505 房间准备请求并回 2506
-// HandleRoomReady handles the 2505 room ready request and replies with 2506
 func (mp *MPManager) HandleRoomReady(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1512,8 +1444,6 @@ func (mp *MPManager) HandleRoomReady(e *Engine, sess *netx.Session, pkt netx.Pac
 	_ = sess.SendJSON(2506, pkt.Head.PacketID, map[string]any{"status": mpOK})
 }
 
-// HandleRoomEvent 处理 2501 局内事件，回 2502 并广播 2504，收到 GameFinish 时自动结算
-// HandleRoomEvent handles the 2501 in-room event request and replies with 2502 while broadcasting 2504
 func (mp *MPManager) HandleRoomEvent(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -1609,8 +1539,6 @@ func (mp *MPManager) settleRoom(e *Engine, team *MPTeam, room *MPRoomState) {
 	}
 }
 
-// HandleRoomRewardInfo 处理 2515 奖励信息查询并回 2516
-// HandleRoomRewardInfo handles the 2515 reward information query and replies with 2516
 func (mp *MPManager) HandleRoomRewardInfo(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	mp.mu.RLock()
@@ -1631,10 +1559,8 @@ func (mp *MPManager) HandleRoomRewardInfo(e *Engine, sess *netx.Session, pkt net
 	})
 }
 
-// HandleRoomExit 处理 2517 退房请求，回 2518 并向其他成员推 2519
 // 退出时清除房间准备态与信标准备态，房间无人时回收房间并复位信标以便再次开局
 //
-// HandleRoomExit handles the 2517 room exit request and replies with 2518 while pushing 2519
 // Exiting clears the room and beacon readiness entries, and an empty room is reclaimed with its beacon reset for a fresh start
 func (mp *MPManager) HandleRoomExit(e *Engine, sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
@@ -1691,10 +1617,8 @@ func (mp *MPManager) HandleRoomExit(e *Engine, sess *netx.Session, pkt netx.Pack
 	}
 }
 
-// genericDurationParam 构造 2304 房间时长通知的整型 CommonParam，客户端 OnSetDuration 按 IntValue 读取剩余秒数
 // 因此首参的类型标签必须是 COMMON_PARAM_TYPE_INT，写成布尔或字符串会让客户端读到零值
 //
-// genericDurationParam builds the integer CommonParam for the 2304 room-duration notice, where OnSetDuration reads remaining seconds from IntValue
 // The first parameter must therefore carry COMMON_PARAM_TYPE_INT, since a boolean or string tag makes the client read a zero value
 func genericDurationParam(remainSeconds int64) map[string]any {
 	return map[string]any{
@@ -1703,10 +1627,8 @@ func genericDurationParam(remainSeconds int64) map[string]any {
 	}
 }
 
-// genericReadyParam 构造 2306 信标准备态通知的布尔 CommonParam，客户端 UpdateReadyStateRsp 在 Status==OK 后读 BoolValue
 // 因此首参的类型标签必须是 COMMON_PARAM_TYPE_BOOL，沿用整型标签会让准备态被客户端忽略
 //
-// genericReadyParam builds the boolean CommonParam for the 2306 beacon-ready notice, where UpdateReadyStateRsp reads BoolValue after Status==OK
 // The first parameter must therefore carry COMMON_PARAM_TYPE_BOOL, since an integer tag makes the client ignore the readiness value
 func genericReadyParam(ready bool) map[string]any {
 	return map[string]any{
@@ -1715,29 +1637,14 @@ func genericReadyParam(ready bool) map[string]any {
 	}
 }
 
-// GenericDurationParams 返回 2304 时长通知的 Params 切片，供 replyGeneric 直接回填
-// 返回值是单元素切片，客户端 OnSetDuration 可以直接读取 Params[0].IntValue
-//
-// GenericDurationParams returns the Params slice for the 2304 duration notice so replyGeneric can fill it directly
-// The result holds one element so the client's OnSetDuration can read Params[0].IntValue immediately
 func GenericDurationParams(remainSeconds int64) []map[string]any {
 	return []map[string]any{genericDurationParam(remainSeconds)}
 }
 
-// GenericReadyParams 返回 2306 准备态回包的 Params 切片，供 replyGeneric 直接回填
-// 返回值是单元素布尔参数，客户端 UpdateReadyStateRsp 可以直接读取 Params[0].BoolValue
-//
-// GenericReadyParams returns the Params slice for the 2306 ready reply so replyGeneric can fill it directly
-// The result holds one boolean parameter so the client's UpdateReadyStateRsp can read Params[0].BoolValue immediately
 func GenericReadyParams(ready bool) []map[string]any {
 	return []map[string]any{genericReadyParam(ready)}
 }
 
-// GenericDurationRspBody 构造 2304 GenericGameBRsp 的完整载荷，gid=1 由服务端主动推送给房间成员
-// 状态固定为 OK 且 Params[0].IntValue 携带剩余秒数，使 OnSetDuration 能直接更新倒计时
-//
-// GenericDurationRspBody builds the full 2304 GenericGameBRsp payload, with gid=1 pushed by the server to room members
-// Status is fixed to OK and Params[0].IntValue carries the remaining seconds so OnSetDuration can update the countdown directly
 func GenericDurationRspBody(remainSeconds int64) map[string]any {
 	return map[string]any{
 		"status":         mpOK,
@@ -1746,11 +1653,6 @@ func GenericDurationRspBody(remainSeconds int64) map[string]any {
 	}
 }
 
-// GenericReadyRspBody 构造 2306 GenericSceneARsp 的完整载荷，gid=3 回给发起准备请求的玩家
-// 状态固定为 OK 且 Params[0].BoolValue 携带准备态，使 UpdateReadyStateRsp 能直接刷新成员状态
-//
-// GenericReadyRspBody builds the full 2306 GenericSceneARsp payload for the player who sent the ready request with gid=3
-// Status is fixed to OK and Params[0].BoolValue carries the readiness so UpdateReadyStateRsp can refresh the member state directly
 func GenericReadyRspBody(ready bool) map[string]any {
 	return map[string]any{
 		"status":         mpOK,
@@ -1759,10 +1661,8 @@ func GenericReadyRspBody(ready bool) map[string]any {
 	}
 }
 
-// PushGenericDurationNotice 向队伍成员逐人推送 2304 房间时长通知，供开局与局内事件路径调用
 // 成员编号先取队伍快照再逐个走现有 MP 通知通道，空队伍与在线会话缺失时不会产生任何帧
 //
-// PushGenericDurationNotice pushes the 2304 room-duration notice to team members for the game-start and in-room event paths
 // It snapshots member IDs first and reuses the existing MP notice path, so an empty team or missing online session emits no frames
 func (mp *MPManager) PushGenericDurationNotice(e *Engine, team *MPTeam, remainSeconds int64) {
 	if team == nil {
@@ -1777,11 +1677,11 @@ func (mp *MPManager) PushGenericDurationNotice(e *Engine, team *MPTeam, remainSe
 	}
 }
 
-// roomDurationRemainSeconds 按房间开始时间与总时长计算剩余秒数，时间倒退或从未来开始时按满时长处理
+// 时间倒退或从未来开始时按满时长处理
 // 已超过总时长时返回零，避免客户端倒计时进入负数
 //
-// roomDurationRemainSeconds computes remaining seconds from room start time and total duration, treating a future start as a full duration
-// An elapsed duration beyond the total returns zero so the client countdown never goes negative
+// Treats a future start as a full duration
+// An elapsed duration beyond the total returns zero so the client countdown does not go negative
 func roomDurationRemainSeconds(room *MPRoomState, totalSeconds int64, now time.Time) int64 {
 	if room == nil || totalSeconds <= 0 {
 		return 0
@@ -1797,10 +1697,8 @@ func roomDurationRemainSeconds(room *MPRoomState, totalSeconds int64, now time.T
 	return remain
 }
 
-// PushGenericRoomDurationNotice 按房间开始时间向队伍成员推送 2304 剩余时长通知
 // 房间或队伍为空时不产生任何帧，总时长非正数时同样跳过
 //
-// PushGenericRoomDurationNotice pushes the 2304 remaining-duration notice to team members based on the room start time
 // A nil room or team emits no frames, and a non-positive total duration is skipped as well
 func (mp *MPManager) PushGenericRoomDurationNotice(e *Engine, team *MPTeam, room *MPRoomState, totalSeconds int64, now time.Time) {
 	if team == nil || room == nil || totalSeconds <= 0 {

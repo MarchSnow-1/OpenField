@@ -59,9 +59,6 @@ func SaveConsoleLanguage(path, language string) error {
 	return nil
 }
 
-// loadConfigDocument 读取并解析目标文件，缺失或空白内容返回一个空文档
-//
-// loadConfigDocument reads and parses the target file, returning an empty document for missing or blank content
 func loadConfigDocument(path string) (*yaml.Node, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -83,17 +80,11 @@ func loadConfigDocument(path string) (*yaml.Node, error) {
 	return &doc, nil
 }
 
-// newConfigDocument 构造仅含根映射的空 YAML 文档
-//
-// newConfigDocument builds an empty YAML document that holds one root mapping
 func newConfigDocument() *yaml.Node {
 	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
 }
 
-// documentRoot 返回文档的根节点，根节点缺失时补一个映射
-//
-// documentRoot returns the document root and adds a mapping when the root is missing
 func documentRoot(doc *yaml.Node) (*yaml.Node, error) {
 	if len(doc.Content) == 0 {
 		root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
@@ -152,9 +143,6 @@ func setMappingValue(parent *yaml.Node, key, value string) error {
 	return nil
 }
 
-// mappingValue 按顺序查找映射中的键，找不到时返回 nil
-//
-// mappingValue looks up a key in a mapping in order and returns nil when the key is absent
 func mappingValue(parent *yaml.Node, key string) *yaml.Node {
 	for i := 0; i+1 < len(parent.Content); i += 2 {
 		if parent.Content[i].Value == key {
@@ -164,23 +152,14 @@ func mappingValue(parent *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// scalarNode 构造一个普通字符串键节点
-//
-// scalarNode builds a plain string key node
 func scalarNode(value string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value}
 }
 
-// isNullNode 判断节点是否表示 YAML null
-//
-// isNullNode reports whether a node represents YAML null
 func isNullNode(node *yaml.Node) bool {
 	return node.Kind == yaml.ScalarNode && (node.Tag == "!!null" || node.Value == "null" || node.Value == "~")
 }
 
-// encodeConfigDocument 以两空格缩进序列化文档，保持语法树中的注释
-//
-// encodeConfigDocument serializes the document with two-space indentation while keeping comments from the syntax tree
 func encodeConfigDocument(doc *yaml.Node) ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := yaml.NewEncoder(&buf)

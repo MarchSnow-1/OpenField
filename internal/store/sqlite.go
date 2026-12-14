@@ -104,9 +104,8 @@ func (sqliteDialect) InitSchema(ctx context.Context, db *sql.DB) error {
 			token TEXT NOT NULL DEFAULT '',
 			created_at INTEGER NOT NULL
 		);`,
-		// UID 序列独立于账号表，删号后不回退，新账号不会复用已删除账号的编号
-		//
-		// The UID sequence lives outside the account table so deletions do not rewind allocation and recycled UIDs never inherit old archives
+		// UID 序列独立于账号表，删号后不回退，新账号不复用已删除账号的编号或其档案
+		// The UID sequence lives outside the account table so deletions do not rewind allocation and a later account does not reuse a deleted UID or its archives
 		`CREATE TABLE IF NOT EXISTS uid_sequence (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			next_uid INTEGER NOT NULL

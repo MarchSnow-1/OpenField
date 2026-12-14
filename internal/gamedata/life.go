@@ -21,9 +21,6 @@ const (
 	LifeTypeGathering  int32 = 6
 )
 
-// LifeRecipeQuestReward 描述配方行上的图鉴或成就奖励关联
-//
-// LifeRecipeQuestReward describes one pictorial-book or achievement reward link on a recipe row
 type LifeRecipeQuestReward struct {
 	AchieveConditionID uint32
 	RewardID           uint32
@@ -47,18 +44,12 @@ type LifeRecipeDef struct {
 	QuestRewards    []LifeRecipeQuestReward
 }
 
-// LifeLevelQuestDef 描述生活等级表上的一条等级成就条件，目标次数由 CompleteLimit 给出
-//
-// LifeLevelQuestDef describes one level-achievement condition on a life level row, whose target count is CompleteLimit
 type LifeLevelQuestDef struct {
 	AchieveConditionID uint32
 	Proficiency        uint32
 	CompleteLimit      uint32
 }
 
-// LifeLevelDef 描述生活职业单个等级的熟练度门槛与升级消耗
-//
-// LifeLevelDef describes the proficiency threshold and upgrade cost of one level in a life profession
 type LifeLevelDef struct {
 	ID            uint32
 	LifeType      int32
@@ -71,9 +62,6 @@ type LifeLevelDef struct {
 	Quests        []LifeLevelQuestDef
 }
 
-// LifeSpellLevelDef 描述生活技能的单个等级及其解锁条件与消耗
-//
-// LifeSpellLevelDef describes one level of a life skill with its unlock condition and costs
 type LifeSpellLevelDef struct {
 	Level             uint32
 	NeedLifeLevel     uint32
@@ -86,9 +74,6 @@ type LifeSpellLevelDef struct {
 	Param2            float64
 }
 
-// LifeSpellDef 描述单个生活技能及其全部等级
-//
-// LifeSpellDef describes one life skill and all of its levels
 type LifeSpellDef struct {
 	ID       uint32
 	LifeType int32
@@ -96,9 +81,6 @@ type LifeSpellDef struct {
 	Levels   []LifeSpellLevelDef
 }
 
-// lifeRecipeSpec 描述一张配方表在描述集与数据中的精确字段名
-//
-// lifeRecipeSpec holds the exact field names of one recipe table in the descriptor set and data
 type lifeRecipeSpec struct {
 	excel          string
 	sheet          string
@@ -110,9 +92,6 @@ type lifeRecipeSpec struct {
 	questField     protoreflect.Name
 }
 
-// lifeSpellSpec 描述一张技能表在描述集与数据中的精确字段名
-//
-// lifeSpellSpec holds the exact field names of one spell table in the descriptor set and data
 type lifeSpellSpec struct {
 	excel         string
 	sheet         string
@@ -123,9 +102,6 @@ type lifeSpellSpec struct {
 	param2Field   protoreflect.Name
 }
 
-// lifeLevelSpec 描述一张等级表在描述集与数据中的精确字段名，questField 指向该等级的成就条件列表
-//
-// lifeLevelSpec holds the exact field names of one level table, where questField is the level-achievement condition list
 type lifeLevelSpec struct {
 	excel      string
 	sheet      string
@@ -141,9 +117,6 @@ var lifeRecipeSpecs = map[int32]lifeRecipeSpec{
 	LifeTypeGathering:  {"LifeGather", "LifeGatherItem", "GatherLevel", "ItemID", "", "", "", "LifeGatherAchieveRewards"},
 }
 
-// lifeLevelSpecs 按 LifeType 映射六张等级表及其等级成就条件字段
-//
-// lifeLevelSpecs maps each LifeType to its level table and level-achievement condition field
 var lifeLevelSpecs = map[int32]lifeLevelSpec{
 	LifeTypeCooking:    {"Cooking", "CookLevel", "CookLevelQuest"},
 	LifeTypeFishing:    {"Fishing", "FishingLevel", "FishingLevelQuest"},
@@ -314,9 +287,6 @@ func (t *Tables) loadLifeSpells(lifeType int32, spec lifeSpellSpec) {
 	}
 }
 
-// LifeRecipe 按 LifeType 与配方 ID 查询单条生活配方
-//
-// LifeRecipe looks up one life recipe by LifeType and recipe ID
 func (t *Tables) LifeRecipe(lifeType int32, recipeID uint32) (*LifeRecipeDef, bool) {
 	if t == nil || t.LifeRecipes == nil {
 		return nil, false
@@ -329,9 +299,6 @@ func (t *Tables) LifeRecipe(lifeType int32, recipeID uint32) (*LifeRecipeDef, bo
 	return def, ok
 }
 
-// LifeRecipesByType 返回指定 LifeType 的全部配方，按 ID 升序排列
-//
-// LifeRecipesByType returns all recipes of the given LifeType sorted by ID ascending
 func (t *Tables) LifeRecipesByType(lifeType int32) []*LifeRecipeDef {
 	if t == nil || t.LifeRecipes == nil {
 		return nil
@@ -344,9 +311,6 @@ func (t *Tables) LifeRecipesByType(lifeType int32) []*LifeRecipeDef {
 	return out
 }
 
-// LifeSpellsByType 返回指定 LifeType 的全部技能，按技能 ID 升序排列
-//
-// LifeSpellsByType returns all skills of the given LifeType sorted by skill ID ascending
 func (t *Tables) LifeSpellsByType(lifeType int32) []*LifeSpellDef {
 	if t == nil || t.LifeSpells == nil {
 		return nil
@@ -359,9 +323,6 @@ func (t *Tables) LifeSpellsByType(lifeType int32) []*LifeSpellDef {
 	return out
 }
 
-// LifeLevelDef 按 LifeType 与等级查询单条生活等级配置
-//
-// LifeLevelDef looks up one life level configuration by LifeType and level
 func (t *Tables) LifeLevelDef(lifeType int32, level uint32) (*LifeLevelDef, bool) {
 	if t == nil || t.LifeLevels == nil {
 		return nil, false
@@ -374,9 +335,6 @@ func (t *Tables) LifeLevelDef(lifeType int32, level uint32) (*LifeLevelDef, bool
 	return def, ok
 }
 
-// LifeLevelDefs 返回指定生活职业的全部等级配置，按等级升序排列
-//
-// LifeLevelDefs returns every level configuration of one profession sorted by level ascending
 func (t *Tables) LifeLevelDefs(lifeType int32) []*LifeLevelDef {
 	if t == nil || t.LifeLevels == nil {
 		return nil

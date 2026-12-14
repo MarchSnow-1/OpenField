@@ -28,8 +28,6 @@ const (
 	// The baseline password validity window in seconds, used to derive password_expire_time when the password changes
 	gardenPasswordValidSeconds int64 = 7 * 24 * 60 * 60
 
-	// 花园广场每日点赞上限，用于限制单个玩家每天的点赞次数
-	// The daily garden like cap applied to one player's likes per day
 	gardenDailyLikeLimit int64 = 20
 
 	// 花园点赞超限状态，取自权威 StatusCode 枚举 StatusCode_TIPS_LIKES_NUM_LIMIT
@@ -37,9 +35,6 @@ const (
 	gardenLikeLimitStatus = "StatusCode_TIPS_LIKES_NUM_LIMIT"
 )
 
-// GardenFurnitureItem 描述家园中摆放的单件家具实例
-//
-// GardenFurnitureItem describes one placed furniture instance in a player's garden
 type GardenFurnitureItem struct {
 	FurnitureID     int64          `json:"furniture_id"`
 	FurnitureItemID uint32         `json:"furniture_item_id"`
@@ -52,9 +47,9 @@ type GardenFurnitureItem struct {
 	PlacerPID uint32 `json:"placer_pid,omitempty"`
 }
 
-// gardenPlacerPID 返回家具记录的摆放者，旧存档的零值按房主本人处理
+// 旧存档的零值摆放者按房主本人处理
 //
-// gardenPlacerPID returns the placer recorded on one furniture entry and maps the legacy zero value to the garden owner
+// The legacy zero value maps to the garden owner
 func gardenPlacerPID(item GardenFurnitureItem, ownerPID uint32) uint32 {
 	if item.PlacerPID == 0 {
 		return ownerPID
@@ -77,18 +72,12 @@ func (f GardenFurnitureItem) toProtoMap() map[string]any {
 	return m
 }
 
-// GardenScheme 保存一套家具布局方案
-//
-// GardenScheme stores one saved furniture layout scheme
 type GardenScheme struct {
 	SchemeID  uint32                `json:"scheme_id"`
 	Name      string                `json:"name"`
 	Furniture []GardenFurnitureItem `json:"furniture"`
 }
 
-// GardenLikeRecord 保存一条家园点赞记录，供 2206 GardenLikeRecordRsp.record 使用
-//
-// GardenLikeRecord stores one garden like entry used by 2206 GardenLikeRecordRsp.record
 type GardenLikeRecord struct {
 	PlayerID        uint32 `json:"player_id"`
 	Name            string `json:"name"`
@@ -99,9 +88,6 @@ type GardenLikeRecord struct {
 	Time            int64  `json:"time"`
 }
 
-// toProtoMap 构造与 GardenLikeRecordInfo 描述符一致的 protojson 字段
-//
-// toProtoMap builds protojson fields consistent with the GardenLikeRecordInfo descriptor
 func (r GardenLikeRecord) toProtoMap() map[string]any {
 	return map[string]any{
 		"playerId":          r.PlayerID,
@@ -113,11 +99,8 @@ func (r GardenLikeRecord) toProtoMap() map[string]any {
 	}
 }
 
-// GardenPlacedCharacter 描述一位入驻花园的角色及其坐席定位
-//
 // 放置请求带有的家具实例号与座位号不能只留在即时通知里，否则进场快照无法还原坐席
 //
-// This struct records one character placed in a garden together with its seat location
 // The furniture instance and seat from the request are persisted so a later scene snapshot can restore the seat
 type GardenPlacedCharacter struct {
 	CharacterID uint32 `json:"character_id"`
@@ -128,9 +111,6 @@ type GardenPlacedCharacter struct {
 	PlacerPID uint32 `json:"placer_pid,omitempty"`
 }
 
-// GardenState 聚合玩家家园的全部持久化数据
-//
-// GardenState holds all persisted Rota Garden housing state for a player
 type GardenState struct {
 	NextFurnitureID    int64                            `json:"next_furniture_id"`
 	IsOpen             bool                             `json:"is_open"`
@@ -187,10 +167,8 @@ func (e *Engine) saveGarden(pid uint32, st GardenState) {
 	}
 }
 
-// broadcastGardenNotice 将家园通知发给同频道全部在线会话
 // 频道内没有其他会话时回退发给请求的 sess，保证单人场景仍能收到布局变更通知
 //
-// broadcastGardenNotice sends a garden notice to every online session in the same scene channel
 // It falls back to the requesting sess when the channel has no peers so single-player scenes still receive layout changes
 func (e *Engine) broadcastGardenNotice(sess *netx.Session, msgID uint32, payload map[string]any) {
 	sceneID, channelID := sess.Location()
@@ -212,18 +190,16 @@ func (e *Engine) broadcastGardenNotice(sess *netx.Session, msgID uint32, payload
 // 已摆放数量只在新增摆放与收回时变化，2507 与 2509 不改变该值
 // 2312 只在已摆放数量真正变化时发送，1681 传 -1，1683 传 +1，离场清理按件传 +k
 // 上述口径保证可用数量为背包数量减去已摆放与手持数量时不会出现负值
-// 服务端只按该账本更新计数并记录家具实例
 //
 // The placed count is represented by the 1006 snapshot plus 2312 deltas, while the pack count stays the owned total
 // Handheld registration and placement leave the pack unchanged, and returning to the pack grants no item
 // The placed count changes only on placement and removal, while 2507 and 2509 leave it untouched
 // A 2312 is sent only when the placed count really changes: 1681 sends -1, 1683 sends +1, and leave cleanup sends +k per instance
 // This ledger keeps the available count non-negative when it is computed as pack minus placed minus held
-// The server updates counts and furniture instances according to this ledger
 
-// pushFurnitureItemPlacedDelta 向操作者推送已摆放数量的差量，正数表示客户端应当减少该值
+// 正数表示客户端应当减少已摆放数量
 //
-// pushFurnitureItemPlacedDelta sends the operator a placed-count delta, where a positive num asks the client to subtract
+// A positive num asks the client to subtract from the placed count
 func (e *Engine) pushFurnitureItemPlacedDelta(sess *netx.Session, itemID uint32, num int64) {
 	if sess == nil || itemID == 0 || num == 0 {
 		return
@@ -237,9 +213,9 @@ func (e *Engine) pushFurnitureItemPlacedDelta(sess *netx.Session, itemID uint32,
 	})
 }
 
-// gardenPlacedCountBy 统计目标花园中某玩家摆放的指定家具数量，零值摆放者按房主本人计入
+// 零值摆放者按房主本人计入
 //
-// gardenPlacedCountBy counts the given furniture item placed in one garden by one player, with a legacy zero placer counted as the owner
+// A legacy zero placer is counted as the owner
 func gardenPlacedCountBy(items []GardenFurnitureItem, ownerPID, placerPID, itemID uint32) int {
 	count := 0
 	for _, item := range items {
@@ -253,9 +229,6 @@ func gardenPlacedCountBy(items []GardenFurnitureItem, ownerPID, placerPID, itemI
 	return count
 }
 
-// gardenHandingCountBy 统计玩家手持列表中指定家具的数量
-//
-// gardenHandingCountBy counts one furniture item held in the player's handheld list
 func gardenHandingCountBy(items []GardenFurnitureItem, itemID uint32) int {
 	count := 0
 	for _, item := range items {
@@ -266,8 +239,8 @@ func gardenHandingCountBy(items []GardenFurnitureItem, itemID uint32) int {
 	return count
 }
 
-// lockGardenPlayers 按分片号固定顺序锁住操作者与花园主人，按玩家维度串行化花园状态读写
-// lockGardenPlayers locks the operator and garden owner in shard order to serialize garden state reads and writes
+// 按分片号固定顺序锁住操作者与花园主人，避免反向加锁等待并按玩家维度串行化花园状态读写
+// Locks the operator and garden owner in shard order to avoid reverse-order waits and to serialize garden state reads and writes
 func (e *Engine) lockGardenPlayers(operatorPID, ownerPID uint32) {
 	if e.playerLocks == nil {
 		return
@@ -275,8 +248,6 @@ func (e *Engine) lockGardenPlayers(operatorPID, ownerPID uint32) {
 	e.playerLocks.LockPair(operatorPID, ownerPID)
 }
 
-// unlockGardenPlayers 以加锁的逆序释放操作者与花园主人的玩家锁
-// unlockGardenPlayers releases the operator and garden owner locks in reverse acquisition order
 func (e *Engine) unlockGardenPlayers(operatorPID, ownerPID uint32) {
 	if e.playerLocks == nil {
 		return
@@ -284,8 +255,8 @@ func (e *Engine) unlockGardenPlayers(operatorPID, ownerPID uint32) {
 	e.playerLocks.UnlockPair(operatorPID, ownerPID)
 }
 
-// gardenOwnerForSession 解析会话所在频道对应的花园主人，公共频道解析不到玩家时回退到操作者
-// gardenOwnerForSession resolves the garden owner from the session channel and falls back to the operator on public channels
+// 公共频道解析不到玩家时回退到操作者
+// Falls back to the operator when no player resolves on a public channel
 func (e *Engine) gardenOwnerForSession(sess *netx.Session, operatorPID uint32) uint32 {
 	sceneID, channelID := sess.Location()
 	ownerPID := e.worldInteract.resolveGardenOwnerPID(e, operatorPID, sceneID, channelID)
@@ -356,7 +327,7 @@ func (e *Engine) handlePlaceFurniture(sess *netx.Session, pkt netx.Packet) {
 		// 该路径不经过手持登记，因此也不参与「背包数量 - 已摆放数量」的持有量校验
 		//
 		// The legacy zero-ID creation path stays supported and still checks only the target garden's capacity cap
-		// It never goes through handheld registration, so it takes no part in the owned-count check of pack minus placed
+		// It does not go through handheld registration, so it takes no part in the owned-count check of pack minus placed
 		if uint32(len(ownerState.Furniture)) >= gardenFurnitureLimitNum {
 			e.invMu.Unlock()
 			_ = sess.SendJSON(1682, pkt.Head.PacketID, map[string]any{"status": "StatusCode_FurnitureNumLimit", "furnitureDetailsInfo": map[string]any{}})
@@ -444,8 +415,8 @@ func (e *Engine) handlePlaceFurniture(sess *netx.Session, pkt netx.Packet) {
 		"status":               "StatusCode_OK",
 		"furnitureDetailsInfo": protoItem,
 	})
-	// 1696 与 2614 在同一个频道遍历里按序写入，保证其他玩家先看到更新再拿到完整批次
-	// 1696 and 2614 are written in one channel pass so peers receive the update before the full batch
+	// 1696 与 2614 在同一个频道遍历里按序写入，保证其他玩家先看到更新再拿到完整快照
+	// 1696 and 2614 are written in one channel pass so peers receive the update before the full snapshot
 	update := map[string]any{
 		"status":         "StatusCode_OK",
 		"furniture_info": protoItem,
@@ -462,8 +433,6 @@ func (e *Engine) handlePlaceFurniture(sess *netx.Session, pkt netx.Packet) {
 	}
 	for _, peer := range channelPeers {
 		_ = peer.SendJSON(1696, 0, update)
-		// 移除广播只发给同频道其他玩家，1684 与 2312 仍发给操作者
-		// The removal notice goes only to channel peers, while 1684 and 2312 still reach the operator
 		if peer.ID() != sess.ID() {
 			_ = peer.SendJSON(2614, 0, batch)
 		}
@@ -565,8 +534,6 @@ func (e *Engine) handleTakeOutFurniture(sess *netx.Session, pkt netx.Packet) {
 
 func (e *Engine) handleGetGardenInfo(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
-	// 花园信息统计频道对应的花园，公共频道回退到操作者自己
-	// Garden info counts the channel's garden and falls back to the operator on public channels
 	ownerPID := e.gardenOwnerForSession(sess, pid)
 	e.lockGardenPlayers(pid, ownerPID)
 	st := e.loadGarden(ownerPID)
@@ -595,8 +562,6 @@ func (e *Engine) handleSwitchGardenStatus(sess *netx.Session, pkt netx.Packet) {
 	st := e.loadGarden(pid)
 	st.IsOpen = isOpen
 	st.Password = password
-	// 设置新密码时刷新过期时间，未设置密码时保持为零值
-	// A new password refreshes the expiry time, while clearing the password leaves it at zero
 	if password != "" {
 		st.PasswordExpireTime = time.Now().Unix() + gardenPasswordValidSeconds
 	} else {
@@ -664,10 +629,8 @@ func (e *Engine) handleDoLikes(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// GardenLeftLikeNumFor 返回该玩家按服务器本地日期计算的今日剩余点赞次数
 // 日期与 player_login/last_login_date 使用相同口径，存储不可用或日期已过时按新的一天处理
 //
-// GardenLeftLikeNumFor returns the viewer's remaining likes for the current server-local day
 // The date follows the same server-local convention as player_login/last_login_date, with missing storage or expired dates treated as a new day
 func (e *Engine) GardenLeftLikeNumFor(pid uint32) uint32 {
 	e.lockPlayer(pid)
@@ -687,9 +650,6 @@ func (e *Engine) GardenLeftLikeNumFor(pid uint32) uint32 {
 	return uint32(gardenDailyLikeLimit - st.DailyLikeCount)
 }
 
-// SetGardenLikeDateForTest 允许测试固定点赞日期以验证跨天重置
-//
-// SetGardenLikeDateForTest pins the like date in tests so date reset can be verified
 func (e *Engine) SetGardenLikeDateForTest(pid uint32, date string) {
 	e.lockPlayer(pid)
 	defer e.unlockPlayer(pid)
@@ -727,7 +687,7 @@ func (e *Engine) handleHandingFurniture(sess *netx.Session, pkt netx.Packet) {
 	// 可用数量 = 背包数量 - 本花园里自己已摆放的数量 - 自己手持的数量，背包不减少所以必须在这里挡住超出持有量的重复取出
 	//
 	// 2507 allocates instance IDs from the target garden so separate player counters cannot collide
-	// The handheld entry stays in the operator's garden but records the target garden, and registration never deducts from the pack
+	// The handheld entry stays in the operator's garden but records the target garden, and registration does not deduct from the pack
 	// The available count is the pack count minus what the player already placed in this garden minus what they hold, so this check stops repeated take-out beyond the owned total
 	ownerPID := e.gardenOwnerForSession(sess, pid)
 	e.lockGardenPlayers(pid, ownerPID)
@@ -776,7 +736,7 @@ func (e *Engine) handleTakeOutHandingFurniture(sess *netx.Session, pkt netx.Pack
 	// 2509 只把实例从手持移回背包，摆放模型里背包数量从未减少，所以这里不再发放道具
 	// 找不到编号时拒绝且不改变任何状态
 	//
-	// 2509 only moves the instance from the hand back to the pack, and the pack count never shrank under the placement ledger, so no item is granted here
+	// 2509 only moves the instance from the hand back to the pack, and the pack count did not shrink under the placement ledger, so no item is granted here
 	// Unknown IDs are rejected without changing any state
 	e.lockPlayer(pid)
 	defer e.unlockPlayer(pid)
@@ -831,7 +791,7 @@ func (e *Engine) handleGardenFurnitureSave(sess *netx.Session, pkt netx.Packet) 
 	sc := st.Schemes[schemeID]
 	sc.SchemeID = schemeID
 	// 方案只保存房主自己的家具，访客临时摆放的家具不能写进房主的方案
-	// The scheme keeps only the owner's own furniture, and visitor-placed furniture never enters the owner's scheme
+	// The scheme keeps only the owner's own furniture, and visitor-placed furniture does not enter the owner's scheme
 	sc.Furniture = make([]GardenFurnitureItem, 0, len(st.Furniture))
 	for _, item := range st.Furniture {
 		if gardenPlacerPID(item, pid) != pid {
@@ -939,11 +899,9 @@ func (e *Engine) handleGardenFurnitureScheme(sess *netx.Session, pkt netx.Packet
 	})
 }
 
-// buildGardenPlacedCharacterProto 把入驻记录转换成 ScenePlacedCharacter 载荷
 // 外观复用 1016 玩家同步使用的 buildSceneOutfitPreset，角色不在档案中时按静态配置生成默认外观
 // 客户端收到带完整外观的 character 后才能通过 UpdateFashion 渲染头发、身体与时装
 //
-// buildGardenPlacedCharacterProto converts one placement record into a ScenePlacedCharacter payload
 // The outfit reuses buildSceneOutfitPreset from 1016 player sync and falls back to static-config defaults when the character is missing
 // The client needs that complete outfit to render hair, body, and fashion through UpdateFashion
 func (e *Engine) buildGardenPlacedCharacterProto(ownerPID uint32, rec GardenPlacedCharacter) map[string]any {
@@ -966,10 +924,8 @@ func (e *Engine) buildGardenPlacedCharacterProto(ownerPID uint32, rec GardenPlac
 	}
 }
 
-// buildGardenPlacedCharactersProto 构造 1016.placedCharacters 全量快照
 // 旧存档只有 placed_chars 布尔集合，这里按角色编号补齐默认外观与零值坐席
 //
-// buildGardenPlacedCharactersProto builds the full 1016.placedCharacters snapshot
 // Legacy saves only carry the placed_chars boolean set, so each ID gets a default outfit and zero seat here
 func (e *Engine) buildGardenPlacedCharactersProto(ownerPID uint32, st GardenState) []map[string]any {
 	ids := make([]uint32, 0, len(st.PlacedChars))
@@ -1061,14 +1017,12 @@ func (e *Engine) handleSetRoomDecor(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// cleanupVisitorFurnitureOnLeave 在玩家离开频道时移除其在该频道花园里临时摆放的家具
 // 频道解析不到房主或房主就是离开者时直接返回，移除后按件向该频道广播 1698
 // 摆放模型里家具道具在摆放时并未从背包扣除，因此这里只删除记录，不再重复发放道具
 // 离开时仍留在 Handing 里的实例保留不动，2509 在任何频道都能把它放回背包
 //
-// cleanupVisitorFurnitureOnLeave removes the furniture a player placed temporarily in a channel's garden when that player leaves
 // It returns when the channel resolves to no owner or to the leaving player, and broadcasts one 1698 per removed instance afterwards
-// Placement never deducted the item from the pack, so the cleanup only deletes records and never grants an item a second time
+// Placement did not deduct the item from the pack, so the cleanup only deletes records and does not grant the item again
 // Instances still held in Handing stay untouched, and 2509 can return them to the pack from any channel
 func (e *Engine) cleanupVisitorFurnitureOnLeave(sceneID, channelID, pid uint32) {
 	if pid == 0 {
@@ -1113,8 +1067,6 @@ func (e *Engine) cleanupVisitorFurnitureOnLeave(sceneID, channelID, pid uint32) 
 			_ = peer.SendJSON(1698, 0, notice)
 		}
 	}
-	// 已摆放数量按件减少，离开者仍在线时同步客户端的保留计数
-	// The placed count shrinks per instance, and the leaving player's reserved count is synchronized while they are still online
 	sess, online := e.getOnlineSession(pid)
 	if !online || sess == nil {
 		return
