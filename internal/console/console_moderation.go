@@ -16,11 +16,11 @@ import (
 	"openfield/internal/game"
 )
 
-// cmdMute 禁言指定 uid，时长缺省为一小时，输出包含 UID 与截止时间或永久状态
+// cmdMute 禁言指定 uid，时长缺省为一小时，输出包含 UID 与截止时间或无到期时间状态
 // actorUID 非零时走引擎的操作者校验接口，游戏内聊天控制台因此无法绕过 chat.mute 节点
 //
-// cmdMute mutes the given uid with a one-hour default and reports the uid plus the deadline or permanent state
-// A non-zero actorUID uses the engine's actor-checked entry so the in-game chat console cannot bypass the chat.mute node
+// cmdMute mutes the given uid with a one-hour default and reports the uid plus the deadline or no-expiry state
+// A non-zero actorUID uses the engine actor-checked entry so the in-game chat console cannot bypass the chat.mute node
 func (c *Console) cmdMute(args []string, actorUID uint32) string {
 	if len(args) < 1 || len(args) > 2 {
 		return c.t("mute_usage")
@@ -53,11 +53,6 @@ func (c *Console) cmdMute(args []string, actorUID uint32) string {
 	return c.t("mute_ok_until", uid, until)
 }
 
-// cmdUnmute 解除指定 uid 的禁言，未处于禁言期时返回友好提示
-// actorUID 非零时同样走引擎的操作者校验接口
-//
-// cmdUnmute lifts the mute on the given uid and returns a friendly hint when no active mute exists
-// A non-zero actorUID likewise uses the engine's actor-checked entry
 func (c *Console) cmdUnmute(args []string, actorUID uint32) string {
 	if len(args) != 1 {
 		return c.t("unmute_usage")

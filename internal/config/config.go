@@ -13,9 +13,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config 保存 OpenField 主服务端的全部运行时配置项
-//
-// Config holds all runtime configuration sections for the OpenField server
 type Config struct {
 	Server      ServerConfig      `yaml:"server"`
 	Dispatch    DispatchConfig    `yaml:"dispatch"`
@@ -62,9 +59,6 @@ type CommerceConfig struct {
 	RecallCodeReward     []RewardGrant `yaml:"recall_code_reward"`
 }
 
-// RewardGrant 描述一条物品发放配置，Count 为发放数量
-//
-// RewardGrant describes one granted item entry, where Count is the granted quantity
 type RewardGrant struct {
 	ItemID uint32 `yaml:"item_id"`
 	Count  int64  `yaml:"count"`
@@ -180,9 +174,6 @@ type DispatchConfig struct {
 	MobileDefaultAccount string          `yaml:"mobile_default_account"`
 }
 
-// GatewayConfig 描述游戏主 TCP 与日志 TCP 网关参数
-//
-// GatewayConfig describes game TCP and client log TCP gateway parameters
 type GatewayConfig struct {
 	ListenAddr           string `yaml:"listen_addr"`
 	LogListenAddr        string `yaml:"log_listen_addr"`
@@ -208,9 +199,6 @@ type GatewayConfig struct {
 // MaxSceneSyncCullPeers is the upper bound accepted for scene_sync_cull_max_peers so an oversized value cannot defeat culling
 const MaxSceneSyncCullPeers = 128
 
-// StorageConfig 描述持久化后端类型、连接串与连接池参数
-//
-// StorageConfig describes persistence backend driver, connection string, and pool parameters
 type StorageConfig struct {
 	Driver                 string `yaml:"driver"`
 	DSN                    string `yaml:"dsn"`
@@ -219,9 +207,6 @@ type StorageConfig struct {
 	ConnMaxLifetimeSeconds int    `yaml:"conn_max_lifetime_seconds"`
 }
 
-// Default 返回面向本地运行的默认配置
-//
-// Default returns localhost-oriented default settings
 func Default() *Config {
 	return &Config{
 		Server: ServerConfig{
@@ -336,9 +321,6 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
-// CurrentVersion 返回客户端热更校验所需的拼接版本字符串
-//
-// CurrentVersion returns the combined program and patch version string expected by hot-update checks
 func (c *ServerConfig) CurrentVersion() string {
 	if c.PatchVersion == "" {
 		return c.ProgramVersion

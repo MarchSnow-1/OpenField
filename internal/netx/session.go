@@ -38,25 +38,16 @@ func SetDebug(enabled bool) {
 	debugLogging.Store(enabled)
 }
 
-// DebugEnabled 返回当前是否开启了全量报文调试日志
-//
-// DebugEnabled reports whether verbose packet debug logging is currently enabled
 func DebugEnabled() bool {
 	return debugLogging.Load()
 }
 
-// Packet 表示从客户端读入的一条已拆包且解压完成的原始游戏报文
-//
-// Packet represents a single unframed and decompressed incoming client message
 type Packet struct {
 	Head    protocol.PacketHead
 	MsgName string
 	Payload []byte
 }
 
-// Session 表示单条已建立的客户端 TCP 会话连接
-//
-// Session represents a single connected client TCP session
 type Session struct {
 	id              uint64
 	conn            net.Conn
@@ -79,9 +70,6 @@ type Session struct {
 	channel  uint32
 }
 
-// NewSession 初始化绑定 TCP 连接与协议注册表的会话对象
-//
-// NewSession initializes a session bound to a TCP connection and protocol registry
 func NewSession(id uint64, conn net.Conn, reg *protocol.Registry, snappyThreshold int, readTimeout time.Duration) *Session {
 	if tc, ok := conn.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
@@ -101,19 +89,10 @@ func NewSession(id uint64, conn net.Conn, reg *protocol.Registry, snappyThreshol
 	}
 }
 
-// ID 返回服务端分配的唯一连接编号
-//
-// ID returns the server-assigned unique connection identifier
 func (s *Session) ID() uint64 { return s.id }
 
-// RemoteAddr 返回客户端对端地址字符串
-//
-// RemoteAddr returns the remote peer address string
 func (s *Session) RemoteAddr() string { return s.conn.RemoteAddr().String() }
 
-// BindPlayer 将玩家编号与名称绑定到当前会话
-//
-// BindPlayer associates a player ID and display name with this session
 func (s *Session) BindPlayer(playerID uint32, username string) {
 	s.mu.Lock()
 	s.playerID = playerID
@@ -121,18 +100,12 @@ func (s *Session) BindPlayer(playerID uint32, username string) {
 	s.mu.Unlock()
 }
 
-// PlayerInfo 返回当前会话绑定的玩家编号与名称
-//
-// PlayerInfo returns the player ID and display name bound to this session
 func (s *Session) PlayerInfo() (uint32, string) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.playerID, s.username
 }
 
-// SetLocation 更新玩家当前所在场景与频道编号
-//
-// SetLocation updates the session's current scene and channel IDs
 func (s *Session) SetLocation(sceneID, channel uint32) {
 	s.mu.Lock()
 	s.sceneID = sceneID
@@ -140,9 +113,6 @@ func (s *Session) SetLocation(sceneID, channel uint32) {
 	s.mu.Unlock()
 }
 
-// Location 返回玩家当前所在场景与频道编号
-//
-// Location returns the session's current scene and channel IDs
 func (s *Session) Location() (uint32, uint32) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -226,9 +196,6 @@ func (s *Session) sendRawInternal(msgID, packetID uint32, body []byte, allowDebu
 	}
 }
 
-// SendJSON 将 Go map 或结构体转为 JSON 后按 msgID 编码为 Protobuf 帧发送
-//
-// SendJSON marshals a Go value via JSON into the Protobuf descriptor for msgID and sends it
 func (s *Session) SendJSON(msgID, packetID uint32, v any) error {
 	jb, err := json.Marshal(v)
 	if err != nil {
@@ -272,9 +239,6 @@ func (s *Session) SendJSON(msgID, packetID uint32, v any) error {
 	return s.sendRawInternal(msgID, packetID, body, false)
 }
 
-// Close 幂等关闭底层网络连接并通知写协程退出
-//
-// Close idempotently shuts down the underlying TCP connection and stops the writer loop
 func (s *Session) Close() {
 	s.closeOnce.Do(func() {
 		// 写锁等待所有入队操作结束后才切换状态并关闭通道，避免向已关闭通道发送
@@ -293,7 +257,7 @@ func (s *Session) Close() {
 // timeout 小于等于零时按 500 毫秒处理
 //
 // FlushAndClose stops queuing and waits for the writer to flush already queued frames before closing the connection
-// It skips the wait when the writer was never started and stops waiting after timeout elapses
+// It skips the wait when the writer has not started and stops waiting after timeout elapses
 // A non-positive timeout is treated as 500 milliseconds
 func (s *Session) FlushAndClose(timeout time.Duration) {
 	s.closeOnce.Do(func() {
@@ -317,9 +281,6 @@ func (s *Session) FlushAndClose(timeout time.Duration) {
 	_ = s.conn.Close()
 }
 
-// Run 启动当前会话的异步写协程并阻塞执行读循环，直至连接断开或出错
-//
-// Run starts the async writer goroutine and runs the blocking read loop until the session closes
 func (s *Session) Run(handler Handler) {
 	if handler != nil {
 		handler.OnConnect(s)
@@ -408,10 +369,10 @@ func (s *Session) readLoop(onPacket func(*Session, Packet)) {
 		}
 		plain := bodyBytes
 		if head.Flag&1 == 1 {
-			// 解压前先读取 Snappy 声明长度，超限报文不进入 Decode 分配路径
+			// 解压前先读取 Snappy 声明长度，超限报文在调用 Decode 前被拒绝
 			// Decode 会按声明长度直接 make 切片，仅按压缩态长度校验无法阻止小规模炸弹包
 			//
-			// Check the declared Snappy length before calling Decode so oversized frames never reach its allocation path
+			// Check the declared Snappy length before calling Decode so oversized frames are rejected before allocation
 			// Decode allocates directly from the declared length, which compressed-size checks alone cannot bound
 			declaredLen, lenErr := snappy.DecodedLen(bodyBytes)
 			if lenErr != nil || declaredLen > maxBodyLen {

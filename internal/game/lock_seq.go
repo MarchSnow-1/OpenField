@@ -21,32 +21,23 @@ type PlayerLockTable struct {
 	shards [64]sync.Mutex
 }
 
-// NewPlayerLockTable 创建一把零值的 64 分片玩家锁表
-//
-// NewPlayerLockTable creates a zero-valued 64-shard player lock table
 func NewPlayerLockTable() *PlayerLockTable {
 	return &PlayerLockTable{}
 }
 
-// Lock 锁住 pid 所在的分片
-//
-// Lock locks the shard that pid maps to
 func (t *PlayerLockTable) Lock(pid uint32) {
 	t.shards[pid&63].Lock()
 }
 
-// Unlock 释放 pid 所在的分片
-//
-// Unlock releases the shard that pid maps to
 func (t *PlayerLockTable) Unlock(pid uint32) {
 	t.shards[pid&63].Unlock()
 }
 
-// LockPair 按分片序号升序锁住两名玩家，sa 与 sb 相等时只加锁一次
-// 固定顺序获取避免两个协程以相反顺序请求同一对分片造成互相等待
+// sa 与 sb 相等时只加锁一次
+// 固定按分片序号升序获取，避免两个协程以相反顺序请求同一对分片造成互相等待
 //
-// LockPair locks two players in ascending shard order and locks only once when sa equals sb
-// The fixed order prevents two goroutines requesting the same pair in reverse order from waiting on each other
+// sa equals sb locks only once
+// Ascending shard order prevents two goroutines requesting the same pair in reverse order from waiting on each other
 func (t *PlayerLockTable) LockPair(a, b uint32) {
 	sa, sb := a&63, b&63
 	if sa == sb {
@@ -80,10 +71,8 @@ func (t *PlayerLockTable) UnlockPair(a, b uint32) {
 	t.shards[sb].Unlock()
 }
 
-// lockPlayer 锁住当前玩家的默认分片，供抽卡关键区使用
 // 锁实际取自 Engine.playerLocks，使同一引擎实例内所有玩家关键区共用一张锁表
 //
-// lockPlayer locks the current player's default shard for gacha critical sections
 // The lock comes from Engine.playerLocks so all critical sections in one engine instance share one table
 func (e *Engine) lockPlayer(pid uint32) {
 	if e.playerLocks != nil {
@@ -91,20 +80,12 @@ func (e *Engine) lockPlayer(pid uint32) {
 	}
 }
 
-// unlockPlayer 释放当前玩家的默认分片，供抽卡关键区使用
-// 与 lockPlayer 配对，从同一引擎实例的锁表取锁
-//
-// unlockPlayer releases the current player's default shard for gacha critical sections
-// It pairs with lockPlayer and uses the lock table of the same engine instance
 func (e *Engine) unlockPlayer(pid uint32) {
 	if e.playerLocks != nil {
 		e.playerLocks.Unlock(pid)
 	}
 }
 
-// playerSeqWindow 维护单个玩家的去重窗口、最大客户端与服务端 seq 以及环形淘汰位置
-//
-// playerSeqWindow maintains one player's dedup window, highest client and server seq, and the ring eviction cursor
 type playerSeqWindow struct {
 	lastClientSeq uint32
 	lastServerSeq uint32
@@ -122,12 +103,10 @@ type SeqDeduper struct {
 	byPID map[uint32]*playerSeqWindow
 }
 
-// CheckAndMark 判断 seqID 是否为重复包并在首次出现时登记
 // pid 或 seqID 为零时返回 false 表示不参与去重，已在窗口内返回 true 表示重复包
 // 窗口满时淘汰 ring[pos] 处最旧的值并写入新 seqID，最后更新 lastClientSeq
 // 登记非零 seqID 时一并标记该玩家在当前进程内存在会话记录
 //
-// CheckAndMark reports whether seqID is a duplicate and marks it on first sight
 // A zero pid or seqID returns false and skips dedup, while a value already in the window returns true as a duplicate
 // When the window is full it evicts the oldest value at ring[pos], writes the new seqID, and updates lastClientSeq
 // Marking a non-zero seqID also records that the player has a session in the current process
@@ -162,9 +141,6 @@ func (d *SeqDeduper) CheckAndMark(pid, seqID uint32) bool {
 	return false
 }
 
-// ClientSeq 返回该玩家已处理的最大客户端 seq，未知玩家返回零
-//
-// ClientSeq returns the highest processed client seq for a player and returns zero for unknown players
 func (d *SeqDeduper) ClientSeq(pid uint32) uint32 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -174,9 +150,6 @@ func (d *SeqDeduper) ClientSeq(pid uint32) uint32 {
 	return 0
 }
 
-// ServerSeq 返回该玩家已发出的最大服务端 seq，未知玩家返回零
-//
-// ServerSeq returns the highest emitted server seq for a player and returns zero for unknown players
 func (d *SeqDeduper) ServerSeq(pid uint32) uint32 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -186,10 +159,8 @@ func (d *SeqDeduper) ServerSeq(pid uint32) uint32 {
 	return 0
 }
 
-// BumpServerSeq 将服务端 seq 推进到 seqID（仅当 seqID 更大）并返回当前值
 // 非零 seqID 同样标记该玩家在当前进程内存在会话记录
 //
-// BumpServerSeq advances the server seq to seqID only when it is larger and returns the current value
 // A non-zero seqID also records that the player has a session in the current process
 func (d *SeqDeduper) BumpServerSeq(pid uint32, seqID uint32) uint32 {
 	d.mu.Lock()
@@ -220,10 +191,8 @@ func (d *SeqDeduper) Clear(pid uint32) {
 	delete(d.byPID, pid)
 }
 
-// HasSession 判断该玩家在当前服务端进程内是否已有真实序号记录且未被 Clear 清除
 // 服务端重启后去重器为空时返回 false，主动下线或全新登录 Clear 后同样返回 false
 //
-// HasSession reports whether the player has a real sequence record in the current server process and has not been Cleared
 // It returns false after a server restart empties the deduper and also after an explicit offline or fresh login Clear
 func (d *SeqDeduper) HasSession(pid uint32) bool {
 	d.mu.Lock()

@@ -768,10 +768,10 @@ func TestOutfitDyeGuaranteeFallsBackWithoutKey(t *testing.T) {
 	}
 }
 
-// TestOutfitDyeReplyNeverExceedsThreshold 验证 1648 回包的 totalGuaranteeDyeNum 始终落在 0..阈值内
+// TestOutfitDyeReplyNeverExceedsThreshold 验证 1648 回包的 totalGuaranteeDyeNum 落在 0..阈值内
 // 旧存档残留的越界计数即使没经过登录迁移，也不会被染色回包原样下发
 //
-// TestOutfitDyeReplyNeverExceedsThreshold verifies totalGuaranteeDyeNum in 1648 replies always stays within 0..threshold
+// TestOutfitDyeReplyNeverExceedsThreshold verifies totalGuaranteeDyeNum in 1648 replies stays within 0..threshold
 // A legacy out-of-range counter is never forwarded verbatim by a dye reply even when no login migration ran first
 func TestOutfitDyeReplyNeverExceedsThreshold(t *testing.T) {
 	t.Parallel()

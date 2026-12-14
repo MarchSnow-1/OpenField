@@ -219,4 +219,4 @@ Issue によるフィードバックを歓迎します
 
 ## 謝辞
 
-[謝辞](docs/00-overview/acknowledgements_en-US.md) を参照してください
+[謝辞](docs/acknowledgements_en-US.md) を参照してください

@@ -23,8 +23,6 @@ const (
 	lifeSocialNamespace = "life_social"
 	lifeSocialStoreKey  = "state_json"
 
-	// 宠物仓库容量上限用于 4538 PetWarehouseLimitNotice 的 warehouse_limit 字段
-	// The pet warehouse capacity feeds the warehouse_limit field of the 4538 PetWarehouseLimitNotice
 	petWarehouseLimit uint32 = 100
 
 	// 宠物性格与资质编号取自 Pet.Nature 与 Pet.Completeness 子表，合法区间与默认模板编号与表内 ID 保持一致
@@ -48,8 +46,8 @@ const (
 	defaultDisplayAvatarFrame     uint32 = 7247
 )
 
-// normalizeDisplayFields 为玩家名片展示编号补默认有效值，零编号会让客户端加载图标失败并渲染白色问号占位图
-// normalizeDisplayFields fills valid defaults for player-card display IDs, because zero IDs make the client fail to load an icon and render a white question-mark placeholder
+// 为玩家名片展示编号补默认有效值，零编号会让客户端加载图标失败并渲染白色问号占位图
+// Fills valid defaults for player-card display IDs, because zero IDs make the client fail to load an icon and render a white question-mark placeholder
 func normalizeDisplayFields(head, phoneBackground, phoneCase uint32) (uint32, uint32, uint32) {
 	if head == 0 {
 		head = defaultDisplayHead
@@ -63,17 +61,11 @@ func normalizeDisplayFields(head, phoneBackground, phoneCase uint32) (uint32, ui
 	return head, phoneBackground, phoneCase
 }
 
-// PetIntegrityState 记录宠物单条资质数据，attr 为 PetAttribute 枚举名
-//
-// PetIntegrityState stores one pet attribute value, with attr holding a PetAttribute enum name
 type PetIntegrityState struct {
 	Attr  string `json:"attr"`
 	Value uint32 `json:"value"`
 }
 
-// PetState 记录玩家拥有的单只宠物实例，字段与 4540 PetInstance 描述符逐一对应
-//
-// PetState stores one captured pet instance with fields mapped one-to-one to the 4540 PetInstance descriptor
 type PetState struct {
 	ItemID       uint32              `json:"item_id"`
 	InstanceID   uint32              `json:"instance_id"`
@@ -94,9 +86,9 @@ type PetState struct {
 	PetID        uint32              `json:"pet_id"`
 }
 
-// toProtoMap 按描述符字段名构造 PetInstance 载荷，数组字段输出空数组而非 nil 以便 protojson 序列化
+// 数组字段输出空数组而非 nil，以便 protojson 序列化
 //
-// toProtoMap builds a PetInstance payload using descriptor field names and emits empty arrays instead of nil for repeated fields
+// Repeated fields emit empty arrays instead of nil for protojson encoding
 func (p PetState) toProtoMap() map[string]any {
 	integrity := make([]map[string]any, 0, len(p.Integrity))
 	for _, row := range p.Integrity {
@@ -124,9 +116,6 @@ func (p PetState) toProtoMap() map[string]any {
 	}
 }
 
-// petConfigure 表示从 Pet.bytes 的 PetConfigure 行中提取的捕获与分解参数
-//
-// petConfigure holds capture and decompose parameters extracted from a PetConfigure row in Pet.bytes
 type petConfigure struct {
 	ItemID        uint32
 	HP            uint32
@@ -136,17 +125,11 @@ type petConfigure struct {
 	SpecialColor  bool
 }
 
-// petAttributeNames 按 descriptor 中 PetAttribute 枚举顺序映射 PetConfigure 的六项基础属性
-//
-// petAttributeNames maps the six PetConfigure base attributes in PetAttribute enum order from the descriptor
 var petAttributeNames = []string{
 	"PetAttribute_HP", "PetAttribute_Pow", "PetAttribute_Str",
 	"PetAttribute_Int", "PetAttribute_Dex", "PetAttribute_Luc",
 }
 
-// loadPetConfigure 按 MonsterID 在 Pet.bytes 中查找配置，未加载静态表或查不到时返回 ok=false
-//
-// loadPetConfigure looks up Pet.bytes configuration by MonsterID and returns ok=false when tables are unavailable or no row matches
 func (e *Engine) loadPetConfigure(monsterID uint32) (petConfigure, bool) {
 	cfg := petConfigure{}
 	if e.tables == nil || monsterID == 0 {
@@ -193,10 +176,8 @@ func (e *Engine) loadPetConfigure(monsterID uint32) (petConfigure, bool) {
 	return cfg, false
 }
 
-// loadPetTemplateID 从指定 Pet 子表读取合法区间内最小的模板编号，表缺失或没有合法行时返回回退编号
 // 按最小编号读取让同一份静态表对所有新宠物给出确定结果，避免遍历 map 时结果不稳定
 //
-// loadPetTemplateID reads the smallest legal template ID in the given Pet sheet and returns the fallback when the table is missing or has no legal row
 // Picking the smallest ID keeps the result deterministic for every new pet instead of depending on map iteration order
 func (e *Engine) loadPetTemplateID(sheet string, minID, maxID, fallback uint32) uint32 {
 	if e.tables == nil {
@@ -225,9 +206,6 @@ func (e *Engine) loadPetTemplateID(sheet string, minID, maxID, fallback uint32) 
 	return best
 }
 
-// LifeSocialState 聚合玩家生活等级、宠物仓库、出战宠物与好友列表
-//
-// LifeSocialState holds persisted life skill levels, pets, active pet ID, and friend IDs
 type LifeSocialState struct {
 	LifeLevels  map[string]uint32 `json:"life_levels"`
 	NextPetID   uint32            `json:"next_pet_id"`
@@ -288,11 +266,9 @@ func (e *Engine) handlePetCapture(sess *netx.Session, pkt netx.Packet) {
 		return
 	}
 
-	// 捕捉成功时按 Pet.bytes 配置初始化完整实例，并随 4532 返回空 items 占位
 	// 静态表未加载或 MonsterID 无对应行时直接拒绝，避免凭空生成宠物
 	// 性格与资质编号从 Pet.Nature 与 Pet.Completeness 子表读取合法模板 ID，表缺失时回退默认值
 	//
-	// A successful capture initializes the full instance from Pet.bytes and returns an empty items placeholder in 4532
 	// When tables are unavailable or no row matches MonsterID, the capture is rejected instead of fabricating a pet
 	// Nature and completeness IDs come from legal Pet.Nature and Pet.Completeness templates, falling back to defaults when tables are missing
 	e.invMu.Lock()
@@ -327,8 +303,6 @@ func (e *Engine) handlePetCapture(sess *netx.Session, pkt netx.Packet) {
 	e.pushPetWarehouseLimit(sess)
 }
 
-// pushPetWarehouseLimit 向玩家推送宠物仓库容量上限通知，字段取自服务端统一常量
-// pushPetWarehouseLimit sends the pet warehouse capacity notice to the player using the shared server-side constant
 func (e *Engine) pushPetWarehouseLimit(sess *netx.Session) {
 	_ = sess.SendJSON(4538, 0, map[string]any{
 		"status":          "StatusCode_OK",
@@ -442,10 +416,8 @@ func (e *Engine) handleGetPet(sess *netx.Session, pkt netx.Packet) {
 	e.pushPetWarehouseLimit(sess)
 }
 
-// PetInstanceFor1006 返回登录主数据下发的当前宠物实例编号
 // 仅当该实例仍存在于宠物列表时返回，避免下发悬空编号让客户端取到空模型
 //
-// PetInstanceFor1006 returns the active pet instance id sent with the login main data
 // It only returns an id that still exists in the pet list, so the client cannot be pointed at a missing model
 func (e *Engine) PetInstanceFor1006(pid uint32) uint32 {
 	st := e.loadLifeSocial(pid)
@@ -477,9 +449,6 @@ func (e *Engine) handleChangePet(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// findStoredPlayer 按搜索词查找真实存在的玩家档案，纯数字先按玩家编号精确查找，未命中再按昵称或账号名匹配
-//
-// findStoredPlayer looks up a real persisted player profile, trying a numeric player ID first and then a nickname or username match
 func (e *Engine) findStoredPlayer(args string) *store.PlayerProfile {
 	if e.store == nil || args == "" {
 		return nil
@@ -513,9 +482,6 @@ func (e *Engine) findStoredPlayer(args string) *store.PlayerProfile {
 	return nil
 }
 
-// buildPlayerBrief 用真实档案构造 PlayerBriefInfo，字段名与描述集保持一致，不包含伪造数据
-//
-// buildPlayerBrief builds a PlayerBriefInfo from a real profile using descriptor field names without fabricated data
 func (e *Engine) buildPlayerBrief(p *store.PlayerProfile) map[string]any {
 	_, online := e.getOnlineSession(p.PlayerID)
 	charID := DefaultStarterCharID
@@ -542,9 +508,9 @@ func (e *Engine) buildPlayerBrief(p *store.PlayerProfile) map[string]any {
 	}
 }
 
-// handleFriendSearch 处理 1727 好友搜索请求，仅返回真实存在的玩家，查不到时回未找到状态码且不附带假资料
+// 仅返回真实存在的玩家，查不到时回未找到状态码且不附带假资料
 //
-// handleFriendSearch handles the 1727 friend search request, returning only real players and a not-found status without fabricated data
+// Returns only real players and a not-found status without fabricated data when no player matches
 func (e *Engine) handleFriendSearch(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	args, _ := req["searchArgs"].(string)
@@ -574,15 +540,13 @@ func (e *Engine) handleFriendSearch(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// buildOtherPlayerInfo 用真实档案构造他人名片，isOnline 仅取自实时会话表，lastLoginTime 取自档案里的持久化时间
 // 把 lastLoginTime 写成当前时间会让离线好友看起来刚登录，因此这里不生成伪造的活跃时间
 //
-// buildOtherPlayerInfo builds another player's card from real profile data, deriving isOnline only from the live session table and lastLoginTime from persisted profile time
 // Writing the current time into lastLoginTime would make an offline friend look recently active, so no fabricated activity time is generated here
 func (e *Engine) buildOtherPlayerInfo(targetPID uint32) map[string]any {
 	// 内置虚拟好友使用固定资料，不读取也不创建玩家档案，避免打开名片时落库出虚假账号
 	//
-	// The built-in virtual friend uses fixed profile data and neither reads nor creates a player profile, so opening its card never persists a fake account
+	// The built-in virtual friend uses fixed profile data and neither reads nor creates a player profile, so opening its card does not persist a fake account
 	if isVirtualFriendPID(targetPID) {
 		return e.virtualFriendBrief()
 	}
@@ -642,9 +606,9 @@ func (e *Engine) handleFriendList(sess *netx.Session, pkt netx.Packet) {
 		source = st.Blocked
 	default:
 		source = st.Friends
-		// 内置虚拟好友在默认好友列表中排在最前，且不写入 social_ext，避免把虚拟编号持久化成真实好友关系
-		//
-		// The built-in virtual friend is listed first in the default friend list without touching social_ext, so the virtual ID never becomes a persisted friendship
+	// 内置虚拟好友在默认好友列表中排在最前，且不写入 social_ext，避免把虚拟编号持久化成真实好友关系
+	//
+	// The built-in virtual friend is listed first in the default friend list without touching social_ext, so the virtual ID does not become a persisted friendship
 		injectVirtual = true
 	}
 
@@ -675,7 +639,7 @@ func (e *Engine) handleOtherPlayerInfo(sess *netx.Session, pkt netx.Packet) {
 
 	// 虚拟好友的名片固定为好友状态，亲密度为 0，读取时既不查好友存档也不创建玩家档案
 	//
-	// The virtual friend's card is always in the friend state with zero intimacy, and this read path neither loads friend archives nor creates a player profile
+	// The virtual friend's card stays in the friend state with zero intimacy, and this read path neither loads friend archives nor creates a player profile
 	if isVirtualFriendPID(targetPID) {
 		_ = sess.SendJSON(1966, pkt.Head.PacketID, map[string]any{
 			"status":            "StatusCode_OK",
@@ -701,10 +665,10 @@ func (e *Engine) handleOtherPlayerInfo(sess *netx.Session, pkt netx.Packet) {
 	}
 
 	// OtherPlayerInfoRsp 顶层亲密度的权威字段名为 friend_intimacy
-	// 沿用与 descriptor 一致的字段名，避免不同 protojson 版本对驼峰写法的解析差异
+	// 沿用与描述符一致的字段名，避免驼峰写法在编码时被丢弃
 	//
 	// OtherPlayerInfoRsp carries top-level intimacy under friend_intimacy
-	// Matching the descriptor name avoids protojson camelCase handling differences across versions
+	// Matching the descriptor name avoids camelCase names being dropped during encoding
 	_ = sess.SendJSON(1966, pkt.Head.PacketID, map[string]any{
 		"status":            "StatusCode_OK",
 		"otherInfo":         e.buildOtherPlayerInfo(targetPID),
@@ -726,7 +690,7 @@ func (e *Engine) handleSceneInterActionPlayStatus(sess *netx.Session, pkt netx.P
 	// RemovingStatus(3)、id 为 0 及其他瞬时推送都清除缓存，避免旧姿态残留在后续场景快照中
 	//
 	// 1919.pushType value InterActionPushType_AddKeepingStatus(2) marks a persistent pose, cached for 1016.status and late-join 1922 replay
-	// RemovingStatus(3), a zero status ID, and transient pushes all clear the cache so a stale pose never leaks into later snapshots
+	// RemovingStatus(3), a zero status ID, and transient pushes all clear the cache so a stale pose does not leak into later snapshots
 	status, _ := req["actionStatus"].(map[string]any)
 	pushType := req["pushType"]
 	if isKeepingActionStatusPushType(pushType) && readUint32Field(status, "id") != 0 {
@@ -748,9 +712,9 @@ func (e *Engine) handleSceneInterActionPlayStatus(sess *netx.Session, pkt netx.P
 	}
 }
 
-// isKeepingActionStatusPushType 判断 1919 的 pushType 是否为 AddKeepingStatus，兼容枚举名、数字字符串与数值三种编码
+// 兼容枚举名、数字字符串与数值三种编码
 //
-// isKeepingActionStatusPushType reports whether a 1919 pushType is AddKeepingStatus, accepting enum names, numeric strings, and numbers
+// Accepts enum names, numeric strings, and numbers
 func isKeepingActionStatusPushType(v any) bool {
 	switch value := v.(type) {
 	case string:

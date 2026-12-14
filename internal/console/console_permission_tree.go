@@ -24,9 +24,6 @@ type permissionTreeView struct {
 	roots    []int
 }
 
-// newPermissionTreeView 按注册顺序构建视图，根节点保持注册顺序，子节点也按注册顺序排列
-//
-// newPermissionTreeView builds the view in registration order, keeping both roots and children in that order
 func newPermissionTreeView(nodes []permission.Node) permissionTreeView {
 	view := permissionTreeView{
 		nodes:    append([]permission.Node(nil), nodes...),
@@ -46,9 +43,6 @@ func newPermissionTreeView(nodes []permission.Node) permissionTreeView {
 	return view
 }
 
-// addPermissionNode 追加一个节点并挂到其父节点下，父节点不存在时作为新根
-//
-// addPermissionNode appends a node under its parent, adding it as a new root when the parent is absent
 func (v *permissionTreeView) addPermissionNode(node permission.Node) {
 	index := len(v.nodes)
 	v.nodes = append(v.nodes, node)
@@ -73,9 +67,6 @@ func (v *permissionTreeView) addPermissionNode(node permission.Node) {
 	v.roots = append(v.roots, index)
 }
 
-// permissionTree 渲染完整权限树，根节点逐行列出，子节点使用 ├──、└── 与 │ 表示层级
-//
-// permissionTree renders the full permission tree with each root on its own line and children using ├──, └──, and │ for depth
 func (c *Console) permissionTree(nodes []permission.Node) string {
 	view := newPermissionTreeView(nodes)
 	var b strings.Builder
@@ -183,23 +174,14 @@ func (c *Console) permissionEffectiveTree(uid uint32, nodes []permission.Node, g
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// permissionTreeLine 渲染完整权限树中的一行，prefix 为空时用于根节点
-//
-// permissionTreeLine renders one full-tree line, with an empty prefix for the root
 func (c *Console) permissionTreeLine(prefix string, node permission.Node) string {
 	return c.t("perm_tree_line", prefix, node.ID, c.permissionNodeName(node), c.permissionNodeDesc(node))
 }
 
-// permissionGrantLine 渲染有效权限树中的一行，方括号内标注该节点的授予来源
-//
-// permissionGrantLine renders one effective-permission line with the grant source in brackets
 func (c *Console) permissionGrantLine(prefix string, node permission.Node, marker string) string {
 	return c.t("perm_tree_grant_line", prefix, node.ID, c.permissionNodeName(node), c.permissionNodeDesc(node), marker)
 }
 
-// appendPermissionSiblings 递归渲染一组兄弟节点，最后一个子节点使用 └── 并让后续层级不再绘制竖线
-//
-// appendPermissionSiblings renders one sibling group recursively, where the last child uses └── and deeper levels stop drawing the vertical bar
 func (c *Console) appendPermissionSiblings(b *strings.Builder, view permissionTreeView, siblings []int, prefix string) {
 	for i, index := range siblings {
 		last := i == len(siblings)-1
@@ -213,9 +195,6 @@ func (c *Console) appendPermissionSiblings(b *strings.Builder, view permissionTr
 	}
 }
 
-// appendPermissionGrantSiblings 递归渲染有效权限树中的一组兄弟节点，只保留有效节点及其祖先路径
-//
-// appendPermissionGrantSiblings renders one effective-permission sibling group recursively, keeping effective nodes and their ancestor paths only
 func (c *Console) appendPermissionGrantSiblings(b *strings.Builder, view permissionTreeView, effective func(string) bool, marker func(string) string, siblings []int, prefix string) {
 	needed := make([]int, 0, len(siblings))
 	for _, index := range siblings {
@@ -235,9 +214,6 @@ func (c *Console) appendPermissionGrantSiblings(b *strings.Builder, view permiss
 	}
 }
 
-// permissionNeeded 判定节点是否需要出现在有效权限树中，有效节点及其通往授予节点的祖先路径都需要展示
-//
-// permissionNeeded reports whether a node belongs in the effective-permission tree, which covers effective nodes and ancestor paths leading to a grant
 func permissionNeeded(view permissionTreeView, effective func(string) bool, id string) bool {
 	if effective(id) {
 		return true
@@ -250,9 +226,6 @@ func permissionNeeded(view permissionTreeView, effective func(string) bool, id s
 	return false
 }
 
-// permissionAncestors 返回按点分层级从自身到根的标识序列
-//
-// permissionAncestors returns the dotted identifiers from the node up to its root
 func permissionAncestors(id string) []string {
 	out := make([]string, 0, 4)
 	for current := id; current != ""; {
@@ -266,9 +239,6 @@ func permissionAncestors(id string) []string {
 	return out
 }
 
-// nearestRegisteredAncestor 返回动态节点最近的一个已注册祖先，没有时返回空串
-//
-// nearestRegisteredAncestor returns the nearest registered ancestor of a dynamic node, or an empty string when none exists
 func nearestRegisteredAncestor(registered map[string]bool, id string) string {
 	ancestors := permissionAncestors(id)
 	for i := 1; i < len(ancestors); i++ {
@@ -279,9 +249,6 @@ func nearestRegisteredAncestor(registered map[string]bool, id string) string {
 	return ""
 }
 
-// permissionGroupsOverview 渲染权限组概览，每组下方以树枝缩进列出节点
-//
-// permissionGroupsOverview renders the group overview with each group's nodes indented beneath it
 func (c *Console) permissionGroupsOverview(ctx context.Context) string {
 	if c.permissions == nil {
 		return c.t("perm_disabled")
@@ -300,9 +267,9 @@ func (c *Console) permissionGroupsOverview(ctx context.Context) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// permissionExpiryText 渲染一条授予的剩余有效期，零值表示永久有效
+// permissionExpiryText 渲染一条授予的剩余有效期，零值表示无到期时间
 //
-// permissionExpiryText renders the remaining validity of one grant, where zero means permanent
+// permissionExpiryText renders the remaining validity of one grant, where zero means no expiry
 func (c *Console) permissionExpiryText(until int64, now time.Time) string {
 	if until <= 0 {
 		return c.t("perm_expiry_permanent")
@@ -310,9 +277,6 @@ func (c *Console) permissionExpiryText(until int64, now time.Time) string {
 	return c.t("perm_expiry_remaining", formatRemainingDuration(until-now.Unix()))
 }
 
-// formatRemainingDuration 把剩余秒数格式化为 d/h/m/s 组合，只输出非零单位
-//
-// formatRemainingDuration formats remaining seconds into a d/h/m/s combination, printing non-zero units only
 func formatRemainingDuration(seconds int64) string {
 	if seconds <= 0 {
 		return "0s"

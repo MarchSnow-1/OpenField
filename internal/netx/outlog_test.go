@@ -15,8 +15,6 @@ import (
 	"openfield/protocoldata"
 )
 
-// captureLogs 临时把标准库日志输出重定向到缓冲区，并在测试结束时恢复
-// captureLogs temporarily redirects standard library log output to a buffer and restores it after the test
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	previous := log.Writer()

@@ -117,7 +117,6 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 		return nil
 	}
 
-	// Login handshake
 	sendReq(1001, 1, map[string]any{"login_token": acc.Token, "sdkUid": "100001"})
 	readUntil(1002)
 	sendReq(1003, 2, map[string]any{})
@@ -125,9 +124,10 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 	sendReq(1005, 3, map[string]any{})
 	readUntil(1016)
 
-	// 1. Character level up & outfit preset update
+	// 1. 角色升级与时装预设更新
 	// 一本最低档经验书只够升到 2 级，等级是否上升取决于真实经验表而非书本数
 	//
+	// 1. Character level up & outfit preset update
 	// One lowest-tier book only covers level 2, so the level gain follows the real experience sheet rather than the book count
 	sendReq(1039, 4, map[string]any{"charId": game.DefaultStarterCharID, "nums": []int64{1}})
 	lvRsp := readUntil(1040)
@@ -147,6 +147,8 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 		t.Fatalf("expected StatusCode_OK from OutfitPresetUpdateRsp, got %v", presetRsp)
 	}
 
+	// 2. 商店信息与购买（使用首个已加载商店的首个格子）
+	//
 	// 2. Shop info & buy (using first loaded shop with grids)
 	if len(tables.ShopOrder) > 0 {
 		shopID := tables.ShopOrder[0]
@@ -196,6 +198,8 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 		}
 	}
 
+	// 3. 抽卡列表、十连抽与历史查询
+	//
 	// 3. Gacha list, 10-pull, and history query
 	sendReq(1443, 8, map[string]any{})
 	gachaListRsp := readUntil(1444)
@@ -226,6 +230,8 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 		}
 	}
 
+	// 4. 装备实例查询与邮件领取
+	//
 	// 4. Equipment instance queries & Mail claim
 	sendReq(1401, 11, map[string]any{})
 	if rsp := readUntil(1402); rsp["status"] != "StatusCode_OK" {
@@ -253,7 +259,9 @@ func TestCharacterShopAndGachaFlows(t *testing.T) {
 		t.Fatalf("expected StatusCode_OK from PlayerVitalityRsp, got %v", rsp)
 	}
 
-	// 5. Batch A-E end-to-end checks: dye, garden furniture, supply box, dungeon, life/pet
+	// 5. 扩展玩法端到端检查：染色、花园家具、补给箱、副本、生活与宠物
+	//
+	// 5. Extended gameplay end-to-end checks: dye, garden furniture, supply box, dungeon, life and pet
 	sendReq(1647, 17, map[string]any{"outfitId": 4011013, "pos": 1})
 	if rsp := readUntil(1648); rsp["status"] != "StatusCode_OK" {
 		t.Fatalf("expected StatusCode_OK from OutfitDyeRsp, got %v", rsp)

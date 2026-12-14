@@ -54,8 +54,6 @@ const (
 // dailyBonusConfigKeys holds the three multiplier config keys in tier order where the second value is the allowance
 var dailyBonusConfigKeys = [dailyBonusSlotCount]string{"DayFiveQuestBonus1", "DayFiveQuestBonus2", "DayFiveQuestBonus3"}
 
-// 进度领奖失败时使用的协议状态值，均来自权威 StatusCode 枚举
-// Protocol status values used by progression claim failures, all from the authoritative StatusCode enum
 const (
 	progStatusOK           = "StatusCode_OK"
 	progStatusRepeated     = "StatusCode_REPEAT_GET_REWARD"
@@ -73,9 +71,6 @@ const (
 	progStatusDailyLimit   = "StatusCode_DAILY_WISH_TIMES_NOT_ENOUGH"
 )
 
-// ProgressionState 聚合玩家任务、日常、成就、手册、补给箱与活动领奖状态
-//
-// ProgressionState holds persisted quest, daily task, achievement, manual, supply box, and activity reward state
 type ProgressionState struct {
 	AcceptedQuests         map[uint32]string   `json:"accepted_quests"`
 	QuestProgress          map[uint32]uint32   `json:"quest_progress"`
@@ -227,10 +222,8 @@ func (e *Engine) loadProgression(pid uint32) ProgressionState {
 	return st
 }
 
-// progressionWeekKey 生成服务端所在的自然周键，用于周档位额度重置
 // 周键由 ISO 周历生成，客户端无法用本地日期改写重置时机
 //
-// progressionWeekKey builds a natural week key from the server clock for weekly tier resets
 // The ISO week key prevents the client from changing reset timing with a local date
 func progressionWeekKey(now time.Time) string {
 	year, week := now.ISOWeek()
@@ -248,10 +241,8 @@ func (e *Engine) saveProgression(pid uint32, st ProgressionState) error {
 	return e.store.SetArchiveKV(context.Background(), pid, progNamespace, progStoreKey, string(raw))
 }
 
-// claimProgressionDone 在玩家锁内完成一次领奖，先发货成功后写账本并持久化
 // 账本写入失败时返回错误由调用方回 SYS_ERR，避免写盘失败引发重复发放
 //
-// claimProgressionDone finalizes one claim under the player lock by granting rewards before recording and persisting the ledger
 // A persistence failure is returned to the caller as SYS_ERR so a failed write cannot silently allow repeated grants
 func (e *Engine) claimProgressionDone(pid uint32, st *ProgressionState, mark func(), grant func() error) error {
 	e.lockPlayer(pid)
@@ -259,11 +250,9 @@ func (e *Engine) claimProgressionDone(pid uint32, st *ProgressionState, mark fun
 	return e.claimProgressionGrantLocked(pid, st, mark, grant)
 }
 
-// claimProgressionGrantLocked 在已持有玩家锁的前提下发货、写账本并落盘
-// 调用方负责加锁与解锁，函数只保证发货成功才记账且写盘失败时返回错误
+// 调用方负责持有玩家锁并解锁，函数只保证发货成功才记账且写盘失败时返回错误
 //
-// claimProgressionGrantLocked grants rewards, records the ledger, and persists it while the caller holds the player lock
-// The caller owns lock/unlock, and this function only guarantees that the ledger is written after a successful grant and that write failures are returned
+// The caller owns holding and releasing the player lock, and this function only guarantees that the ledger is written after a successful grant and that write failures are returned
 func (e *Engine) claimProgressionGrantLocked(pid uint32, st *ProgressionState, mark func(), grant func() error) error {
 	if err := grant(); err != nil {
 		return err
@@ -272,10 +261,8 @@ func (e *Engine) claimProgressionGrantLocked(pid uint32, st *ProgressionState, m
 	return e.saveProgression(pid, *st)
 }
 
-// questClaimEligible 校验任务 ID 在静态表中存在且处于完成态与条件达标
 // 未提供静态表时拒绝任务领奖，避免无表环境下任意 questId 直接发奖
 //
-// questClaimEligible checks that a quest exists in the static table and is in a completed state with conditions met
 // Claims are rejected when no static table is loaded so arbitrary questIds cannot grant rewards without data
 func (e *Engine) questClaimEligible(qid uint32, st *ProgressionState) bool {
 	if e.tables == nil || qid == 0 {
@@ -300,9 +287,6 @@ func (e *Engine) questClaimEligible(qid uint32, st *ProgressionState) bool {
 	return true
 }
 
-// flagIDKnown 判断手册旗标 ID 是否存在于静态 Flag 表
-//
-// flagIDKnown reports whether a manual flag ID exists in the static Flag table
 func (e *Engine) flagIDKnown(fid uint32) bool {
 	if e.tables == nil || fid == 0 {
 		return false
@@ -315,9 +299,6 @@ func (e *Engine) flagIDKnown(fid uint32) bool {
 	return false
 }
 
-// posterIDKnown 判断海报图鉴 ID 是否存在于静态 Poster 表
-//
-// posterIDKnown reports whether a poster illustration ID exists in the static Poster table
 func (e *Engine) posterIDKnown(id uint32) bool {
 	if e.tables == nil || id == 0 {
 		return false
@@ -326,9 +307,6 @@ func (e *Engine) posterIDKnown(id uint32) bool {
 	return ok
 }
 
-// achievementIDKnown 判断成就 ID 是否存在于静态 Achieve 表
-//
-// achievementIDKnown reports whether an achievement ID exists in the static Achieve table
 func (e *Engine) achievementIDKnown(aid uint32) bool {
 	if e.tables == nil || aid == 0 {
 		return false
@@ -337,9 +315,6 @@ func (e *Engine) achievementIDKnown(aid uint32) bool {
 	return ok
 }
 
-// characterKnown 判断角色 ID 是否存在于静态 Character 表
-//
-// characterKnown reports whether a character ID exists in the static Character table
 func (e *Engine) characterKnown(cid uint32) bool {
 	if e.tables == nil || cid == 0 {
 		return false
@@ -348,10 +323,8 @@ func (e *Engine) characterKnown(cid uint32) bool {
 	return ok
 }
 
-// battlePassClaimLevel 校验战令 ID、真实战令等级与客户端请求等级
 // 战令定义缺失、等级未在配置中出现或真实等级不足时返回 ok=false
 //
-// battlePassClaimLevel validates the battle pass ID, the persisted real level, and the requested level
 // It returns ok=false when the definition is missing, the level is absent from config, or the real level is insufficient
 func (e *Engine) battlePassClaimLevel(bpID, level uint32, st *ProgressionState) (*gamedata.BattlePassDef, bool) {
 	if e.tables == nil || bpID == 0 || level == 0 {
@@ -377,10 +350,8 @@ func (e *Engine) battlePassClaimLevel(bpID, level uint32, st *ProgressionState) 
 	return def, true
 }
 
-// battlePassTierReward 按战令等级配置返回对应档位的真实奖励，缺少该档位时返回 false
 // 配置中 BattlePassReward 的第一项是免费档位，第二项是付费档位，与客户端战令双轨领奖保持一致
 //
-// battlePassTierReward returns the configured reward for a battle-pass level tier, or false when that tier is absent
 // The first BattlePassReward entry is the free tier and the second is the paid tier, matching the client's dual-track claims
 func battlePassTierReward(def *gamedata.BattlePassDef, level uint32, isFree bool) (gamedata.ItemAmount, bool) {
 	if def == nil || level == 0 {
@@ -406,10 +377,8 @@ func battlePassTierReward(def *gamedata.BattlePassDef, level uint32, isFree bool
 	return gamedata.ItemAmount{}, false
 }
 
-// battlePassQuestExp 按战令关联的任务集与成就编号从 BattlePassQueset 配置读取真实经验值
 // 依次检查日、周、季任务集，任一命中即返回经验值，配置缺失或未命中时返回 false
 //
-// battlePassQuestExp reads the configured experience from BattlePassQueset by quest-set IDs and the achievement ID
 // It checks day, week, and season quest sets in order and returns false when the config or a matching entry is absent
 func battlePassQuestExp(tables *gamedata.Tables, def *gamedata.BattlePassDef, achieveID uint32) (uint32, bool) {
 	if tables == nil || def == nil || achieveID == 0 {
@@ -455,9 +424,6 @@ func battlePassQuestExp(tables *gamedata.Tables, def *gamedata.BattlePassDef, ac
 	return 0, false
 }
 
-// claimProgressionKey 生成进度领奖账本键，把多个数值字段拼为可持久化的字符串
-//
-// claimProgressionKey builds a persisted ledger key from several numeric fields
 func claimProgressionKey(fields ...uint32) string {
 	parts := make([]string, 0, len(fields))
 	for _, v := range fields {
@@ -534,10 +500,8 @@ func (e *Engine) dailyQuestBonusQuotas() [dailyBonusSlotCount]uint32 {
 	return quotas
 }
 
-// dailyQuestBonusPayload 把额度和已用次数换算成客户端读取的三个剩余档位
 // 已用次数超过额度时结果保持零，不产生下溢造成的巨大剩余数
 //
-// dailyQuestBonusPayload converts allowances and used counts into the three remaining tiers read by the client
 // Used counts above the allowance clamp to zero so an unsigned underflow cannot show a huge remaining count
 func dailyQuestBonusPayload(used []uint32, quotas [dailyBonusSlotCount]uint32) map[string]any {
 	left := make([]uint32, dailyBonusSlotCount)
@@ -557,10 +521,8 @@ func dailyQuestBonusPayload(used []uint32, quotas [dailyBonusSlotCount]uint32) m
 	}
 }
 
-// consumeDailyQuestBonus 在每日任务领奖成功后按倍率从高到低占用一个可用档位
 // 日额度与周额度分别记账，客户端展示的本周剩余因此来自真实领奖次数
 //
-// consumeDailyQuestBonus consumes one available tier from highest to lowest after a daily quest reward claim
 // Daily and weekly allowances are recorded separately so the client weekly remaining count comes from real claims
 func (e *Engine) consumeDailyQuestBonus(st *ProgressionState) {
 	quotas := e.dailyQuestBonusQuotas()
@@ -580,17 +542,15 @@ func (e *Engine) consumeDailyQuestBonus(st *ProgressionState) {
 
 // eventQuestPanelLimit 是随机事件面板同时下发的任务条数上限
 // 配置表里 45 条事件任务分属五个活动档期，客户端按条目逐行渲染，条数由服务端决定
-// 官服同一时刻只让四个档期任务处于激活状态，这里按最小编号取四条与该口径对齐
+// 同一时刻只让四个档期任务处于激活状态，这里按最小编号取四条与该口径对齐
 //
 // eventQuestPanelLimit caps how many random event quests ship together with the panel
 // The sheet holds 45 event quests across five activity periods, the client renders one row per entry, and the server decides the count
-// The official server keeps only four period quests active at a time, so the lowest four ids match that behaviour
+// Only four period quests stay active at a time, so the lowest four ids match that behaviour
 const eventQuestPanelLimit = 4
 
-// dailyTaskQuestIDs 返回脚本事件任务在静态表中的真实 ID，按 ID 升序保证下发稳定
 // 只取 NewType=7 的配置，避免把主线或新手任务混入随机事件列表
 //
-// dailyTaskQuestIDs returns real scripted event quest IDs from the static table in ascending order
 // Only NewType=7 rows are selected so main story and tutorial quests cannot enter the random event list
 func (e *Engine) dailyTaskQuestIDs() []uint32 {
 	ids := make([]uint32, 0)
@@ -614,11 +574,9 @@ func (e *Engine) dailyTaskQuestIDs() []uint32 {
 	return ids
 }
 
-// dailyTaskEntries 按槽位到任务 ID 的映射构造 PlayerDailyTask.tasks
 // 客户端 1006 构造函数与 2601 通知都读取 map 的 value 作为任务编号，键只表示槽位
 // 这份 value 集合就是祈愿树面板的显示名单，任务还须同时出现在 quest_detail.quests 里才会渲染
 //
-// dailyTaskEntries builds PlayerDailyTask.tasks as a slot to quest ID map
 // Both the 1006 constructor and the 2601 notice read map values as quest ids while keys only mean slot numbers
 // These values are the blessing tree panel roster, and a quest also has to appear in quest_detail.quests to render
 func (e *Engine) dailyTaskEntries() map[string]uint32 {
@@ -629,11 +587,6 @@ func (e *Engine) dailyTaskEntries() map[string]uint32 {
 	return entries
 }
 
-// buildPlayerDailyTaskProto 构造 1006 PlayerMainDataRsp.daily_task 的持久化快照
-// 兑换次数取玩家账本，槽位任务 ID 取真实静态表
-//
-// buildPlayerDailyTaskProto builds the persisted snapshot for 1006 PlayerMainDataRsp.daily_task
-// Exchange counts come from the player ledger and slot quest IDs come from the real static table
 func (e *Engine) buildPlayerDailyTaskProto(pid uint32) map[string]any {
 	st := e.loadProgression(pid)
 	return map[string]any{
@@ -643,11 +596,6 @@ func (e *Engine) buildPlayerDailyTaskProto(pid uint32) map[string]any {
 	}
 }
 
-// buildDailyTaskUpdateNotice 构造 2601 DailyTaskUpdateNotice 的全量字段
-// progress 取已领奖的每日任务条数，所有数值均来自服务端账本或静态表
-//
-// buildDailyTaskUpdateNotice builds every field of the 2601 DailyTaskUpdateNotice
-// Progress counts claimed daily quests, and every number comes from the server ledger or static table
 func (e *Engine) buildDailyTaskUpdateNotice(pid uint32) map[string]any {
 	st := e.loadProgression(pid)
 	var progress uint32
@@ -670,11 +618,9 @@ func (e *Engine) buildDailyTaskUpdateNotice(pid uint32) map[string]any {
 	}
 }
 
-// dailyTaskExchangeCosts 计算从 converted 次起连续 count 次兑换的每次碎片花费
 // 第 i 次的档位 ID 取 min(converted+i+1, maxID)，表缺失、行缺失或 CostItemNum 非法时该次按 20 计
 // 返回切片长度与 count 一致，使调用方既能判断余额是否足够也能按档位累计扣费
 //
-// dailyTaskExchangeCosts returns the per-exchange fragment cost for count exchanges starting at converted
 // Exchange i reads tier min(converted+i+1, maxID), and a missing table, row, or invalid CostItemNum counts 20 for that exchange
 // The returned slice always has length count so callers can check affordability and accumulate the tiered total
 func (e *Engine) dailyTaskExchangeCosts(converted, count uint32) []int64 {
@@ -738,10 +684,9 @@ func (e *Engine) buildQuestDetailProto(pid uint32) map[string]any {
 	var chapters []map[string]any
 	if e.tables != nil {
 		// 将全部主线任务（NewType=1）与新手引导任务（>=900000）默认标记为已完成
-		//
-		// Mark all main story quests (NewType=1) and tutorial quests (>=900000) as finished by default
 		// 外传任务（STORY，NewType=9）同样默认标记完成
 		//
+		// Mark all main story quests (NewType=1) and tutorial quests (>=900000) as finished by default
 		// Outer-story (STORY, NewType=9) quests are also marked finished by default
 		for qid, meta := range e.tables.Quests {
 			if meta.NewType == 1 || meta.NewType == 9 || qid >= 900000 {
@@ -921,9 +866,6 @@ func (e *Engine) handleClaimQuestReward(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// handleNpcTalk 处理 1803 NpcTalkReq，推进匹配当前对话/交互节点 ID 的进行中任务条件，并在整条任务完成时自动接取同 QuestGroup 的下一环
-//
-// handleNpcTalk handles 1803 NpcTalkReq, advancing matching active quest conditions and automatically chaining to the next quest in the same QuestGroup on completion
 func (e *Engine) handleNpcTalk(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
 	req := e.decodeReqMap(pkt)
@@ -937,9 +879,6 @@ func (e *Engine) handleNpcTalk(sess *netx.Session, pkt netx.Packet) {
 		st := e.loadProgression(pid)
 		changed := false
 
-		// 收集所有进行中任务，按 ID 升序稳定处理
-		//
-		// Collect all active quests in deterministic ascending ID order
 		var activeIDs []uint32
 		for qid, status := range st.AcceptedQuests {
 			if status == "QuestStatus_InProgress" || status == "QuestStatus_IN_PROGRESS" {
@@ -1057,8 +996,6 @@ func (e *Engine) handleDailyTaskExchange(sess *netx.Session, pkt netx.Packet) {
 	// 每次兑换按当日已兑换次数取独立档位，exchange_all 连兑时逐次累加真实花费
 	// Each exchange reads its own tier from the converted count, and exchange_all sums the real cost step by step
 	costs := e.dailyTaskExchangeCosts(st.DailyConverted, st.DailyExchangeLeft)
-	// 读取 exchange_all 标志，决定本次是一次兑换还是按余额与剩余次数一次性兑完
-	// Read the exchange_all flag to decide whether this request exchanges once or exhausts the available allowance in one shot
 	var n uint32
 	var totalCost int64
 	if exchangeAll {
@@ -1216,10 +1153,8 @@ func (e *Engine) handleGetAchieveOneGroup(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// achievementConfigRewards 按奖励池 ID 展开成就配置奖励，并在缺表或空池时记录日志
 // 返回空列表表示这次无法按配置发奖，调用方据此决定是否走兜底
 //
-// achievementConfigRewards expands configured achievement rewards by pool ID and logs missing or empty pools
 // An empty result means the configured grant is unavailable and the caller may choose a fallback
 func (e *Engine) achievementConfigRewards(poolID uint32, source string) []gamedata.RewardItem {
 	if e.tables == nil || poolID == 0 {
@@ -1234,10 +1169,8 @@ func (e *Engine) achievementConfigRewards(poolID uint32, source string) []gameda
 	return rewards
 }
 
-// grantAchievementRewards 逐项发放成就奖励并把回包条目追加到 out
 // 空道具或零数量条目跳过，GrantItem 失败时立即返回错误避免写出不完整账本
 //
-// grantAchievementRewards grants each achievement reward and appends response entries to out
 // Empty item IDs or zero counts are skipped, and a failed GrantItem returns early so no incomplete ledger is written
 func (e *Engine) grantAchievementRewards(pid uint32, rewards []gamedata.RewardItem, out *[]map[string]any) error {
 	for _, reward := range rewards {
@@ -1340,9 +1273,6 @@ func (e *Engine) handleGetOneAchieveAward(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// 成就条件类型按 eAchieveCondition 枚举分派，成就 ID 与目标次数按 Achieve 表取值
-//
-// Achievement condition types dispatch by eAchieveCondition enum, while IDs and targets are read from the Achieve table
 const (
 	achieveCondCharacterLv         uint32 = 35
 	achieveCondPlayerLv            uint32 = 36
@@ -1484,10 +1414,8 @@ func (e *Engine) achievementBackfillValue(cond gamedata.AchieveCond, src achieve
 	return 0
 }
 
-// setAchievementProgress 把单条成就进度提升到给定值并封顶到配置目标，只在新值高于已有进度时返回 true
 // 调用方必须在持有 progression 写锁的上下文里调用，函数本身不负责加锁
 //
-// setAchievementProgress raises one achievement to the given value capped at its configured target and returns true only when the new value beats the stored one
 // The caller must already hold the progression write lock, as the function performs no locking of its own
 func (e *Engine) setAchievementProgress(st *ProgressionState, cond gamedata.AchieveCond, value uint32) (uint32, bool) {
 	if st == nil || cond.ID == 0 {
@@ -1521,10 +1449,8 @@ func (e *Engine) setAchievementProgress(st *ProgressionState, cond gamedata.Achi
 	return value, true
 }
 
-// achievementCondParamsSatisfied 判断本次事件参数是否满足一条配置条件
 // 事件参数为空时只匹配同样没有参数的条件，否则每个事件参数都必须出现在条件参数里
 //
-// achievementCondParamsSatisfied reports whether the event params satisfy one configured condition
 // An empty event param list only matches conditions that also carry no param, otherwise every event param must appear in the condition params
 func achievementCondParamsSatisfied(cond gamedata.AchieveCond, params []uint32) bool {
 	if len(params) == 0 {
@@ -1545,10 +1471,8 @@ func achievementCondParamsSatisfied(cond gamedata.AchieveCond, params []uint32) 
 	return true
 }
 
-// pushAchievementNotice 批量下发 1720 AchieveNotice，成就列表为空时不发包
 // 该入口只负责通知编码，进度计算与持久化由调用方完成
 //
-// pushAchievementNotice sends one batched 1720 AchieveNotice and skips the packet when no achievement is listed
 // This entry only encodes the notice, while progress computation and persistence stay with the caller
 func pushAchievementNotice(sess *netx.Session, achieves []map[string]any) {
 	if sess == nil || len(achieves) == 0 {
@@ -1560,10 +1484,8 @@ func pushAchievementNotice(sess *netx.Session, achieves []map[string]any) {
 	})
 }
 
-// advanceAchievements 按条件类型与参数匹配静态成就条件并累加进度，保存后只推送发生变化的条目
 // 调用方不得持有 e.invMu，函数内部会串行化进度读写，delta 为零时直接返回
 //
-// advanceAchievements matches static achievement conditions by type and params, adds delta to their progress, and pushes only the entries that changed after saving
 // The caller must not hold e.invMu because the function serializes progress reads and writes itself, and a zero delta returns immediately
 func (e *Engine) advanceAchievements(sess *netx.Session, pid, condType uint32, params []uint32, delta uint32) {
 	if e == nil || e.tables == nil || pid == 0 || condType == 0 || delta == 0 {
@@ -1606,10 +1528,8 @@ func (e *Engine) advanceAchievements(sess *netx.Session, pid, condType uint32, p
 	pushAchievementNotice(sess, achieves)
 }
 
-// pushAchievementBackfill 按登录时的存档存量回填成就进度并批量推送 1720
 // 仅覆盖数据源明确的条件类型，取已有进度与计算值的较大者并封顶到 CountParam，只推送实际变化的非零项
 //
-// pushAchievementBackfill backfills achievement progress from stored state at login and pushes it in one 1720 batch
 // It covers only condition types with an explicit stored source, keeps the larger of existing and derived progress capped at CountParam, and pushes only changed nonzero entries
 func (e *Engine) pushAchievementBackfill(sess *netx.Session, pid uint32) {
 	if e == nil || e.tables == nil || pid == 0 {
@@ -1672,10 +1592,8 @@ func (e *Engine) pushAchievementBackfill(sess *netx.Session, pid uint32) {
 	pushAchievementNotice(sess, achieves)
 }
 
-// manualRewardStatus 把内部的解锁/领奖状态映射为协议 RewardStatus 名称
 // 内部状态 1 表示已解锁、2 表示已领奖，在协议里同属 Reward
 //
-// manualRewardStatus maps the internal unlock/claim state to a protocol RewardStatus name
 // Internal state 1 means unlocked and 2 means claimed, and both map to Reward on the wire
 func manualRewardStatus(status uint32) string {
 	if status == 0 {
@@ -1912,11 +1830,9 @@ func (e *Engine) handlePosterIllustrationReward(sess *netx.Session, pkt netx.Pac
 	})
 }
 
-// MarkCharacterAchievePaid 在纪念章付费解锁成功后同步 progression 账本的 CharAchievePaid
 // 调用方须持有玩家锁，使 1480 读取的付费标记与角色状态同一次扣费后一起落盘
 // 已标记的账号直接返回，避免重复购买写盘覆盖并发进度
 //
-// MarkCharacterAchievePaid syncs CharAchievePaid in the progression ledger after a paid badge unlock
 // The caller must hold the player lock so the flag read by 1480 is persisted together with the character state after one payment
 // An already-marked account returns early so a repeated purchase cannot overwrite concurrent progress
 func (e *Engine) MarkCharacterAchievePaid(pid, charID uint32) error {
@@ -2052,10 +1968,8 @@ func (e *Engine) handleGetCharacterAchievementUnlockPayment(sess *netx.Session, 
 	})
 }
 
-// activitySignInDefinition 校验主活动类型并通过 ActivityID 关联签到子配置
 // 主表 ID 用于协议标识，子配置 ID 用于玩家账本与奖励查询，两者不能混用
 //
-// activitySignInDefinition validates the main activity type and resolves its sign-in config through ActivityID
 // The main sheet ID identifies protocol messages, while the sub-config ID keys player ledgers and reward lookup
 func (e *Engine) activitySignInDefinition(activityID uint32) (gamedata.ActivityDef, gamedata.ActivitySignDef, bool) {
 	if e == nil || e.tables == nil || activityID == 0 {
@@ -2072,10 +1986,8 @@ func (e *Engine) activitySignInDefinition(activityID uint32) (gamedata.ActivityD
 	return activity, config, true
 }
 
-// ActivitySignTotalDays 返回客户端签到界面渲染的奖励格数
 // 格数取自 ActivitySignItem 列表长度，真实配置中的天序号连续时也与最大天数一致
 //
-// ActivitySignTotalDays returns the reward-slot count rendered by the client sign-in UI
 // The count comes from the ActivitySignItem list length and matches the maximum day when real configs use consecutive days
 func (e *Engine) ActivitySignTotalDays(activity *gamedata.ActivityDef) uint32 {
 	if e == nil || e.tables == nil || activity == nil || activity.NewActivityType != 1 {
@@ -2088,10 +2000,8 @@ func (e *Engine) ActivitySignTotalDays(activity *gamedata.ActivityDef) uint32 {
 	return uint32(len(config.Items))
 }
 
-// ActivitySignRewardMask 返回玩家在指定签到子配置上的已领取位掩码
 // 该函数只读取进度账本，不按活动配置或当前时间改变领取状态
 //
-// ActivitySignRewardMask returns a player's claimed bit mask for one sign-in sub-config
 // It only reads the progression ledger and does not alter claim state based on config or current time
 func (e *Engine) ActivitySignRewardMask(pid, signID uint32) uint32 {
 	if e == nil || pid == 0 || signID == 0 {
@@ -2102,10 +2012,8 @@ func (e *Engine) ActivitySignRewardMask(pid, signID uint32) uint32 {
 	return e.loadProgression(pid).ActivitySignRewards[signID]
 }
 
-// activitySignInDayConfig 查找指定天数的静态奖励配置
 // 天数不存在或奖励列表为空时返回 false，避免按空配置发放奖励
 //
-// activitySignInDayConfig looks up the static reward config for one day
 // It returns false when the day is absent or has no rewards so empty configs cannot grant output
 func activitySignInDayConfig(config gamedata.ActivitySignDef, day uint32) (gamedata.ActivitySignDayDef, bool) {
 	for _, item := range config.Items {
@@ -2116,10 +2024,8 @@ func activitySignInDayConfig(config gamedata.ActivitySignDef, day uint32) (gamed
 	return gamedata.ActivitySignDayDef{}, false
 }
 
-// handleActivitySignIn 按客户端天数校验活动配置与领取掩码，发放真实奖励后回包并推送最新签到状态
 // 位掩码使用 1<<day，day 为 1 到 31，bit0 不参与任何一天的领取状态
 //
-// handleActivitySignIn validates the client day, activity config, and claim mask before granting configured rewards and pushing updated state
 // The mask uses 1<<day for days 1 through 31, and bit0 does not participate in any day's claim state
 func (e *Engine) handleActivitySignIn(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
@@ -2408,11 +2314,9 @@ func (e *Engine) handleBattlePassQuestReward(sess *netx.Session, pkt netx.Packet
 	})
 }
 
-// achievementGroupKnown 判断分组 ID 在静态 Achieve 表中是否有关联条件
 // Achieve 表只存条件编号，分组编号取条件编号除以一万后的前缀，与成就面板的分组口径一致
 // 分组领奖按前缀查表，单条成就领奖仍由 achievementIDKnown 精确校验条件编号
 //
-// achievementGroupKnown reports whether a group ID has related conditions in the static Achieve table
 // The Achieve table stores condition IDs only, and a group ID is the prefix of a condition ID divided by ten thousand, matching the panel grouping rule
 // Group rewards look up by that prefix, while single achievement rewards keep the exact condition check in achievementIDKnown
 func (e *Engine) achievementGroupKnown(gid uint32) bool {

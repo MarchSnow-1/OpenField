@@ -1,9 +1,9 @@
 // 本文件实现聊天禁言的时长解析、归档持久化、发送拦截与带操作者权限校验的复用接口
-// 禁言状态按玩家 UID 写入 moderation 命名空间，服务端控制台与后续游戏内聊天控制台共用同一份记录
+// 禁言状态按玩家 UID 写入 moderation 命名空间，服务端控制台与游戏内聊天控制台共用同一份记录
 // 解析器只接受正整数的 s/m/h/d 组合或 forever，避免负数、零时长与重复单位产生歧义
 //
 // This file implements chat mute duration parsing, archive persistence, send interception, and reusable actor-checked interfaces
-// Mute state is stored per player UID under the moderation namespace, shared by the server console and the future in-game chat console
+// Mute state is stored per player UID under the moderation namespace, shared by the server console and the in-game chat console
 // The parser accepts only positive s/m/h/d combinations or forever, avoiding ambiguity from negatives, zero durations, and repeated units
 package game
 
@@ -20,17 +20,8 @@ import (
 )
 
 const (
-	// MuteNamespace 是禁言记录使用的归档命名空间
-	//
-	// MuteNamespace is the archive namespace used by mute records
 	MuteNamespace = "moderation"
-	// MuteStoreKey 是每位玩家禁言记录的归档键
-	//
-	// MuteStoreKey is the archive key of each player's mute record
 	MuteStoreKey = "mute_json"
-	// mutedChatFailStatus 是协议描述符中的专用禁言失败状态
-	//
-	// mutedChatFailStatus is the dedicated muted-chat failure status from the protocol descriptors
 	mutedChatFailStatus = "StatusCode_MUTED_PLAYER_CHAT_FAIL"
 	// maxMuteSeconds 限制单个禁言时长的秒数，避免 time.Duration 溢出
 	//
@@ -58,18 +49,15 @@ type PermissionChecker interface {
 	Has(ctx context.Context, uid uint32, nodeID string) (bool, error)
 }
 
-// SetPermissionChecker 注册禁言接口使用的权限检查器
-//
-// SetPermissionChecker registers the permission checker used by mute interfaces
 func (e *Engine) SetPermissionChecker(checker PermissionChecker) {
 	e.permissions = checker
 }
 
-// ParseMuteDuration 解析禁言时长，空串默认一小时，forever 表示永久
-// 支持大小写不敏感的 s/m/h/d 单位组合，单位不能重复，总时长必须大于零
+// ParseMuteDuration 解析禁言时长，空串默认一小时，forever 表示持续禁言直至解除
+// 单位组合不接受重复单位且总时长必须大于零，避免含糊的时长表达
 //
-// ParseMuteDuration parses a mute duration, defaulting an empty string to one hour, with forever meaning permanent
-// It accepts case-insensitive s/m/h/d unit combinations, rejects repeated units, and requires a total above zero
+// ParseMuteDuration parses a mute duration, defaulting an empty string to one hour, with forever keeping the mute until it is lifted
+// Repeated units are rejected and the total must stay above zero so the expression stays unambiguous
 func ParseMuteDuration(raw string) (time.Duration, bool, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -151,9 +139,9 @@ func muteUnitSeconds(unit byte) (int64, bool) {
 	}
 }
 
-// MutePlayer 以服务端本地控制台的最高权限禁言目标玩家，并返回写入的记录
+// MutePlayer 以服务端本地控制台的最高权限禁言目标玩家
 //
-// MutePlayer mutes the target with the server console's privileged access and returns the stored record
+// MutePlayer mutes the target with the server console's privileged access
 func (e *Engine) MutePlayer(ctx context.Context, targetUID uint32, duration time.Duration, forever bool) (MuteRecord, error) {
 	if targetUID == 0 {
 		return MuteRecord{}, errors.New("moderation: target uid must be positive")
@@ -202,9 +190,9 @@ func (e *Engine) UnmutePlayerAs(ctx context.Context, actorUID, targetUID uint32)
 	return e.UnmutePlayer(ctx, targetUID)
 }
 
-// IsMuted 读取目标玩家的禁言记录，已过期或没有记录时返回 false
+// IsMuted 已过期或没有记录时返回 false
 //
-// IsMuted reads the target's mute record and returns false for an expired or missing record
+// IsMuted returns false for an expired or missing record
 func (e *Engine) IsMuted(ctx context.Context, uid uint32) (bool, MuteRecord, error) {
 	if uid == 0 || e.store == nil {
 		return false, MuteRecord{}, nil

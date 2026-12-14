@@ -73,9 +73,6 @@ var jaJPMessages = map[string]string{
 	"chat_console_contact_added":  `組み込みのチャットコンソール連絡先を追加しました。help を送信すると利用できるコマンドを表示します`,
 }
 
-// sceneSyncMessage 按语言渲染一条场景同步启动提示，另一侧不参与输出
-//
-// sceneSyncMessage renders one scene-sync startup message for the requested language, ignoring the other side
 func sceneSyncMessage(lang i18n.Language, key string, args ...any) string {
 	return gameMessage(lang, key, args...)
 }
@@ -108,9 +105,6 @@ func SetLanguageRuntime(runtime *i18n.Runtime) {
 	languageRuntime.Store(runtime)
 }
 
-// currentMessageLanguage 返回优先采用的运行时语言，未注入运行时状态时返回 fallback
-//
-// currentMessageLanguage returns the runtime language when one is injected, otherwise the fallback language
 func currentMessageLanguage(fallback i18n.Language) i18n.Language {
 	if runtime := languageRuntime.Load(); runtime != nil {
 		return runtime.Current()

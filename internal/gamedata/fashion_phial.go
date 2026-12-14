@@ -36,23 +36,17 @@ const (
 	FashionSexMale   int32 = 1
 	FashionSexFemale int32 = 2
 
-	// 客户端 GlobalBuff.GlobalBuff 中的两条跨性别定义，旧容器未打包该表时作为兜底
+	// 客户端 GlobalBuff.GlobalBuff 中的两条跨性别定义，容器缺少该表时作为兜底
 	//
-	// The two cross-gender rows in the client GlobalBuff.GlobalBuff table, used as a fallback for older containers that omit it
+	// The two cross-gender rows in the client GlobalBuff.GlobalBuff table, used as a fallback when the container omits the table
 	fallbackFashionBecomeFemaleBuffID uint32 = 481
 	fallbackFashionBecomeMaleBuffID   uint32 = 491
 )
 
-// femaleToMalePhialMarkers 是女性角色可穿男性时装的药水名称族
-//
-// femaleToMalePhialMarkers are the phial name families that let female characters wear male fashion
 var femaleToMalePhialMarkers = []string{
 	"roseheart", "rose heart", "蔷薇之心", "薔薇之心", "薔薇の心", "장미의 심장",
 }
 
-// maleToFemalePhialMarkers 是男性角色可穿女性时装的药水名称族
-//
-// maleToFemalePhialMarkers are the phial name families that let male characters wear female fashion
 var maleToFemalePhialMarkers = []string{
 	"soul of cross-dressing", "女装之魂", "女裝之魂", "女装の魂", "여장의 혼",
 }
@@ -64,18 +58,16 @@ var fashionPhialPermanentMarkers = []string{
 	"permanent", "永久", "永続", "영구",
 }
 
-// fashionPhialDurationPattern 从名称括号中读取天数与常见本地化单位
-// 单位集合覆盖当前容器中的 d/day/days/天/日/日間/일，不匹配时按非药水处理以免误判其他药剂
+// fashionPhialDurationPattern 从名称括号中读取天数
+// 名称不匹配该模式时按非药水处理，以免误判其他药剂
 //
-// fashionPhialDurationPattern reads days and common localized units from the parenthesized name suffix
-// The unit set covers d/day/days/天/日/日間/일 in the current container, and a mismatch is treated as a non-phial to avoid misclassifying other potions
+// fashionPhialDurationPattern reads the day count from the parenthesized name suffix
+// A name outside the pattern is treated as a non-phial to avoid misclassifying other potions
 var fashionPhialDurationPattern = regexp.MustCompile(`(?i)[（(]\s*(\d+)\s*(?:days|day|d|天|日間|日|일)\s*[）)]`)
 
-// FashionPhial 返回指定道具对应的跨性别时装药水定义
-// 非 Agentia、非该名称族或名称无法解析出明确档位时返回 false
+// FashionPhial 返回指定道具对应的跨性别时装药水定义，非 Agentia、非该名称族或名称无法解析出明确档位时返回 false
 //
-// FashionPhial returns the cross-gender fashion phial definition for one item
-// It returns false for non-Agentia items, other name families, and names without a definite tier
+// FashionPhial returns the cross-gender fashion phial definition for one item, or false for non-Agentia items, other name families, and names without a definite tier
 func (t *Tables) FashionPhial(itemID uint32) (FashionPhialDef, bool) {
 	if t == nil || itemID == 0 {
 		return FashionPhialDef{}, false
@@ -151,9 +143,6 @@ func (t *Tables) GlobalBuffForDefineType(defineType int32) (GlobalBuffDef, bool)
 	return selected, found
 }
 
-// containsAny 判断文本是否包含任一标记，调用方负责先做大小写归一
-//
-// containsAny reports whether text contains any marker, with case normalization left to the caller
 func containsAny(text string, markers []string) bool {
 	for _, marker := range markers {
 		if strings.Contains(text, marker) {

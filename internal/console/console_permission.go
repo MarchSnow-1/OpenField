@@ -1,10 +1,8 @@
-// 本文件实现服务端控制台与游戏内聊天控制台共用的权限命令入口
-// 服务端本地控制台视为最高权限，聊天控制台则按 admin.perm.* 节点校验节点增删、组成员管理与权限查询
-// 权限查询支持自身、admin.perm.check.all 与动态 admin.perm.check.<uid> 三级授权，全部文案经四语表渲染
+// 本文件实现服务端本地控制台与游戏内聊天控制台共用的权限命令入口
+// 本地控制台按最高权限处理，聊天控制台按 admin.perm.* 节点校验节点增删、组成员管理与权限查询
 //
 // This file implements the permission command entry shared by the local server console and the in-game chat console
-// The local console is privileged, while the chat console checks node edits, group membership, and permission queries against admin.perm.* nodes
-// Permission checks support the caller, admin.perm.check.all, and the dynamic admin.perm.check.<uid>, with all text rendered from the four-language tables
+// The local console runs privileged, while the chat console checks node edits, group membership, and permission queries against admin.perm.* nodes
 package console
 
 import (
@@ -59,9 +57,6 @@ func NewWithLanguageAndPermissions(target Target, rawLanguage string, permission
 	return &Console{target: target, lang: languageState{lang: ResolveLanguage(rawLanguage)}, permissions: permissions}
 }
 
-// cmdOp 把指定 uid 授予内置管理员节点，参数缺失或 UID 非法时只返回用法提示
-//
-// cmdOp grants the built-in administrator node to uid, returning a usage hint for missing or invalid arguments
 func (c *Console) cmdOp(args []string) string {
 	uid, hint := c.parsePermissionUID(args, "op <uid>")
 	if hint != "" {
@@ -76,9 +71,6 @@ func (c *Console) cmdOp(args []string) string {
 	return c.t("perm_grant_ok", uid)
 }
 
-// cmdDeop 撤销指定 uid 的内置管理员节点，其他已授予节点不受影响
-//
-// cmdDeop revokes the built-in administrator node from uid and leaves other granted nodes untouched
 func (c *Console) cmdDeop(args []string) string {
 	uid, hint := c.parsePermissionUID(args, "deop <uid>")
 	if hint != "" {
@@ -93,9 +85,6 @@ func (c *Console) cmdDeop(args []string) string {
 	return c.t("perm_revoke_ok", uid)
 }
 
-// cmdPerm 在服务端本地控制台按最高权限处理权限树展示、节点与权限组管理以及权限查询
-//
-// cmdPerm handles tree displays, node and group management, and permission checks with the local console's privileged access
 func (c *Console) cmdPerm(args []string) string {
 	if c.permissions == nil {
 		return c.t("perm_disabled")
@@ -120,10 +109,10 @@ func (c *Console) cmdPerm(args []string) string {
 }
 
 // cmdPermFromChat 在游戏内聊天控制台按调用者权限处理 perm 命令
-// perm 查询自身由默认组授权，查询他人需要 admin.perm.check.all 或动态 admin.perm.check.<uid>，管理命令按对应节点校验
+// 查询自身由默认组授权，查询他人需要 admin.perm.check.all 或动态 admin.perm.check.<uid>，管理命令按对应节点校验
 //
-// cmdPermFromChat handles perm commands in the in-game chat console according to the caller's permissions
-// Self checks come from the default group, checking others needs admin.perm.check.all or demo dynamic admin.perm.check.<uid>, and management commands check their nodes
+// cmdPermFromChat handles perm commands in the in-game chat console according to the caller permissions
+// Self checks come from the default group, checking others needs admin.perm.check.all or the dynamic admin.perm.check.<uid>, and management commands check their nodes
 func (c *Console) cmdPermFromChat(ctx context.Context, actorUID uint32, args []string) string {
 	if c.permissions == nil {
 		return c.t("perm_disabled")
@@ -208,9 +197,9 @@ func (c *Console) cmdPermCheck(ctx context.Context, actorUID uint32, args []stri
 	return c.permissionEffectiveTree(target, nodes, granted, groupDefs, memberships, directExpiries, groupExpiries)
 }
 
-// cmdPermNodeChange 处理 perm node add/del，可选的时长参数只接受 d/h/m/s 组合并写入到期时间
+// cmdPermNodeChange 处理 perm node add/del，可选时长只接受 d/h/m/s 组合并写入到期时间
 //
-// cmdPermNodeChange handles perm node add/del, where the optional duration accepts d/h/m/s units and stores an expiry
+// cmdPermNodeChange handles perm node add/del, where the optional duration accepts only d/h/m/s units and stores an expiry
 func (c *Console) cmdPermNodeChange(ctx context.Context, actorUID uint32, args []string, privileged bool) string {
 	if len(args) == 0 {
 		return c.t("perm_node_usage")
@@ -334,9 +323,6 @@ func (c *Console) cmdPermGroupNode(ctx context.Context, actorUID uint32, args []
 	}
 }
 
-// cmdPermGroupMember 把玩家加入或移出权限组，加入时支持可选的 d/h/m/s 时长
-//
-// cmdPermGroupMember adds or removes a player group membership, with an optional d/h/m/s duration when adding
 func (c *Console) cmdPermGroupMember(ctx context.Context, actorUID uint32, action string, args []string, privileged bool) string {
 	required := permission.PermGroupAddNodeID
 	if action == "del" {
@@ -386,26 +372,20 @@ func (c *Console) cmdPermGroupMember(ctx context.Context, actorUID uint32, actio
 	return c.t("perm_group_add_ok", uid, groupID)
 }
 
-// chatPermCheck 判断聊天控制台调用者是否具备指定节点
-//
-// chatPermCheck reports whether the chat console caller holds the given node
 func (c *Console) chatPermCheck(ctx context.Context, actorUID uint32, node string) bool {
 	ok, err := c.actorHasNode(ctx, actorUID, node)
 	return err == nil && ok
 }
 
-// chatPermAny 判断聊天控制台调用者是否具备给定节点中的任意一个
-//
-// chatPermAny reports whether the chat console caller holds any of the given nodes
 func (c *Console) chatPermAny(ctx context.Context, actorUID uint32, nodes ...string) bool {
 	ok, err := c.actorHasAnyNode(ctx, actorUID, nodes...)
 	return err == nil && ok
 }
 
-// parsePermissionUntil 解析可选的权限时长参数，省略或 forever 表示永久有效
+// parsePermissionUntil 解析可选的权限时长参数，省略或 forever 均表示无到期时间
 // 只接受 d/h/m/s 组合且不允许月与年，解析复用禁言时长解析器以共享溢出与重复单位校验
 //
-// parsePermissionUntil parses the optional grant duration, where omission or forever means permanent
+// parsePermissionUntil parses the optional grant duration, where omission or forever both mean no expiry
 // It accepts only d/h/m/s combinations without months or years, reusing the mute duration parser for overflow and duplicate-unit checks
 func parsePermissionUntil(args []string, index int) (int64, error) {
 	if len(args) <= index || strings.TrimSpace(args[index]) == "" {
@@ -421,16 +401,10 @@ func parsePermissionUntil(args []string, index int) (int64, error) {
 	return time.Now().Add(duration).Unix(), nil
 }
 
-// parsePermissionDuration 解析权限时长，复用禁言时长解析器并接受 forever 表示永久
-//
-// parsePermissionDuration parses a permission duration through the mute duration parser and accepts forever for permanent
 func parsePermissionDuration(raw string) (time.Duration, bool, error) {
 	return game.ParseMuteDuration(raw)
 }
 
-// permissionNodeName 按节点标识渲染本地化名称，动态查询节点使用专用名称
-//
-// permissionNodeName renders a localized name from the node ID, with a dedicated name for dynamic check nodes
 func (c *Console) permissionNodeName(node permission.Node) string {
 	if isDynamicCheckNode(node.ID) {
 		return c.t("perm_node_dynamic")
@@ -456,9 +430,6 @@ func (c *Console) permissionNodeDesc(node permission.Node) string {
 	return c.t("perm_desc_missing")
 }
 
-// isDynamicCheckNode 判断标识是否为 admin.perm.check.<uid> 动态节点
-//
-// isDynamicCheckNode reports whether an ID is an admin.perm.check.<uid> dynamic node
 func isDynamicCheckNode(id string) bool {
 	if !strings.HasPrefix(id, permission.PermCheckPrefix) {
 		return false
@@ -468,9 +439,6 @@ func isDynamicCheckNode(id string) bool {
 	return err == nil && value > 0
 }
 
-// parsePermissionUID 解析单个正整数 UID，返回 uid 与用法或错误提示
-//
-// parsePermissionUID parses one positive integer uid and returns the uid plus a usage or error hint
 func (c *Console) parsePermissionUID(args []string, usage string) (uint32, string) {
 	if len(args) != 1 {
 		return 0, c.t("perm_usage_self_syntax", usage)
@@ -482,9 +450,6 @@ func (c *Console) parsePermissionUID(args []string, usage string) (uint32, strin
 	return uint32(rawUID), ""
 }
 
-// permissionHelp 返回权限相关命令的帮助条目，参数不属于这些命令时返回 ok=false
-//
-// permissionHelp returns help entries for the permission commands and ok=false for other topics
 func (c *Console) permissionHelp(args []string) (string, bool) {
 	if len(args) == 0 {
 		return "", false

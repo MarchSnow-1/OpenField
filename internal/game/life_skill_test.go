@@ -47,6 +47,7 @@ func lifeTestSetup(t *testing.T) (*gamedata.Tables, *protocol.Registry, store.St
 func lifeTestClient(t *testing.T, reg *protocol.Registry, e *game.Engine, st store.Store, id uint64, pid uint32) *mpTestClient {
 	t.Helper()
 	// GrantItem 要求玩家档案已落库，测试用 example 档案前置创建
+	// GrantItem requires a persisted player profile, so seed an example profile first
 	if st != nil {
 		_ = st.SavePlayer(context.Background(), &store.PlayerProfile{
 			PlayerID: pid, PlayerName: "example", Level: 1, SceneID: game.DefaultHubSceneID, ChannelID: 1,
@@ -187,6 +188,7 @@ func TestLifeLevelUpAndSkillList(t *testing.T) {
 	}
 	c.drain()
 	// 通过真实制作流程累积升级所需熟练度，避免直接写内部状态
+	// Accumulate the needed proficiency through real crafts instead of writing internal state directly
 	recipes := tables.LifeRecipesByType(gamedata.LifeTypeCooking)
 	if len(recipes) > 0 && def.Proficiency > defaultGain() {
 		r := recipes[0]

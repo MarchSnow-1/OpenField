@@ -293,9 +293,6 @@ func TestCheckSupported(t *testing.T) {
 		version string
 		ok      bool
 	}{
-		// 次版本更高或相同且修订版本更高都接受，次版本更低拒绝，主版本不同拒绝
-		//
-		// A higher minor, or the same minor with a higher or equal patch, is accepted, while a lower minor or another major is rejected
 		{protocoldata.ContainerFormat, true},
 		{"1.3.1", true},
 		{"1.4.0", true},

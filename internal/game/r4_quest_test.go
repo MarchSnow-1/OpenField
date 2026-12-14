@@ -290,7 +290,7 @@ func TestQuestPanelDataStrictDecode(t *testing.T) {
 		}
 	}
 	// 客户端把 daily_task 的 value 当作显示名单，再逐个去 quest_detail 里查
-	// 名单里的任务若不在 quest_detail 中会被静默跳过，因此两个通道必须始终同源
+	// 名单里的任务若不在 quest_detail 中会被静默跳过，因此两个通道必须同源
 	//
 	// The client treats daily_task values as the roster and looks each one up in quest_detail
 	// A roster entry missing from quest_detail is silently skipped, so both channels have to stay in sync

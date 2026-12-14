@@ -38,9 +38,6 @@ import (
 //	压缩长度    uint64    载荷压缩后的字节数
 //	载荷        gzip 压缩后的字节
 const (
-	// magic 是容器开头的 4 字节魔数
-	//
-	// magic is the 4-byte identifier at the start of the container
 	magic = "OFPD"
 
 	// ContainerFormat 是本构建写入且要求的容器格式版本，遵循语义化版本
@@ -65,14 +62,8 @@ const (
 //
 // Section type values, where unknown types are skipped by the reader
 const (
-	// SectionRaw 表示段载荷是未经 JSON 包装的原始字节
-	//
-	// SectionRaw marks a section whose payload is raw bytes without JSON wrapping
 	SectionRaw uint8 = 1
 
-	// SectionJSONRows 表示段载荷是名字到 JSON 行数组的对象
-	//
-	// SectionJSONRows marks a section whose payload is an object mapping names to JSON row arrays
 	SectionJSONRows uint8 = 2
 )
 
@@ -80,29 +71,14 @@ const (
 //
 // Defined section names, while any other name is treated as an unknown section
 const (
-	// SectionNetDescriptors 存放协议 FileDescriptorSet，供 protocol.LoadRegistry 使用
-	//
-	// SectionNetDescriptors holds the protocol FileDescriptorSet consumed by protocol.LoadRegistry
 	SectionNetDescriptors = "net_descriptors"
 
-	// SectionCfgDescriptors 存放配置表 FileDescriptorSet，供 LoadSheet 构造动态消息
-	//
-	// SectionCfgDescriptors holds the config FileDescriptorSet used by LoadSheet to build dynamic messages
 	SectionCfgDescriptors = "cfg_descriptors"
 
-	// SectionTables 存放按表名分组的配置表行集
-	//
-	// SectionTables holds config table row sets grouped by table name
 	SectionTables = "tables"
 
-	// SectionTexts 存放文本子表行集，是后续扩充文本段的预留位置
-	//
-	// SectionTexts holds text sub-table row sets and reserves room for adding more text tables later
 	SectionTexts = "texts"
 
-	// SectionSceneAssets 存放场景与副本出生点以及小游戏场景索引
-	//
-	// SectionSceneAssets holds scene and dungeon spawn points plus mini game scene indexes
 	SectionSceneAssets = "scene_assets"
 )
 
@@ -128,10 +104,10 @@ func LoadFrom(path string) (*Data, error) {
 	return data, nil
 }
 
-// LoadFromEnv 按开发约定查找本地容器，先看 OPENFIELD_TABLES 环境变量，再看 ./protocoldata/tables.gz
+// LoadFromEnv 按固定查找顺序定位本地容器，先看 OPENFIELD_TABLES 环境变量，再看 ./protocoldata/tables.gz
 // 两处都没有时返回错误，调用方据此跳过分依赖容器内容的测试
 //
-// LoadFromEnv looks for a local container by the development convention, checking OPENFIELD_TABLES first and then ./protocoldata/tables.gz
+// LoadFromEnv looks for a local container in a fixed order, checking OPENFIELD_TABLES first and then ./protocoldata/tables.gz
 // It returns an error when neither exists so callers can skip tests that need container content
 func LoadFromEnv() (*Data, error) {
 	if path := strings.TrimSpace(os.Getenv("OPENFIELD_TABLES")); path != "" {
@@ -144,9 +120,6 @@ func LoadFromEnv() (*Data, error) {
 	return nil, fmt.Errorf("protocoldata: no container found, set OPENFIELD_TABLES or place one at %s", fallback)
 }
 
-// SectionInfo 描述容器中一个段的名字、类型、体积与解析后的内容
-//
-// SectionInfo describes the name, type, size, and parsed content of one container section
 type SectionInfo struct {
 	Name    string
 	Type    uint8
@@ -174,9 +147,6 @@ type Data struct {
 	sections        []SectionInfo
 }
 
-// SourceVersion 返回协议数据记录的客户端资源版本
-//
-// SourceVersion returns the client resource version recorded in the protocol data
 func (d *Data) SourceVersion() string {
 	if d == nil {
 		return ""
@@ -194,9 +164,6 @@ func (d *Data) ProducerVersion() string {
 	return d.producerVersion
 }
 
-// FormatVersion 返回容器格式版本，调用方据此判断是否满足最低要求
-//
-// FormatVersion returns the container format version so callers can check it against the minimum they require
 func (d *Data) FormatVersion() string {
 	if d == nil {
 		return ""
@@ -218,9 +185,6 @@ func CheckSupported(version string) error {
 	if err != nil {
 		return fmt.Errorf("protocoldata: build target version %q is not a full semantic version", ContainerFormat)
 	}
-	// 主版本必须一致，次版本不低于目标，次版本相同时修订版本不低于目标
-	//
-	// The major must match, the minor must not be below the target and the patch must not be below the target when the minor matches
 	if got.major != want.major {
 		return fmt.Errorf("protocoldata: container version %s is incompatible with this build target %s because the major versions differ", version, ContainerFormat)
 	}
@@ -233,18 +197,12 @@ func CheckSupported(version string) error {
 	return nil
 }
 
-// formatVersion 是拆开的语义化版本，只保留三个数值段
-//
-// formatVersion is a parsed semantic version holding its three numeric parts
 type formatVersion struct {
 	major int
 	minor int
 	patch int
 }
 
-// parseFormatVersion 把 x.y.z 拆成三段数值，缺段或非数字都视为格式不合法
-//
-// parseFormatVersion splits x.y.z into three numeric parts and treats a missing or non-numeric part as invalid
 func parseFormatVersion(version string) (formatVersion, error) {
 	if !isStrictSemver(version) {
 		return formatVersion{}, errors.New("not a full semantic version")
@@ -265,8 +223,7 @@ func parseFormatVersion(version string) (formatVersion, error) {
 }
 
 // isStrictSemver 要求版本串写全 主版本.次版本.修订版本，避免 x/mod 接受的简写混进容器
-//
-// isStrictSemver requires the full major.minor.patch spelling so the short form x/mod accepts never enters a container
+// isStrictSemver requires the full major.minor.patch spelling so the short form x/mod accepts is rejected before writing
 func isStrictSemver(version string) bool {
 	canonical := canonicalVersion(version)
 	return semver.IsValid(canonical) && semver.Canonical(canonical) == canonical
@@ -284,9 +241,6 @@ func canonicalVersion(version string) string {
 	return "v" + version
 }
 
-// NetDescriptors 返回协议 FileDescriptorSet 的原始字节
-//
-// NetDescriptors returns the raw protocol FileDescriptorSet bytes
 func (d *Data) NetDescriptors() []byte {
 	if d == nil {
 		return nil
@@ -294,9 +248,6 @@ func (d *Data) NetDescriptors() []byte {
 	return d.raw[SectionNetDescriptors]
 }
 
-// CfgDescriptors 返回配置表 FileDescriptorSet 的原始字节
-//
-// CfgDescriptors returns the raw config FileDescriptorSet bytes
 func (d *Data) CfgDescriptors() []byte {
 	if d == nil {
 		return nil
@@ -320,9 +271,6 @@ func (d *Data) TableRows(name string) ([]map[string]any, bool) {
 	return rows, true
 }
 
-// Texts 返回文本段中全部子表，当前包含 StringItemText 与 StringScene
-//
-// Texts returns every sub-table in the text section, which currently holds StringItemText and StringScene
 func (d *Data) Texts() map[string][]map[string]any {
 	if d == nil {
 		return map[string][]map[string]any{}
@@ -333,16 +281,10 @@ func (d *Data) Texts() map[string][]map[string]any {
 	return map[string][]map[string]any{}
 }
 
-// SceneRows 返回场景与副本出生点行集
-//
-// SceneRows returns the scene and dungeon spawn point rows
 func (d *Data) SceneRows() []map[string]any {
 	return d.assetRows("SceneConfig")
 }
 
-// MiniGameRows 返回小游戏场景索引行集
-//
-// MiniGameRows returns the mini game scene index rows
 func (d *Data) MiniGameRows() []map[string]any {
 	return d.assetRows("MiniGame")
 }
@@ -354,9 +296,6 @@ func (d *Data) assetRows(name string) []map[string]any {
 	return d.rows[SectionSceneAssets][name]
 }
 
-// Sections 返回按容器顺序排列的段描述，供调试与审阅工具展示
-//
-// Sections returns section descriptions in container order for debugging and review tools
 func (d *Data) Sections() []SectionInfo {
 	if d == nil {
 		return nil
@@ -364,9 +303,6 @@ func (d *Data) Sections() []SectionInfo {
 	return d.sections
 }
 
-// Section 描述待写入容器的一个段
-//
-// Section describes one section to write into a container
 type Section struct {
 	Name    string
 	Type    uint8
@@ -528,16 +464,10 @@ func Decode(payload []byte) (*Data, error) {
 	return d, nil
 }
 
-// knownRawSection 判断段名是否属于读取端认识的原始字节段
-//
-// knownRawSection reports whether a section name is a raw-byte section the reader understands
 func knownRawSection(name string) bool {
 	return name == SectionNetDescriptors || name == SectionCfgDescriptors
 }
 
-// knownRowsSection 判断段名是否属于读取端认识的行集段
-//
-// knownRowsSection reports whether a section name is a row-set section the reader understands
 func knownRowsSection(name string) bool {
 	return name == SectionTables || name == SectionTexts || name == SectionSceneAssets
 }

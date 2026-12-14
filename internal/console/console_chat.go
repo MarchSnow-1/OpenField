@@ -1,10 +1,8 @@
-// 本文件实现游戏内聊天控制台的命令入口，按统一的 admin.* 节点分级校验后交给既有命令分派器
-// 公共命令 help、ping 与 perm check 由内置默认组授予，未额外授权的玩家也能使用；其余命令按功能节点或权限组控制
-// 服务端运维命令（quit/exit/stop/language/lang）永不进入聊天控制台，帮助输出按执行者实际权限过滤
+// 游戏内聊天控制台按统一的 admin.* 节点分级校验后交给既有命令分派器
+// 服务端运维命令由入口拦截，不进入聊天控制台分派，帮助输出按执行者实际权限过滤
 //
-// This file implements the in-game chat console command entry, grading commands through the unified admin.* nodes before handing them to the existing dispatcher
-// Public commands help, ping, and perm check come from the built-in default group so unprivileged players can use them, while other commands follow their functional node or group
-// Server operations (quit/exit/stop/language/lang) never enter the chat console, and help output is filtered by the caller's actual permissions
+// The in-game chat console grades commands through the unified admin.* nodes before handing them to the existing dispatcher
+// Server operation commands are stopped at this entry and help output is filtered by the caller permissions
 package console
 
 import (
@@ -14,19 +12,14 @@ import (
 	"openfield/internal/permission"
 )
 
-// chatHelpEntry 描述聊天控制台帮助根列表中的一条命令及其帮助键
-//
-// chatHelpEntry describes one command and its help key in the chat console help root
 type chatHelpEntry struct {
 	command string
 	keys    []string
 }
 
-// chatHelpEntries 按显示顺序列出聊天控制台可提供的命令，help 与 ping 之外按功能分组
-// 每条命令在执行时仍由 ChatCommandNode 与权限判定决定是否对当前执行者可见
+// chatHelpEntries 是帮助根列表的候选命令，单条命令在执行时仍由 ChatCommandNode 与权限判定决定可见性
 //
-// chatHelpEntries lists the commands the chat console can offer in display order, grouped by function apart from help and ping
-// Whether a command is visible to the current caller is still decided by ChatCommandNode and the permission check at run time
+// chatHelpEntries lists candidate commands for the help root, while visibility at run time still comes from ChatCommandNode and the permission check
 var chatHelpEntries = []chatHelpEntry{
 	{command: "help", keys: []string{"help_help"}},
 	{command: "ping", keys: []string{"help_ping"}},
@@ -123,9 +116,9 @@ func (c *Console) ExecuteAs(ctx context.Context, actorUID uint32, line string) (
 	}
 	out, quit := c.execute(actorUID, line)
 	if quit {
-		// 退出别名已在 ChatCommandNode 拦截，这里再兜底一次，聊天控制台不会把关闭请求传回调用方
+		// 退出别名已在 ChatCommandNode 拦截，此处兜底保证关闭请求不经聊天入口返回调用方
 		//
-		// Exit aliases are already rejected by ChatCommandNode, and this second guard keeps the chat console from ever returning a shutdown request
+		// Exit aliases are already rejected by ChatCommandNode, and this second guard keeps shutdown requests from leaving through the chat entry
 		return c.t("chat_command_unavailable", cmd), nil
 	}
 	return out, nil
@@ -160,9 +153,6 @@ func (c *Console) chatHelp(ctx context.Context, actorUID uint32, args []string) 
 	return c.cmdHelp(args)
 }
 
-// actorCanRunCommand 判断执行者能否运行某条命令，命令必须对聊天控制台可用且具备所需节点
-//
-// actorCanRunCommand reports whether the caller can run a command that the chat console offers and the caller holds its node
 func (c *Console) actorCanRunCommand(ctx context.Context, actorUID uint32, command string) (bool, error) {
 	node, available := ChatCommandNode(command)
 	if !available {
@@ -180,9 +170,6 @@ func (c *Console) actorCanRunCommand(ctx context.Context, actorUID uint32, comma
 	return c.actorHasNode(ctx, actorUID, node)
 }
 
-// actorCanSeeHelpTopic 判断帮助主题是否可展开，未知主题与无权限主题都返回 false
-//
-// actorCanSeeHelpTopic reports whether a help topic may expand, returning false for unknown topics and topics without a grant
 func (c *Console) actorCanSeeHelpTopic(ctx context.Context, actorUID uint32, topic string) bool {
 	switch topic {
 	case "help", "?":

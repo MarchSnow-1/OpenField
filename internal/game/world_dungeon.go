@@ -53,11 +53,6 @@ func (e *Engine) configInt32(pkg, sheet string, id int32, name string) (int32, b
 	return v, v > 0
 }
 
-// configList 读取静态表行中的 repeated message 字段，字段缺失时返回空列表
-// 用于遍历 ExploreAreaItem、RewardPoolGroup 等客户端配置数组
-//
-// configList reads a repeated message field from a static table row and returns an empty list when absent
-// It is used to walk client config arrays such as ExploreAreaItem and RewardPoolGroup
 func configList(row protoreflect.Message, name string) []protoreflect.Message {
 	fd := row.Descriptor().Fields().ByName(protoreflect.Name(name))
 	if fd == nil || !fd.IsList() || fd.Kind() != protoreflect.MessageKind {
@@ -189,10 +184,10 @@ func gatherRuleForScene(tables *gamedata.Tables, sceneID uint32) protoreflect.Me
 }
 
 // buildGatherLimits 按配置中的采集工具类型与配额行生成 GatherLimit 列表
-// gatherNum 表示当日已使用次数，当前服务端没有按玩家累计采集次数，因此下发 0；配额与幸运配额取自规则行，规则行缺失时对应值为 0
+// gatherNum 表示当日已使用次数，服务端不累计玩家采集次数，因此下发 0；配额与幸运配额取自规则行，规则行缺失时对应值为 0
 //
 // buildGatherLimits builds a GatherLimit list from configured tool types and one quota row
-// gatherNum is today's used count; the server does not track per-player counts yet, so it sends 0, and quotas come from the rule row or stay zero when that row is absent
+// gatherNum is today's used count; the server does not track per-player counts, so it sends 0, and quotas come from the rule row or stay zero when that row is absent
 func buildGatherLimits(tables *gamedata.Tables, rule protoreflect.Message) []map[string]any {
 	types := gatherTypesFromConfig(tables)
 	limits := make([]map[string]any, 0, len(types))
@@ -244,9 +239,6 @@ func SetSharedProtocolData(data *protocoldata.Data) {
 	sharedProtocolDataMu.Unlock()
 }
 
-// currentSharedProtocolData 返回启动期记录的协议数据，未设置时返回 nil
-//
-// currentSharedProtocolData returns the protocol data recorded at startup and nil when none was set
 func currentSharedProtocolData() *protocoldata.Data {
 	sharedProtocolDataMu.RLock()
 	defer sharedProtocolDataMu.RUnlock()
@@ -254,10 +246,10 @@ func currentSharedProtocolData() *protocoldata.Data {
 }
 
 // defaultGatherTables 用启动期加载的协议数据构造静态表，供没有引擎上下文的 dungeonGatherLimits 使用
-// 未提供协议数据时返回 nil，首次成功构造后复用同一份结果
+// 未提供协议数据时返回 nil，首次访问时构造，之后复用同一份结果
 //
 // defaultGatherTables builds static tables from the protocol data loaded at startup for dungeonGatherLimits, which has no engine context
-// It returns nil when no protocol data was provided and reuses one result after the first successful build
+// It returns nil when no protocol data was provided and reuses one result after the first access
 func defaultGatherTables() *gamedata.Tables {
 	defaultGatherOnce.Do(func() {
 		data := currentSharedProtocolData()
@@ -314,10 +306,10 @@ func (e *Engine) configPoolRewards(poolID uint32, source string) []gamedata.Rewa
 }
 
 // grantConfigRewards 逐项发放配置奖励并构造回包条目，空列表表示本次没有可发内容
-// 所有条目来自客户端配置，不再由服务端拼出固定物品与数量
+// 所有条目来自客户端配置
 //
 // grantConfigRewards grants each config reward and builds response entries while an empty list means nothing was granted
-// Every entry comes from client config so the server no longer stitches together fixed items and counts
+// Every entry comes from client config
 func (e *Engine) grantConfigRewards(pid uint32, rewards []gamedata.RewardItem) []map[string]any {
 	out := make([]map[string]any, 0, len(rewards))
 	for _, rw := range rewards {
@@ -352,7 +344,7 @@ func (e *Engine) buildConfigRewardItems(rewards []gamedata.RewardItem) []map[str
 //
 // stagedTreasureReward records one treasure reward drawn at open time together with its equipment instances
 // The 1746 reply shows equipment before pickup credits the bag, and the client indexes equipment entries by the instanceId of ArmorInstance and WeaponInstance
-// Equipment entries without an instance ID get dropped by the client, so the reward popup never appears and no pickup request follows; instance IDs must therefore be allocated and staged at open time
+// Equipment entries without an instance ID get dropped by the client, so the reward popup does not appear and no pickup request follows; instance IDs are therefore allocated and staged at open time
 type stagedTreasureReward struct {
 	ItemID  uint32        `json:"item_id"`
 	Count   uint32        `json:"count"`
@@ -388,10 +380,10 @@ func (e *Engine) prepareStagedTreasureRewards(pid uint32, rewards []gamedata.Rew
 }
 
 // stageTreasureRewards 抽定并暂存开箱奖励到防重键下，供同键拾取按原批发放
-// 旧实现开箱与拾取各抽一次，拾取会重新掷点发出与 1746 展示不一致的另一批奖励
+// 开箱与拾取共用同一批奖励，避免拾取重新抽取后与 1746 展示不一致
 //
 // stageTreasureRewards draws and stages open rewards under the dedup key so the matching pickup grants that exact batch
-// The previous flow drew separately at open and pickup, so pickup re-rolled a different batch than the one shown in 1746
+// Open and pickup share one staged batch so pickup cannot re-roll a different batch than the one shown in 1746
 func (e *Engine) stageTreasureRewards(pid uint32, key string, rewards []gamedata.RewardItem) []stagedTreasureReward {
 	staged := e.prepareStagedTreasureRewards(pid, rewards)
 	e.invMu.Lock()
@@ -405,17 +397,11 @@ func (e *Engine) stageTreasureRewards(pid uint32, key string, rewards []gamedata
 	return staged
 }
 
-// loadStagedTreasureRewards 读取指定防重键下暂存的开箱奖励
-//
-// loadStagedTreasureRewards reads the open rewards staged under a dedup key
 func (e *Engine) loadStagedTreasureRewards(pid uint32, key string) ([]stagedTreasureReward, bool) {
 	staged, ok := e.loadWorldState(pid).StagedBoxRewards[key]
 	return staged, ok
 }
 
-// deleteStagedTreasureRewards 删除已消费的暂存开箱奖励
-//
-// deleteStagedTreasureRewards removes consumed staged open rewards
 func (e *Engine) deleteStagedTreasureRewards(pid uint32, key string) {
 	e.invMu.Lock()
 	st := e.loadWorldState(pid)
@@ -424,9 +410,6 @@ func (e *Engine) deleteStagedTreasureRewards(pid uint32, key string) {
 	e.invMu.Unlock()
 }
 
-// stagedEquipmentEntries 为一条带实例的装备奖励逐实例构造条目，条目标签按实例种类填
-//
-// stagedEquipmentEntries builds one entry per instance for an equipment reward carrying instances, tagging each entry by instance kind
 func (e *Engine) stagedEquipmentEntries(s stagedTreasureReward) []map[string]any {
 	out := make([]map[string]any, 0, len(s.Weapons)+len(s.Armors)+len(s.Posters))
 	for _, w := range s.Weapons {
@@ -531,10 +514,10 @@ func (e *Engine) grantStagedTreasureRewards(pid uint32, staged []stagedTreasureR
 }
 
 // dungeonConfigRewards 按副本 ID 从 Dungeon.Dungeon.RewardID 抽取结算奖励
-// 该字段经 WorldLevelPool 恒等行进入 Reward.RewardPool 两级池，星级与任务领奖也复用它；StarRewardID 全表为零不可用
+// 该字段经 WorldLevelPool 进入 Reward.RewardPool 两级池，星级与任务领奖复用同一字段
 //
 // dungeonConfigRewards draws settlement rewards from Dungeon.Dungeon.RewardID by dungeon ID
-// The field enters the two-level Reward.RewardPool through its identity WorldLevelPool row, and star and task claims reuse it while StarRewardID stays zero for every row
+// The field enters the two-level Reward.RewardPool through WorldLevelPool, and star and task claims reuse the same field
 func (e *Engine) dungeonConfigRewards(pid, did uint32, source string) []gamedata.RewardItem {
 	if e.tables == nil {
 		log.Printf("[game] reward config unavailable for %s dungeon %d", source, did)
@@ -550,9 +533,6 @@ func (e *Engine) dungeonConfigRewards(pid, did uint32, source string) []gamedata
 	return e.previewDerivedRewards(pid, did, "story-normal", source)
 }
 
-// dungeonDef 读取副本静态配置行，表缺失或无表时逐表回退 configInt32 读取
-//
-// dungeonDef reads one dungeon config row, falling back to per-field config reads when tables are absent
 func (e *Engine) dungeonDef(did uint32) (gamedata.DungeonDef, bool) {
 	if e.tables != nil {
 		if def, ok := e.tables.Dungeons[did]; ok {
@@ -600,9 +580,6 @@ func (e *Engine) drawContextFor(pid, seedID uint32) gamedata.PoolDrawContext {
 	}
 }
 
-// drawPoolRewards 按玩家等级、世界等级与持有道具上下文抽取一个奖励池，表缺失时回空
-//
-// drawPoolRewards draws one reward pool with the player level, world level, and owned-item context, returning empty without tables
 func (e *Engine) drawPoolRewards(pid, poolID uint32, source string) []gamedata.RewardItem {
 	if e.tables == nil || poolID == 0 {
 		if poolID == 0 {
@@ -617,11 +594,11 @@ func (e *Engine) drawPoolRewards(pid, poolID uint32, source string) []gamedata.R
 	return rewards
 }
 
-// previewDerivedRewards 在无真实奖励池时按 UI 预览推导自建池发奖并打来源日志
-// 先按副本 ShowRewardID 查 ManualShowReward 预览行抽取，无预览行时按类别取通用近似池；该路径无官服发奖抓包证实
+// previewDerivedRewards 在无真实奖励池时按 UI 预览推导自建池发奖
+// 先按副本 ShowRewardID 查 ManualShowReward 预览行抽取，无预览行时按类别取通用近似池，并记录来源日志
 //
 // previewDerivedRewards grants from a preview-derived self-built pool with a source log when no real reward pool exists
-// It draws from ManualShowReward preview rows by the dungeon ShowRewardID first, then falls back to the category generic pool, with no official grant capture confirming this path
+// It draws from ManualShowReward preview rows by the dungeon ShowRewardID first, then falls back to the category generic pool, and logs the source
 func (e *Engine) previewDerivedRewards(pid, did uint32, genericKind, source string) []gamedata.RewardItem {
 	if def, ok := e.dungeonDef(did); ok && def.ShowRewardID != 0 {
 		if rewards := gamedata.DrawPreviewRewards(def.ShowRewardID, e.drawContextFor(pid, def.ShowRewardID)); len(rewards) > 0 {
@@ -801,25 +778,23 @@ type ExploreEntry struct {
 }
 
 // exploreMilliThreshold 用于区分存档中的 Unix 秒与 Unix 毫秒时间戳
-// 当前年份的秒时间戳约为 1.8e9，毫秒时间戳约为 1.8e12，取 1e11 作为两者之间的数量级分界
-// 早于 1973 年的毫秒时间戳也会低于该阈值，但探索存档不会出现这个时间范围
+// 秒级与毫秒级时间戳相差三个数量级，取 1e11 作为分界
+// 极早的毫秒时间戳会低于该阈值，但探索存档不覆盖该范围
 //
 // exploreMilliThreshold distinguishes Unix seconds from Unix milliseconds in stored archives
-// Current second timestamps are around 1.8e9 and millisecond timestamps around 1.8e12, so 1e11 sits between the two magnitudes
-// Millisecond timestamps before 1973 also fall below the threshold, but expedition archives do not cover that range
+// Second and millisecond timestamps differ by three orders of magnitude, so 1e11 sits between them
+// Very early millisecond timestamps also fall below the threshold, but expedition archives do not cover that range
 const exploreMilliThreshold int64 = 100_000_000_000
 
 // defaultExploreNeedTimeSec 是配置表缺失时的调查时长兜底值
-// 该值取当前配置中普通探索点 10102 的 1800 秒，仅在无法读取 Explore 表时使用
 //
 // defaultExploreNeedTimeSec is the fallback investigation duration when the config table is unavailable
-// It uses the 1800 seconds configured for normal expedition point 10102 and applies only when the Explore table cannot be read
 const defaultExploreNeedTimeSec int64 = 1800
 
-// normalizeExploreUnixMilli 把旧存档里的秒级探索时间提升为毫秒
+// normalizeExploreUnixMilli 把秒级探索时间提升为毫秒
 // 非正时间戳按未开始处理，已是毫秒量级的时间戳保持原值
 //
-// normalizeExploreUnixMilli upgrades second-level expedition timestamps from older archives to milliseconds
+// normalizeExploreUnixMilli upgrades second-level expedition timestamps to milliseconds
 // Non-positive timestamps stay as not started, while values already in the millisecond range keep their value
 func normalizeExploreUnixMilli(ts int64) int64 {
 	if ts <= 0 {
@@ -863,9 +838,6 @@ func (e *Engine) exploreNeedTimeSec(eid uint32, isActivity bool) int64 {
 	return need
 }
 
-// WorldState 聚合玩家世界探索、收集、副本进度与祈愿树状态
-//
-// WorldState holds persisted collectibles, opened boxes, expeditions, moon stones, and bless trees
 type WorldState struct {
 	CollectedItems      map[uint32]bool         `json:"collected_items"`
 	RewardedCollections map[uint32]bool         `json:"rewarded_collections"`
@@ -901,10 +873,10 @@ type WorldState struct {
 }
 
 // migrateLegacyTreasurePickKey 按场景与索引补登记箱子粒度的拾取账本
-// 键来自 scene_opened_boxes 的 scene:index，旧秒级刷新时间表示该箱已按旧流程发货
+// 键来自 scene_opened_boxes 的 scene:index，秒级刷新时间表示该箱已经发货
 //
 // migrateLegacyTreasurePickKey registers a box-scoped pickup key from the scene and index of a scene ledger entry
-// The key comes from scene_opened_boxes as scene:index, and a second-level refresh time means the box was already granted by the old flow
+// The key comes from scene_opened_boxes as scene:index, and a second-level refresh time means the box was already granted
 func (e *Engine) migrateLegacyTreasurePickKey(pid uint32, key string) {
 	parts := strings.Split(key, ":")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
@@ -968,8 +940,9 @@ func (e *Engine) loadWorldState(pid uint32) WorldState {
 				if st.ClaimedBoxes == nil {
 					st.ClaimedBoxes = make(map[string]bool)
 				}
-				// 兜底迁移：旧拾取键带箱型、地点与 pickIndex，补登记按箱子粒度的键避免同一箱二次发货
-				// Fallback migration: legacy pickup keys carry box type, location, and pickIndex, so register the box-scoped key to prevent a second grant
+				// 拾取键带箱型、地点与 pickIndex 时补登记按箱子粒度的键，避免同一箱二次发货
+				//
+				// Pickup keys carrying box type, location, and pickIndex also register the box-scoped key to prevent a second grant
 				legacyPickKeys := make([]string, 0)
 				for key, claimed := range st.ClaimedBoxes {
 					if !claimed || !strings.HasPrefix(key, "pick:") {
@@ -1009,15 +982,10 @@ func (e *Engine) loadWorldState(pid uint32) WorldState {
 					st.StagedBoxRewards = make(map[string][]stagedTreasureReward)
 				}
 				// DungeonEnterCounts 为空且 SceneProgressMap 有数据时，把进入次数迁移到 DungeonEnterCounts
-				// 迁移后保留原有进入次数
+				// 大世界场景 1~5 的条目保留原样，避免把场景进度误判为副本进入次数
 				//
 				// When DungeonEnterCounts is empty and SceneProgressMap has data, enter counts are migrated into DungeonEnterCounts
-				// The migration preserves the original enter counts
-				// 只迁移不属于大世界场景 1~5 的条目，避免把真实场景进度误判为副本进入次数
-				// 迁移范围限于非大世界场景的条目
-				//
-				// Only entries outside big-world scenes 1-5 are migrated
-				// The migration scope is limited to non-big-world scenes
+				// Big-world scene entries 1-5 stay in place so scene progress is not mistaken for dungeon enter counts
 				if len(st.DungeonEnterCounts) == 0 {
 					migrated := false
 					for scID, proc := range st.SceneProgressMap {
@@ -1043,10 +1011,10 @@ func (e *Engine) loadWorldState(pid uint32) WorldState {
 	return st
 }
 
-// buildExploreInfoProto 按 PlayerExploreInfo 的真实 descriptor 字段构造派遣快照
+// buildExploreInfoProto 按 PlayerExploreInfo 的 descriptor 字段构造派遣快照
 // startTime 是协议使用的派遣开始时间，客户端据此和配置时长推算结束时间
 //
-// buildExploreInfoProto builds an expedition snapshot using real PlayerExploreInfo descriptor fields
+// buildExploreInfoProto builds an expedition snapshot using PlayerExploreInfo descriptor fields
 // startTime is the expedition start time the client uses with configured duration to derive the deadline
 func buildExploreInfoProto(ex ExploreEntry) map[string]any {
 	ids := ex.CollectItemIDs
@@ -1090,11 +1058,11 @@ func (e *Engine) claimOnceLocked(pid uint32, key string) bool {
 }
 
 // claimTreasurePickupOnce 按校验键与登记键原子处理宝箱拾取账本，任一校验键已登记时整体拒绝且不写新键
-// 副本拾取只登记副本实例键，避免旧场景键拦住下一轮进入的新实例发奖
+// 副本拾取只登记副本实例键，避免场景键拦住下一轮进入的新实例发奖
 // 场景拾取在副本内同样校验并登记副本实例键，换地点重放仍会命中已登记的实例键
 //
 // claimTreasurePickupOnce atomically handles treasure pickup registration from check keys and register keys, rejecting the whole claim when any check key is present
-// Dungeon pickups register only the dungeon instance key so the legacy scene key cannot block the next entry's fresh instance
+// Dungeon pickups register only the dungeon instance key so the scene key cannot block the next entry's fresh instance
 // Scene pickups inside a dungeon also check and register the instance key, so replays through another location still hit the registered instance key
 func (e *Engine) claimTreasurePickupOnce(pid uint32, checkKeys, registerKeys []string) bool {
 	e.invMu.Lock()
@@ -1123,9 +1091,6 @@ func (e *Engine) releaseClaim(pid uint32, key string) {
 	e.saveWorldState(pid, st)
 }
 
-// dungeonCostDef 返回带消耗配置的副本行，ItemID 或 ItemNum 为零时返回未命中
-//
-// dungeonCostDef returns the dungeon row carrying a cost, reporting a miss when ItemID or ItemNum is zero
 func (e *Engine) dungeonCostDef(did uint32) (gamedata.DungeonDef, bool) {
 	def, ok := e.dungeonDef(did)
 	if !ok || def.ItemID == 0 || def.ItemNum == 0 {
@@ -1134,9 +1099,6 @@ func (e *Engine) dungeonCostDef(did uint32) (gamedata.DungeonDef, bool) {
 	return def, true
 }
 
-// dungeonCostBalance 读取玩家某道具余额供进本与开箱门禁预判
-//
-// dungeonCostBalance reads one item balance for the entry and box-open gates
 func (e *Engine) dungeonCostBalance(pid, itemID uint32) int64 {
 	return e.loadInventory(pid)[itemID]
 }
@@ -1201,15 +1163,13 @@ func enumFieldName(m map[string]any, key string) string {
 	return ""
 }
 
-// boxDedupKey 用报文字段真实名称与类型构造宝箱防重键
+// boxDedupKey 用报文字段名称与类型构造宝箱防重键
 // boxType 与 loc_type 都是枚举，protojson 编码为字符串名；索引字段为 uint32，编码为 JSON 数字
 // 用场景编号、枚举名与索引共同入键可让不同场景、箱型与地点落到不同键上
-// 键格式包含场景编号后，旧存档中的无场景编号记录不再命中，老玩家可对同一箱再领一次
 //
-// boxDedupKey builds a treasure box dedup key from the real protobuf field names and types
+// boxDedupKey builds a treasure box dedup key from the protobuf field names and types
 // boxType and loc_type are enums encoded as protojson string names, while index fields are uint32 numbers
 // The scene ID, enum names, and indices keep boxes in different scenes, types, and locations on distinct keys
-// With the scene ID in the format, older records without it stop matching and players may claim one box once more
 func boxDedupKey(prefix string, sceneID uint32, req map[string]any, indexKey string, extraKey string, extra int64) string {
 	boxType := enumFieldName(req, "boxType")
 	locType := enumFieldName(req, "loc_type")
@@ -1236,10 +1196,10 @@ func (e *Engine) saveWorldState(pid uint32, st WorldState) {
 	}
 }
 
-// collectionTypeOfItem 从 CollectionItem.bytes 的 NewCollectionType 字段读取真实收集分类
+// collectionTypeOfItem 从 CollectionItem.bytes 的 NewCollectionType 字段读取收集分类
 // 请求 itemId 可以是条目 ID 或 Item.RelateID，二者都必须命中配置后才返回分类
 //
-// collectionTypeOfItem reads the real category from CollectionItem.bytes NewCollectionType
+// collectionTypeOfItem reads the category from CollectionItem.bytes NewCollectionType
 // Both the entry ID and Item.RelateID are accepted, and either must resolve to a configured row
 func (e *Engine) collectionTypeOfItem(itemID uint32) (uint32, bool) {
 	if e.tables == nil || itemID == 0 {
@@ -1267,10 +1227,10 @@ func (e *Engine) collectionTypeOfItem(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// buildPlayerCollectionsProto 按真实 CollectionData 结构组装玩家全部收集物分类快照
+// buildPlayerCollectionsProto 按 CollectionData 结构组装玩家全部收集物分类快照
 // 每个分类的 itemMap 以已收集 itemId 为键，status 取 RewardStatus 名称，level 取该分类已收集数量，exp 固定为零
 //
-// buildPlayerCollectionsProto assembles the player's full collection categories using the real CollectionData layout
+// buildPlayerCollectionsProto assembles the player's full collection categories using the CollectionData layout
 // Each category's itemMap is keyed by collected item IDs with RewardStatus names, level is the collected count, and exp stays zero
 func (e *Engine) buildPlayerCollectionsProto(pid uint32) []map[string]any {
 	st := e.loadWorldState(pid)
@@ -1356,7 +1316,7 @@ func (e *Engine) handleCollecting(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// collectionTypeSnapshot 为单次收集响应构造当前分类的增量快照，避免把历史收集项重新当作新收集通知
+// collectionTypeSnapshot 为单次收集响应构造当前分类的增量快照，避免把已有收集项重新当作新收集通知
 // level 使用调用方统计的该分类当前已收集数量，重复请求只返回请求条目且不改变持久化状态
 //
 // collectionTypeSnapshot builds an incremental snapshot for one collection response so historical entries are not replayed as new notices
@@ -1508,22 +1468,19 @@ func (e *Engine) treasureBoxConfigRewards(req map[string]any, indexKey, source s
 	return e.configPoolRewards(e.treasureBoxRewardPoolID(req, indexKey, source), source)
 }
 
-// dynBoxKey 构造动态宝箱序号的实例映射键，含副本编号与进入轮次
-//
-// dynBoxKey builds the instance mapping key for a dynamic box sequence from the dungeon ID and enter round
 func dynBoxKey(dungeonID, enterCount, seq uint32) string {
 	return strconv.FormatUint(uint64(dungeonID), 10) + ":" + strconv.FormatUint(uint64(enterCount), 10) + ":" + strconv.FormatUint(uint64(seq), 10)
 }
 
 // treasureBoxConfigRewardsFor 按地点与箱型定位奖励池并抽取奖励
 // 动态箱先于种子解析以免序号与副本内种子索引撞号；副本箱按奖励类型走本副本 RewardID 池，类型零的资源本箱优先取副本号直查池再走 WorldLevelPool 链
-// 场景箱经种子反查配置编号后走 WorldLevelPool 链；种子未命中时沿用原有按索引直查与最小池回退
-// 任何真实池都不可解析时改走 UI 预览推导自建池并打来源日志，不再用最小配置池兜底；自建池属未证近似，仅为保证开箱有奖
+// 场景箱经种子反查配置编号后走 WorldLevelPool 链；种子未命中时按索引直查并回退最小配置池
+// 任何真实池都不可解析时改走 UI 预览推导自建池并打来源日志，自建池按预览近似发放
 //
 // treasureBoxConfigRewardsFor resolves the reward pool by location and box type and draws rewards
 // Dynamic boxes resolve before seeds so sequence numbers cannot collide with dungeon seed indices; dungeon boxes follow the dungeon RewardID pool by reward type with type-zero farm boxes preferring the dungeon-ID pool before the WorldLevelPool chain
-// Scene boxes resolve through the WorldLevelPool chain from the seeded config ID, while seed misses keep the legacy index-direct and smallest-pool fallback
-// Whenever no real pool resolves, a preview-derived self-built pool grants instead with a source log, never the smallest-pool fallback; self-built pools stay unproven approximations that only keep box opening rewarding
+// Scene boxes resolve through the WorldLevelPool chain from the seeded config ID, while seed misses fall back to index-direct lookup and the smallest configured pool
+// Whenever no real pool resolves, a preview-derived self-built pool grants with a source log as an approximation from the preview
 func (e *Engine) treasureBoxConfigRewardsFor(pid, sceneID uint32, req map[string]any, indexKey, source string) []gamedata.RewardItem {
 	idx := readUint32Field(req, indexKey)
 	if e.tables == nil {
@@ -1617,6 +1574,7 @@ func (e *Engine) handleTreasureBoxOpen(sess *netx.Session, pkt netx.Packet) {
 	sceneID, _ := sess.Location()
 	index := readUint32Field(req, "treasureBoxIndex")
 	// loc_type 为 DUNGEON 的请求用副本实例键防重，场景请求保持原有按会话场景入键
+	//
 	// The claim key uses the dungeon instance for loc_type=DUNGEON requests and keeps the session-scene key for scene requests
 	isDungeon := enumFieldName(req, "loc_type") == "TreasureBoxLocType_DUNGEON"
 	var dungeonID, enterCount uint32
@@ -1693,6 +1651,7 @@ func (e *Engine) handleTreasureBoxOpen(sess *netx.Session, pkt netx.Packet) {
 		log.Printf("[game] warn: scene %d index %d has no treasure box seed, open state is recorded but cannot be displayed", sceneID, index)
 	}
 	// 客户端用 DateTimeUtils.ServerTimeMilliStamp2DataTime 解析该字段，必须回毫秒而非秒
+	//
 	// The client parses this field with DateTimeUtils.ServerTimeMilliStamp2DataTime, so it must carry milliseconds and not seconds
 	nextRefreshTime := time.Now().Add(24 * time.Hour).UnixMilli()
 	e.invMu.Lock()
@@ -1701,10 +1660,10 @@ func (e *Engine) handleTreasureBoxOpen(sess *netx.Session, pkt netx.Packet) {
 		e.markDungeonBoxOpened(pid, dungeonOpenedBoxKey(dungeonID, enterCount, index), nextRefreshTime)
 	}
 	e.invMu.Unlock()
-	// 官服 1746 只把奖励放进暂存区，不带 packType 的 1748 之前不入包
+	// 1746 只把奖励放进暂存区，1748 之前不入包
 	// 开箱时抽定并暂存整批奖励（含装备实例号），真实发货推迟到 1747 拾取时按暂存批执行
 	//
-	// The official 1746 reply only stages rewards and does not credit the bag until the 1748 pickup
+	// The 1746 reply only stages rewards and does not credit the bag until the 1748 pickup
 	// The whole batch is drawn and staged at open time, including equipment instance IDs, and the actual grant uses that staged batch in the 1747 pickup handler
 	staged := e.stageTreasureRewards(pid, key, e.treasureBoxConfigRewardsFor(pid, sceneID, req, "treasureBoxIndex", "TreasureBoxOpen"))
 	items := e.buildStagedTreasureItems(staged, "PackType_TempStorageArea")
@@ -1721,6 +1680,7 @@ func (e *Engine) handleTreasureBoxPickup(sess *netx.Session, pkt netx.Packet) {
 	sceneID, _ := sess.Location()
 	index := readUint32Field(req, "boxIndex")
 	// loc_type 为 DUNGEON 的拾取同时认副本实例键，离开副本后的补领因无当前副本而被场景键之外的校验拒绝
+	//
 	// Dungeon pickups also accept the dungeon instance key, while post-exit retries without an active dungeon fail beyond the scene key
 	isDungeon := enumFieldName(req, "loc_type") == "TreasureBoxLocType_DUNGEON"
 	ws := e.loadWorldState(pid)
@@ -1767,11 +1727,11 @@ func (e *Engine) handleTreasureBoxPickup(sess *netx.Session, pkt netx.Packet) {
 		})
 		return
 	}
-	// 官服在 1748 一侧真正入包，回包条目与 1400 使用 PackType_TempPack，货币条目不带 packType
+	// 1748 侧真正入包，回包条目与 1400 使用 PackType_TempPack，货币条目不带 packType
 	// 开箱账本已经写明该箱可领，拾取账本只负责让同一箱不重复发奖
 	// 拾取按开箱时暂存的原批奖励（含装备实例号）入袋，不再重新抽取
 	//
-	// The official flow credits the bag on 1748, and both the reply and 1400 use PackType_TempPack while currency entries omit packType
+	// The 1748 flow credits the bag, and both the reply and 1400 use PackType_TempPack while currency entries omit packType
 	// The scene ledger already marks the box as opened, and the pickup ledger only prevents a second grant
 	// Pickup credits the batch staged at open time, including equipment instance IDs, without drawing again
 	stageKey := boxDedupKey("open", sceneID, req, "boxIndex", "", 0)
@@ -1786,9 +1746,9 @@ func (e *Engine) handleTreasureBoxPickup(sess *netx.Session, pkt netx.Packet) {
 		}
 	}
 	if !found {
-		// 旧存档在本改动前已开箱无暂存批时按当次抽取补批，装备实例在拾取当场分配并直接入袋
+		// 缺少暂存批的已开箱记录在拾取时当次抽取补批，装备实例在拾取当场分配并直接入袋
 		//
-		// Saves opened before this change have no staged batch, so their pickup draws one batch on the spot and allocates equipment instances at pickup
+		// Without a staged batch, pickup draws one batch on the spot and allocates equipment instances at pickup
 		staged = e.prepareStagedTreasureRewards(pid, e.treasureBoxConfigRewardsFor(pid, sceneID, req, "boxIndex", "TreasureBoxPickup"))
 	} else {
 		e.deleteStagedTreasureRewards(pid, stageKey)
@@ -1841,9 +1801,9 @@ func (e *Engine) handleGather(sess *netx.Session, pkt netx.Packet) {
 		}
 	}
 
-	// 采集奖励物品与数量完全来自 Gather 配置，配置缺失时不再使用固定金币兜底
+	// 采集奖励物品与数量完全来自 Gather 配置，配置缺失时只记录日志且不发放固定物品
 	//
-	// Gather rewards come entirely from the Gather table and missing config no longer falls back to fixed gold
+	// Gather rewards come entirely from the Gather table and missing config only logs without granting a fixed item
 	var configured []gamedata.RewardItem
 	if e.tables != nil && rewardID != 0 {
 		if rw, ok := e.tables.GatherRewards[rewardID]; ok && rw.ItemID != 0 {
@@ -1877,6 +1837,7 @@ func (e *Engine) handleGather(sess *netx.Session, pkt netx.Packet) {
 	}
 
 	// 采集工具类型按 Gather.Gather 中 Reward 对应行的 NewGatherType 回填，配置缺失时沿用采矿锤默认值
+	//
 	// The tool type comes from NewGatherType of the Gather.Gather row matching Reward, falling back to the mining hammer default when config is missing
 	gatherType := e.gatherTypeByReward(rewardID, 2)
 	_ = sess.SendJSON(1752, pkt.Head.PacketID, map[string]any{
@@ -1914,11 +1875,11 @@ func (e *Engine) handleGamePlayReward(sess *netx.Session, pkt netx.Packet) {
 	req := e.decodeReqMap(pkt)
 	rewardID := readUint32Field(req, "rewardId")
 
-	// 动态宝箱配置编号优先用请求奖励编号本身，其次沿用加两千的历史形态，都不存在时保持原值回报
-	// 无静态表时不做存在性校验，沿用历史加两千形态以保证无容器回退行为不变
+	// 动态宝箱配置编号优先用请求奖励编号本身，其次使用奖励编号加 2000 的形态，都不存在时保持原值回报
+	// 无静态表时不做存在性校验，直接使用加 2000 的形态
 	//
-	// The dynamic box config ID prefers the request reward ID itself, then the legacy plus-two-thousand form, keeping the legacy value when neither exists
-	// Without static tables no existence check runs and the legacy form keeps the no-container fallback unchanged
+	// The dynamic box config ID prefers the request reward ID itself, then the reward ID plus 2000, keeping the request value when neither exists
+	// Without static tables no existence check runs and the plus-2000 form is used directly
 	boxID := rewardID + 2000
 	if e.tables != nil {
 		if _, ok := e.tables.TreasureBoxes[rewardID]; ok {
@@ -1964,7 +1925,7 @@ func (e *Engine) handleSceneProcessList(sess *netx.Session, pkt netx.Packet) {
 	// MemorialMode 仅在响应中补全大世界探索场景的完成度，不写回存档
 	// process 是探索点数而非百分比，因此回填值取足够覆盖 100% 的 10000 点
 	//
-	// Copy persisted scene progress into the response list first so the MemorialMode backfill never pollutes persisted state
+	// Copy persisted scene progress into the response list first so the MemorialMode backfill does not pollute persisted state
 	// MemorialMode only fills in completion for big-world exploration scenes in the response without writing them back to the archive
 	// process is exploration points rather than a percentage, so the backfill uses 10000 points, enough to cover 100%
 	procByScene := make(map[uint32]uint32, len(st.SceneProgressMap))
@@ -2031,7 +1992,7 @@ func (e *Engine) handleExploreStart(sess *netx.Session, pkt netx.Packet) {
 	// 配置缺失时由 exploreNeedTimeSec 返回兜底值，避免队伍卡在零时长状态
 	//
 	// The investigation duration comes from the Explore table in seconds and is stored as milliseconds in state and protocol
-	// exploreNeedTimeSec returns a fallback when the row is absent so the squad never gets stuck at zero duration
+// exploreNeedTimeSec returns a fallback when the row is absent so the squad does not stay at zero duration
 	finish := now + e.exploreNeedTimeSec(eid, isAct)*int64(time.Second/time.Millisecond)
 
 	e.invMu.Lock()
@@ -2240,10 +2201,10 @@ func (e *Engine) handleExploreCollectReward(sess *netx.Session, pkt netx.Packet)
 		return
 	}
 	// 采集奖励与 1825 主奖励共用同一个 eid，已结算的派遣不能再领取采集奖励
-	// 此处复用 ClaimedBoxes 账本记录实例领取状态，两次都按 Explore 配置的物品列表发放
+	// 此处复用 ClaimedBoxes 账本登记实例领取状态
 	//
 	// The collect reward shares one eid with the 1825 main reward, so a settled expedition cannot claim it again
-	// The ClaimedBoxes ledger records the instance claim here and both paths use the Explore configured item list
+	// The ClaimedBoxes ledger records the instance claim here
 	if !claimMarkedLocked(&st, "explore-collect:"+strconv.FormatUint(uint64(eid), 10)) {
 		e.invMu.Unlock()
 		_ = sess.SendJSON(1830, pkt.Head.PacketID, map[string]any{
@@ -2272,11 +2233,6 @@ func (e *Engine) handleExploreCollectReward(sess *netx.Session, pkt netx.Packet)
 	})
 }
 
-// 间隙探索（Interval）的状态码，与客户端 StatusCode 枚举名一致
-// 1832 是状态变化通知，1833/1837/1839 是开始、立即完成与领奖请求，1841/1843 是好友与本人间隙快照请求
-//
-// Status codes for gap exploration (Interval) that match the client StatusCode enum names
-// 1832 carries state changes, 1833/1837/1839 are start, quick finish, and reward requests, and 1841/1843 request the friend and self gap snapshots
 const (
 	intervalStatusOK            = "StatusCode_OK"
 	intervalStatusNotExists     = "StatusCode_INTERVAL_NOT_EXISTS"
@@ -2287,9 +2243,6 @@ const (
 	intervalStatusBadReq        = "StatusCode_BAD_REQ"
 )
 
-// intervalSecondMilli 是秒与毫秒的换算系数，配置表时长字段以秒为单位
-//
-// intervalSecondMilli converts seconds to milliseconds, the unit used by the configured duration fields
 const intervalSecondMilli int64 = int64(time.Second / time.Millisecond)
 
 // intervalReduceTimeKey 是好友加入间隙时缩短时长的全局配置键，配置值按分钟解释
@@ -2297,9 +2250,6 @@ const intervalSecondMilli int64 = int64(time.Second / time.Millisecond)
 // intervalReduceTimeKey is the global config key shortening a gap when a friend joins, interpreted as minutes
 const intervalReduceTimeKey = "Explore_InterVal_ReduceTime"
 
-// intervalConfig 保存 ExploreInterval 一行配置的时长、保留时间、成员上限与消耗
-//
-// intervalConfig holds the duration, retention, member cap, and costs of one ExploreInterval row
 type intervalConfig struct {
 	ID                 uint32
 	TimeSec            int64
@@ -2310,9 +2260,6 @@ type intervalConfig struct {
 	MemberCount        uint32
 }
 
-// IntervalMemberState 记录加入间隙的玩家编号、显示信息、加入时间与本人领奖状态
-//
-// IntervalMemberState records a joined player's ID, display info, join time, and own claim state
 type IntervalMemberState struct {
 	PlayerID uint32 `json:"player_id"`
 	NickName string `json:"nick_name"`
@@ -2388,9 +2335,6 @@ func (e *Engine) intervalConfigs() []intervalConfig {
 	return out
 }
 
-// intervalConfigByID 按间隙编号取配置行，行不存在时返回 ok=false
-//
-// intervalConfigByID returns the configured row for one gap ID and reports ok=false when the row is absent
 func (e *Engine) intervalConfigByID(id uint32) (intervalConfig, bool) {
 	for _, cfg := range e.intervalConfigs() {
 		if cfg.ID == id {
@@ -2418,10 +2362,10 @@ func (e *Engine) intervalMemberProfile(pid uint32) (string, uint32) {
 }
 
 // intervalExpired 判断未开始的间隙是否超过发现保留时间
-// 已开始的间隙只按 FinishTime 判定，不再受保留时间影响
+// 已开始的间隙只按 FinishTime 判定
 //
 // intervalExpired reports whether an unstarted gap passed its discovery retention deadline
-// A started gap is judged by FinishTime only and is no longer affected by that deadline
+// A started gap is judged by FinishTime only
 func (st IntervalState) intervalExpired(now int64) bool {
 	if st.IntervalID == 0 || st.IsStart {
 		return false
@@ -2429,9 +2373,6 @@ func (st IntervalState) intervalExpired(now int64) bool {
 	return st.ExpireTime > 0 && now > st.ExpireTime
 }
 
-// intervalMemberIndex 返回玩家在成员列表中的下标，未加入时返回 -1
-//
-// intervalMemberIndex returns the player's index in the member list, or -1 when the player did not join
 func (st IntervalState) intervalMemberIndex(pid uint32) int {
 	for i, m := range st.Members {
 		if m.PlayerID == pid {
@@ -2480,10 +2421,10 @@ func clearIntervalLocked(st *WorldState) {
 	st.Interval = IntervalState{}
 }
 
-// intervalInfoProto 按 IntervalInfo 的真实描述符构造间隙快照
+// intervalInfoProto 按 IntervalInfo 的描述符构造间隙快照
 // member 使用 FriendIntervalInfo 的字段名，无人加入时仍输出空数组
 //
-// intervalInfoProto builds a gap snapshot with the real IntervalInfo descriptor fields
+// intervalInfoProto builds a gap snapshot with the IntervalInfo descriptor fields
 // Members use FriendIntervalInfo names and stay an empty array when nobody joined
 func (e *Engine) intervalInfoProto(ownerPID uint32, st IntervalState) map[string]any {
 	members := make([]map[string]any, 0, len(st.Members))
@@ -3147,10 +3088,10 @@ func (e *Engine) dungeonSpawnPoint(dungeonID uint32, reqPos ScenePos, reqRot Sce
 }
 
 // dungeonGatherLimits 返回副本响应通用的采集上限列表
-// 列表由 Gather.Gather 中配置的工具类型与 Gather.GatherRule 的默认配额生成，不再写死单一采矿锤类型
+// 列表由 Gather.Gather 中配置的工具类型与 Gather.GatherRule 的默认配额生成
 //
 // dungeonGatherLimits returns the shared gather-limit list for dungeon responses
-// The list uses tool types configured in Gather.Gather and default quotas from Gather.GatherRule instead of a fixed mining hammer type
+// The list uses tool types configured in Gather.Gather and default quotas from Gather.GatherRule
 func dungeonGatherLimits() []map[string]any {
 	tables := defaultGatherTables()
 	var rule protoreflect.Message
@@ -3193,7 +3134,7 @@ func (e *Engine) handleDungeonEnter(sess *netx.Session, pkt netx.Packet) {
 	// 消耗数量取副本表 ItemNum，客户端从不发送数量，请求里的 cost_item_id 不参与判定
 	//
 	// Cost-carrying dungeons gate on balance at entry, with mode 1 deducting immediately and other modes only checking entry eligibility
-	// The amount comes from the dungeon table ItemNum because the client never sends a quantity, so the request cost_item_id plays no part in the decision
+	// The amount comes from the dungeon table ItemNum because the client sends no quantity, so the request cost_item_id plays no part in the decision
 	var entryCostItem, entryCostLeft uint32
 	if def, hasCost := e.dungeonCostDef(did); hasCost {
 		if e.dungeonCostBalance(pid, def.ItemID) < int64(def.ItemNum) {
@@ -3232,6 +3173,7 @@ func (e *Engine) handleDungeonEnter(sess *netx.Session, pkt netx.Packet) {
 	e.invMu.Unlock()
 
 	// 副本采集上限按 Dungeon.SceneID 对应的场景规则下发，配置缺失时由 sceneGatherLimits 回退到内置默认规则
+	//
 	// Dungeon gather limits follow the scene rule referenced by Dungeon.SceneID, falling back to bundled defaults when config is absent
 	sceneID := uint32(0)
 	if e.tables != nil {
@@ -3319,11 +3261,10 @@ func (e *Engine) handleDungeonFinish(sess *netx.Session, pkt netx.Packet) {
 	did := st.ActiveDungeonID
 	// 结算前必须确有进行中的副本，重复结算同一副本实例由 claimOnce 账本拦截
 	// 校验与账本登记放在同一临界区，避免并发结算各领一次 101/102
+	// 通关成功扣费模式在结算登记前校验余额，登记成功后在同锁内扣减，任一步失败都不发奖
 	//
 	// Settlement requires an active dungeon instance, and the claimOnce ledger blocks a second settlement of the same instance
 	// The check and claim registration share one critical section so concurrent settlements cannot each grant 101/102
-	// 通关成功扣费模式在结算登记前校验余额，登记成功后在同锁内扣减，任一步失败都不发奖
-	//
 	// The success-mode cost validates balance before the settlement claim and deducts inside the same lock after claiming, granting nothing on either failure
 	costDef, hasCost := e.dungeonCostDef(did)
 	mode4Cost := hasCost && costDef.NewConsumptionMode == 4
@@ -3364,10 +3305,10 @@ func (e *Engine) handleDungeonFinish(sess *netx.Session, pkt netx.Packet) {
 	e.saveWorldState(pid, st)
 	e.invMu.Unlock()
 
-	// 模式2副本全表均无 RewardID，其奖励由终局箱在 1745/1747 承担，结算侧再发预览池会与开箱重复发奖
+	// 模式2的奖励由终局箱在 1745/1747 承担，结算侧再发预览池会与开箱重复发奖
 	// 其余模式仍按 Dungeon.RewardID 在结算时发奖
 	//
-	// Every mode-2 dungeon row lacks RewardID and its reward belongs to the final box at 1745/1747, so a settlement-side preview grant would pay twice
+	// Mode-2 rewards belong to the final box at 1745/1747, so a settlement-side preview grant would pay twice
 	// Other modes keep granting their Dungeon.RewardID pool at settlement
 	granted := []map[string]any{}
 	if def, ok := e.dungeonDef(did); !ok || def.NewConsumptionMode != 2 {
@@ -3487,6 +3428,7 @@ func (e *Engine) handleCollectMoon(sess *netx.Session, pkt netx.Packet) {
 		return
 	}
 	// 月亮编号需在 MoonStone.StoneUnlockData 有奖励行，或命中雪花球场景已配置的月影点；其余编号不落库也不发奖
+	//
 	// A moon must either have a MoonStone.StoneUnlockData reward row or be a configured snow-globe moon spot, otherwise it neither persists nor grants
 	rewards := e.moonConfigReward(mid)
 	if len(rewards) == 0 {
@@ -3585,9 +3527,9 @@ func (e *Engine) handleBlessTreeUnlock(sess *netx.Session, pkt netx.Packet) {
 	defID := readUint32Field(req, "defId")
 	treeID := readUint32Field(req, "treeId")
 
-	// 查不到主表或节点配置时直接拒绝，不再用硬编码奖励兜底
+	// 查不到主表或节点配置时直接拒绝并返回 BAD_REQ
 	//
-	// Reject requests without a main sheet or node config instead of falling back to hardcoded rewards
+	// Requests without a main sheet or node config are rejected with BAD_REQ
 	def, node, ok := blessTreeUnlockNode(e.tables, defID, treeID)
 	if !ok {
 		_ = sess.SendJSON(2588, pkt.Head.PacketID, map[string]any{
@@ -3605,7 +3547,7 @@ func (e *Engine) handleBlessTreeUnlock(sess *netx.Session, pkt netx.Packet) {
 	//
 	// Existence check, deduction, node write, and the claim ledger must share one invMu critical section
 	// Deduction uses consumeItemLocked to avoid the deadlock from ConsumeItem acquiring invMu again
-	// The time window check runs before deduction so expired or future trees never spend blessing stones
+	// The time window check runs before deduction so expired or future trees do not spend blessing stones
 	// Of two concurrent 2587 requests only one passes the ledger and node checks; the other is rejected as existing or short on balance
 	e.invMu.Lock()
 	st := e.loadWorldState(pid)

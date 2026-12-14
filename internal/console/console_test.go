@@ -50,9 +50,6 @@ type muteCall struct {
 	forever  bool
 }
 
-// muteAsCall 记录一次带操作者身份的控制台禁言调用
-//
-// muteAsCall records one actor-checked mute call made through the console target
 type muteAsCall struct {
 	actor    uint32
 	uid      uint32
@@ -60,9 +57,6 @@ type muteAsCall struct {
 	forever  bool
 }
 
-// grantCharCall 记录一次添加角色的控制台目标调用
-//
-// grantCharCall records one character grant call made through the console target
 type grantCharCall struct {
 	uid uint32
 	ids []uint32

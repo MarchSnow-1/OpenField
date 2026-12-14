@@ -8,12 +8,10 @@ package netx
 import "encoding/json"
 
 // outlogExcludedMsgIDs 是默认模式跳过的高频与周期报文
-// 1008 心跳回包、1204/1206/1208 场景同步、2204 客户端日志回包沿用原有的排除表
-// 1016 场景数据、1352 十秒一次的时间偏移、2308 周期泛型场景回包按实测刷量来源新增排除
+// 排除心跳、场景同步与周期时间/泛型回包，避免它们淹没错误响应与关键业务日志
 //
 // outlogExcludedMsgIDs holds the high-frequency and periodic frames skipped in default mode
-// 1008 heartbeat replies, 1204/1206/1208 scene sync, and 2204 client-log replies come from the original exclusion list
-// 1016 scene data, 1352 ten-second time offsets, and 2308 periodic generic scene replies are excluded because observed logs show they dominate volume
+// Heartbeat, scene-sync, and periodic time/generic replies are excluded so they cannot swamp error responses and key business logs in default mode
 var outlogExcludedMsgIDs = map[uint32]struct{}{
 	1008: {}, // PlayerPingRsp
 	1016: {}, // SceneDataNotice
@@ -35,23 +33,29 @@ var outlogExcludedMsgIDs = map[uint32]struct{}{
 // Logins 1001/1003 map to 1002/1004 and logout 1009 maps to 1010, while other requests map to request ID plus one
 // One status line is kept for traceability, but the body is omitted so large payloads do not reintroduce logging and formatting cost
 var outlogKeyMsgIDs = map[uint32]struct{}{
-	// 登录与退出 / Login and logout
+	// 登录与退出
+	// Login and logout
 	1002: {}, // VerifyLoginTokenRsp
 	1004: {}, // PlayerLoginRsp
 	1010: {}, // PlayerOfflineRsp
 
-	// 场景与世界切换 / Scene and world switches
+	// 场景与世界切换
+	// Scene and world switches
 	1202: {}, // ChangeSceneChannelRsp
 	1526: {}, // UnlockWorldLevelRsp
 	1528: {}, // ChangeWorldLevelRsp
 	2316: {}, // TransmitSceneRsp
 	2512: {}, // SceneTransmitRsp
 
-	// 聊天 / Chat
-	1930: {}, // ChangeChatChannelRsp（与请求同号 / same ID as the request）
+	// 聊天
+	// Chat
+	// 与同号请求配对的响应编号
+	// Response ID matching the request ID
+	1930: {}, // ChangeChatChannelRsp
 	1934: {}, // SendChatMsgRsp
 
-	// 开箱与采集 / Chest opening and gathering
+	// 开箱与采集
+	// Chest opening and gathering
 	1744: {}, // CollectionRewardRsp
 	1746: {}, // TreasureBoxOpenRsp
 	1748: {}, // TreasureBoxPickupRsp
@@ -59,7 +63,8 @@ var outlogKeyMsgIDs = map[uint32]struct{}{
 	1752: {}, // GatherRsp
 	4522: {}, // TreasureDigRsp
 
-	// 商店与抽卡 / Shop and gacha
+	// 商店与抽卡
+	// Shop and gacha
 	1446: {}, // GachaRsp
 	1448: {}, // GachaFullPickRsp
 	1678: {}, // ShopBuyRsp
@@ -69,7 +74,8 @@ var outlogKeyMsgIDs = map[uint32]struct{}{
 	2690: {}, // WishListBuyRsp
 	4544: {}, // ChooseGachaRsp
 
-	// 任务与领奖 / Tasks and rewards
+	// 任务与领奖
+	// Tasks and rewards
 	1388: {}, // GetLifeAchievementRewardRsp
 	1426: {}, // PosterIllustrationRewardRsp
 	1482: {}, // GetCharacterAchievementAwardRsp
@@ -85,7 +91,8 @@ var outlogKeyMsgIDs = map[uint32]struct{}{
 	3002: {}, // InheritCodeUseRsp
 	4514: {}, // RecallCodeUseRsp
 
-	// 好友写操作 / Friend write operations
+	// 好友写操作
+	// Friend write operations
 	1730: {}, // FriendAddRsp
 	1732: {}, // FriendDelRsp
 	1734: {}, // FriendBlackRsp
@@ -93,8 +100,6 @@ var outlogKeyMsgIDs = map[uint32]struct{}{
 	2652: {}, // UseItemFriendIntimacyRsp
 }
 
-// outlogDecision 描述一条出站日志在默认模式下的输出方式
-// outlogDecision describes how one outbound log line is rendered in default mode
 type outlogDecision struct {
 	emit   bool
 	body   bool
@@ -122,8 +127,6 @@ func decideOutlog(msgID uint32, jb []byte) outlogDecision {
 	return outlogDecision{}
 }
 
-// topLevelStatus 从序列化 JSON 中读取顶层 status 字段，缺失或非字符串时返回空串
-// topLevelStatus reads the top-level status field from serialized JSON and returns an empty string when it is missing or not a string
 func topLevelStatus(jb []byte) string {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(jb, &obj); err != nil {

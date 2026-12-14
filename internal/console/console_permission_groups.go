@@ -13,9 +13,6 @@ import (
 	"openfield/internal/permission"
 )
 
-// cmdPermGroupShow 展示一个权限组的定义与节点
-//
-// cmdPermGroupShow shows one group's definition and nodes
 func (c *Console) cmdPermGroupShow(args []string) string {
 	if len(args) != 1 {
 		return c.t("perm_group_usage_show")
@@ -35,9 +32,6 @@ func (c *Console) cmdPermGroupShow(args []string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// cmdPermGroupCreate 创建空自定义权限组，标识非法或重复时返回本地化提示
-//
-// cmdPermGroupCreate creates an empty custom group and reports an invalid or duplicate ID in the current language
 func (c *Console) cmdPermGroupCreate(args []string) string {
 	if len(args) != 1 {
 		return c.t("perm_group_usage_create")
@@ -55,9 +49,6 @@ func (c *Console) cmdPermGroupCreate(args []string) string {
 	return c.t("perm_group_created", id)
 }
 
-// cmdPermGroupDelete 删除自定义权限组，内置默认组与未知组分别返回专用提示
-//
-// cmdPermGroupDelete removes a custom group and returns dedicated hints for the built-in default group and unknown groups
 func (c *Console) cmdPermGroupDelete(args []string) string {
 	if len(args) != 1 {
 		return c.t("perm_group_usage_delete")
@@ -76,9 +67,6 @@ func (c *Console) cmdPermGroupDelete(args []string) string {
 	return c.t("perm_group_deleted", id)
 }
 
-// permissionGroupName 渲染权限组展示名，内置默认组与未命名的自定义组各有回落
-//
-// permissionGroupName renders a group display name, with fallbacks for the built-in default group and unnamed custom groups
 func (c *Console) permissionGroupName(group permission.Group) string {
 	if group.ID == permission.DefaultGroupID {
 		return c.t("perm_group_default")
@@ -89,9 +77,6 @@ func (c *Console) permissionGroupName(group permission.Group) string {
 	return group.ID
 }
 
-// appendPermissionGroupNodes 按注册顺序渲染组内节点，前缀由调用方决定层级
-//
-// appendPermissionGroupNodes renders a group's nodes in registration order, with the caller choosing the prefix
 func (c *Console) appendPermissionGroupNodes(b *strings.Builder, nodes []permission.Node, groupNodes []string, prefix string) {
 	wanted := make(map[string]bool, len(groupNodes))
 	for _, node := range groupNodes {
@@ -113,9 +98,6 @@ func (c *Console) appendPermissionGroupNodes(b *strings.Builder, nodes []permiss
 	}
 }
 
-// findPermissionGroup 在组定义列表中按标识查找权限组
-//
-// findPermissionGroup looks up a group by ID in the definitions
 func findPermissionGroup(groups []permission.Group, id string) (permission.Group, bool) {
 	for _, group := range groups {
 		if group.ID == id {
@@ -125,9 +107,6 @@ func findPermissionGroup(groups []permission.Group, id string) (permission.Group
 	return permission.Group{}, false
 }
 
-// permissionGroupCompletionCandidates 为 perm group 的权限组标识参数位置返回补全候选
-//
-// permissionGroupCompletionCandidates returns group ID candidates for perm group argument positions that take a group ID
 func (c *Console) permissionGroupCompletionCandidates(line string) []string {
 	if c.permissions == nil {
 		return nil
@@ -154,9 +133,6 @@ func (c *Console) permissionGroupCompletionCandidates(line string) []string {
 	return nil
 }
 
-// permissionGroupIDs 读取权限组标识列表，读取失败时返回空候选
-//
-// permissionGroupIDs reads the group ID list and returns no candidates when the read fails
 func (c *Console) permissionGroupIDs() []string {
 	groups, err := c.permissions.Groups(context.Background())
 	if err != nil {

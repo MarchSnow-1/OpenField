@@ -16,9 +16,6 @@ import (
 	"openfield/internal/store"
 )
 
-// chatConsoleEnv 创建绑定权限管理器与内存桩 Target 的游戏内聊天控制台
-//
-// chatConsoleEnv builds an in-game chat console bound to a permission manager and the in-memory Target stub
 func chatConsoleEnv(t *testing.T) (*console.Console, *permission.Manager, *stubTarget) {
 	t.Helper()
 	st, err := store.Open(context.Background(), store.Config{
@@ -34,9 +31,6 @@ func chatConsoleEnv(t *testing.T) (*console.Console, *permission.Manager, *stubT
 	return console.NewWithLanguageAndPermissions(target, "en-US", m), m, target
 }
 
-// TestChatCommandNodeMapping 验证每条命令在聊天控制台中的权限节点与可用性
-//
-// TestChatCommandNodeMapping verifies each command's permission node and availability in the chat console
 func TestChatCommandNodeMapping(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -81,9 +75,6 @@ func TestChatCommandNodeMapping(t *testing.T) {
 	}
 }
 
-// TestExecuteAsDefaultGroupCommands 验证未额外授权的玩家通过默认组可以使用 help、ping 与 perm check
-//
-// TestExecuteAsDefaultGroupCommands verifies an unprivileged player can use help, ping, and perm check through the default group
 func TestExecuteAsDefaultGroupCommands(t *testing.T) {
 	t.Parallel()
 	c, _, _ := chatConsoleEnv(t)
@@ -134,9 +125,6 @@ func TestExecuteAsDefaultGroupCommands(t *testing.T) {
 	}
 }
 
-// TestExecuteAsPermissionGating 验证各功能节点只放行自己的命令，admin 覆盖全部 admin.* 节点
-//
-// TestExecuteAsPermissionGating verifies each functional node admits only its own commands and admin covers every admin.* node
 func TestExecuteAsPermissionGating(t *testing.T) {
 	t.Parallel()
 	c, m, target := chatConsoleEnv(t)
@@ -190,9 +178,6 @@ func TestExecuteAsPermissionGating(t *testing.T) {
 	}
 }
 
-// TestPermCheckAuthorization 验证 perm check 的自身、全量与动态 UID 三级授权
-//
-// TestPermCheckAuthorization verifies the self, check-all, and dynamic per-UID authorization levels of perm check
 func TestPermCheckAuthorization(t *testing.T) {
 	t.Parallel()
 	c, m, _ := chatConsoleEnv(t)
@@ -222,9 +207,6 @@ func TestPermCheckAuthorization(t *testing.T) {
 	}
 }
 
-// TestChatHelpFiltersByPermission 验证 help 根列表与 help <cmd> 都按执行者权限过滤，不暴露无权限命令详情
-//
-// TestChatHelpFiltersByPermission verifies both the help root and help <cmd> filter by the caller's permissions without exposing unauthorized details
 func TestChatHelpFiltersByPermission(t *testing.T) {
 	t.Parallel()
 	c, m, _ := chatConsoleEnv(t)
@@ -268,9 +250,6 @@ func TestChatHelpFiltersByPermission(t *testing.T) {
 	}
 }
 
-// TestExecuteAsBlocksServerControlCommands 验证聊天控制台即使管理员也不能关闭服务端或切换控制台语言
-//
-// TestExecuteAsBlocksServerControlCommands verifies the chat console cannot shut down the server or switch console language even for an administrator
 func TestExecuteAsBlocksServerControlCommands(t *testing.T) {
 	t.Parallel()
 	c, m, _ := chatConsoleEnv(t)
@@ -293,9 +272,6 @@ func TestExecuteAsBlocksServerControlCommands(t *testing.T) {
 	}
 }
 
-// TestExecuteAsLocalizedDenials 验证拒绝提示只输出当前语言
-//
-// TestExecuteAsLocalizedDenials verifies denial hints render in the current language only
 func TestExecuteAsLocalizedDenials(t *testing.T) {
 	t.Parallel()
 	c, _, _ := chatConsoleEnv(t)
@@ -322,9 +298,6 @@ func TestExecuteAsLocalizedDenials(t *testing.T) {
 	}
 }
 
-// TestExecuteAsPermissionStorageFailure 验证权限存档不可用时返回本地化错误而不是放行
-//
-// TestExecuteAsPermissionStorageFailure verifies an unavailable permission archive renders a localized error instead of granting access
 func TestExecuteAsPermissionStorageFailure(t *testing.T) {
 	t.Parallel()
 	c := console.NewWithLanguageAndPermissions(&stubTarget{}, "en-US", permission.New(nil))
@@ -337,9 +310,6 @@ func TestExecuteAsPermissionStorageFailure(t *testing.T) {
 	}
 }
 
-// TestExecuteAsEmptyLine 验证空行不产生任何回发文本
-//
-// TestExecuteAsEmptyLine verifies a blank line produces no reply text
 func TestExecuteAsEmptyLine(t *testing.T) {
 	t.Parallel()
 	c, _, _ := chatConsoleEnv(t)

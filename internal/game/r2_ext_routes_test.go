@@ -145,6 +145,7 @@ func TestR2ExtRestaurantGridAndEat(t *testing.T) {
 	}
 
 	// 2733 请求侧 grid 为 repeated，type 为 enum，使用枚举名与数组才能命中真实 handler
+	// The 2733 request grid is repeated and type is an enum, so the enum name and an array are needed to reach the real handler
 	gameDispatch(o.h.e, o.c, 2733, map[string]any{
 		"activity_id": 9, "type": "RestaurantGameOperateType_Buy",
 		"buy_pool_id": 7, "grid": []any{3},

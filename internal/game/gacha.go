@@ -46,9 +46,6 @@ const (
 	shopStatusBuyLimit        = "StatusCode_SHOP_GRID_BUY_NUM_LIMIT"
 )
 
-// GachaBannerState 记录玩家在单个卡池上的累计抽数、保底计数与自选目标
-//
-// GachaBannerState tracks a player's total draws, pity counter, and optional UP selection for one gacha banner
 type GachaBannerState struct {
 	GachaID       uint32 `json:"gacha_id"`
 	GachaTimes    uint32 `json:"gacha_times"`
@@ -59,9 +56,6 @@ type GachaBannerState struct {
 	ChoosePoolID  uint32 `json:"choose_pool_id"`
 }
 
-// GachaRecordEntry 记录单次抽卡结果供 1450 GachaRecordRsp 分页查询
-//
-// GachaRecordEntry stores one gacha draw result for paginated 1450 GachaRecordRsp queries
 type GachaRecordEntry struct {
 	GachaID   uint32 `json:"gacha_id"`
 	ItemID    uint32 `json:"item_id"`
@@ -96,8 +90,8 @@ func (s GachaBannerState) toProtoMap(def gamedata.GachaDef) map[string]any {
 	return m
 }
 
-// gachaErrorResponse 构造抽卡失败回包，重复型字段用空数组、结构体字段用零值对象占位
-// gachaErrorResponse builds a failed draw response, filling repeated fields with empty arrays and message fields with zero-value objects
+// 重复型字段用空数组、结构体字段用零值对象占位
+// Repeated fields use empty arrays and message fields use zero-value objects as placeholders
 func gachaErrorResponse(status string) map[string]any {
 	return map[string]any{
 		"status": status,
@@ -168,9 +162,6 @@ func (e *Engine) saveGachaHistory(pid uint32, records []GachaRecordEntry) error 
 	return e.store.SetArchiveKV(context.Background(), pid, gachaNamespace, gachaHistoryKey, string(raw))
 }
 
-// gachaCap 返回卡池的保底上限：优先取 Gacha 表 MaxTimes，缺省为 gachaPityLimit
-//
-// gachaCap returns the pity cap of a banner, preferring the Gacha table MaxTimes and defaulting to gachaPityLimit
 func gachaCap(def gamedata.GachaDef) uint32 {
 	if def.MaxTimes > 0 {
 		return def.MaxTimes
@@ -178,9 +169,9 @@ func gachaCap(def gamedata.GachaDef) uint32 {
 	return gachaPityLimit
 }
 
-// gachaStateFor 取出玩家在某卡池的进度；从未抽过时 Guarantee 初始为保底上限
+// 从未抽过时 Guarantee 初始为保底上限
 //
-// gachaStateFor returns a player's progress on a banner; a fresh banner starts with Guarantee at the cap
+// A fresh banner starts with Guarantee at the cap
 func (e *Engine) gachaStateFor(states map[uint32]GachaBannerState, id uint32) GachaBannerState {
 	if st, ok := states[id]; ok {
 		return st
@@ -192,11 +183,9 @@ func (e *Engine) gachaStateFor(states map[uint32]GachaBannerState, id uint32) Ga
 	return GachaBannerState{GachaID: id, Guarantee: gachaCap(def)}
 }
 
-// isBannerActive 判断卡池在当前服务端时间是否处于开放状态
-// 无时间限制的常驻池/新手池始终开放（新手池抽满 MaxTimes 后关闭）；配置了起止时间的限定 UP 池按时间窗口判断
+// 无时间限制的常驻池与新手池在抽满 MaxTimes 前开放，配置了起止时间的限定 UP 池按时间窗口判断
 //
-// isBannerActive reports whether a gacha banner is currently open at now
-// Permanent/starter banners stay open (until MaxTimes is reached), while timed UP banners are checked against their OpeningTime/ClosingTime window
+// Permanent and starter banners without a time limit stay open until MaxTimes is reached, while timed UP banners are checked against their OpeningTime/ClosingTime window
 func isBannerActive(def gamedata.GachaDef, st GachaBannerState, now time.Time) bool {
 	if def.MaxTimes > 0 && st.GachaTimes >= def.MaxTimes {
 		return false
@@ -253,8 +242,8 @@ func (e *Engine) handleGachaList(sess *netx.Session, pkt netx.Packet) {
 
 const gachaTopQuality = 4
 
-// gachaRewardKey 按品质拼出抽卡附加奖励的 GlobalConfig 键，品质超出 0-4 时按边界取值
-// The quality suffix is clamped to 0-4 so a draw never builds a key absent from the client table
+// 品质超出 0-4 时按边界取值，避免拼出客户端表中不存在的键
+// The quality suffix is clamped to 0-4 so a draw does not build a key absent from the client table
 func gachaRewardKey(prefix string, quality uint32) string {
 	if quality > 4 {
 		quality = 4
@@ -262,8 +251,8 @@ func gachaRewardKey(prefix string, quality uint32) string {
 	return prefix + strconv.FormatUint(uint64(quality), 10) + "_Reward"
 }
 
-// gachaConfiguredReward 读取「物品编号:数量」形式的附加奖励，键缺失或数值非法时返回 false
-// gachaConfiguredReward reads a bonus stored as "item_id:count", returning false when the key is missing or malformed
+// 读取「物品编号:数量」形式的附加奖励，键缺失或数值非法时返回 false
+// Reads a bonus stored as "item_id:count", returning false when the key is missing or malformed
 func gachaConfiguredReward(tables *gamedata.Tables, key string) (uint32, uint32, bool) {
 	if tables == nil {
 		return 0, 0, false
@@ -275,8 +264,6 @@ func gachaConfiguredReward(tables *gamedata.Tables, key string) (uint32, uint32,
 	return uint32(values[0]), uint32(values[1]), true
 }
 
-// gachaCurrencyExtra 发放一份附加货币并构造 1446 extras 条目
-// gachaCurrencyExtra grants one bonus currency and builds its 1446 extras entry
 func (e *Engine) gachaCurrencyExtra(pid, itemID, count uint32) map[string]any {
 	_, _, _ = e.GrantItem(pid, itemID, int64(count))
 	return map[string]any{
@@ -286,10 +273,8 @@ func (e *Engine) gachaCurrencyExtra(pid, itemID, count uint32) map[string]any {
 	}
 }
 
-// gachaCharacterIsFullStar 判断抽到的角色在发放前是否已达到星级上限
 // 角色未拥有或星级表不可用时返回 false，因此首抽仍按普通品质奖励发放
 //
-// gachaCharacterIsFullStar reports whether the drawn character has already reached the star cap before the grant
 // An unowned character or an unavailable star table returns false, so the first draw still uses the normal quality reward
 func (e *Engine) gachaCharacterIsFullStar(pid, itemID uint32) bool {
 	if e.tables == nil {
@@ -313,11 +298,9 @@ func (e *Engine) gachaCharacterIsFullStar(pid, itemID uint32) bool {
 	return maxStar > 0 && ch.Star >= maxStar
 }
 
-// gachaLegalItems 汇总一个卡池允许自选的道具 ID 集合
 // 满额自选取 OptionalPoolID 白名单，未配置时退化为 BigGuaranteePoolID 与 CharacterID1/2/3 对应的道具
 // UP 选择取 BigGuaranteePoolID 与 CharacterID1/2/3 对应的道具
 //
-// gachaLegalItems collects the item IDs that a banner allows as optional picks
 // A full pick uses the OptionalPoolID whitelist and falls back to BigGuaranteePoolID plus the item IDs of CharacterID1/2/3 when unconfigured
 // An UP selection uses BigGuaranteePoolID plus the item IDs of CharacterID1/2/3
 func (e *Engine) gachaLegalItems(def gamedata.GachaDef, includeOptionalPool bool) map[uint32]bool {
@@ -353,13 +336,9 @@ func (e *Engine) gachaLegalItems(def gamedata.GachaDef, includeOptionalPool bool
 	return legal
 }
 
-// gachaDrawCost 返回一次抽卡请求的抽取次数、消耗道具 ID 与实付数量
-// 单抽按 Method1Count 计次并使用 ConsumeItem1ID/Num，十连按 Method2Count 计次并使用 ConsumeItem2ID/Num
 // 表中的 ConsumeItemXNum 已是一次请求的实付总量，例如新手池十连 8 张券，因此不再按抽取次数相乘
 // 消耗道具 ID 为 0 表示该次抽取免费
 //
-// gachaDrawCost returns the draw count, currency item ID, and total price for one gacha request
-// A single draw uses Method1Count and ConsumeItem1ID/Num while a ten-pull uses Method2Count and ConsumeItem2ID/Num
 // ConsumeItemXNum in the table is the total price of the request, for example eight tickets for a starter ten-pull, so it is not multiplied by the draw count
 // A zero currency item ID means the draw is free
 func gachaDrawCost(def gamedata.GachaDef, isSingle bool) (drawCount uint32, costItemID uint32, costNum int64) {
@@ -489,9 +468,6 @@ func (e *Engine) handleGacha(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// grantAndBuildGachaResult 发放一次抽卡物品并构造 ItemDetail（含海报、角色、武器、时装与附赠货币）
-//
-// grantAndBuildGachaResult grants one gacha pull item and builds its ItemDetail (poster, character, weapon, fashion, and bonus currencies)
 func (e *Engine) grantAndBuildGachaResult(pid, gachaID, itemID, quality, seq uint32) map[string]any {
 	tag := ""
 	if e.tables != nil {

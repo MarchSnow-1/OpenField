@@ -1,15 +1,12 @@
 // 本文件验证六张生活等级表的等级成就条件解析，覆盖等级连续性、条件字段完整性与关键等级的目标次数
-// 用例读取外部协议数据，等级成就 ID 与目标次数全部来自表数据，不在代码里臆造
+// 用例从外部协议数据读取，成就 ID 与目标次数以表内值为准
 //
 // This file verifies level-achievement condition parsing for the six life level tables, covering level continuity, condition field completeness, and key target counts
-// The cases read an external protocol data container, and every achievement ID and target count comes from table data instead of being invented in code
+// The cases read an external protocol data container, and achievement IDs and target counts follow the table values
 package gamedata
 
 import "testing"
 
-// lifeLevelQuestsByID 把某一等级的等级成就条件整理成按成就 ID 索引的映射
-//
-// lifeLevelQuestsByID indexes the level-achievement conditions of one level by achievement ID
 func lifeLevelQuestsByID(t *testing.T, tables *Tables, lifeType int32, level uint32) map[uint32]LifeLevelQuestDef {
 	t.Helper()
 	def, ok := tables.LifeLevelDef(lifeType, level)
@@ -23,9 +20,6 @@ func lifeLevelQuestsByID(t *testing.T, tables *Tables, lifeType int32, level uin
 	return out
 }
 
-// TestLifeLevelQuestsParsed 验证六张等级表的等级行与等级成就条件均被解析，且条件能对应到 Achieve 配置
-//
-// TestLifeLevelQuestsParsed verifies that every level row and level-achievement condition of the six tables is parsed and resolves to an Achieve row
 func TestLifeLevelQuestsParsed(t *testing.T) {
 	t.Parallel()
 	tables := bundledTables(t)
@@ -43,9 +37,9 @@ func TestLifeLevelQuestsParsed(t *testing.T) {
 				t.Fatalf("lifeType %d levels not ascending: %d after %d", lifeType, defs[i].Level, defs[i-1].Level)
 			}
 		}
-		// 采集表当前没有等级成就条件，其余五张表必须解析出条件，否则等级面板的进度无法显示
+		// 采集表没有等级成就条件，其余五张表必须解析出条件，否则等级面板没有进度可显示
 		//
-		// The gathering table currently has no level-achievement condition, while the other five tables must yield conditions or the level panel cannot show progress
+		// The gathering table has no level-achievement condition, while the other five tables must yield conditions or the level panel has no progress to show
 		total := 0
 		for _, def := range defs {
 			total += len(def.Quests)
@@ -71,9 +65,6 @@ func TestLifeLevelQuestsParsed(t *testing.T) {
 	}
 }
 
-// TestLifeLevelQuestsTargets 验证烹饪与钓鱼 1 级条件的 AchieveConditionID、熟练度与 CompleteLimit 与配置一致
-//
-// TestLifeLevelQuestsTargets verifies that cooking and fishing level-1 conditions keep the configured achievement IDs, proficiency, and CompleteLimit
 func TestLifeLevelQuestsTargets(t *testing.T) {
 	t.Parallel()
 	tables := bundledTables(t)
@@ -102,16 +93,13 @@ func TestLifeLevelQuestsTargets(t *testing.T) {
 	}
 }
 
-// TestLifeLevelQuestsMissingConditionSkipped 验证缺少 AchieveConditionID 的子项被跳过，而不是写入空条件
-//
-// TestLifeLevelQuestsMissingConditionSkipped verifies that a sub-entry without AchieveConditionID is skipped instead of becoming an empty condition
 func TestLifeLevelQuestsMissingConditionSkipped(t *testing.T) {
 	t.Parallel()
 	empty := Empty()
 	empty.LifeLevels[LifeTypeCooking] = make(map[uint32]*LifeLevelDef)
-	// 直接构造解析后的形态：空成就 ID 的条件不会被 loadLifeLevels 写入，这里校验查询侧拿到的是空列表
+	// 直接构造解析后的形态，loadLifeLevels 会跳过空 AchieveConditionID 的条件，查询侧因此只看到空列表
 	//
-	// Build the parsed shape directly: loadLifeLevels never writes a condition with an empty achievement ID, so the query side sees an empty list
+	// Build the parsed shape directly, since loadLifeLevels skips conditions with an empty achievement ID and the query side therefore sees an empty list
 	empty.LifeLevels[LifeTypeCooking][1] = &LifeLevelDef{ID: 1, LifeType: LifeTypeCooking, Level: 1}
 	if defs := empty.LifeLevelDefs(LifeTypeCooking); len(defs) != 1 || len(defs[0].Quests) != 0 {
 		t.Fatalf("unexpected level config: %+v", defs)

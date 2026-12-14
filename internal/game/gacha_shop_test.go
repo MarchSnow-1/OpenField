@@ -1,7 +1,7 @@
-// 本文件对 B-05 抽卡与 B-06 商店的扣费绕过修复做端到端二进制协议回归测试
+// 本文件对抽卡与商店的扣费校验做端到端二进制协议回归测试
 // 使用真实静态表、临时 SQLite 库与 net.Pipe 会话，验证余额不足不发货、限购与满额自选防重
 //
-// This file runs end-to-end binary protocol regression tests for the B-05 gacha and B-06 shop deduction fixes
+// This file runs end-to-end binary protocol regression tests for gacha and shop deduction guards
 // It uses loaded static tables, a temporary SQLite database, and net.Pipe sessions to verify that insufficient balance grants nothing and that purchase limits and full-pick replay guards hold
 package game_test
 

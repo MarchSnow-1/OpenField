@@ -23,10 +23,10 @@ const (
 	dyeNamespace = "outfit_dye"
 	dyeStoreKey  = "state_json"
 
-	// GlobalConfig 中染色方案解锁的键：单价按“道具编号:数量”解析，方案数即最大可解锁索引
-	//
-	// GlobalConfig keys for dye scheme unlocking: the price is parsed as "item_id:count" and the count is the maximum unlockable index
-	dyePriceConfigKey = "Fashion_ColoringPlan_Price"
+// 单价按“道具编号:数量”解析，配置值即最大可解锁索引
+//
+// The price parses as "item_id:count", and the configured count is the maximum unlockable index
+dyePriceConfigKey = "Fashion_ColoringPlan_Price"
 	dyeCountConfigKey = "Fashion_ColoringPlan_Count"
 
 	// GlobalConfig 中染色保底次数的键：客户端保底进度条按该值显示“n/5”，服务端据此判定保底触发
@@ -34,10 +34,7 @@ const (
 	// GlobalConfig key for the dye pity threshold: the client pity gauge shows "n/5" from it and the server triggers pity at the same value
 	dyeGuaranteeConfigKey = "Fashion_DyeStuff_Num"
 
-	// 表缺失或配置非法时的回退值：上限 13、道具 401、按索引计费
-	//
-	// Fallback values when the table is missing or invalid: limit 13, item 401, and index-based cost
-	dyeFallbackMaxSchemeIndex = 13
+dyeFallbackMaxSchemeIndex = 13
 	dyeFallbackUnlockItemID   = 401
 
 	// 保底阈值在表缺失或配置非法时回退到 5，与客户端 UpdateGuaranteeValue 的默认展示一致
@@ -46,9 +43,6 @@ const (
 	dyeFallbackGuaranteeThreshold = 5
 )
 
-// DyeRGBColor 记录染色部位的 RGB 数值
-//
-// DyeRGBColor stores RGB color values for one outfit dye position
 type DyeRGBColor struct {
 	Pos   uint32 `json:"pos"`
 	Red   uint32 `json:"red"`
@@ -65,9 +59,6 @@ func (c DyeRGBColor) toProtoMap() map[string]any {
 	}
 }
 
-// OutfitDyeState 保存玩家的染色保底计数、待保存颜色与各时装染色方案
-//
-// OutfitDyeState stores a player's dye pity counter, pending dye color, and saved outfit dye schemes
 type OutfitDyeState struct {
 	GuaranteeCount   uint32                              `json:"guarantee_count"`
 	SelectedColorant uint32                              `json:"selected_colorant"`
@@ -112,10 +103,8 @@ func (e *Engine) saveDyeState(pid uint32, st OutfitDyeState) {
 	}
 }
 
-// dyeTableColor 从已加载的 DyeStuff.DyeData 表读取指定色号对应的 RGB 值
 // 表中仅保存新染色类型（NewDyeType=1）和基础项（ID=401），超出范围或无表时返回 false 交由调用方回退
 //
-// dyeTableColor reads the RGB triple of one colorant ID from the loaded DyeStuff.DyeData table
 // The table carries new dye types (NewDyeType=1) and a base row (ID=401); out-of-range or missing tables return false so callers fall back
 func (e *Engine) dyeTableColor(id uint32) (DyeRGBColor, bool) {
 	if e.tables == nil || id == 0 {
@@ -145,10 +134,8 @@ func (e *Engine) dyeTableColor(id uint32) (DyeRGBColor, bool) {
 	}, true
 }
 
-// dyeTableFixedColor 读取固定染色剂在 DyeStuff.DyeData 中的目标颜色
 // 仅当该行 NewDyeType 为 1 时按固定染色剂处理，缺失的颜色分量按 0 处理，因此纯黑染色剂返回 0,0,0 且 ok 为真
 //
-// dyeTableFixedColor reads the target color of a fixed colorant from the DyeStuff.DyeData table
 // A row counts as a fixed colorant only when its NewDyeType is 1, and absent color components read as 0, so a pure black colorant returns 0,0,0 with ok true
 func (e *Engine) dyeTableFixedColor(id uint32) (DyeRGBColor, bool) {
 	if e == nil || e.tables == nil || id == 0 {
@@ -169,10 +156,8 @@ func (e *Engine) dyeTableFixedColor(id uint32) (DyeRGBColor, bool) {
 	return e.dyeTableColor(id)
 }
 
-// dyeClampColorByte 把颜色分量收敛到 0..255，越界值取上限 255
 // 客户端按 0..255 发送颜色分量，越界输入来自异常报文，收敛后仍写入合法色值
 //
-// dyeClampColorByte confines a color component to 0..255 and clamps out-of-range values to 255
 // The client sends components in 0..255, and an out-of-range value only comes from a malformed packet, which still persists as a legal color
 func dyeClampColorByte(v uint32) uint32 {
 	if v > 255 {
@@ -181,12 +166,10 @@ func dyeClampColorByte(v uint32) uint32 {
 	return v
 }
 
-// dyeRequestedColor 解析一次染色请求的目标颜色
 // specifyColor 存在时按客户端指定颜色处理，纯黑 0,0,0 同样有效，因此不会回落到随机取色
 // 未指定颜色且所选染剂为固定染色剂时取静态表颜色，两者都不满足时 ok 为假交由随机分支
 //
-// dyeRequestedColor resolves the target color of one dye request
-// A present specifyColor is treated as the client-specified color and pure black 0,0,0 stays valid, so it never falls back to a random draw
+// A present specifyColor is treated as the client-specified color and pure black 0,0,0 stays valid, so it does not fall back to a random draw
 // Without a specified color a fixed colorant uses its static table color, and anything else returns ok false so the random branch runs
 func (e *Engine) dyeRequestedColor(req map[string]any, colorantID uint32) (DyeRGBColor, bool) {
 	if spec, ok := req["specifyColor"].(map[string]any); ok {
@@ -202,13 +185,11 @@ func (e *Engine) dyeRequestedColor(req map[string]any, colorantID uint32) (DyeRG
 	return DyeRGBColor{}, false
 }
 
-// applyCopiedDyeScheme 把照片抄作业带回的染色方案写入玩家存档
 // outfitID 为 0、颜色列表为空或方案索引超过 GlobalConfig 上限时返回 false，调用方按非法请求处理
 // 颜色按 Pos 去重后写入对应方案，并清掉同一方案的未保存颜色，避免后续 1655 保存覆盖抄作业结果
 //
-// applyCopiedDyeScheme writes a dye scheme copied from a photo into the player archive
 // It returns false when the outfit ID is zero, the color list is empty, or the scheme index exceeds the GlobalConfig limit, so callers treat it as a bad request
-// Colors are merged by Pos into the target scheme, and pending colors of the same scheme are cleared so a later 1655 save cannot overwrite the copied result
+// Colors are merged by Pos into the target scheme, and pending colors of the same scheme are cleared so a later 1655 save does not overwrite the copied result
 func (e *Engine) applyCopiedDyeScheme(pid, outfitID, schemeIndex uint32, colors []DyeRGBColor) bool {
 	if e == nil || pid == 0 || outfitID == 0 || len(colors) == 0 {
 		return false
@@ -250,10 +231,8 @@ func (e *Engine) applyCopiedDyeScheme(pid, outfitID, schemeIndex uint32, colors 
 	return true
 }
 
-// dyeTableColors 返回全部合法色号的 RGB 列表，供随机染色与保底从真实色板中抽取
 // 无表时返回空列表，调用方使用确定性合法 RGB 回退
 //
-// dyeTableColors returns every valid colorant RGB triple for random dye and pity draws
 // It returns an empty list without a table, so callers use a deterministic legal RGB fallback
 func (e *Engine) dyeTableColors() []DyeRGBColor {
 	if e.tables == nil {
@@ -280,10 +259,10 @@ func (e *Engine) dyeTableColors() []DyeRGBColor {
 	return colors
 }
 
-// dyeRandomColor 从已加载色板中按染剂与进度序号取色，无表时回退到确定性合法 RGB 范围
+// 从已加载色板中按染剂与进度序号取色，无表时回退到确定性合法 RGB 范围
 // 回退值由 index 与 addRate 决定，处于 0..255 且可复现，避免伪造随机字节
 //
-// dyeRandomColor picks a palette color from the colorant and progress index, falling back to a deterministic legal RGB without a table
+// Picks a palette color from the colorant and progress index, falling back to a deterministic legal RGB without a table
 // The fallback derives from index and addRate, stays in 0..255, and is reproducible instead of forging random bytes
 func (e *Engine) dyeRandomColor(index uint32, addRate uint32) DyeRGBColor {
 	colors := e.dyeTableColors()
@@ -301,12 +280,10 @@ func (e *Engine) dyeRandomColor(index uint32, addRate uint32) DyeRGBColor {
 	}
 }
 
-// dyeSelectedColor 取客户端选中的那一项颜色，selectedIndex 为 1647 的 addRateColorIndex
 // 客户端染色界面把选中的序号随请求下发，服务端按同一序号映射到 DyeStuff.DyeData 行，因此同一序号始终对应同一颜色
 // 色板缺失时用序号生成确定性合法 RGB，保证保底分支不会退化为随机字节
 //
-// dyeSelectedColor returns the entry the client selected, where selectedIndex is addRateColorIndex from 1647
-// The client sends the index picked in the dye UI and the server maps it onto the same DyeStuff.DyeData order, so one index always maps to one color
+// The client sends the index picked in the dye UI and the server maps it onto the same DyeStuff.DyeData order, so the same index maps to the same color in that table
 // Without a palette the index derives a deterministic legal RGB, keeping the pity branch off random bytes
 func (e *Engine) dyeSelectedColor(selectedIndex uint32) DyeRGBColor {
 	colors := e.dyeTableColors()
@@ -320,10 +297,8 @@ func (e *Engine) dyeSelectedColor(selectedIndex uint32) DyeRGBColor {
 	}
 }
 
-// dyeGuaranteeThresholdFor 读取染色保底次数，表缺失或数值非法时回退到 5
 // 客户端 UpdateGuaranteeValue 用同一个键绘制「n/5」保底进度条，服务端据此判定保底触发，两侧阈值保持一致
 //
-// dyeGuaranteeThresholdFor reads the dye pity threshold, falling back to 5 when the table or value is unavailable
 // The client UpdateGuaranteeValue draws its "n/5" pity gauge from the same key, and the server triggers pity at that value so both sides agree
 func (e *Engine) dyeGuaranteeThresholdFor() uint32 {
 	if e == nil || e.tables == nil {
@@ -336,10 +311,8 @@ func (e *Engine) dyeGuaranteeThresholdFor() uint32 {
 	return uint32(count)
 }
 
-// DyePendingSchemeFor1006 导出供 1006 组装 unSaveOutfitDyeScheme 的未保存方案
 // descriptor 中 unSaveOutfitDyeScheme 为单个 UnSaveOutfitDyeScheme 消息，取最近一次染色位置组装，无未保存颜色时返回空 map
 //
-// DyePendingSchemeFor1006 exposes the unsaved schemes used by opcode 1006 to fill unSaveOutfitDyeScheme
 // The descriptor carries a single UnSaveOutfitDyeScheme message, so the latest pending position is used and an empty map means no pending color
 func (e *Engine) DyePendingSchemeFor1006(pid uint32) map[string]any {
 	st := e.loadDyeState(pid)
@@ -355,19 +328,15 @@ func (e *Engine) DyePendingSchemeFor1006(pid uint32) map[string]any {
 	}
 }
 
-// DyePityFor1006 导出供 1006 组装 totalGuaranteeDyeNum 的保底计数
 // 下发值不超过当前保底阈值，旧存档遗留的越界计数不会让客户端进度条超出「n/5」范围
 //
-// DyePityFor1006 exposes the pity counter used by opcode 1006 to fill totalGuaranteeDyeNum
-// The value never exceeds the current pity threshold, so a legacy counter cannot push the client "n/5" gauge past its range
+// The value is capped at the current pity threshold, so a legacy counter does not push the client "n/5" gauge past its range
 func (e *Engine) DyePityFor1006(pid uint32) uint32 {
 	return e.clampDyePity(e.loadDyeState(pid).GuaranteeCount)
 }
 
-// clampDyePity 把保底计数收敛到 0..当前阈值，越界值按 0 处理
 // 越界只可能来自旧存档，重置为 0 让客户端从空进度条重新累计，与登录迁移的结果一致
 //
-// clampDyePity confines the pity counter to 0..the current threshold and treats an out-of-range value as 0
 // Only a legacy archive can exceed the range, and resetting it to 0 restarts the client gauge from empty exactly like the login migration does
 func (e *Engine) clampDyePity(count uint32) uint32 {
 	threshold := e.dyeGuaranteeThresholdFor()
@@ -377,12 +346,10 @@ func (e *Engine) clampDyePity(count uint32) uint32 {
 	return count
 }
 
-// migrateDyePityOnLogin 在登录读档时把超过当前保底阈值的旧计数重置为 0
-// 阈值改为 5 之前的存档可能记录到 10，进度条按 5 展示会越界，因此登录时统一收敛并落库
+// 旧存档的计数可能高于当前阈值，按当前阈值展示进度条会越界，因此登录时统一收敛并落库
 // 只在确有改动时写回，重复登录保持幂等；整段读改写放在 invMu 内，与染色 handler 共用同一把锁
 //
-// migrateDyePityOnLogin resets a legacy pity counter above the current threshold to 0 on login
-// Archives written before the threshold became 5 may hold up to 10, which overflows the 5-step gauge, so login converges them and persists the result
+// A legacy counter can exceed the current threshold and overflow the gauge, so login converges it and persists the result
 // It writes back only when something changes, stays idempotent across repeated logins, and runs the whole read-modify-write under invMu, the same lock the dye handlers use
 func (e *Engine) migrateDyePityOnLogin(pid uint32) {
 	if pid == 0 || e.store == nil {
@@ -401,17 +368,8 @@ func (e *Engine) migrateDyePityOnLogin(pid uint32) {
 	log.Printf("[game] migrate dye pity pid=%d count=%d threshold=%d -> 0", pid, from, threshold)
 }
 
-// dyeUnlockConfig 汇总染色方案解锁的最大索引与花费
-//
-// dyeUnlockConfig collects the maximum index and cost for outfit dye scheme unlocking
 type dyeUnlockConfig struct {
-	// 最大可解锁方案索引，0 号为默认方案
-	//
-	// Maximum unlockable scheme index; zero is the default scheme
 	maxIndex uint32
-	// 解锁消耗的道具编号
-	//
-	// Item ID consumed on unlock
 	itemID uint32
 	// 配置的固定单价，byIndex 为真时忽略该值
 	//
@@ -423,10 +381,8 @@ type dyeUnlockConfig struct {
 	byIndex bool
 }
 
-// dyeUnlockConfigFor 从 GlobalConfig 读取方案上限与解锁单价
 // 表缺失、键缺失或数值非法时回退到上限 13、道具 401 并按索引计费
 //
-// dyeUnlockConfigFor reads the scheme limit and unlock price from GlobalConfig
 // A missing table, missing key, or invalid value falls back to limit 13, item 401, and index-based cost
 func (e *Engine) dyeUnlockConfigFor() dyeUnlockConfig {
 	cfg := dyeUnlockConfig{
@@ -448,10 +404,8 @@ func (e *Engine) dyeUnlockConfigFor() dyeUnlockConfig {
 	return cfg
 }
 
-// handleOutfitDyeUnlockIndex 处理 1645 OutfitDyeUnlockIndexReq，真实持久化已解锁索引并扣通用染色剂
 // 上限与单价来自 GlobalConfig，表缺失时回退默认值；重复解锁回 HAS_UNLOCKED，索引越界回 OUTFIT_SCHEME_INDEX_NOT_UNLOCK，染色剂不足或扣费出错回 ITEM_NOT_ENOUGH 且不落库
 //
-// handleOutfitDyeUnlockIndex handles 1645 OutfitDyeUnlockIndexReq by persisting the unlocked index and consuming the configured item
 // The limit and price come from GlobalConfig with default values when the table is missing; duplicate unlock replies HAS_UNLOCKED, out-of-range index replies OUTFIT_SCHEME_INDEX_NOT_UNLOCK, and insufficient or failed consumption replies ITEM_NOT_ENOUGH without persisting
 func (e *Engine) handleOutfitDyeUnlockIndex(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
@@ -553,7 +507,7 @@ func (e *Engine) handleOutfitRandomColor(sess *netx.Session, pkt netx.Packet) {
 	// 取色始终落在 DyeStuff.DyeData 的合法色值内，避免用 rand.Intn(256) 伪造非法色值
 	//
 	// A fixed colorant yields its static table color directly, and only an ordinary colorant draws randomly from the selected colorant or the loaded palette
-	// The draw always lands on a legal DyeStuff.DyeData value, avoiding forged rand.Intn(256) values
+	// The draw lands on a legal DyeStuff.DyeData value, avoiding forged rand.Intn(256) values
 	color, fixed := e.dyeTableFixedColor(st.SelectedColorant)
 	if !fixed {
 		color = e.dyeRandomColor(st.SelectedColorant, addRate)
@@ -589,8 +543,8 @@ func (e *Engine) handleOutfitDye(sess *netx.Session, pkt netx.Packet) {
 	// 指定颜色与固定染色剂产出确定结果，普通染色剂保持原有的随机取色与保底逻辑
 	// 保底计数照常自增与清零，但只覆盖随机分支的颜色，因此使用星石选色或固定染色剂时结果不会被保底色替换
 	//
-	// Specified colors and fixed colorants produce a deterministic result, while an ordinary colorant keeps the existing random draw and pity logic
-	// The pity counter still increments and resets as before but only overrides the random branch color, so a starstone custom color or fixed colorant is never replaced by the pity color
+// Specified colors and fixed colorants produce a deterministic result, while an ordinary colorant keeps the existing random draw and pity logic
+// The pity counter still increments and resets as before but only overrides the random branch color, so a starstone custom color or fixed colorant is not replaced by the pity color
 	color, deterministic := e.dyeRequestedColor(req, st.SelectedColorant)
 	if !deterministic {
 		color = e.dyeRandomColor(st.SelectedColorant, addRateColorIndex)
@@ -600,13 +554,13 @@ func (e *Engine) handleOutfitDye(sess *netx.Session, pkt netx.Packet) {
 	// 判定发生在自增之前：计数先累计到阈值即进度条满「n/5」，紧随其后的那一次染色才必定产出选中颜色
 	//
 	// The pity threshold comes from GlobalConfig, the same key the client pity gauge uses
-	// The check runs before the increment, so the counter first fills the "n/5" gauge and only the dye right after it is guaranteed to yield the selected color
+	// The check runs before the increment, so the counter first fills the "n/5" gauge and only the dye right after it yields the selected color
 	threshold := e.dyeGuaranteeThresholdFor()
 	if st.GuaranteeCount >= threshold {
 		st.GuaranteeCount = 0
-		// 保底只在随机分支生效，取用户选中的那一项色板颜色，避免覆盖指定颜色或固定染色剂颜色
-		//
-		// Pity only applies to the random branch and takes the palette color the user selected, so it never overrides a specified or fixed colorant color
+	// 保底只在随机分支生效，取用户选中的那一项色板颜色，避免覆盖指定颜色或固定染色剂颜色
+	//
+	// Pity only applies to the random branch and takes the palette color the user selected, so it does not override a specified or fixed colorant color
 		if !deterministic {
 			color = e.dyeSelectedColor(addRateColorIndex)
 			color.Pos = pos

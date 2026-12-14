@@ -17,6 +17,7 @@ func TestSceneProcessListMemorialBackfillsBigWorldScenes(t *testing.T) {
 	h := newWorldTestHarness(t)
 	peer := newWorldTestPeer(t, h, 1, 10001, 9999, 1)
 	// 默认 MemorialMode 为 true，直接调用
+	// MemorialMode defaults to true, so call directly
 	h.engine.handleSceneProcessList(peer.sess, requestPacket(t, h, 1871, 1, map[string]any{}))
 	rsp := readFrameWant(t, h, peer, 1872)
 	list, ok := rsp["sceneProcessList"].([]any)
@@ -35,7 +36,6 @@ func TestSceneProcessListMemorialBackfillsBigWorldScenes(t *testing.T) {
 			t.Fatalf("scene %d process=%d, want 10000 (list=%v)", sid, got[sid], list)
 		}
 	}
-	// 校验升序
 	prev := uint32(0)
 	for _, raw := range list {
 		m, _ := raw.(map[string]any)
@@ -79,6 +79,7 @@ func TestDungeonEnterTimesUnaffectedBySceneProgress(t *testing.T) {
 	readFrameWant(t, h, peer, 1336)
 
 	// 场景进度列表不应包含副本 ID 的伪造满值点数
+	// The scene progress list must not contain a forged full-value entry for the dungeon ID
 	h.engine.handleSceneProcessList(peer.sess, requestPacket(t, h, 1871, 2, map[string]any{}))
 	rsp := readFrameWant(t, h, peer, 1872)
 	list, _ := rsp["sceneProcessList"].([]any)
@@ -89,7 +90,6 @@ func TestDungeonEnterTimesUnaffectedBySceneProgress(t *testing.T) {
 		}
 	}
 
-	// enterTimes 仍为 1
 	st := h.engine.loadWorldState(10001)
 	if st.DungeonEnterCounts[dungeonID] != 1 {
 		t.Fatalf("enterTimes=%d, want 1", st.DungeonEnterCounts[dungeonID])

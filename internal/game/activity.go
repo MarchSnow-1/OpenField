@@ -1,13 +1,10 @@
-// 本文件承载活动登录初始化与登录驱动类活动任务（每日登录/登录 N 天）的统一进度推进
-// 客户端活动面板从条件存储读取进度，这里在登录时把成就进度写入 QuestProgress 并通过 1720 推送
+// 本文件统一处理活动登录初始化与登录驱动类活动任务的进度推进
+// 客户端活动面板从条件存储读取进度，登录时把成就进度写入 QuestProgress 并通过 1720 推送
 // 领取状态由 ext_route 账本维护，登录快照的 isReward 与 1995 领奖共同构成领取闭环
 //
-// This file owns activity login initialization and the unified advancement of login-driven activity tasks
-// (daily login and login-day milestones)
-// The client activity panel reads progress from its condition store, so this file writes achieve progress
-// into QuestProgress on login and pushes it through 1720
-// Claim state lives in the ext_route ledger, and the snapshot isReward flags together with the 1995
-// claim handler form the claim loop
+// This file owns activity login initialization and unified advancement of login-driven activity tasks
+// The client activity panel reads progress from its condition store, so login writes achieve progress into QuestProgress and pushes it through 1720
+// Claim state lives in the ext_route ledger, and snapshot isReward flags with the 1995 claim handler form the claim loop
 package game
 
 import (
@@ -21,42 +18,39 @@ import (
 // 活动主表 NewActivityType 取值，按客户端 EActivityType 枚举数值表示
 // Activity main sheet NewActivityType values matching the client EActivityType enum
 const (
-	activityKindQuest   int32 = 0 // 七日任务 / Seven-day quest
-	activityKindGift    int32 = 2 // 活动礼包 / Activity gift
-	activityKindRegular int32 = 4 // 常规活动 / Regular activity
+	activityKindQuest   int32 = 0
+	activityKindGift    int32 = 2
+	activityKindRegular int32 = 4
 )
 
-// activityBattlePassInfoNoticeID 是 2138 通行证信息通知，登录 burst 与买经验推送共用该消息编号
+// 登录 burst 与买经验推送共用 2138 通行证信息通知编号
 //
-// activityBattlePassInfoNoticeID is the 2138 battle-pass info notice shared by the login burst and the exp purchase push
+// The login burst and the exp purchase push share the 2138 battle-pass info notice ID
 const activityBattlePassInfoNoticeID uint32 = 2138
 
-// activityLoginDaysCondType 对应客户端 eAchieveCondition.LoginDays（82），即「每日登录/登录 N 天」类条件
+// 对应客户端 eAchieveCondition.LoginDays（82），即每日登录与登录 N 天类条件
 //
-// activityLoginDaysCondType matches the client eAchieveCondition.LoginDays (82) used by daily login and
-// login-day tasks
+// Matches the client eAchieveCondition.LoginDays (82) used by daily login and login-day tasks
 const activityLoginDaysCondType uint32 = 82
 
-// activityLoginKind 区分每日重置与活动期内累计两种登录条件语义
+// 区分每日重置与活动期内累计两种登录条件语义
 //
-// activityLoginKind distinguishes daily-reset and activity-cumulative login condition semantics
+// Distinguishes daily-reset and activity-cumulative login condition semantics
 type activityLoginKind uint8
 
 const (
-	// activityLoginKindDaily 每日重置：每日池与每日刷新池里的登录条件，每天登录即完成
+	// 每日重置语义：每日池与每日刷新池的登录条件每天登录即完成
 	//
-	// activityLoginKindDaily is the daily-reset semantic for login conditions inside daily and daily refresh pools
+	// Daily-reset semantic for login conditions inside daily and daily refresh pools
 	activityLoginKindDaily activityLoginKind = iota
-	// activityLoginKindCumulative 活动期内累计：礼包成就与累计池里的登录条件按去重登录天数推进
+	// 活动期内累计语义：礼包成就与累计池的登录条件按去重登录天数推进
 	//
-	// activityLoginKindCumulative is the activity-cumulative semantic advanced by distinct login days
+	// Activity-cumulative semantic advanced by distinct login days
 	activityLoginKindCumulative
 )
 
-// activityLoginTarget 描述一条由登录驱动的活动成就
 // ActivityID 用于领奖账本键，ConfigID 用于去重与累计登录天数
 //
-// activityLoginTarget describes one login-driven activity achieve
 // ActivityID feeds the claim ledger key while ConfigID dedupes rows and carries the login-day counter
 type activityLoginTarget struct {
 	ActivityID uint32
@@ -65,13 +59,9 @@ type activityLoginTarget struct {
 	AchieveID  uint32
 }
 
-// PushActivityInitNotices 在 1006 之后向当前玩家推送签到、活动任务、常规活动、礼包、通行证与转盘初始化快照
-// 登录时先统一推进活动登录类任务进度，再构造并发送六条快照，避免客户端显示 0/1 未完成
+// 先推进登录类任务进度再构造初始化快照，避免客户端在活动面板显示未完成状态
 //
-// PushActivityInitNotices sends sign-in, activity-quest, regular-activity, gift, battle-pass, and turntable
-// initialization snapshots after 1006
-// It advances the login-driven activity tasks before building the six snapshots so the client does not
-// show 0/1 incomplete
+// Login-driven task progress advances before the initialization snapshots are built so the client activity panel does not show an incomplete state
 func (e *Engine) PushActivityInitNotices(sess *netx.Session, now int64) {
 	if sess == nil {
 		return
@@ -81,10 +71,9 @@ func (e *Engine) PushActivityInitNotices(sess *netx.Session, now int64) {
 	e.pushActivityInitNotices(sess, pid, now)
 }
 
-// pushActivityInitNotices 构造并顺序发送活动初始化通知，发送失败时保留当前连接状态由既有会话层处理
+// 发送失败时保留当前连接状态，由既有会话层处理
 //
-// pushActivityInitNotices builds and sends activity initialization notices in order, leaving send
-// failures to the existing session layer
+// Send failures keep the current connection state and are left to the existing session layer
 func (e *Engine) pushActivityInitNotices(sender activityNoticeSender, pid uint32, now int64) {
 	if e == nil || e.tables == nil || sender == nil {
 		return
@@ -97,23 +86,15 @@ func (e *Engine) pushActivityInitNotices(sender activityNoticeSender, pid uint32
 	}
 }
 
-// activityDailyKey 返回活动登录计数的日期键，与服务端其他每日账本保持同一天粒度
-//
-// activityDailyKey returns the date key for activity login counting, sharing the day granularity of the
-// other server-side daily ledgers
 func activityDailyKey(now time.Time) string {
 	return now.Format("2006-01-02")
 }
 
-// advanceActivityDailyLogin 在登录时统一推进活动登录类成就并推送 1720
 // 每日池成就置为当日完成且每次登录都推送，覆盖客户端跨日清零后的显示
 // 累计池成就按活动内去重登录天数推进，仅在进度变化时推送
 //
-// advanceActivityDailyLogin advances all login-driven activity achieves on login and pushes 1720
-// Daily-pool achieves are set to today's completion and pushed on every login so a client midnight reset
-// still shows 1/1 after relogin
-// Cumulative-pool achieves advance by distinct login days inside the activity and are pushed only when
-// progress changes
+// Daily-pool achieves are set to today's completion and pushed on every login so a client midnight reset still shows completion after relogin
+// Cumulative-pool achieves advance by distinct login days inside the activity and are pushed only when progress changes
 func (e *Engine) advanceActivityDailyLogin(sess *netx.Session, pid uint32, now time.Time) {
 	if e == nil || e.tables == nil || pid == 0 {
 		return
@@ -134,8 +115,7 @@ func (e *Engine) advanceActivityDailyLogin(sess *netx.Session, pid uint32, now t
 	}
 	// 每个累计配置当日只计一天：日期键不同才累加，同一天多次登录不会重复计数
 	//
-	// Each cumulative config gains at most one day per calendar day: the counter only grows when the
-	// stored day key differs, so repeated logins on one day never double count
+	// Each cumulative config gains at most one day per calendar day because the counter only grows when the stored day key differs, so repeated logins on one day do not double count
 	counted := make(map[uint32]uint32, len(targets))
 	for _, target := range targets {
 		if target.Kind != activityLoginKindCumulative {
@@ -184,13 +164,9 @@ func (e *Engine) advanceActivityDailyLogin(sess *netx.Session, pid uint32, now t
 	}
 }
 
-// collectActivityLoginTargets 从活动各玩法配置收集登录条件成就，全部按静态表驱动，不写死活动编号
-// 覆盖七日任务、活动礼包与常规活动的每日池、每日刷新池与累计池
+// 活动登录条件全部按静态表收集，不写死活动编号
 //
-// collectActivityLoginTargets gathers login-condition achieves from every activity gameplay config,
-// fully table driven without hardcoded activity ids
-// It covers seven-day quests, activity gifts, and the daily, daily refresh, and cumulative pools of
-// regular activities
+// Login-condition achieves are gathered from static tables without hardcoded activity ids
 func (e *Engine) collectActivityLoginTargets(now time.Time) []activityLoginTarget {
 	targets := make([]activityLoginTarget, 0, 16)
 	seen := make(map[string]bool)
@@ -254,10 +230,9 @@ func (e *Engine) collectActivityLoginTargets(now time.Time) []activityLoginTarge
 	return targets
 }
 
-// regularDailyRefreshPoolID 解析常规活动的每日刷新奖池：数据表真实列是 RandomPoolID，两者取非零者
+// 数据表真实列是 RandomPoolID，两者取非零者作为每日刷新奖池
 //
-// regularDailyRefreshPoolID resolves the daily refresh pool of a regular activity
-// The sheet's real column is RandomPoolID, so the non-zero value wins
+// The sheet's real column is RandomPoolID, so the non-zero value wins as the daily refresh pool
 func regularDailyRefreshPoolID(legacy, random uint32) uint32 {
 	if legacy != 0 {
 		return legacy

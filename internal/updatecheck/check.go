@@ -22,9 +22,6 @@ import (
 	"openfield/internal/i18n"
 )
 
-// DefaultTimeout 是单次更新检查请求的短超时，API 与发布页各自独立计时
-//
-// DefaultTimeout is the short timeout of one update check request, and the API and release page are timed independently
 const DefaultTimeout = 5 * time.Second
 
 // DevVersion 是未通过 -ldflags 注入版本时 main.version 的默认值
@@ -42,9 +39,6 @@ const (
 	pageURL   = "https://github.com/" + repoOwner + "/" + repoName + "/releases/latest"
 )
 
-// Logger 是 Check 使用的单行日志接口，标准库 log.Printf 直接满足
-//
-// Logger is the single-line logging interface used by Check, satisfied directly by the standard library log.Printf
 type Logger func(format string, args ...any)
 
 // CheckDefault 用内置的 API 与发布页地址执行一次版本更新检查
@@ -83,9 +77,6 @@ func CheckWithTimeout(ctx context.Context, url, pageURL, current, language strin
 	checkWithTimeout(ctx, url, pageURL, current, language, logf, timeout)
 }
 
-// checkWithTimeout 按给定单次超时执行 API 优先、发布页回退的检查流程
-//
-// checkWithTimeout runs the API-first, release-page-fallback flow with the given per-request timeout
 func checkWithTimeout(ctx context.Context, url, pageURL, current, language string, logf Logger, timeout time.Duration) {
 	if logf == nil {
 		return

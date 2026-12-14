@@ -1,15 +1,12 @@
-// 本文件保存由客户端 UI 预览行推导出的奖励条目（ManualShowReward），字面量由客户端 Manual.bytes 的 ManualShowReward 表生成
-// 这些条目只用于真实奖励池缺失时的自建近似发放，尚未有官服发奖抓包实锤，运行时日志与文档均单独标注来源
+// 本文件保存由客户端 UI 预览行推导出的奖励条目（ManualShowReward），字面量生成自客户端 Manual.bytes 的 ManualShowReward 表
+// 预览行是 UI 展示候选而非实际掉落表，本文件条目仅在配置奖励池缺失时按近似规则发放
 //
 // This file holds reward entries derived from the client UI preview rows (ManualShowReward), generated from the ManualShowReward table in the client Manual.bytes
-// These entries only back approximate self-built grants where a real reward pool is missing, with no official-server grant capture confirming them yet, and runtime logs plus docs mark the source separately
+// Preview rows are UI display candidates rather than a real drop table, so these entries back approximate grants only where a configured reward pool is missing
 package gamedata
 
 import "math/rand"
 
-// PreviewRewardEntry 描述 ManualShowReward 的单条预览条目
-//
-// PreviewRewardEntry describes one ManualShowReward preview entry
 type PreviewRewardEntry struct {
 	ItemID     uint32
 	ShowNum    uint32
@@ -17,9 +14,6 @@ type PreviewRewardEntry struct {
 	ShowItemID uint32
 }
 
-// PreviewShowRewards 按 ShowRewardID 索引的 UI 预览条目（由客户端 Manual.bytes 生成，见文件头注释）
-//
-// PreviewShowRewards holds UI preview entries keyed by ShowRewardID (generated from the client Manual.bytes, see the file header)
 var PreviewShowRewards = map[uint32][]PreviewRewardEntry{
 	300100: {{ItemID:1, ShowNum:300, ShowItemID:0}, {ItemID:1101505, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1101105,1101205,1101305,1101405,1101505}}, {ItemID:1102504, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1102104,1102204,1102304,1102404,1102504}}, {ItemID:1103502, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1103102,1103202,1103302,1103402,1103502}}, {ItemID:1104501, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1104101,1104201,1104301,1104401,1104501}}, {ItemID:1302503, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1302103,1302203,1302303,1302403,1302503}}, {ItemID:1201502, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1201102,1201202,1201302,1201402,1201502}}, {ItemID:1303503, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1303103,1303203,1303303,1303403,1303503}}, {ItemID:1403502, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1403102,1403202,1403302,1403402,1403502}}, {ItemID:1403503, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1403103,1403203,1403303,1403403,1403503}}, {ItemID:1401501, ShowNum:0, ShowItemID:0}, {ItemID:1101504, ShowNum:0, ShowItemID:0}, {ItemID:1103501, ShowNum:0, ShowItemID:0}, {ItemID:1303501, ShowNum:0, ShowItemID:0}, {ItemID:1102501, ShowNum:0, ShowItemID:0}, {ItemID:1202501, ShowNum:0, ShowItemID:0}, {ItemID:1202510, ShowNum:0, ShowItemID:604, NeedItems:[]uint32{1202110,1202210,1202310,1202410,1202510}}},
 	300101: {{ItemID:1, ShowNum:300, ShowItemID:0}, {ItemID:1101405, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1101105,1101205,1101305,1101405,1101505}}, {ItemID:1102404, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1102104,1102204,1102304,1102404,1102504}}, {ItemID:1103402, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1103102,1103202,1103302,1103402,1103502}}, {ItemID:1104401, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1104101,1104201,1104301,1104401,1104501}}, {ItemID:1302403, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1302103,1302203,1302303,1302403,1302503}}, {ItemID:1201402, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1201102,1201202,1201302,1201402,1201502}}, {ItemID:1303403, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1303103,1303203,1303303,1303403,1303503}}, {ItemID:1403402, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1403102,1403202,1403302,1403402,1403502}}, {ItemID:1403403, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1403103,1403203,1403303,1403403,1403503}}, {ItemID:1401401, ShowNum:0, ShowItemID:0}, {ItemID:1101404, ShowNum:0, ShowItemID:0}, {ItemID:1103401, ShowNum:0, ShowItemID:0}, {ItemID:1303401, ShowNum:0, ShowItemID:0}, {ItemID:1102401, ShowNum:0, ShowItemID:0}, {ItemID:1202401, ShowNum:0, ShowItemID:0}, {ItemID:1202410, ShowNum:0, ShowItemID:603, NeedItems:[]uint32{1202110,1202210,1202310,1202410,1202510}}, {ItemID:1101305, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1101105,1101205,1101305,1101405,1101505}}, {ItemID:1102304, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1102104,1102204,1102304,1102404,1102504}}, {ItemID:1103302, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1103102,1103202,1103302,1103402,1103502}}, {ItemID:1104301, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1104101,1104201,1104301,1104401,1104501}}, {ItemID:1302303, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1302103,1302203,1302303,1302403,1302503}}, {ItemID:1201302, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1201102,1201202,1201302,1201402,1201502}}, {ItemID:1303303, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1303103,1303203,1303303,1303403,1303503}}, {ItemID:1403302, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1403102,1403202,1403302,1403402,1403502}}, {ItemID:1403303, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1403103,1403203,1403303,1403403,1403503}}, {ItemID:1401301, ShowNum:0, ShowItemID:0}, {ItemID:1101304, ShowNum:0, ShowItemID:0}, {ItemID:1103301, ShowNum:0, ShowItemID:0}, {ItemID:1303301, ShowNum:0, ShowItemID:0}, {ItemID:1102301, ShowNum:0, ShowItemID:0}, {ItemID:1202301, ShowNum:0, ShowItemID:0}, {ItemID:1202310, ShowNum:0, ShowItemID:602, NeedItems:[]uint32{1202110,1202210,1202310,1202410,1202510}}, {ItemID:1101205, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1101105,1101205,1101305,1101405,1101505}}, {ItemID:1102204, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1102104,1102204,1102304,1102404,1102504}}, {ItemID:1103202, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1103102,1103202,1103302,1103402,1103502}}, {ItemID:1104201, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1104101,1104201,1104301,1104401,1104501}}, {ItemID:1302203, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1302103,1302203,1302303,1302403,1302503}}, {ItemID:1201202, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1201102,1201202,1201302,1201402,1201502}}, {ItemID:1303203, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1303103,1303203,1303303,1303403,1303503}}, {ItemID:1403202, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1403102,1403202,1403302,1403402,1403502}}, {ItemID:1403203, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1403103,1403203,1403303,1403403,1403503}}, {ItemID:1401201, ShowNum:0, ShowItemID:0}, {ItemID:1101204, ShowNum:0, ShowItemID:0}, {ItemID:1103201, ShowNum:0, ShowItemID:0}, {ItemID:1303201, ShowNum:0, ShowItemID:0}, {ItemID:1102201, ShowNum:0, ShowItemID:0}, {ItemID:1202201, ShowNum:0, ShowItemID:0}, {ItemID:1202210, ShowNum:0, ShowItemID:601, NeedItems:[]uint32{1202110,1202210,1202310,1202410,1202510}}},
@@ -166,19 +160,16 @@ var PreviewShowRewards = map[uint32][]PreviewRewardEntry{
 	999999999: {{ItemID:1, ShowNum:300, ShowItemID:0}, {ItemID:1203, ShowNum:1, ShowItemID:0}},
 }
 
-// HasPreviewShowReward 报告指定 ShowRewardID 是否有 UI 预览行
-//
-// HasPreviewShowReward reports whether a ShowRewardID has UI preview rows
 func HasPreviewShowReward(showID uint32) bool {
 	_, ok := PreviewShowRewards[showID]
 	return ok
 }
 
-// PreviewGenericPool 返回按类别自写的通用近似奖励池的副本
-// 数值借用同类真实池与抓包样本的量级，属未证近似实现，调用方必须打来源日志
+// PreviewGenericPool 返回按类别近似奖励池的副本，数值量级参照同类别配置奖励池
+// 无配置奖励池且无 UI 预览行时使用，发放路径由调用方记录来源
 //
-// PreviewGenericPool returns a copy of the self-written generic approximate pool for a category
-// Amounts borrow magnitudes from same-category real pools and capture samples as an unproven approximation, so callers must log the source
+// PreviewGenericPool returns a copy of the category approximation pool, with amounts scaled to same-category configured pools
+// Used only without a configured pool or UI preview rows, and the granting path logs the source at the caller
 func PreviewGenericPool(kind string) []RewardItem {
 	src := previewGenericPools[kind]
 	out := make([]RewardItem, len(src))
@@ -186,9 +177,9 @@ func PreviewGenericPool(kind string) []RewardItem {
 	return out
 }
 
-// previewGenericPools 是无真实池且无 UI 预览行时的类别近似池（自建未证，见文件头注释）
+// previewGenericPools 是无配置奖励池且无 UI 预览行时的类别近似池
 //
-// previewGenericPools holds category approximation pools used only without a real pool or preview rows (self-built and unproven, see the file header)
+// previewGenericPools holds category approximation pools used only without a configured pool or preview rows
 var previewGenericPools = map[string][]RewardItem{
 	"scene":        {{ItemID: 101, Count: 40}, {ItemID: 5031001, Count: 2}},
 	"dynamic":      {{ItemID: 101, Count: 100}, {ItemID: 5031001, Count: 1}, {ItemID: 1, Count: 50}},
@@ -198,24 +189,22 @@ var previewGenericPools = map[string][]RewardItem{
 }
 
 // previewNonCurrencyMin 与 previewNonCurrencyMax 界定预览推导单次抽取的非货币条目数量区间
-// 预览行是 UI 展示候选而非实际掉落表，show=310101 有三十余件装备候选，逐条掷点会一次爆出二十余件装备并撑坏客户端领奖弹窗
-// 因此非货币条目改为在候选里随机抽取二至四件，货币行（ItemID=1）仍必出
+// 预览行是 UI 展示候选而非实际掉落表，逐行发放会使单次条目数随候选总数膨胀，因此非货币条目改为从候选里随机抽取二至四件
+// 货币行（ItemID=1）不进入该抽样，仍按 ShowNum 发放
 //
 // previewNonCurrencyMin and previewNonCurrencyMax bound how many non-currency entries one preview-derived draw yields
-// Preview rows are UI display candidates rather than a real drop table, and show=310101 lists dozens of armor candidates whose per-row coin flips once burst out over twenty armors and broke the client reward popup
-// Non-currency entries therefore draw two to four picks from the candidates instead, while the currency row (ItemID=1) still grants for sure
+// Preview rows are UI display candidates rather than a real drop table, and granting per row would let the count grow with the candidate total, so non-currency entries draw two to four random picks instead
+// The currency row (ItemID=1) stays out of that sampling and still grants its ShowNum amount
 const (
 	previewNonCurrencyMin = 2
 	previewNonCurrencyMax = 4
 )
 
-// DrawPreviewRewards 按自写概率模型抽取 UI 预览推导奖励
-// 货币预览行（ItemID=1）必出并按 ShowNum 给量，非货币条目从候选里随机抽二至四件，未持有 NeedItems 时用 ShowItemID 占位
-// 该概率与数量为自写近似，未有官服发奖抓包证实
+// DrawPreviewRewards 按预览行抽取奖励，货币行按 ShowNum 发放，非货币行从候选里抽取二至四件，未持有 NeedItems 时用 ShowItemID 占位
+// 预览行为 UI 候选而非掉落表，抽样数量为本实现定义的近似规则
 //
-// DrawPreviewRewards draws preview-derived rewards under a self-written probability model
-// The currency preview row (ItemID=1) always grants its ShowNum amount, non-currency entries draw two to four random picks from the candidates, and unmet NeedItems substitute ShowItemID
-// These probabilities and amounts are self-written approximations without official grant captures confirming them
+// DrawPreviewRewards draws preview-derived rewards where the currency row grants its ShowNum amount, non-currency rows draw two to four picks from the candidates, and unmet NeedItems substitute ShowItemID
+// Preview rows are UI candidates rather than a drop table, and the sampling counts are approximation rules defined by this implementation
 func DrawPreviewRewards(showID uint32, ctx PoolDrawContext) []RewardItem {
 	entries, ok := PreviewShowRewards[showID]
 	if !ok || len(entries) == 0 {

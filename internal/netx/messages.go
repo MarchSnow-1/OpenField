@@ -14,30 +14,18 @@ import (
 	"openfield/internal/i18n"
 )
 
-// zhHansMessages 是 TCP 就绪提示的简体中文文案
-//
-// zhHansMessages holds the Simplified Chinese readiness notice of the TCP gateway
 var zhHansMessages = map[string]string{
 	"listening": `[%s] TCP 服务正在监听 %s`,
 }
 
-// enUSMessages 是 TCP 就绪提示的英文文案，键集与 zhHansMessages 一致
-//
-// enUSMessages holds the English readiness notice of the TCP gateway, with a key set identical to zhHansMessages
 var enUSMessages = map[string]string{
 	"listening": `[%s] TCP server listening on %s`,
 }
 
-// zhHantMessages 是 TCP 就绪提示的繁体中文文案，键集与 zhHansMessages 一致
-//
-// zhHantMessages holds the Traditional Chinese readiness notice of the TCP gateway, with a key set identical to zhHansMessages
 var zhHantMessages = map[string]string{
 	"listening": `[%s] TCP 伺服器正在監聽 %s`,
 }
 
-// jaJPMessages 是 TCP 就绪提示的日语文案，键集与 zhHansMessages 一致
-//
-// jaJPMessages holds the Japanese readiness notice of the TCP gateway, with a key set identical to zhHansMessages
 var jaJPMessages = map[string]string{
 	"listening": `[%s] TCP サーバーが %s で待ち受けています`,
 }
@@ -58,9 +46,6 @@ func SetLanguageRuntime(runtime *i18n.Runtime) {
 	languageRuntime.Store(runtime)
 }
 
-// readyListeningMessage 渲染监听成功提示，标签与监听地址按原样插入
-//
-// readyListeningMessage renders the successful-listening notice with the tag and address inserted verbatim
 func readyListeningMessage(tag, addr string) string {
 	return readinessMessage(readyLanguage(), "listening", tag, addr)
 }

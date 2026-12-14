@@ -50,51 +50,33 @@ type ActivityDef struct {
 	Moments         []ActivityMomentDef
 }
 
-// ActivityMomentDef 描述活动地图显示的单个开放与关闭时间点
-//
-// ActivityMomentDef describes one map display opening and closing moment for an activity
 type ActivityMomentDef struct {
 	OpeningMoment string
 	ClosingMoment string
 }
 
-// ActivitySignDef 描述一个签到活动的每日奖励配置
-//
-// ActivitySignDef describes the daily reward config for one sign-in activity
 type ActivitySignDef struct {
 	ID    uint32
 	Items []ActivitySignDayDef
 }
 
-// ActivitySignDayDef 描述签到活动中的一天及其奖励道具
-//
-// ActivitySignDayDef describes one sign-in day and its reward items
 type ActivitySignDayDef struct {
 	Day     uint32
 	Rewards []RewardItem
 }
 
-// ActivityQuestDef 描述一个活动任务的成就列表与进度奖励表 ID
-//
-// ActivityQuestDef describes one activity quest achievement list and its progress reward sheet ID
 type ActivityQuestDef struct {
 	ID               uint32
 	ProgressRewardID uint32
 	Achieves         []ActivityQuestAchieveDef
 }
 
-// ActivityQuestAchieveDef 描述活动任务中的单日成就与奖励
-//
-// ActivityQuestAchieveDef describes one daily achievement and its rewards in an activity quest
 type ActivityQuestAchieveDef struct {
 	Day       uint32
 	AchieveID uint32
 	Rewards   []RewardItem
 }
 
-// ActivityQuestProgressRewardDef 描述活动任务进度奖励的一项门槛与奖励
-//
-// ActivityQuestProgressRewardDef describes one progress threshold and reward in an activity quest
 type ActivityQuestProgressRewardDef struct {
 	Index            uint32
 	ConditionItemID  uint32
@@ -103,9 +85,6 @@ type ActivityQuestProgressRewardDef struct {
 	RewardItemNum    uint32
 }
 
-// ActivityRegularDef 描述一个常规活动的日常、刷新、随机与固定奖池配置
-//
-// ActivityRegularDef describes the daily, refresh, random, and fixed pool config for one regular activity
 type ActivityRegularDef struct {
 	ID                 uint32
 	DailyPoolID        uint32
@@ -116,18 +95,12 @@ type ActivityRegularDef struct {
 	NpcShopID          uint32
 }
 
-// ActivityRegularAchieveDef 描述常规活动奖池中的单个成就及其奖励
-//
-// ActivityRegularAchieveDef describes one achievement and its rewards inside a regular activity pool
 type ActivityRegularAchieveDef struct {
 	AchieveID uint32
 	Days      uint32
 	Rewards   []RewardItem
 }
 
-// ActivityTurntableDef 描述一个活动转盘的奖池、消耗与展示配置
-//
-// ActivityTurntableDef describes the pool, cost, and display config for one activity turntable
 type ActivityTurntableDef struct {
 	ID                  uint32
 	TurntablePoolID     uint32
@@ -142,9 +115,6 @@ type ActivityTurntableDef struct {
 	NewTurntableType    int32
 }
 
-// ActivityTurntablePoolItemDef 描述转盘奖池中的单个奖品项
-//
-// ActivityTurntablePoolItemDef describes one prize entry inside a turntable pool
 type ActivityTurntablePoolItemDef struct {
 	Index     uint32
 	ItemID    uint32
@@ -154,9 +124,6 @@ type ActivityTurntablePoolItemDef struct {
 	IsSpecial bool
 }
 
-// ActivityTurntableRewardDef 描述转盘累计奖励配置
-//
-// ActivityTurntableRewardDef describes the cumulative reward config for a turntable
 type ActivityTurntableRewardDef struct {
 	ID              uint32
 	FinishItemID    uint32
@@ -164,9 +131,6 @@ type ActivityTurntableRewardDef struct {
 	ProgressRewards []ActivityTurntableProgressRewardDef
 }
 
-// ActivityTurntableProgressRewardDef 描述转盘累计奖励的一项门槛
-//
-// ActivityTurntableProgressRewardDef describes one cumulative reward threshold for a turntable
 type ActivityTurntableProgressRewardDef struct {
 	Index         uint32
 	Num           uint32
@@ -174,35 +138,23 @@ type ActivityTurntableProgressRewardDef struct {
 	RewardItemNum uint32
 }
 
-// ActivityGiftDef 描述一个活动礼包的商店与成就奖励配置
-//
-// ActivityGiftDef describes the shop and achievement reward config for one activity gift
 type ActivityGiftDef struct {
 	ID     uint32
 	ShopID uint32
 	Items  []ActivityGiftAchieveDef
 }
 
-// ActivityGiftAchieveDef 描述活动礼包中的单个成就奖励
-//
-// ActivityGiftAchieveDef describes one achievement reward inside an activity gift
 type ActivityGiftAchieveDef struct {
 	AchieveID uint32
 	Rewards   []RewardItem
 }
 
-// ActivityInviteDef 描述一个邀请活动的基础奖励配置
-//
-// ActivityInviteDef describes the base reward config for one invite activity
 type ActivityInviteDef struct {
 	ID                uint32
 	InvitorQuestGroup uint32
 	Rewards           []RewardItem
 }
 
-// ActivityInviteQuestDef 描述邀请活动任务链中的单个成就节点
-//
-// ActivityInviteQuestDef describes one achievement node in an invite activity quest chain
 type ActivityInviteQuestDef struct {
 	AchieveID  uint32
 	CompleteID uint32
@@ -488,9 +440,6 @@ func (t *Tables) activityRewardItems(row *dynamicpb.Message, field string) []Rew
 	return rewards
 }
 
-// Activity 返回指定主表 ID 的活动定义
-//
-// Activity returns the activity definition for one main sheet ID
 func (t *Tables) Activity(id uint32) (ActivityDef, bool) {
 	if t == nil {
 		return ActivityDef{}, false
@@ -499,9 +448,6 @@ func (t *Tables) Activity(id uint32) (ActivityDef, bool) {
 	return def, ok
 }
 
-// ActivitySign 返回指定签到活动配置
-//
-// ActivitySign returns the config for one sign-in activity
 func (t *Tables) ActivitySign(id uint32) (ActivitySignDef, bool) {
 	if t == nil {
 		return ActivitySignDef{}, false
@@ -510,9 +456,6 @@ func (t *Tables) ActivitySign(id uint32) (ActivitySignDef, bool) {
 	return def, ok
 }
 
-// ActivityQuest 返回指定活动任务配置
-//
-// ActivityQuest returns the config for one activity quest
 func (t *Tables) ActivityQuest(id uint32) (ActivityQuestDef, bool) {
 	if t == nil {
 		return ActivityQuestDef{}, false
@@ -521,9 +464,6 @@ func (t *Tables) ActivityQuest(id uint32) (ActivityQuestDef, bool) {
 	return def, ok
 }
 
-// ActivityQuestProgressRewards 返回指定活动任务进度奖励表
-//
-// ActivityQuestProgressRewards returns the progress reward sheet for one activity quest
 func (t *Tables) ActivityQuestProgressRewards(id uint32) ([]ActivityQuestProgressRewardDef, bool) {
 	if t == nil {
 		return nil, false
@@ -532,9 +472,6 @@ func (t *Tables) ActivityQuestProgressRewards(id uint32) ([]ActivityQuestProgres
 	return rewards, ok
 }
 
-// ActivityRegular 返回指定常规活动配置
-//
-// ActivityRegular returns the config for one regular activity
 func (t *Tables) ActivityRegular(id uint32) (ActivityRegularDef, bool) {
 	if t == nil {
 		return ActivityRegularDef{}, false
@@ -543,9 +480,6 @@ func (t *Tables) ActivityRegular(id uint32) (ActivityRegularDef, bool) {
 	return def, ok
 }
 
-// ActivityRegularPool 返回指定常规活动奖池
-//
-// ActivityRegularPool returns the achievement pool for one regular activity pool ID
 func (t *Tables) ActivityRegularPool(id uint32) ([]ActivityRegularAchieveDef, bool) {
 	if t == nil {
 		return nil, false
@@ -554,9 +488,6 @@ func (t *Tables) ActivityRegularPool(id uint32) ([]ActivityRegularAchieveDef, bo
 	return pool, ok
 }
 
-// ActivityTurntable 返回指定活动转盘配置
-//
-// ActivityTurntable returns the config for one activity turntable
 func (t *Tables) ActivityTurntable(id uint32) (ActivityTurntableDef, bool) {
 	if t == nil {
 		return ActivityTurntableDef{}, false
@@ -565,9 +496,6 @@ func (t *Tables) ActivityTurntable(id uint32) (ActivityTurntableDef, bool) {
 	return def, ok
 }
 
-// ActivityTurntablePool 返回指定转盘奖池
-//
-// ActivityTurntablePool returns the prize pool for one turntable pool ID
 func (t *Tables) ActivityTurntablePool(id uint32) ([]ActivityTurntablePoolItemDef, bool) {
 	if t == nil {
 		return nil, false
@@ -576,9 +504,6 @@ func (t *Tables) ActivityTurntablePool(id uint32) ([]ActivityTurntablePoolItemDe
 	return pool, ok
 }
 
-// ActivityTurntableReward 返回指定转盘累计奖励配置
-//
-// ActivityTurntableReward returns the cumulative reward config for one turntable
 func (t *Tables) ActivityTurntableReward(id uint32) (ActivityTurntableRewardDef, bool) {
 	if t == nil {
 		return ActivityTurntableRewardDef{}, false
@@ -587,9 +512,6 @@ func (t *Tables) ActivityTurntableReward(id uint32) (ActivityTurntableRewardDef,
 	return def, ok
 }
 
-// ActivityGift 返回指定活动礼包配置
-//
-// ActivityGift returns the config for one activity gift
 func (t *Tables) ActivityGift(id uint32) (ActivityGiftDef, bool) {
 	if t == nil {
 		return ActivityGiftDef{}, false
@@ -598,9 +520,6 @@ func (t *Tables) ActivityGift(id uint32) (ActivityGiftDef, bool) {
 	return def, ok
 }
 
-// ActivityInvite 返回指定邀请活动配置
-//
-// ActivityInvite returns the config for one invite activity
 func (t *Tables) ActivityInvite(id uint32) (ActivityInviteDef, bool) {
 	if t == nil {
 		return ActivityInviteDef{}, false
@@ -609,9 +528,6 @@ func (t *Tables) ActivityInvite(id uint32) (ActivityInviteDef, bool) {
 	return def, ok
 }
 
-// ActivityInviteQuestPool 返回指定邀请活动任务链
-//
-// ActivityInviteQuestPool returns the quest chain for one invite quest group ID
 func (t *Tables) ActivityInviteQuestPool(id uint32) ([]ActivityInviteQuestDef, bool) {
 	if t == nil {
 		return nil, false
@@ -620,20 +536,16 @@ func (t *Tables) ActivityInviteQuestPool(id uint32) ([]ActivityInviteQuestDef, b
 	return quests, ok
 }
 
-// ActiveActivities 返回在给定时间处于有效时间窗内的活动，并按主表 ID 升序排列
-// 空开始或结束时间表示对应方向没有限制，非空时间格式错误的活动不纳入结果
+// ActiveActivities 返回在给定时间处于有效时间窗内的活动并按主表 ID 升序排列，空时间表示对应方向无限制，格式错误的非空时间不纳入结果
 //
-// ActiveActivities returns activities inside their valid time window at the given time, sorted by main sheet ID
-// Empty opening or closing bounds have no limit on that side, while malformed non-empty bounds are excluded
+// ActiveActivities returns activities inside their valid window at the given time sorted by main sheet ID, where an empty bound leaves that side unlimited and a malformed non-empty bound is excluded
 func (t *Tables) ActiveActivities(now time.Time) []ActivityDef {
 	return t.ActiveActivitiesOfTypes(now)
 }
 
-// ActiveActivitiesOfTypes 返回在给定时间有效且匹配任一活动类型的主表记录
-// 不传类型时返回全部有效活动，传入的类型按客户端 EActivityType 数值表示
+// ActiveActivitiesOfTypes 返回在给定时间有效且类型匹配任一给定 EActivityType 数值的活动，不传类型时返回全部有效活动
 //
-// ActiveActivitiesOfTypes returns valid main rows matching any requested client EActivityType value at the given time
-// An empty type list returns every valid activity
+// ActiveActivitiesOfTypes returns valid activities matching any given client EActivityType value at the given time, and every valid activity when no type is given
 func (t *Tables) ActiveActivitiesOfTypes(now time.Time, types ...int32) []ActivityDef {
 	if t == nil {
 		return nil
@@ -656,10 +568,10 @@ func (t *Tables) ActiveActivitiesOfTypes(now time.Time, types ...int32) []Activi
 }
 
 // activityForcedOpenFrom/To 是纪念服强制开放窗口，覆盖活动表自带的开闭时间
-// 活动表里绝大多数排期落在停服日期之后，按表内时间判定会让玩家看不到这些内容
+// 活动表排期落在停服日期之后时，按表内时间判定会把这些活动排除在外
 //
 // activityForcedOpenFrom/To is the memorial server forced open window that overrides the persisted activity schedule
-// Most rows are scheduled past the shutdown date, so judging by the persisted window would hide them from players
+// Rows scheduled after the shutdown date would be excluded if the persisted window decided openness
 var (
 	activityForcedOpenFrom = time.Date(2026, 1, 1, 0, 0, 0, 0, activityTableTimeZone)
 	activityForcedOpenTo   = time.Date(2077, 1, 1, 0, 0, 0, 0, activityTableTimeZone)
@@ -684,10 +596,10 @@ func activityWindowContains(_ ActivityDef, now time.Time) bool {
 }
 
 // ActivityTimeMillis 将活动表的 UTC+8 日期时间转换为 Unix 毫秒，空时间返回零值
-// 官服活动时间戳按固定 UTC+8 解释，不使用部署主机所在时区
+// 活动表时间戳按固定 UTC+8 解释，不使用部署主机所在时区
 //
 // ActivityTimeMillis converts a UTC+8 activity table timestamp to Unix milliseconds, returning zero for an empty value
-// Official activity timestamps use a fixed UTC+8 offset rather than the deployment host time zone
+// Activity table timestamps use a fixed UTC+8 offset rather than the deployment host time zone
 func ActivityTimeMillis(value string) int64 {
 	if value == "" {
 		return 0

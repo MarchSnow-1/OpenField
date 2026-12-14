@@ -13,8 +13,6 @@ import (
 	"unicode/utf8"
 )
 
-// lockedBuffer 用互斥锁保护并发写入的测试 sink
-// lockedBuffer is a test sink that guards concurrent writes with a mutex
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -32,8 +30,6 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// slowSink 每次写入都休眠，用于触发慢写计数
-// slowSink sleeps on every write to trigger the slow-write counter
 type slowSink struct {
 	delay time.Duration
 	buf   lockedBuffer

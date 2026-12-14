@@ -13,9 +13,6 @@ import (
 	"openfield/internal/i18n"
 )
 
-// zhHansMessages 是启动与退出阶段全部简体中文日志的唯一来源
-//
-// zhHansMessages is the single source of all startup and shutdown log messages in Simplified Chinese
 var zhHansMessages = map[string]string{
 	"logging_to":                `[openfield] 日志写入 %s`,
 	"starting":                  `[openfield] %s 正在启动 (opcodes=%d, items=%d, chars=%d, gachas=%d, shops=%d, storage=%s, region=%s, version=%s)`,
@@ -27,9 +24,6 @@ var zhHansMessages = map[string]string{
 	"container_unsupported":     `[openfield] 协议数据容器版本 %s 与本程序目标版本 %s 不匹配: %v；请用与目标版本匹配的 OFPD-Parser 重新生成容器`,
 }
 
-// enUSMessages 是启动与退出阶段全部英文日志的唯一来源，键集与 zhHansMessages 一致
-//
-// enUSMessages is the single source of all startup and shutdown log messages in English, with a key set identical to zhHansMessages
 var enUSMessages = map[string]string{
 	"logging_to":                `[openfield] logging to %s`,
 	"starting":                  `[openfield] %s starting (opcodes=%d, items=%d, chars=%d, gachas=%d, shops=%d, storage=%s, region=%s, version=%s)`,
@@ -41,9 +35,6 @@ var enUSMessages = map[string]string{
 	"container_unsupported":     `[openfield] protocol data container version %s does not match the build target %s: %v; regenerate the container with a matching OFPD-Parser`,
 }
 
-// zhHantMessages 是启动与退出阶段全部繁体中文日志的唯一来源，键集与 zhHansMessages 一致
-//
-// zhHantMessages is the single source of all startup and shutdown log messages in Traditional Chinese, with a key set identical to zhHansMessages
 var zhHantMessages = map[string]string{
 	"logging_to":                `[openfield] 日誌寫入 %s`,
 	"starting":                  `[openfield] %s 正在啟動 (opcodes=%d, items=%d, chars=%d, gachas=%d, shops=%d, storage=%s, region=%s, version=%s)`,
@@ -55,9 +46,6 @@ var zhHantMessages = map[string]string{
 	"container_unsupported":     `[openfield] 協定資料容器版本 %s 與本程式目標版本 %s 不相容: %v；請用與目標版本相符的 OFPD-Parser 重新產生容器`,
 }
 
-// jaJPMessages 是启动与退出阶段全部日语日志的唯一来源，键集与 zhHansMessages 一致
-//
-// jaJPMessages is the single source of all startup and shutdown log messages in Japanese, with a key set identical to zhHansMessages
 var jaJPMessages = map[string]string{
 	"logging_to":                `[openfield] ログ出力先 %s`,
 	"starting":                  `[openfield] %s を起動しています (opcodes=%d, items=%d, chars=%d, gachas=%d, shops=%d, storage=%s, region=%s, version=%s)`,

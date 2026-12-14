@@ -23,11 +23,11 @@ const (
 	shopCountsKey = "buy_counts_json"
 )
 
-// shopCountKey 生成商店货架已购次数键，周期货架把周期标识写入键中，跨周期自然从不读取旧计数
-// 永久货架沿用商店号与货架号组成的稳定键，使既有存档在升级后继续生效
+// 周期货架把周期标识写入键中，跨周期后不读取上一周期的计数
+// 无周期货架沿用商店号与货架号组成的稳定键，既有存档中的计数继续适用
 //
-// shopCountKey builds the purchase-count key for a shop grid, embedding the cycle for periodic grids so a new cycle never reads the old count
-// Permanent grids keep the stable shop-and-grid key so existing saves continue to apply after an upgrade
+// Periodic grids embed the cycle in the key so a new cycle does not read the previous cycle's count
+// Non-periodic grids keep the stable shop-and-grid key so counts in existing saves still apply
 func shopCountKey(shopID, gridID uint32, period string) string {
 	if period == "" {
 		return fmt.Sprintf("%d:%d", shopID, gridID)
@@ -35,10 +35,10 @@ func shopCountKey(shopID, gridID uint32, period string) string {
 	return fmt.Sprintf("%d:%d:%s", shopID, gridID, period)
 }
 
-// shopPeriodKey 按货架刷新类型生成服务端周期键，2 为每日、3 为每周、4 为每月，其他值表示不按周期重置
+// 按货架刷新类型生成服务端周期键，2 为每日、3 为每周、4 为每月，其他值表示不按周期重置
 // 周期边界使用服务端本地日历，客户端无法通过修改本地日期提前重置或绕过限购
 //
-// shopPeriodKey builds the server-side cycle key from the grid refresh type, where 2 is daily, 3 weekly, and 4 monthly; other values do not reset by cycle
+// Builds the server-side cycle key from the grid refresh type, where 2 is daily, 3 weekly, and 4 monthly while other values do not reset by cycle
 // Boundaries follow the server local calendar so a client cannot reset early or bypass a limit by changing its local date
 func shopPeriodKey(refreshType int32, now time.Time) string {
 	switch refreshType {
@@ -53,9 +53,9 @@ func shopPeriodKey(refreshType int32, now time.Time) string {
 	}
 }
 
-// shopTime 返回引擎当前使用的服务端时间，测试可注入固定时钟以覆盖周期边界
+// 测试可注入固定时钟以覆盖周期边界
 //
-// shopTime returns the server time used by the engine, and tests may inject a fixed clock to cover cycle boundaries
+// Tests may inject a fixed clock to cover cycle boundaries
 func (e *Engine) shopTime() time.Time {
 	if e != nil && e.shopNow != nil {
 		return e.shopNow()
@@ -114,11 +114,9 @@ func (e *Engine) loadShopBuyCounts(pid uint32) map[string]uint32 {
 	return counts
 }
 
-// shopBuyState 返回货架在当前周期的计数键与已购次数
 // 旧版只有 shop:grid 键，周期货架发现该键时把它迁入当前周期，保留同周期合法购买，跨周期后自然从零开始
 //
-// shopBuyState returns the current-cycle count key and purchased count for a grid
-// Legacy archives only have the shop:grid key; for periodic grids this migrates it into the current cycle, preserving a legitimate same-cycle purchase while a later cycle starts from zero
+// Legacy archives only have the shop:grid key, and a periodic grid migrates it into the current cycle to preserve a legitimate same-cycle purchase while a later cycle starts from zero
 func shopBuyState(counts map[string]uint32, shopID uint32, grid gamedata.ShopGridDef, now time.Time) (string, uint32) {
 	period := shopPeriodKey(grid.RefreshType, now)
 	currentKey := shopCountKey(shopID, grid.GridID, period)
@@ -183,9 +181,6 @@ func (e *Engine) buildShopGridsProto(shopID uint32, counts map[string]uint32) []
 	return out
 }
 
-// shopPoolIndex 优先使用货架序号，其次是商品池内第一条有效序号，都不匹配时跳过该货架
-//
-// shopPoolIndex prefers the grid index, then the first valid in-pool index, and skips the grid when neither matches
 func (e *Engine) shopPoolIndex(poolID uint32, grid gamedata.ShopGridDef) (uint32, bool) {
 	entries := e.tables.ShopPools[poolID]
 	if len(entries) == 0 {
@@ -378,8 +373,6 @@ func (e *Engine) handleShopBuy(sess *netx.Session, pkt netx.Packet) {
 		totalCost := int64(entry.Price) * int64(buyTimes)
 		paid, err := e.ConsumeItem(pid, currencyID, totalCost)
 		if !paid || err != nil {
-			// 扣费失败时立即终止，不发货也不更新已购次数
-			// Stop immediately on a failed deduction so no item is granted and the purchase count stays unchanged
 			_ = sess.SendJSON(1678, pkt.Head.PacketID, shopBuyErrorResponse(shopID, gridID, statusItemNotEnough))
 			return
 		}
@@ -418,14 +411,9 @@ func (e *Engine) handleShopBuy(sess *netx.Session, pkt netx.Packet) {
 		"items": rewardItems,
 	})
 
-	// 购买成功后向本人推送货架刷新通知，使客户端按服务端已购次数更新限购显示
-	// A successful purchase pushes a shop refresh notice to the buyer so the client updates limit display from server-side counts
 	_ = sess.SendJSON(1680, 0, map[string]any{"status": "StatusCode_OK", "shopId": []uint32{shopID}})
 }
 
-// shopCurrencyID 返回商店配置的首选货币，未配置货币时返回零值
-//
-// shopCurrencyID returns the first configured shop currency, or zero when the shop has no currency list
 func (e *Engine) shopCurrencyID(shopID uint32) uint32 {
 	if _, ok := e.tables.Shops[shopID]; !ok {
 		return 0
@@ -449,8 +437,8 @@ func (e *Engine) shopCurrencyID(shopID uint32) uint32 {
 	return uint32(items.Get(0).Int())
 }
 
-// shopBuyErrorResponse 构造购买失败回包，shopId 与 grids 按权威描述符回填以便客户端刷新货架
-// shopBuyErrorResponse builds a failed purchase response with shopId and grids filled per the authoritative descriptor so the client can refresh the shelf
+// shopId 与 grids 按描述符回填，以便客户端刷新货架
+// shopId and grids are filled per the descriptor so the client can refresh the shelf
 func shopBuyErrorResponse(shopID, gridID uint32, status string) map[string]any {
 	return map[string]any{
 		"status": status,

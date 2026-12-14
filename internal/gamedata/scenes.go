@@ -18,25 +18,16 @@ type SceneBornPoint struct {
 	RotX, RotY, RotZ int32
 }
 
-// SceneConfigEntry 描述单个场景的静态配置及其有序出生点列表
-//
-// SceneConfigEntry describes the static configuration of one scene and its ordered spawn point list
 type SceneConfigEntry struct {
 	ID    uint32
 	Borns []SceneBornPoint
 }
 
-// MiniGameConfigEntry 描述单个小游戏配置及其所属场景
-//
-// MiniGameConfigEntry describes one mini game configuration and the scene it belongs to
 type MiniGameConfigEntry struct {
 	ID      uint32
 	SceneID uint32
 }
 
-// ItemAmount 描述奖励配置中的单个道具与数量
-//
-// ItemAmount describes one item and quantity in a reward configuration
 type ItemAmount struct {
 	ItemID uint32
 	Count  uint32
@@ -55,9 +46,6 @@ func (t *Tables) loadSceneConfigs() {
 	t.applySceneAsset(scenes, minis)
 }
 
-// applySceneAsset 把解析后的场景与小游戏索引写回 Tables
-//
-// applySceneAsset copies parsed scene and mini game entries into Tables
 func (t *Tables) applySceneAsset(scenes map[uint32]*SceneConfigEntry, minis map[uint32]*MiniGameConfigEntry) {
 	for id, entry := range scenes {
 		t.SceneConfigs[id] = entry

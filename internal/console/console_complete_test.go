@@ -19,9 +19,6 @@ func containsValue(values []string, want string) bool {
 	return false
 }
 
-// rendererFor 返回指定语言的文案渲染器，供按语言断言补全提示
-//
-// rendererFor returns a message renderer for one language so completion hints can be asserted per language
 func rendererFor(lang Language) messageRenderer {
 	return func(key string, args ...any) string {
 		return render(lang, key, args...)
@@ -149,9 +146,6 @@ func TestCompletionLSSubcommands(t *testing.T) {
 	}
 }
 
-// TestCompletionLanguageCommandAndValues 验证 language 命令名、别名与语言参数候选
-//
-// TestCompletionLanguageCommandAndValues verifies the language command name, its alias, and language argument candidates
 func TestCompletionLanguageCommandAndValues(t *testing.T) {
 	t.Parallel()
 	for _, want := range []string{"language", "lang"} {

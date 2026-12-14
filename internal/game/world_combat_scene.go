@@ -141,11 +141,11 @@ func scanCombatSceneOwners(tables *gamedata.Tables) combatSceneOwners {
 
 // sceneAssetFamilies 从 Scene.SceneName 建立资源家族到场景集合的反查
 // 路径段取 Assets/Scenes 下的第一层，文件名在下划线前的 Scene 前缀部分作为同一场景的别名
-// 场景 6 的路径在 SceneBattle002 下而文件名为 SceneBattle003，两个家族都指向场景 6
+// 目录名与文件名前缀不一致时，两者都登记为同一场景的家族
 //
 // sceneAssetFamilies reverse-maps asset families to scene IDs from Scene.SceneName
 // The first path segment under Assets/Scenes is the primary family, and the file-name prefix before an underscore adds a Scene-prefixed alias
-// Scene 6 sits under SceneBattle002 but its file name starts with SceneBattle003, so both families point to scene 6
+// When the directory segment and the file-name prefix differ, both families point to the same scene
 func sceneAssetFamilies(tables *gamedata.Tables) map[string]map[uint32]bool {
 	families := make(map[string]map[uint32]bool)
 	if tables == nil {
@@ -203,9 +203,6 @@ func normalizedSceneAssetFamily(asset string) string {
 	return family
 }
 
-// digitsOnly 判断字符串是否全部由十进制数字组成，空串按 false 处理
-//
-// digitsOnly reports whether a string consists only of decimal digits, treating an empty string as false
 func digitsOnly(s string) bool {
 	if s == "" {
 		return false
@@ -218,9 +215,6 @@ func digitsOnly(s string) bool {
 	return true
 }
 
-// messageStringField 按字段名读取字符串标量，字段缺失或类型不符时返回 ok=false
-//
-// messageStringField reads a string scalar by field name and returns ok=false when the field is missing or has another kind
 func messageStringField(msg protoreflect.Message, name string) (string, bool) {
 	fd := msg.Descriptor().Fields().ByName(protoreflect.Name(name))
 	if fd == nil || fd.Kind() != protoreflect.StringKind {
@@ -230,10 +224,10 @@ func messageStringField(msg protoreflect.Message, name string) (string, bool) {
 }
 
 // logCombatSnapshotDrop 在进度编号解析不到当前场景归属时打印一条带上下文的日志
-// kind 取 challenge、riddle 或 flag，日志只用于排查历史存档，不改动任何状态
+// kind 取 challenge、riddle 或 flag，该日志不改动任何状态
 //
 // logCombatSnapshotDrop writes one contextual log line when a progress ID has no owner for the current scene
-// The kind is challenge, riddle, or flag, and the line is for tracing legacy saves without changing state
+// The kind is challenge, riddle, or flag, and the line changes no state
 func logCombatSnapshotDrop(kind string, pid, sceneID, id uint32) {
 	log.Printf("[game] combat snapshot drop %s pid=%d scene=%d id=%d: no owner in config", kind, pid, sceneID, id)
 }

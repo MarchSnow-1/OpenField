@@ -1,8 +1,8 @@
 // 本文件维护配置校验错误的简体中文、繁体中文、日文与英文文案，按语言分成四张键集一致的表
-// 错误在启动加载配置时输出，语言跟随 console.language，非法取值不会静默回落到默认值
+// 错误在启动加载配置时输出，语言跟随 console.language，非法取值以错误报告而不静默使用默认值
 //
 // This file keeps Simplified Chinese, Traditional Chinese, Japanese, and English configuration-validation messages in four tables with identical keys
-// Errors are printed while loading configuration at startup, follow console.language, and never silently fall back to defaults
+// Errors are printed while loading configuration at startup, follow console.language, and report invalid values instead of silently using defaults
 package config
 
 import (
@@ -56,9 +56,6 @@ func renderMessage(lang i18n.Language, key string, args ...any) string {
 	return key
 }
 
-// message 按当前配置的控制台语言渲染一条配置错误
-//
-// message renders one configuration error using the console language in the current configuration
 func (c *Config) message(key string, args ...any) error {
 	lang := i18n.LangEnUS
 	if c != nil {

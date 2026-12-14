@@ -1,7 +1,7 @@
-// 本文件对 OpenField v0.1.0 执行端到端二进制协议登录进大厅集成测试，验证 1001->1002->1003->1004->1005->1006/1400/1016 与 1007->1008 全链路帧收发
+// 本文件对 OpenField 执行端到端二进制协议登录进大厅集成测试，验证 1001->1002->1003->1004->1005->1006/1400/1016 与 1007->1008 全链路帧收发
 // 采用标准库 net.Pipe() 构造全双工连接，避免占用本地端口或在受限沙箱与 CI 环境中产生端口竞争；测试数据全部采用 example 通用占位值
 //
-// This file runs an end-to-end binary protocol lobby login integration test for OpenField v0.1.0 covering 1001->1002->1003->1004->1005->1006/1400/1016 and 1007->1008
+// This file runs an end-to-end binary protocol lobby login integration test for OpenField covering 1001->1002->1003->1004->1005->1006/1400/1016 and 1007->1008
 // It uses stdlib net.Pipe() for deterministic full-duplex framing without binding OS ports in CI or sandboxed environments, using generic example fixtures
 package game_test
 
@@ -123,7 +123,7 @@ func TestLobbyLoginAndPingFlow(t *testing.T) {
 		return head, out
 	}
 
-	// 1. 1001 VerifyLoginTokenReq -> 1002
+	// 1. 1001 登录令牌验证 VerifyLoginTokenReq -> 1002
 	//
 	// 1. 1001 VerifyLoginTokenReq -> 1002
 	sendReq(1001, 0, map[string]any{
@@ -137,7 +137,7 @@ func TestLobbyLoginAndPingFlow(t *testing.T) {
 		t.Fatalf("unexpected 1002 response: head=%+v body=%+v", h, body)
 	}
 
-	// 2. 1003 PlayerLoginReq -> 1004
+	// 2. 1003 玩家登录 PlayerLoginReq -> 1004
 	//
 	// 2. 1003 PlayerLoginReq -> 1004
 	sendReq(1003, 2, map[string]any{
@@ -149,7 +149,7 @@ func TestLobbyLoginAndPingFlow(t *testing.T) {
 		t.Fatalf("unexpected 1004 response: head=%+v body=%+v", h, body)
 	}
 
-	// 3. 1005 PlayerMainDataReq -> 1006 + 1400 + 1706 + 1940 + 1931 + 1016
+	// 3. 1005 登录主数据 PlayerMainDataReq -> 1006 + 1400 + 1706 + 1940 + 1931 + 1016
 	// 登录后还会下发活动初始化快照等附加通知，因此按集齐必需包判定而不是固定帧数
 	//
 	// 3. 1005 PlayerMainDataReq -> 1006 + 1400 + 1706 + 1940 + 1931 + 1016
@@ -178,7 +178,7 @@ func TestLobbyLoginAndPingFlow(t *testing.T) {
 		}
 	}
 
-	// 4. 1007 PlayerPingReq -> 1008
+	// 4. 1007 探活请求 PlayerPingReq -> 1008
 	//
 	// 4. 1007 PlayerPingReq -> 1008
 	sendReq(1007, 3, map[string]any{"client_time_ms": "1700000000000"})
@@ -679,8 +679,8 @@ func TestSceneSnapshotAndEnterBroadcast(t *testing.T) {
 		t.Fatalf("no player spawn near hub 9999 Born[0] (2415,-1,960): %+v", players)
 	}
 
-	// 新玩家 ENTER 广播的 1208 只发给同频道他人，绝不发给 player_id 等于本人的会话
-	// The ENTER broadcast 1208 goes only to peers in the same channel and never to the session whose player_id matches the actor
+	// 新玩家 ENTER 广播的 1208 只发给同频道他人，不发给 player_id 等于本人的会话
+	// The ENTER broadcast 1208 goes only to peers in the same channel and not to the session whose player_id matches the actor
 	enterDeadline := time.Now().Add(2 * time.Second)
 	var enter w2Frame
 	for time.Now().Before(enterDeadline) {

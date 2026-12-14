@@ -15,9 +15,6 @@ import (
 	"os"
 )
 
-// inspectSection 描述 -inspect 输出中的一个段
-//
-// inspectSection describes one section in the -inspect output
 type inspectSection struct {
 	Name              string                      `json:"name"`
 	Type              string                      `json:"type"`
@@ -87,9 +84,6 @@ func Inspect(path string, out io.Writer) error {
 	return enc.Encode(doc)
 }
 
-// sectionTypeName 把段类型常量转换成 -inspect 输出中的可读名字
-//
-// sectionTypeName turns a section type constant into the readable name used by the -inspect output
 func sectionTypeName(sectionType uint8) string {
 	switch sectionType {
 	case SectionRaw:

@@ -14,8 +14,8 @@ package game
 // 任务与领奖记录奖励的实际领取与兑换动作，可核对玩家收益的发放依据
 // 好友写操作记录好友关系的增删与处理，属于影响他人可见状态的变更
 //
-// 1851 MonsterDeadReq 已评估但排除，战斗场景中的击杀属于高频行为，默认记录会重新引入全局日志锁竞争
-// 1967 SendActionReq 已评估但排除，表情动作属于展示类行为，不适合作为默认记录的关键业务事件
+// 1851 MonsterDeadReq 不在默认集合内，战斗场景中的击杀频率较高，默认记录会重新引入全局日志锁竞争
+// 1967 SendActionReq 不在默认集合内，表情动作属于展示类行为，不适合作为默认记录的关键业务事件
 // 1007 PlayerPingReq、1203 PlayerSceneRecordReq 与 2203 客户端日志上报属于周期同步与高频通道，默认模式同样不记录
 //
 // keyLogMsgIDs is the set of key business requests logged in default mode, while debug mode still logs every packet in full
@@ -27,8 +27,8 @@ package game
 // Task and reward requests record the actual claims and redemptions, providing evidence for granted benefits
 // Friend write operations record additions, removals, and responses that change state visible to other players
 //
-// 1851 MonsterDeadReq was evaluated and excluded because kills are frequent in combat and default logging would bring back global log lock contention
-// 1967 SendActionReq was evaluated and excluded because emotes are presentation events rather than key business behavior
+// 1851 MonsterDeadReq stays out because kills are frequent in combat and default logging would bring back global log lock contention
+// 1967 SendActionReq stays out because emotes are presentation events rather than key business behavior
 // 1007 PlayerPingReq, 1203 PlayerSceneRecordReq, and 2203 client log uploads are periodic or high-volume channels and are also skipped in default mode
 var keyLogMsgIDs = map[uint32]struct{}{
 	// 登录与退出

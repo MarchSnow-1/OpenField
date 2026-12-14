@@ -25,9 +25,6 @@ const (
 	inventoryKey       = "items_json"
 )
 
-// OnlinePlayerInfo 描述控制台查询返回的在线玩家摘要信息
-//
-// OnlinePlayerInfo describes a summary of a currently online player for console inspection
 type OnlinePlayerInfo struct {
 	SessionID  uint64
 	PlayerID   uint32
@@ -37,9 +34,6 @@ type OnlinePlayerInfo struct {
 	RemoteAddr string
 }
 
-// AccountSummary 描述控制台可查看的账号摘要信息
-//
-// AccountSummary describes a registered account summary for the server console
 type AccountSummary struct {
 	UID         uint32
 	Username    string
@@ -89,9 +83,6 @@ func (e *Engine) kickSession(target *netx.Session, pid uint32, reason string) {
 	target.FlushAndClose(500 * time.Millisecond)
 }
 
-// KickPlayer 主动踢下指定 UID 的在线会话
-//
-// KickPlayer disconnects an online player session with the given offline reason
 func (e *Engine) KickPlayer(pid uint32, reason string) bool {
 	if pid == 0 {
 		return false
@@ -109,9 +100,6 @@ func (e *Engine) KickPlayer(pid uint32, reason string) bool {
 	return true
 }
 
-// CreateAccount 通过控制台创建带密码校验的合法账号
-//
-// CreateAccount creates a registered account with password verification from the console
 func (e *Engine) CreateAccount(username, password string) (uint32, error) {
 	acc, err := e.tokens.Register(username, password)
 	if err != nil {
@@ -120,9 +108,6 @@ func (e *Engine) CreateAccount(username, password string) (uint32, error) {
 	return acc.UID, nil
 }
 
-// DeleteAccount 按 UID 删除指定账号并踢下其在线会话
-//
-// DeleteAccount deletes an account by UID and kicks any active session for that UID
 func (e *Engine) DeleteAccount(uid uint32) (string, bool, error) {
 	acc, err := e.tokens.DeleteAccountByUID(uid)
 	if err != nil {
@@ -132,9 +117,6 @@ func (e *Engine) DeleteAccount(uid uint32) (string, bool, error) {
 	return acc.Username, kicked, nil
 }
 
-// ChangeAccountPassword 按 UID 修改账号密码、作废旧令牌并踢下在线会话
-//
-// ChangeAccountPassword updates an account password by UID, invalidates its old token, and kicks any active session
 func (e *Engine) ChangeAccountPassword(uid uint32, newPassword string) (string, bool, error) {
 	acc, err := e.tokens.ChangePasswordByUID(uid, newPassword)
 	if err != nil {
@@ -144,9 +126,6 @@ func (e *Engine) ChangeAccountPassword(uid uint32, newPassword string) (string, 
 	return acc.Username, kicked, nil
 }
 
-// ListAccounts 返回所有已注册账号及在线状态摘要
-//
-// ListAccounts returns all registered accounts along with their online status
 func (e *Engine) ListAccounts() ([]AccountSummary, error) {
 	list, err := e.tokens.ListAccounts()
 	if err != nil {
@@ -185,9 +164,6 @@ func (e *Engine) getOnlineSession(pid uint32) (*netx.Session, bool) {
 	return sess, ok
 }
 
-// OnlinePlayers 返回按 PlayerID 升序排列的全部当前在线玩家摘要
-//
-// OnlinePlayers returns all currently connected authenticated players sorted by PlayerID
 func (e *Engine) OnlinePlayers() []OnlinePlayerInfo {
 	e.sessionsMu.RLock()
 	list := make([]OnlinePlayerInfo, 0, len(e.onlineByPID))
@@ -404,9 +380,6 @@ func (e *Engine) logMissingItemInstance(tag string, itemID uint32) {
 	log.Printf("[game] item detail item=%d tag=%s omits instance id because no persisted player instance context is available", itemID, tag)
 }
 
-// itemDetailWeaponID 从 Weapon 配置索引解析武器编号，同时接受配置主键与 ItemID 作为输入
-//
-// itemDetailWeaponID resolves a weapon configuration ID from the Weapon indexes, accepting either the configuration key or ItemID
 func (e *Engine) itemDetailWeaponID(itemID uint32) (uint32, bool) {
 	if e.tables == nil || itemID == 0 {
 		return 0, false
@@ -420,9 +393,6 @@ func (e *Engine) itemDetailWeaponID(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// itemDetailArmorID 从 Armor 配置索引解析护甲编号，同时接受配置主键与 ItemID 作为输入
-//
-// itemDetailArmorID resolves an armor configuration ID from the Armor indexes, accepting either the configuration key or ItemID
 func (e *Engine) itemDetailArmorID(itemID uint32) (uint32, bool) {
 	if e.tables == nil || itemID == 0 {
 		return 0, false
@@ -436,9 +406,6 @@ func (e *Engine) itemDetailArmorID(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// itemDetailPosterID 从 Poster.Poster 解析映象编号，优先使用已建立的索引再回退到真实配置行
-//
-// itemDetailPosterID resolves a poster ID from Poster.Poster, using the existing index before falling back to real configuration rows
 func (e *Engine) itemDetailPosterID(itemID uint32) (uint32, bool) {
 	if e.tables == nil || itemID == 0 {
 		return 0, false
@@ -458,9 +425,6 @@ func (e *Engine) itemDetailPosterID(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// itemDetailCharacterID 从 Character 配置解析角色编号，同时接受角色主键与角色卡 ItemID
-//
-// itemDetailCharacterID resolves a character ID from Character configuration, accepting either the character key or card ItemID
 func (e *Engine) itemDetailCharacterID(itemID uint32) (uint32, bool) {
 	if e.tables == nil || itemID == 0 {
 		return 0, false
@@ -476,9 +440,6 @@ func (e *Engine) itemDetailCharacterID(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// itemDetailInscriptionID 从 Inscription.Inscription 解析铭文编号，未命中主键时检查真实 ItemID 字段
-//
-// itemDetailInscriptionID resolves an inscription ID from Inscription.Inscription, checking the real ItemID field when the key does not match
 func (e *Engine) itemDetailInscriptionID(itemID uint32) (uint32, bool) {
 	if e.tables == nil || itemID == 0 {
 		return 0, false
@@ -498,9 +459,6 @@ func (e *Engine) itemDetailInscriptionID(itemID uint32) (uint32, bool) {
 	return 0, false
 }
 
-// itemDetailTreasureConfigured 确认宝藏地图编号存在于 Treasure.Treasure 配置
-//
-// itemDetailTreasureConfigured confirms that a treasure map ID exists in Treasure.Treasure configuration
 func (e *Engine) itemDetailTreasureConfigured(itemID uint32) bool {
 	if e.tables == nil || itemID == 0 {
 		return false
@@ -513,9 +471,6 @@ func (e *Engine) itemDetailTreasureConfigured(itemID uint32) bool {
 	return ok
 }
 
-// itemDetailPetConfigured 确认宠物道具编号存在于 Pet.Pet 配置
-//
-// itemDetailPetConfigured confirms that a pet item ID exists in Pet.Pet configuration
 func (e *Engine) itemDetailPetConfigured(itemID uint32) bool {
 	if e.tables == nil || itemID == 0 {
 		return false
@@ -528,13 +483,9 @@ func (e *Engine) itemDetailPetConfigured(itemID uint32) bool {
 	return ok
 }
 
-// buildPackItemForPlayer 在已知玩家时使用已持久化的真实装备或宠物实例构造 ItemDetail
-// 缺少实例时回退到无实例上下文构造器
 // 该函数只读取既有实例且不分配新编号
 // 调用方应在实例发放后且玩家编号已知时使用
 //
-// buildPackItemForPlayer builds ItemDetail from persisted equipment or pet instances when the player is known
-// It falls back to the context-free builder when no instance exists
 // It only reads existing instances and does not allocate IDs
 // New callers should use it after granting and only when the player ID is known
 func (e *Engine) buildPackItemForPlayer(pid, itemID uint32, totalNum int64) map[string]any {
@@ -643,9 +594,6 @@ func (e *Engine) ConsumeItem(playerID, itemID uint32, count int64) (bool, error)
 	return true, nil
 }
 
-// GrantItem 向指定玩家发放指定数量的道具并持久化；若对应道具关联了角色则同步解锁角色，在线时立即推送 1400 PackNotice
-//
-// GrantItem adds count of itemID to playerID's persisted inventory, unlocks any linked character, and pushes a live 1400 PackNotice when online
 func (e *Engine) GrantItem(playerID, itemID uint32, count int64) (int64, bool, error) {
 	if playerID == 0 {
 		return 0, false, errors.New("invalid player_id 0")
@@ -718,17 +666,12 @@ func (e *Engine) grantItemCountOnly(playerID, itemID uint32, count int64) (int64
 	return newTotal, nil
 }
 
-// GrantItemsBatch 批量向指定玩家发放多件可堆叠道具并单次落库，在线时按 250 件分片推送 1400 PackNotice
-//
-// GrantItemsBatch grants multiple stackable items to playerID in one persistence write and pushes chunked 1400 PackNotice packets when online
 func (e *Engine) GrantItemsBatch(playerID uint32, grants []MailRewardItem) error {
 	return e.grantItemsBatchFiltered(playerID, grants, nil)
 }
 
-// grantItemsBatchFiltered 与 GrantItemsBatch 行为一致，但只推送 pushAllowed 接受的道具
 // pushAllowed 为 nil 时全部推送，传入过滤器可在发放装备类道具时跳过依赖实例号的推送分支
 //
-// grantItemsBatchFiltered behaves like GrantItemsBatch but only pushes entries that pushAllowed accepts
 // A nil pushAllowed pushes everything, while a filter lets equipment grants skip branches that depend on instance IDs
 func (e *Engine) grantItemsBatchFiltered(playerID uint32, grants []MailRewardItem, pushAllowed func(uint32) bool) error {
 	if playerID == 0 || len(grants) == 0 {
@@ -777,10 +720,8 @@ func (e *Engine) grantItemsBatchFiltered(playerID uint32, grants []MailRewardIte
 	return nil
 }
 
-// pushPackNoticeItems 按每帧最多 packNoticeChunk 件下发 1400 PackNotice，每帧都带相同的状态与临时背包上限
 // items 为空时不发送帧，需要保持登录时序的调用方自行补发一帧空包
 //
-// pushPackNoticeItems sends 1400 PackNotice in frames of at most packNoticeChunk items, each carrying the same status and temporary pack size
 // An empty slice sends nothing, so callers that must preserve login ordering emit one empty frame themselves
 func (e *Engine) pushPackNoticeItems(sess *netx.Session, items []map[string]any) {
 	const packNoticeChunk = 250
@@ -797,10 +738,8 @@ func (e *Engine) pushPackNoticeItems(sess *netx.Session, items []map[string]any)
 	}
 }
 
-// GrantAllItems 向指定玩家发放全部配置道具各 count 件，单次落库并返回发放的道具种类数
 // 在线推送只包含不依赖实例号的标签，避免装备类道具以缺少实例数据的形态下发到客户端
 //
-// GrantAllItems grants every configured item at count each in a single persistence write and returns how many item kinds were granted
 // The online push carries only tags that do not depend on instance IDs, keeping equipment items out when instance data is unavailable
 func (e *Engine) GrantAllItems(playerID uint32, count int64) (int, error) {
 	if playerID == 0 || count <= 0 {
@@ -828,10 +767,8 @@ func (e *Engine) GrantAllItems(playerID uint32, count int64) (int, error) {
 	return len(grants), nil
 }
 
-// itemDetailPushSafe 判断某道具能否只凭静态配置安全地推送 1400
 // 装备类标签在客户端按玩家实例号索引，缺少实例号时不下发，避免客户端读到不完整的道具详情
 //
-// itemDetailPushSafe reports whether an item can be pushed through 1400 from static configuration alone
 // Equipment tags are indexed by player instance IDs on the client, so they stay out of the push to avoid incomplete detail data
 func (e *Engine) itemDetailPushSafe(itemID uint32) bool {
 	if e.tables == nil {
@@ -851,10 +788,8 @@ func (e *Engine) itemDetailPushSafe(itemID uint32) bool {
 // itemSweepMaxCount caps the sweep count accepted by 1355 so oversized client counts cannot amplify output
 const itemSweepMaxCount uint32 = 9999
 
-// handleItemSweep 处理 1355 快速获取材料，先查表校验道具与档位再按真实体力扣费发货
 // 只有配置表存在该道具且体力扣除成功时才发放 Num×count 个道具，否则返回对应失败状态且不产出
 //
-// handleItemSweep handles 1355 quick material obtaining by validating the item and tier in the static table before charging vitality and granting rewards
 // Items are granted only when the item exists in the table and vitality deduction succeeds, otherwise a matching failure status is returned without output
 func (e *Engine) handleItemSweep(sess *netx.Session, pkt netx.Packet) {
 	pid, _ := sess.PlayerInfo()
@@ -971,10 +906,8 @@ func (e *Engine) handleItemUse(sess *netx.Session, pkt netx.Packet) {
 	}
 }
 
-// itemUseChoiceCandidates 汇总指定道具可作为自选奖励的候选 ID 集合与是否属于合法自选箱
 // 候选集来自礼包映射的奖励池与宝箱配置关联池，两处都查不到时视为非自选箱并返回 ok=false
 //
-// itemUseChoiceCandidates collects candidate IDs that the item may grant as an optional reward and whether it is a legal choice box
 // Candidates come from the gift bag's reward pools and the treasure box's linked pool; with neither source present the item is not a choice box and ok=false
 func (e *Engine) itemUseChoiceCandidates(itemID uint32) (map[uint32]bool, bool) {
 	if e.tables == nil || itemID == 0 {
@@ -1003,9 +936,6 @@ func (e *Engine) itemUseChoiceCandidates(itemID uint32) (map[uint32]bool, bool) 
 	return legal, true
 }
 
-// SceneSummary 描述可供控制台查询与传送的世界/场景摘要
-//
-// SceneSummary describes a world/scene entry for console listing and teleport lookup
 type SceneSummary struct {
 	ID          uint32
 	SceneName   string
@@ -1013,9 +943,6 @@ type SceneSummary struct {
 	AreaID      uint32
 }
 
-// ItemSummary 描述可供控制台查询的道具摘要信息
-//
-// ItemSummary describes an item entry for console search and help listings
 type ItemSummary struct {
 	ID      uint32
 	Name    string
@@ -1023,9 +950,6 @@ type ItemSummary struct {
 	Quality uint32
 }
 
-// CharacterSummary 描述可供控制台分页查询的角色摘要信息
-//
-// CharacterSummary describes a character entry for console pagination
 type CharacterSummary struct {
 	ID   uint32
 	Name string
@@ -1094,9 +1018,6 @@ func (e *Engine) ListCharacters(keyword, lang string) []CharacterSummary {
 	return out
 }
 
-// ResolveScene 按数字 ID 或名称关键词解析目标世界/场景
-//
-// ResolveScene resolves a target world/scene by numeric ID or case-insensitive name match
 func (e *Engine) ResolveScene(query string) (SceneSummary, bool) {
 	q := strings.TrimSpace(query)
 	if q == "" {
@@ -1129,9 +1050,6 @@ func (e *Engine) ResolveScene(query string) (SceneSummary, bool) {
 	return matches[0], true
 }
 
-// SearchItems 按关键词或道具分类（如 currency、weapon、fashion、material）检索静态表道具
-//
-// SearchItems searches loaded static items by ID, name, or bag tag keyword (e.g. currency, weapon, fashion, material)
 func (e *Engine) SearchItems(keyword string, limit int) []ItemSummary {
 	if limit <= 0 {
 		limit = 20
@@ -1165,9 +1083,6 @@ func (e *Engine) SearchItems(keyword string, limit int) []ItemSummary {
 	return out
 }
 
-// ListItems 返回按 ID 升序排列的全部道具；keyword 非空时按 ID、指定语言名称或标签过滤
-//
-// ListItems returns every item in ascending ID order, optionally filtered by ID, the requested-language name, or tag
 func (e *Engine) ListItems(keyword, lang string) []ItemSummary {
 	if e.tables == nil || len(e.tables.Items) == 0 {
 		return nil
@@ -1191,9 +1106,6 @@ func (e *Engine) ListItems(keyword, lang string) []ItemSummary {
 	return out
 }
 
-// itemSummary 把静态道具定义转换为控制台展示摘要
-//
-// itemSummary converts a static item definition into the console summary
 func itemSummary(def gamedata.ItemDef, name string) ItemSummary {
 	return ItemSummary{
 		ID:      def.ID,
@@ -1203,9 +1115,6 @@ func itemSummary(def gamedata.ItemDef, name string) ItemSummary {
 	}
 }
 
-// itemMatchesKeyword 判断道具是否匹配 ID、展示名称或标签关键词，关键词已转为小写
-//
-// itemMatchesKeyword reports whether an item matches a lowercased ID, display name, or tag keyword
 func itemMatchesKeyword(def gamedata.ItemDef, name, kw string) bool {
 	tagFull := gamedata.BagItemTagName(def.BagItemTag)
 	tagShort := strings.TrimPrefix(tagFull, "EBagItemTag_")
@@ -1215,9 +1124,6 @@ func itemMatchesKeyword(def gamedata.ItemDef, name, kw string) bool {
 		strings.Contains(strings.ToLower(tagFull), kw)
 }
 
-// TeleportWorld 将指定在线玩家传送至目标世界（保持当前频道不变，缺省为频道 1）
-//
-// TeleportWorld teleports an online player to sceneID while preserving their current channel (default 1)
 func (e *Engine) TeleportWorld(playerID, sceneID uint32) error {
 	sess, ok := e.getOnlineSession(playerID)
 	if !ok {
@@ -1230,9 +1136,6 @@ func (e *Engine) TeleportWorld(playerID, sceneID uint32) error {
 	return e.TeleportPlayer(playerID, sceneID, curCh)
 }
 
-// TeleportChannel 保持指定在线玩家当前所在世界不变，仅切换至目标频道
-//
-// TeleportChannel switches an online player to channelID while staying in their current world
 func (e *Engine) TeleportChannel(playerID, channelID uint32) error {
 	sess, ok := e.getOnlineSession(playerID)
 	if !ok {

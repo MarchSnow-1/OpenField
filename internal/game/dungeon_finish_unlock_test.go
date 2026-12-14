@@ -1,9 +1,9 @@
-// 本文件回归两条真机时序问题：1339 结算后玩家仍在副本内开终局箱，以及通关 130601 后解锁 130602
+// 本文件验证两条时序行为：1339 结算后玩家仍在副本内开终局箱，以及通关 130601 后解锁 130602
 // 完整时序为 1335 进本、1347 计时、1339 结算、1745/1747 开终局箱（模式2 扣体力）、1337 退出
 // 解锁判据来自客户端配置与协议：DungeonConfigure.DungeonID 指向前置关，DungeonData.finishTimes 大于零表示已通关
 // 测试只使用 example 通用占位账号，副本与宝箱编号取自客户端配置表中的真实条目
 //
-// This file covers two device-observed sequences: opening the final box inside the dungeon after the 1339 settlement, and unlocking 130602 after clearing 130601
+// This file verifies two sequences: opening the final box inside the dungeon after the 1339 settlement, and unlocking 130602 after clearing 130601
 // The full sequence is 1335 entry, 1347 timing, 1339 settlement, 1745/1747 final-box opening with the mode-2 stamina deduction, then the 1337 exit
 // The unlock rule comes from client config and protocol: DungeonConfigure.DungeonID names the predecessor dungeon and DungeonData.finishTimes above zero marks a clear
 // Tests only use generic example accounts, while dungeon and box IDs come from real rows in the client config tables

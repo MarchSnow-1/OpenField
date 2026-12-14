@@ -1,8 +1,8 @@
-// 本文件回归 issue #8：场景宝箱开箱后必须在 1016 快照回显 Open，且相同场景内索引不能跨场景串状态
-// 测试只使用 example 通用占位账号，场景与索引取自当前工作树的客户端种子
+// 本文件验证场景宝箱开箱后在 1016 快照回显 Open，且相同场景内索引不跨场景串状态
+// 测试只使用 example 通用占位账号，场景与索引取自客户端种子
 //
-// This file covers issue #8: an opened scene box must be reported as Open in the 1016 snapshot and the same scene-local index must not leak across scenes
-// Tests only use generic example accounts, while scene IDs and indices come from the client seeds in the working tree
+// This file verifies that an opened scene box is reported as Open in the 1016 snapshot and the same scene-local index does not leak state across scenes
+// Tests only use generic example accounts, while scene IDs and indices come from the client seeds
 package game
 
 import "testing"

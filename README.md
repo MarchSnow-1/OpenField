@@ -219,4 +219,4 @@ When reporting a problem, please include **the server console output** and **a s
 
 ## Acknowledgements
 
-See [Acknowledgements](docs/00-overview/acknowledgements_en-US.md)
+See [Acknowledgements](docs/acknowledgements_en-US.md)

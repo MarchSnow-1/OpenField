@@ -45,17 +45,11 @@ type WorldInteractManager struct {
 	studiedActions map[uint32]map[uint32]bool
 }
 
-// chairSeatKey 标识单把椅子上的单个座位
-//
-// chairSeatKey identifies one seat on one chair instance
 type chairSeatKey struct {
 	ChairID int64
 	SeatID  int32
 }
 
-// vehicleSeatKey 标识单个载具上的单个座位
-//
-// vehicleSeatKey identifies one seat on one vehicle instance
 type vehicleSeatKey struct {
 	VehicleID uint32
 	SeatID    int32
@@ -106,9 +100,6 @@ func (s *WorldMoonSpot) toProtoMap() map[string]any {
 	}
 }
 
-// NewWorldInteractManager 创建空的大世界交互物状态机
-//
-// NewWorldInteractManager creates an empty world interaction state machine
 func NewWorldInteractManager() *WorldInteractManager {
 	return &WorldInteractManager{
 		chairs:         make(map[SceneKey]map[chairSeatKey]uint32),
@@ -767,6 +758,7 @@ func (m *WorldInteractManager) ReleasePlayer(e *Engine, sceneID, channelID, pid 
 		return
 	}
 	// 离开频道时一并清理该玩家在本频道花园里临时摆放的家具
+	//
 	// Leaving the channel also clears the furniture this player placed temporarily in the channel's garden
 	e.cleanupVisitorFurnitureOnLeave(sceneID, channelID, pid)
 	key := SceneKey{SceneID: sceneID, ChannelID: channelID}
@@ -925,6 +917,7 @@ func (m *WorldInteractManager) buildSceneGardenData(e *Engine, viewerPID, sceneI
 		placerPID := gardenPlacerPID(f, owner.PlayerID)
 		furniturePlayerMap[key] = placerPID
 		// 1016 按摆放者拆分：房主的家具进入 f1，访客临时摆放的家具进入 f7
+		//
 		// 1016 splits furniture by placer: owner-placed items go into f1 and visitor-placed items go into f7
 		if placerPID != owner.PlayerID {
 			otherFurnitureMap[key] = map[string]any{
@@ -1064,6 +1057,7 @@ func (m *WorldInteractManager) BuildSceneDataSnapshot(e *Engine, sess *netx.Sess
 
 	collections := m.buildSceneCollectionsSnapshot(e, pid, sceneID)
 	// 1016 采集上限按当前场景的 GatherRuleID 与工具类型配置生成，未加载配置时回退到内置默认规则
+	//
 	// The 1016 gather limits follow the scene's GatherRuleID and configured tool types, falling back to bundled defaults when config is absent
 	gatherLimits := e.sceneGatherLimits(sceneID)
 	// placedCharacters 与 roomDecorList 同属场景快照，和 sceneGardenData 一样按房主读取
@@ -1113,11 +1107,11 @@ func (m *WorldInteractManager) BuildSceneDataSnapshot(e *Engine, sess *netx.Sess
 
 // isWorldCombatSnapshotScene 判断场景是否下发 1016 探索进度字段
 // Scene.Scene 的 NewSceneType 为 1 的大世界与为 3 的箱庭探索场景共用挑战、谜题、旗标与副本进度，雪花球等箱庭重进时也要带这些字段
-// 配置表未加载时按内置场景编号兜底，避免空表测试与启动早期丢掉 1..5 和 1001..1003 的状态
+// 配置表不可用时按内置场景编号判定
 //
 // isWorldCombatSnapshotScene reports whether a scene carries the 1016 exploration progress fields
 // Overworld scenes with NewSceneType 1 and pocket-world exploration scenes with NewSceneType 3 share challenge, riddle, flag, and dungeon progress, so re-entering scenes such as the snow-globe scene also carries these fields
-// When the config table is unavailable, built-in scene IDs keep the fallback so tests with empty tables and early startup still restore 1..5 and 1001..1003 state
+// Without loaded tables, built-in scene IDs decide the result
 func isWorldCombatSnapshotScene(e *Engine, sceneID uint32) bool {
 	if sceneID >= 1 && sceneID <= 6 || sceneID == 100 || sceneID >= 1000 && sceneID <= 1003 {
 		return true
@@ -1130,17 +1124,14 @@ func isWorldCombatSnapshotScene(e *Engine, sceneID uint32) bool {
 	return false
 }
 
-// sceneSeedConfig 保存按 sceneId 预扫描的场景只读种子：区域 ID 与收集物 ID 到分类的映射
-//
-// sceneSeedConfig holds read-only seeds pre-scanned per scene ID: area IDs and a map from collectible ID to category
 type sceneSeedConfig struct {
 	areas       []uint32
 	collections map[uint32]uint32
 }
 
-// sceneSeedKey 用表实例与场景 ID 作为缓存键，测试里替换静态表时不会拿到别的表的种子
+// sceneSeedKey 用表实例与场景 ID 作为缓存键，不同表实例的种子不会混用
 //
-// sceneSeedKey keys the cache by table instance and scene ID so replacing static tables in tests cannot reuse another table's seeds
+// sceneSeedKey keys the cache by table instance and scene ID so seeds from different table instances stay separate
 type sceneSeedKey struct {
 	tables  *gamedata.Tables
 	sceneID uint32
@@ -1244,7 +1235,7 @@ func scanSceneSeedConfig(e *Engine, sceneID uint32) sceneSeedConfig {
 // 非 MemorialMode 下未存档区域保持 Close/lv0，配置外的已存档区域只保留归属当前场景的条目
 //
 // buildWorldAreaSnapshot seeds 1016.areas from the current scene's configured areas and overlays saved player state
-// In MemorialMode unsaved areas default to Unlock/level 5 without writing to disk, while explicit 1901/1903 archive state always wins
+// In MemorialMode unsaved areas default to Unlock/level 5 without writing to disk, while explicit 1901/1903 archive state takes precedence
 // Outside MemorialMode unsaved areas stay at Close/level 0, and out-of-config saved areas are emitted only when their configured owner matches the current scene
 func (m *WorldInteractManager) buildWorldAreaSnapshot(e *Engine, pid, sceneID uint32) []map[string]any {
 	saved := e.loadAreas(pid)
@@ -1325,7 +1316,7 @@ func areaSceneOwners(e *Engine) map[uint32]map[uint32]bool {
 }
 
 // buildSceneCollectionsSnapshot 按当前场景的全部配置收集物构造 1016.collections
-// 已收集项标 Reward，其余标 NotReward，配置外但已收集的条目也保留，避免历史进度在快照中消失
+// 已收集项标 Reward，其余标 NotReward，配置外但已收集的条目也保留，避免已有进度在快照中消失
 // 分类 level 取该分类已收集数量，exp 沿用现有快照的零值
 //
 // buildSceneCollectionsSnapshot builds 1016.collections from every configured collectible in the current scene
@@ -1401,9 +1392,6 @@ var sceneTreasureBoxCache struct {
 	byDungeon map[uint32][]sceneTreasureBoxSeed
 }
 
-// ensureSceneTreasureBoxSeedsLoaded 首次访问时加载一次客户端场景配置的宝箱种子
-//
-// ensureSceneTreasureBoxSeedsLoaded loads the client scene config treasure seeds once on first access
 func ensureSceneTreasureBoxSeedsLoaded() {
 	sceneTreasureBoxCache.mu.Lock()
 	defer sceneTreasureBoxCache.mu.Unlock()
@@ -1414,19 +1402,11 @@ func ensureSceneTreasureBoxSeedsLoaded() {
 	sceneTreasureBoxCache.loaded = true
 }
 
-// sceneTreasureBoxesFor 返回指定场景的配置宝箱种子，首次访问只加载一次客户端场景配置
-//
-// sceneTreasureBoxesFor returns configured treasure box seeds for a scene and loads the client scene config once on first access
 func sceneTreasureBoxesFor(sceneID uint32) []sceneTreasureBoxSeed {
 	ensureSceneTreasureBoxSeedsLoaded()
 	return sceneTreasureBoxCache.byScene[sceneID]
 }
 
-// dungeonTreasureBoxesFor 返回指定副本的配置宝箱种子，首次访问只加载一次客户端场景配置
-// 副本宝箱种子来自 ScenesConfigAsset 的 Dungeons 段，文件缺失时为空，调用方保持现有回退行为
-//
-// dungeonTreasureBoxesFor returns configured treasure box seeds for a dungeon and loads the client scene config once on first access
-// Dungeon seeds come from the Dungeons section of ScenesConfigAsset and stay empty without the asset file, leaving callers on their existing fallback path
 func dungeonTreasureBoxesFor(dungeonID uint32) []sceneTreasureBoxSeed {
 	ensureSceneTreasureBoxSeedsLoaded()
 	return sceneTreasureBoxCache.byDungeon[dungeonID]
@@ -1446,11 +1426,6 @@ func dungeonTreasureBoxIDFor(dungeonID, index uint32) (uint32, bool) {
 	return 0, false
 }
 
-// sceneTreasureBoxIDFor 在当前场景种子中按场景内索引反查宝箱配置编号
-// 请求只携带场景内索引，反查结果用于确认该索引在当前场景有对应箱体配置
-//
-// sceneTreasureBoxIDFor resolves the box config ID by the scene-local index of the current scene
-// The request only carries a scene-local index, and the lookup confirms that the index maps to a configured box
 func sceneTreasureBoxIDFor(sceneID, index uint32) (uint32, bool) {
 	for _, seed := range sceneTreasureBoxesFor(sceneID) {
 		if seed.Index == index {
@@ -1465,9 +1440,6 @@ func sceneTreasureBoxIDFor(sceneID, index uint32) (uint32, bool) {
 // sceneTreasureBoxEmptyWarn tracks scenes already warned about empty seeds so repeated entry does not spam the log
 var sceneTreasureBoxEmptyWarn sync.Map
 
-// treasureInfoSeed 把资产中的单条宝箱信息解析为种子，Index 缺省时按零处理
-//
-// treasureInfoSeed converts one asset treasure entry into a seed, treating a missing Index as zero
 func treasureInfoSeed(id, index int32) (sceneTreasureBoxSeed, bool) {
 	if id <= 0 {
 		return sceneTreasureBoxSeed{}, false
@@ -1555,9 +1527,6 @@ func parseSceneTreasureBoxAsset(raw []byte) (map[uint32][]sceneTreasureBoxSeed, 
 	return fromAsset, fromDungeons, true
 }
 
-// readSceneConfigAsset 从当前目录及若干级父目录查找场景配置
-//
-// readSceneConfigAsset looks for the scene config in the working directory and a few parent directories
 func readSceneConfigAsset() ([]byte, bool) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -1591,9 +1560,6 @@ func builtinSceneTreasureBoxSeeds() map[uint32][]sceneTreasureBoxSeed {
 	}
 }
 
-// builtinFieldTreasureBoxSeeds 按配置的索引顺序展开大世界场景 1 的 134 个宝箱
-//
-// builtinFieldTreasureBoxSeeds expands the 134 treasure boxes of overworld scene 1 in configured index order
 func builtinFieldTreasureBoxSeeds() []sceneTreasureBoxSeed {
 	out := make([]sceneTreasureBoxSeed, 0, 134)
 	for i := uint32(0); i < 8; i++ {
@@ -1654,7 +1620,7 @@ func sceneTreasureBoxType(e *Engine, boxID uint32) string {
 //
 // buildSceneTreasureBoxSnapshot builds 1016.treasureBoxes from the current scene's configured seeds and merges saved open state
 // Opened boxes carry TreasureBoxState_Open while unopened boxes omit state so the client uses the descriptor's Close default
-// The snapshot only reads the sceneID:index ledger in SceneOpenedBoxes, and TreasureRewards never feeds the scene snapshot
+// The snapshot only reads the sceneID:index ledger in SceneOpenedBoxes, and TreasureRewards does not feed the scene snapshot
 // Opened boxes also carry the persisted nextRefreshTime with no rewards so entry snapshots do not populate the client pending list
 func (m *WorldInteractManager) buildSceneTreasureBoxSnapshot(e *Engine, pid, sceneID uint32) []map[string]any {
 	st := e.loadWorldExt(pid)

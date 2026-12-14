@@ -294,7 +294,7 @@ func TestManualFlagRewardRequiresUnlock(t *testing.T) {
 	peer := env.newEconPeer(t, 4, pid)
 	const fid = uint32(10001)
 
-	// 先领奖必然因旗标未解锁被拒，且余额不变
+	// 先领奖会因旗标未解锁被拒，且余额不变
 	// Claiming first must fail with the flag still locked and the balance unchanged
 	env.e.handleManualFlagReward(peer.sess, env.econPacket(t, 1865, map[string]any{"flagId": fid}))
 	if got := econStatus(t, env.econReadUntil(t, peer, 1866)); got != "StatusCode_MANUAL_NOT_UNLOCK" {

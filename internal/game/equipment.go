@@ -22,9 +22,6 @@ const (
 	equipStoreKey  = "instances_json"
 )
 
-// WeaponState 记录玩家拥有的单个武器实例属性
-//
-// WeaponState stores runtime state for a single owned weapon instance
 type WeaponState struct {
 	WeaponID      uint32 `json:"weapon_id"`
 	InstanceID    uint32 `json:"instance_id"`
@@ -36,9 +33,6 @@ type WeaponState struct {
 	IsLock        bool   `json:"is_lock"`
 }
 
-// ArmorState 记录玩家拥有的单个护甲实例属性
-//
-// ArmorState stores runtime state for a single owned armor instance
 type ArmorState struct {
 	ArmorID       uint32 `json:"armor_id"`
 	InstanceID    uint32 `json:"instance_id"`
@@ -48,9 +42,6 @@ type ArmorState struct {
 	IsLock        bool   `json:"is_lock"`
 }
 
-// PosterState 记录玩家拥有的单个映象（Poster）实例属性
-//
-// PosterState stores runtime state for a single owned poster instance
 type PosterState struct {
 	PosterID   uint32 `json:"poster_id"`
 	InstanceID uint32 `json:"instance_id"`
@@ -58,9 +49,6 @@ type PosterState struct {
 	Star       uint32 `json:"star"`
 }
 
-// EquipBagState 聚合玩家全部装备实例及自增实例 ID 分配器
-//
-// EquipBagState holds all equipment instances and the monotonic instance ID allocator for one player
 type EquipBagState struct {
 	NextID  uint32        `json:"next_id"`
 	Weapons []WeaponState `json:"weapons"`
@@ -156,9 +144,6 @@ const (
 	toolWeaponTypeFishingRod   int32 = 18
 )
 
-// toolAppearanceSlot 把一类生活工具映射到角色外观字段与 CharacterState 中对应的持久化成员
-//
-// toolAppearanceSlot maps one life tool category to its character appearance field and persisted CharacterState member
 type toolAppearanceSlot struct {
 	weaponType      int32
 	appearanceField string
@@ -184,9 +169,6 @@ var toolAppearanceSlots = []toolAppearanceSlot{
 		func(c *CharacterState, id uint32) { c.FishingRodInstanceID = id }},
 }
 
-// isLifeToolWeaponType 判断静态武器类型是否属于需要回填外观的四类生活工具
-//
-// isLifeToolWeaponType reports whether a static weapon type is one of the four life tools synced to appearance
 func isLifeToolWeaponType(weaponType int32) bool {
 	for _, slot := range toolAppearanceSlots {
 		if slot.weaponType == weaponType {
@@ -196,9 +178,6 @@ func isLifeToolWeaponType(weaponType int32) bool {
 	return false
 }
 
-// weaponToolType 读取武器静态定义中的 EWeaponType 取值，表或配置缺失时返回 0
-//
-// weaponToolType returns the EWeaponType from a static weapon definition, or 0 when the table or row is missing
 func (e *Engine) weaponToolType(weaponID uint32) int32 {
 	if e.tables == nil {
 		return 0
@@ -209,9 +188,6 @@ func (e *Engine) weaponToolType(weaponID uint32) int32 {
 	return 0
 }
 
-// setPresetZeroWeapon 把武器实例号写入角色 presetIndex=0 的武器槽，已写入同一实例时返回 false
-//
-// setPresetZeroWeapon writes the weapon instance ID into the character's presetIndex=0 weapon slot, returning false when already set
 func setPresetZeroWeapon(ch *CharacterState, instID uint32) bool {
 	for i, p := range ch.EquipmentPresets {
 		if readUint32Field(p, "presetIndex") != 0 {
@@ -231,10 +207,8 @@ func setPresetZeroWeapon(ch *CharacterState, instID uint32) bool {
 	return true
 }
 
-// ensureWeaponForCharacter 确保角色拥有一把指定配置的武器实例，优先复用同配置且尚未穿戴的实例
 // 返回的实例号在新增或改绑时才需要由调用方持久化武器库
 //
-// ensureWeaponForCharacter makes sure a character owns one instance of the configured weapon, reusing an unworn instance first
 // The caller persists the bag only when a new instance is created or an existing one is rebound
 func (e *Engine) ensureWeaponForCharacter(bag *EquipBagState, weaponID, charID uint32) uint32 {
 	for i := range bag.Weapons {
@@ -263,9 +237,6 @@ func (e *Engine) ensureWeaponForCharacter(bag *EquipBagState, weaponID, charID u
 	return instID
 }
 
-// weaponByInstance 按实例号查找武器实例
-//
-// weaponByInstance looks up a weapon instance by its instance ID
 func weaponByInstance(bag EquipBagState, instID uint32) (WeaponState, bool) {
 	for _, w := range bag.Weapons {
 		if w.InstanceID == instID {
@@ -275,9 +246,6 @@ func weaponByInstance(bag EquipBagState, instID uint32) (WeaponState, bool) {
 	return WeaponState{}, false
 }
 
-// presetZeroWeapon 读取角色 presetIndex=0 武器槽的实例号
-//
-// presetZeroWeapon reads the weapon instance ID in the character's presetIndex=0 slot
 func presetZeroWeapon(ch CharacterState) uint32 {
 	for _, p := range ch.EquipmentPresets {
 		if readUint32Field(p, "presetIndex") == 0 {
@@ -287,9 +255,6 @@ func presetZeroWeapon(ch CharacterState) uint32 {
 	return 0
 }
 
-// wornWeaponForCharacter 取角色穿戴中的最小武器实例号，未穿戴时返回 0
-//
-// wornWeaponForCharacter returns the smallest worn weapon instance ID for a character, or 0 when none is worn
 func wornWeaponForCharacter(bag EquipBagState, charID uint32) uint32 {
 	var best uint32
 	for _, w := range bag.Weapons {
@@ -449,9 +414,6 @@ func (e *Engine) ensureDefaultEquipment(pid uint32) map[uint32]CharacterState {
 	return roster
 }
 
-// equipmentInstanceKind 区分武器、护甲与映象三类按实例发放的装备
-//
-// equipmentInstanceKind distinguishes the weapon, armor, and poster instance kinds
 type equipmentInstanceKind int
 
 const (
@@ -461,10 +423,8 @@ const (
 	equipmentKindPoster
 )
 
-// equipmentKindForItem 按静态配置判断道具是否对应武器、护甲或映象，并返回配置编号
 // 配置主键可直接命中三类索引，经道具编号反查时使用配置编号作为实例的配置编号
 //
-// equipmentKindForItem reports whether an item maps to a weapon, armor, or poster in static configuration and returns the configuration ID
 // Configuration keys hit the three indexes directly, while item-ID lookups use the resolved configuration ID as the instance configuration ID
 func (e *Engine) equipmentKindForItem(itemID uint32) (equipmentInstanceKind, uint32) {
 	if e.tables == nil {
@@ -543,9 +503,6 @@ func (e *Engine) allocateEquipmentInstances(pid, itemID uint32, count int64) (eq
 	return kind, cfgID, weapons, armors, posters, true
 }
 
-// appendEquipmentInstances 把已分配实例号的装备实例加入玩家装备袋并落库
-//
-// appendEquipmentInstances adds equipment instances whose IDs were already allocated to the player equipment bag and persists it
 func (e *Engine) appendEquipmentInstances(pid uint32, weapons []WeaponState, armors []ArmorState, posters []PosterState) {
 	if len(weapons) == 0 && len(armors) == 0 && len(posters) == 0 {
 		return
@@ -559,9 +516,6 @@ func (e *Engine) appendEquipmentInstances(pid uint32, weapons []WeaponState, arm
 	e.invMu.Unlock()
 }
 
-// grantEquipmentInstancesIfApplicable 判断道具是否对应武器、护甲或映象；若是则生成对应数量实例并返回最新的 ItemDetail 列表
-//
-// grantEquipmentInstancesIfApplicable checks if itemID is a weapon, armor, or poster; if so, creates instances and returns ItemDetail maps
 func (e *Engine) grantEquipmentInstancesIfApplicable(pid, itemID uint32, count int64) ([]map[string]any, bool) {
 	kind, cfgID, weapons, armors, posters, ok := e.allocateEquipmentInstances(pid, itemID, count)
 	if !ok {
@@ -748,17 +702,11 @@ func (e *Engine) handleLockEquip(sess *netx.Session, pkt netx.Packet) {
 	_ = sess.SendJSON(1428, pkt.Head.PacketID, map[string]any{"status": "StatusCode_OK"})
 }
 
-// strengthCost 描述强化一级所需的一项材料及其数量
-//
-// strengthCost describes one material and its count required for a single strengthening level
 type strengthCost struct {
 	itemID uint32
 	count  int64
 }
 
-// dynamicInt32 读取静态表行中的整型字段，字段缺失时返回 0
-//
-// dynamicInt32 reads an integer field from a static table row and returns 0 when the field is absent
 func dynamicInt32(row *dynamicpb.Message, name protoreflect.Name) int32 {
 	fd := row.Descriptor().Fields().ByName(name)
 	if fd == nil {
@@ -767,9 +715,6 @@ func dynamicInt32(row *dynamicpb.Message, name protoreflect.Name) int32 {
 	return int32(row.Get(fd).Int())
 }
 
-// strengthCostRow 从强化等级行中读取全部消耗项，字段名由武器与护甲表分别传入
-//
-// strengthCostRow reads all cost entries from one strengthening level row, with field names supplied per table
 func strengthCostRow(levelRow *dynamicpb.Message, costField protoreflect.Name) []strengthCost {
 	fd := levelRow.Descriptor().Fields().ByName(costField)
 	if fd == nil || !fd.IsList() {
@@ -851,9 +796,6 @@ func (e *Engine) armorStrengthCost(cfgID, targetLevel uint32) ([]strengthCost, b
 	return nil, false
 }
 
-// weaponStrengthConfigID 读取武器实例对应静态表中的强化组 ID
-//
-// weaponStrengthConfigID returns the strengthening group ID from the static weapon definition
 func (e *Engine) weaponStrengthConfigID(weaponID uint32) (uint32, bool) {
 	if e.tables == nil {
 		return 0, false
@@ -870,9 +812,6 @@ func (e *Engine) weaponStrengthConfigID(weaponID uint32) (uint32, bool) {
 	return uint32(groupID) * 100, groupID > 0
 }
 
-// armorStrengthConfigID 读取护甲实例对应静态表中的强化组 ID
-//
-// armorStrengthConfigID returns the strengthening group ID from the static armor definition
 func (e *Engine) armorStrengthConfigID(armorID uint32) (uint32, bool) {
 	if e.tables == nil {
 		return 0, false
@@ -889,9 +828,6 @@ func (e *Engine) armorStrengthConfigID(armorID uint32) (uint32, bool) {
 	return uint32(groupID), groupID > 0
 }
 
-// consumeStrengthCosts 逐项扣除强化材料，任一项余额不足或扣费失败时返回 false
-//
-// consumeStrengthCosts deducts each strengthening material, returning false when any balance is insufficient or a deduction fails
 func (e *Engine) consumeStrengthCosts(pid uint32, costs []strengthCost) bool {
 	for _, cost := range costs {
 		ok, err := e.ConsumeItem(pid, cost.itemID, cost.count)
@@ -1088,9 +1024,6 @@ func (e *Engine) handleCharacterEquipUpdate(sess *netx.Session, pkt netx.Packet)
 	}
 	presetIdx := readUint32Field(preset, "presetIndex")
 
-	// 收集本预设内所有穿戴中的装备实例 ID 并同步更新 wearerId
-	//
-	// Collect equipped instance IDs from the preset and update wearerId on instances
 	weaponInst := readUint32Field(preset, "weapon")
 	armorInsts := map[uint32]bool{}
 	if armors, ok := preset["armors"].([]any); ok {
@@ -1214,11 +1147,9 @@ func (e *Engine) handleCharacterEquipPresetSwitch(sess *netx.Session, pkt netx.P
 	e.broadcastScenePlayerUpdateIfCharacter(sess, "SceneActionType_UPDATE_EQUIP", charID)
 }
 
-// sceneWeaponForCharacter 解析场景快照应展示的武器配置 ID 与星级
 // 优先读取在用装备预设指向的武器实例，再回退到该角色实际穿戴实例、角色静态默认武器，最后使用内置初始武器
 // 武器实例号只用于在 EquipBagState.Weapons 中查实例，返回的 weaponID 才是 SceneCharacter.weaponId 所需的配置 ID
 //
-// sceneWeaponForCharacter resolves the weapon config ID and star a scene snapshot should render
 // It prefers the weapon instance referenced by the active equipment preset, then the instance actually worn by the character, then the character's static default weapon, and finally the bundled starter weapon
 // The instance ID is only used to look up EquipBagState.Weapons, while the returned weaponID is the config ID required by SceneCharacter.weaponId
 func (e *Engine) sceneWeaponForCharacter(bag EquipBagState, ch CharacterState) (uint32, uint32) {

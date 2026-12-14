@@ -16,9 +16,6 @@ import (
 	"time"
 )
 
-// TCPSegment 表示从报文文件中解析出的单个含载荷 IPv4 TCP 分段
-//
-// TCPSegment represents a single captured IPv4 TCP segment carrying payload bytes
 type TCPSegment struct {
 	Timestamp time.Time
 	SrcIP     string
@@ -30,9 +27,6 @@ type TCPSegment struct {
 	Payload   []byte
 }
 
-// StreamKey 唯一标识一条单向 TCP 数据流
-//
-// StreamKey uniquely identifies a unidirectional TCP flow
 type StreamKey struct {
 	SrcIP   string
 	SrcPort uint16
@@ -40,17 +34,11 @@ type StreamKey struct {
 	DstPort uint16
 }
 
-// StreamChunk 表示重组后按序排列的一段连续 TCP 字节流及其捕获时间戳
-//
-// StreamChunk represents an in-order contiguous slice of a reassembled TCP stream with its capture timestamp
 type StreamChunk struct {
 	Timestamp time.Time
 	Data      []byte
 }
 
-// ReadTCPSegments 自动识别 .pcapng 或经典 .pcap 格式并提取全部带载荷的 IPv4 TCP 分段
-//
-// ReadTCPSegments auto-detects .pcapng or classic .pcap format and extracts all IPv4 TCP payload segments
 func ReadTCPSegments(path string) ([]TCPSegment, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -160,15 +148,9 @@ func readPcapNG(r io.Reader) ([]TCPSegment, error) {
 
 		switch blockType {
 		case 0x0A0D0D0A:
-			// 遇到新的 Section Header Block 时重置接口表与时间戳精度表
-			//
-			// Reset the interface and timestamp resolution tables upon entering a new Section Header Block
 			linkTypes = linkTypes[:0]
 			tsResolutions = tsResolutions[:0]
 		case 0x00000001:
-			// 解析 Interface Description Block 中的链路类型与 if_tsresol 选项（默认微秒精度）
-			//
-			// Parse link type and optional if_tsresol (default microsecond resolution) from the Interface Description Block
 			if len(body) >= 8 {
 				lt := uint32(binary.LittleEndian.Uint16(body[0:2]))
 				linkTypes = append(linkTypes, lt)
@@ -199,9 +181,6 @@ func readPcapNG(r io.Reader) ([]TCPSegment, error) {
 				tsResolutions = append(tsResolutions, tsRes)
 			}
 		case 0x00000006:
-			// 从 Enhanced Packet Block 提取接口编号、时间戳与原始链路帧
-			//
-			// Extract interface index, timestamp, and raw link-layer frame from an Enhanced Packet Block
 			if len(body) < 20 {
 				continue
 			}

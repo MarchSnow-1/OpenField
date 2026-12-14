@@ -56,9 +56,6 @@ const (
 	defaultSkillMaxLevel uint32 = 20
 )
 
-// charDynamicInt32 从动态配置行读取单个 int32 字段，字段不存在或非标量时返回 0
-//
-// charDynamicInt32 reads one int32 field from a dynamic config row, returning 0 when the field is missing or non-scalar
 func charDynamicInt32(row *dynamicpb.Message, name string) int32 {
 	if row == nil {
 		return 0
@@ -76,9 +73,6 @@ func charDynamicInt32(row *dynamicpb.Message, name string) int32 {
 	}
 }
 
-// charDynamicInt32List 从动态配置行读取 repeated int32 字段
-//
-// charDynamicInt32List reads a repeated int32 field from a dynamic config row
 func charDynamicInt32List(row *dynamicpb.Message, name string) []int32 {
 	if row == nil {
 		return nil
@@ -101,9 +95,6 @@ func charDynamicInt32List(row *dynamicpb.Message, name string) []int32 {
 	return out
 }
 
-// charDynamicRows 从动态配置行读取 repeated message 子行
-//
-// charDynamicRows reads repeated message sub-rows from a dynamic config row
 func charDynamicRows(row *dynamicpb.Message, name string) []*dynamicpb.Message {
 	if row == nil {
 		return nil
@@ -152,16 +143,10 @@ func (e *Engine) consumeCharMaterials(pid uint32, needs []gamedata.RewardItem) b
 	return true
 }
 
-// charMaterialDetail 构造养成扣费的 ItemDetail 回包结构
-//
-// charMaterialDetail builds the ItemDetail response entry for a progression material deduction
 func (e *Engine) charMaterialDetail(itemID uint32, count uint32) map[string]any {
 	return e.buildSinglePackItem(itemID, int64(count))
 }
 
-// CharacterState 描述持久化保存的单个角色运行时状态
-//
-// CharacterState holds the persisted runtime state for one owned character
 type CharacterState struct {
 	CharacterID               uint32            `json:"character_id"`
 	Level                     uint32            `json:"level"`
@@ -183,9 +168,6 @@ type CharacterState struct {
 	IsUnlockPayment bool `json:"is_unlock_payment"`
 }
 
-// TeamState 描述持久化保存的三人出战编队
-//
-// TeamState holds the persisted 3-slot active character team
 type TeamState struct {
 	Char1 uint32 `json:"char1"`
 	Char2 uint32 `json:"char2"`
@@ -200,9 +182,6 @@ var (
 	ErrUnknownCharacterID = errors.New("unknown character id")
 )
 
-// CharacterGrantError 携带添加角色失败的分类、目标 UID 与未知角色编号
-//
-// CharacterGrantError carries the failure class, target UID, and unknown character IDs of a failed grant
 type CharacterGrantError struct {
 	UID        uint32
 	UnknownIDs []uint32
@@ -216,16 +195,10 @@ func (err *CharacterGrantError) Error() string {
 	return fmt.Sprintf("unknown character ids %v for uid=%d", err.UnknownIDs, err.UID)
 }
 
-// Unwrap 返回错误分类，便于调用方用 errors.Is 判断
-//
-// Unwrap returns the error class so callers can match it with errors.Is
 func (err *CharacterGrantError) Unwrap() error {
 	return err.Cause
 }
 
-// CharacterGrantResult 汇总一次添加角色的新增与跳过结果
-//
-// CharacterGrantResult summarizes added and skipped characters
 type CharacterGrantResult struct {
 	Added   []uint32
 	Skipped []uint32
@@ -378,10 +351,8 @@ func (c CharacterState) toProtoMap() map[string]any {
 	}
 }
 
-// notifyCharacterUnlockPayment 在纪念章 MASTER 付费解锁购买成功后下发 2128，客户端据此立即解锁 MASTER 栏
 // 该通知只携带角色编号，客户端收到后将对应角色的 isUnlockPayment 置为 true 并刷新界面
 //
-// notifyCharacterUnlockPayment pushes 2128 after a memorial MASTER paid unlock purchase so the client unlocks the MASTER tab immediately
 // The notice carries only the character ID, and the client sets that character's isUnlockPayment to true and refreshes the UI on receipt
 func (e *Engine) notifyCharacterUnlockPayment(sess *netx.Session, charID uint32) {
 	if sess == nil || charID == 0 {
@@ -433,9 +404,6 @@ func (e *Engine) saveCharacters(pid uint32, roster map[uint32]CharacterState) er
 	return e.store.SetArchiveKV(context.Background(), pid, charNamespace, charRosterKey, string(raw))
 }
 
-// EnsureCharacter 确保指定玩家已拥有 charID 对应的角色，如尚未拥有则按配置表模板创建并持久化
-//
-// EnsureCharacter unlocks charID for playerID using the static template when not yet owned and persists the roster
 func (e *Engine) EnsureCharacter(pid, charID uint32) bool {
 	if pid == 0 || charID == 0 {
 		return false
@@ -451,11 +419,9 @@ func (e *Engine) EnsureCharacter(pid, charID uint32) bool {
 	return true
 }
 
-// GrantCharacters 按账号 UID 添加一个或多个角色，全部角色编号先校验通过后才写入
 // 已拥有的角色跳过并保留等级、星级、突破与技能；缺失角色复用 defaultCharacterState 生成默认外观与技能
 // 命令不向在线客户端推送角色列表，新增角色在目标下次登录的 1006 中随完整角色列表下发
 //
-// GrantCharacters adds one or more characters to the account identified by UID after validating every character ID
 // Owned characters are skipped with their level, star, break, and skills preserved, and missing ones reuse defaultCharacterState
 // The command pushes no roster update, so added characters appear in the full 1006 roster on the next login
 func (e *Engine) GrantCharacters(uid uint32, charIDs []uint32) (CharacterGrantResult, error) {
@@ -534,10 +500,8 @@ func uniqueSortedIDs(ids []uint32) []uint32 {
 	return out
 }
 
-// MarkCharacterUnlockPaymentByCharID 将指定角色的 IsUnlockPayment 标记为 true 并持久化
 // 角色不存在时按静态配置创建默认状态，避免解锁标记写入空角色
 //
-// MarkCharacterUnlockPaymentByCharID sets IsUnlockPayment to true for the given character and persists the roster
 // It creates the default state from static config when the character is missing so the unlock flag is not lost on an absent character
 func (e *Engine) MarkCharacterUnlockPaymentByCharID(pid, charID uint32) error {
 	if pid == 0 || charID == 0 {
@@ -555,9 +519,6 @@ func (e *Engine) MarkCharacterUnlockPaymentByCharID(pid, charID uint32) error {
 	return e.saveCharacters(pid, roster)
 }
 
-// MarkCharacterUnlockPaymentByShopID 根据纪念章商店编号推导角色编号并标记解锁
-//
-// MarkCharacterUnlockPaymentByShopID derives the character ID from the memorial shop ID and marks the unlock flag
 func (e *Engine) MarkCharacterUnlockPaymentByShopID(pid, shopID uint32) error {
 	if shopID < 1000000 {
 		return nil
@@ -746,10 +707,8 @@ func (e *Engine) handleCharacterLevelUp(sess *netx.Session, pkt netx.Packet) {
 	e.notifyCharacterLevelExp(sess, ch)
 }
 
-// notifyCharacterLevelExp 在角色经验变化后下发 1044，供客户端按绝对值刷新角色等级与经验
 // 载荷只带发生变化的角色，level 与 exp 都是新绝对值，客户端自行计算结算增量
 //
-// notifyCharacterLevelExp pushes 1044 after a character exp change so the client refreshes level and exp from absolute values
 // The payload carries only the changed character, with level and exp as new absolute values for the client to derive the delta
 func (e *Engine) notifyCharacterLevelExp(sess *netx.Session, ch CharacterState) {
 	if sess == nil || ch.CharacterID == 0 {
@@ -767,10 +726,8 @@ func (e *Engine) notifyCharacterLevelExp(sess *netx.Session, ch CharacterState) 
 	})
 }
 
-// charLevelUpNums 读取 1039 请求中的 nums，返回与下标一一对应的本数
 // 下标缺失或非正数的位置记 0，保持后续档位映射不受前面空洞影响
 //
-// charLevelUpNums reads nums from the 1039 request and returns per-index book counts
 // A missing or non-positive entry becomes 0 so a gap never shifts the tiers that follow it
 func charLevelUpNums(req map[string]any) []int64 {
 	raw, ok := req["nums"].([]any)
@@ -797,10 +754,8 @@ func charLevelUpNums(req map[string]any) []int64 {
 	return nums
 }
 
-// charLevelUpBooks 把 nums 下标映射到经验书档位，返回各档道具与本数以及总经验
 // 档位顺序与单本经验来自 CharacterExpBooks，配置缺失时按请求自带道具与保底经验兜底
 //
-// charLevelUpBooks maps nums indexes onto experience book tiers and returns per-tier items with counts plus the total experience
 // Tier order and per-book experience come from CharacterExpBooks, falling back to the request item and default experience when absent
 func (e *Engine) charLevelUpBooks(charID uint32, nums []int64) ([]gamedata.RewardItem, uint64) {
 	total := int64(0)
@@ -871,11 +826,9 @@ func (e *Engine) charExpBookTiers(charID uint32) []gamedata.CharacterExpBook {
 	return tiers
 }
 
-// charLevelUpMaterials 汇总升级消耗：各档经验书本数加上按经验换算的金币
 // 金币按当前等级行的 ExpToCoin 换算，与客户端自动选书时的预算口径一致
 // 纪念模式沿用免扣费约定，保证本地体验与无容器单测仍可升级
 //
-// charLevelUpMaterials aggregates the level-up cost: the book counts per tier plus the coins converted from experience
 // Coins use ExpToCoin from the current level row, matching the budget the client applies when auto selecting books
 // Memorial mode keeps its fee-free convention so local play and container-less tests can still level up
 func (e *Engine) charLevelUpMaterials(charID, level uint32, books []gamedata.RewardItem, totalExp uint64) []gamedata.RewardItem {
@@ -911,10 +864,8 @@ func (e *Engine) charLevelUpCoin(charID, level uint32, totalExp uint64) uint32 {
 	return uint32(coin)
 }
 
-// applyCharacterExp 按 Character.Level 的单级 NeedExp 循环升级，返回新等级与当前级余量经验
 // 达到 MaxLevel 或等级表缺失时停止升级，未消耗完的经验留在当前级
 //
-// applyCharacterExp advances levels against the single-level NeedExp from Character.Level and returns the new level with the current-level remainder
 // It stops at MaxLevel or when the level sheet is absent, leaving unused experience on the current level
 func (e *Engine) applyCharacterExp(charID, level, maxLevel, exp uint32, addExp uint64) (uint32, uint32) {
 	if maxLevel == 0 {
@@ -941,9 +892,6 @@ func (e *Engine) applyCharacterExp(charID, level, maxLevel, exp uint32, addExp u
 	return level, uint32(remaining)
 }
 
-// charNeedExp 返回角色升到下一级所需的单级经验，等级表缺失时返回 false
-//
-// charNeedExp returns the single-level experience a character needs to advance one level, reporting false when the level sheet is absent
 func (e *Engine) charNeedExp(charID, level uint32) (uint32, bool) {
 	if e.tables == nil {
 		return 0, false
@@ -955,9 +903,6 @@ func (e *Engine) charNeedExp(charID, level uint32) (uint32, bool) {
 	return info.NeedExp, true
 }
 
-// charMaxSheetLevel 返回角色经验表的最高等级，等级表缺失时返回 0
-//
-// charMaxSheetLevel returns the highest level of the character experience sheet, or 0 when the sheet is absent
 func (e *Engine) charMaxSheetLevel(charID uint32) uint32 {
 	if e.tables == nil {
 		return 0
@@ -1063,11 +1008,9 @@ func (e *Engine) handleCharacterLevelBreak(sess *netx.Session, pkt netx.Packet) 
 	})
 }
 
-// charStarCost 从 Character.CharacterStar 表读取当前星级升到下一星需要的碎片数量
 // 星级上限取表内 StarInfo 的最大 Star，表不可用时回退到 6 星与 1 片
 // 角色没有 StarEffectID 配置时按 Character 表 ID 兜底查行
 //
-// charStarCost reads the fragment count needed to reach the next star from Character.CharacterStar
 // The cap is the largest Star in StarInfo, falling back to 6 stars and 1 fragment when the table is missing
 // It falls back to the Character table ID when StarEffectID is absent from the character definition
 func (e *Engine) charStarCost(charID, star uint32) (count uint32, maxStar uint32) {
@@ -1106,9 +1049,6 @@ func (e *Engine) charStarCost(charID, star uint32) (count uint32, maxStar uint32
 	return
 }
 
-// charRepeatItemID 返回角色的升星碎片道具 ID
-//
-// charRepeatItemID returns the fragment item ID used for a character's star ups
 func (e *Engine) charRepeatItemID(charID uint32) uint32 {
 	if e.tables == nil {
 		return 0
@@ -1193,13 +1133,9 @@ func (e *Engine) handleCharacterStarUp(sess *netx.Session, pkt netx.Packet) {
 	})
 }
 
-// charSkillMaterials 按技能与当前等级读取技能升级消耗
-// 先从 Spell.SpellInfo 按 skillID 找技能行，遍历 SpellConfigureItems 找到 Level == curLv 的条目并读取 CostID
 // CostID 为 0 时视为无消耗，返回空切片；否则从 Spell.SpellLevelUpInfo 按 CostID 读取并解析 SpellLevelUpInfoItem 的 ItemID 与 Num 并行数组
 // 配置缺失或目标等级超出范围时返回 nil，调用方据此拒绝升级；不再回退到最小 ID 行
 //
-// charSkillMaterials reads skill upgrade costs by skill and current level
-// It first finds the skill row in Spell.SpellInfo, locates the SpellConfigureItems entry whose Level equals curLv, and reads its CostID
 // A zero CostID means no cost and returns an empty slice; otherwise Spell.SpellLevelUpInfo is read by CostID and its SpellLevelUpInfoItem ItemID and Num parallel arrays are parsed
 // It returns nil when the configuration is missing or the target level is out of range, so the caller rejects the upgrade; it never falls back to the smallest ID row
 func (e *Engine) charSkillMaterials(skillID uint32, curLv uint32) []gamedata.RewardItem {
@@ -1254,9 +1190,6 @@ func (e *Engine) charSkillMaterials(skillID uint32, curLv uint32) []gamedata.Rew
 	return out
 }
 
-// charOwnsSkill 判断技能是否属于角色配置表中的 SpellIDs、ExSpellIDs 或 HandSpellID
-//
-// charOwnsSkill reports whether a skill belongs to the character's SpellIDs, ExSpellIDs, or HandSpellID
 func (e *Engine) charOwnsSkill(charID, skillID uint32) bool {
 	if e.tables == nil {
 		return false
@@ -1489,10 +1422,8 @@ func (e *Engine) handleOutfitHideSwitch(sess *netx.Session, pkt netx.Packet) {
 	e.broadcastScenePlayerUpdate(sess, "SceneActionType_UPDATE_FASHION")
 }
 
-// notifyOutfitPresetUpdate 下发 1650，按角色携带完整 outfitPresets 快照供客户端整槽覆盖
 // 客户端读取 characterId 与 outfitPresets，不读取 inUseOutfitPresetIndex，因此载荷不包含该字段
 //
-// notifyOutfitPresetUpdate pushes 1650 with a full outfitPresets snapshot per character for whole-slot client overwrite
 // The client reads characterId and outfitPresets while ignoring inUseOutfitPresetIndex, so the payload leaves that field out
 func (e *Engine) notifyOutfitPresetUpdate(sess *netx.Session, pid uint32) {
 	if sess == nil || pid == 0 {
@@ -1518,9 +1449,6 @@ func (e *Engine) notifyOutfitPresetUpdate(sess *netx.Session, pid uint32) {
 	})
 }
 
-// buildSceneOutfitPreset 将角色当前生效的时装预设与染色方案转换为 SceneCharacterOutfitPreset 结构，供 1016 与 1208 同步给同频道其他玩家
-//
-// buildSceneOutfitPreset converts a character's active outfit preset and saved dye schemes into SceneCharacterOutfitPreset for 1016 and 1208 peer sync
 func (e *Engine) buildSceneOutfitPreset(pid uint32, ch CharacterState) map[string]any {
 	var preset map[string]any
 	for _, p := range ch.OutfitPresets {
@@ -1608,9 +1536,6 @@ func (e *Engine) buildSceneOutfitPreset(pid uint32, ch CharacterState) map[strin
 	return out
 }
 
-// broadcastScenePlayerUpdate 向同场景频道内的其他玩家广播当前玩家的最新角色编队或装扮快照
-//
-// broadcastScenePlayerUpdate broadcasts the player's latest ScenePlayer snapshot to peers in the same channel
 func (e *Engine) broadcastScenePlayerUpdate(sess *netx.Session, actionType string) {
 	if sess == nil || e.scenes == nil {
 		return
@@ -1618,10 +1543,8 @@ func (e *Engine) broadcastScenePlayerUpdate(sess *netx.Session, actionType strin
 	e.sendScenePlayerUpdate(sess, actionType, e.buildLiveScenePlayer(sess))
 }
 
-// broadcastScenePlayerUpdateIfCharacter 仅在 charID 正好是当前场景展示角色时广播装备变更
 // 装备处理器可以修改编队中非出战角色，此时场景外观未变化，跳过 1208 可避免无意义的全量快照
 //
-// broadcastScenePlayerUpdateIfCharacter broadcasts an equipment change only when charID is the character currently rendered in the scene
 // An equipment handler may modify a non-active team member, whose appearance is not on screen, so skipping 1208 avoids a redundant full snapshot
 func (e *Engine) broadcastScenePlayerUpdateIfCharacter(sess *netx.Session, actionType string, charID uint32) {
 	if sess == nil || e.scenes == nil || charID == 0 {
@@ -1639,9 +1562,6 @@ func (e *Engine) broadcastScenePlayerUpdateIfCharacter(sess *netx.Session, actio
 	e.sendScenePlayerUpdate(sess, actionType, sp)
 }
 
-// sendScenePlayerUpdate 把已构造好的 ScenePlayer 快照封装为 1208 ServerSceneSyncDataNotice 发给同频道其他会话
-//
-// sendScenePlayerUpdate wraps an already-built ScenePlayer snapshot in a 1208 ServerSceneSyncDataNotice for other sessions in the channel
 func (e *Engine) sendScenePlayerUpdate(sess *netx.Session, actionType string, sp map[string]any) {
 	pid, _ := sess.PlayerInfo()
 	sceneID, channelID := sess.Location()

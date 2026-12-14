@@ -1,10 +1,8 @@
-// 本文件验证控制台核心输出在 zh-Hans、zh-Hant、ja-JP 与 en-US 下各只输出一种语言，涵盖 help、give 列表与发放回执、ls 分页列表、状态与错误提示及启动横幅
-// 测试沿用内存桩 Target 与 example 通用占位值，核心用例按各支持语言各跑一次，断言只含对应语言的那句且不含其他语言的那句
-// 同时校验 uid=、new total= 等机器可解析字段在各语言下保持不变
+// 本文件验证控制台核心输出在四种语言下各只输出一种语言，涵盖 help、give、ls、状态、错误提示与启动横幅
+// 核心用例按各支持语言各跑一次，只断言对应语言的固定标签，uid= 等机器可解析字段跨语言保持不变
 //
-// This file verifies that core console output renders one language only in zh-Hans, zh-Hant, ja-JP, and en-US, covering help, give lists and grant receipts, ls paginated lists, status and error hints, and the startup banner
-// Tests reuse the in-memory Target stub with generic example fixtures, run the core cases once per supported language, and assert that only the matching phrase appears while the other-language phrase does not
-// Machine-parseable fields such as uid= and new total= are also checked in every language
+// This file verifies that core console output renders one language only in each supported language, covering help, give, ls, status, errors, and the startup banner
+// Core cases run once per language and assert only the fixed labels of that language, while machine-parseable fields such as uid= stay unchanged across languages
 package console_test
 
 import (
@@ -219,9 +217,6 @@ func TestConsoleSingleLanguageStartupBanner(t *testing.T) {
 	}
 }
 
-// TestTraditionalChineseConsoleOutput 验证繁体中文模式下帮助、发放回执、列表、状态与错误提示只输出繁体中文
-//
-// TestTraditionalChineseConsoleOutput verifies that help, grant receipts, lists, status, and error hints render only Traditional Chinese in zh-Hant mode
 func TestTraditionalChineseConsoleOutput(t *testing.T) {
 	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "zh-Hant")
@@ -258,9 +253,6 @@ func TestTraditionalChineseConsoleOutput(t *testing.T) {
 	}
 }
 
-// TestJapaneseConsoleOutput 验证日语模式下帮助、发放回执、列表、状态与错误提示只输出日语
-//
-// TestJapaneseConsoleOutput verifies that help, grant receipts, lists, status, and error hints render only Japanese in ja-JP mode
 func TestJapaneseConsoleOutput(t *testing.T) {
 	t.Parallel()
 	c := console.NewWithLanguage(languageFixture(), "ja-JP")

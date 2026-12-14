@@ -422,9 +422,9 @@ func TestGetPetStrictFields(t *testing.T) {
 		"endIndex": uint32(1),
 	})
 
-	// 从真实 Pet.bytes 中取一只怪物的配置，确保捕捉写入完整字段
+	// 从内置 Pet.bytes 中取一只怪物的配置，确保捕捉写入完整字段
 	//
-	// Take one monster config from real Pet.bytes so capture fills every field
+	// Take one monster config from the bundled Pet.bytes so capture fills every field
 	conf, found := findExamplePetConfigure(t, e)
 	if !found {
 		t.Skip("Pet.bytes has no usable config")
@@ -554,9 +554,9 @@ func TestPetCaptureNatureAndIntegrityIDs(t *testing.T) {
 	}
 }
 
-// findExamplePetConfigure 从真实 Pet.bytes 中提取第一条可用于捕捉的怪物配置
+// findExamplePetConfigure 从内置 Pet.bytes 中提取第一条可用于捕捉的怪物配置
 //
-// findExamplePetConfigure extracts the first usable capture config from real Pet.bytes
+// findExamplePetConfigure extracts the first usable capture config from the bundled Pet.bytes
 func findExamplePetConfigure(t *testing.T, e *Engine) (struct{ MonsterID, ItemID uint32 }, bool) {
 	t.Helper()
 	out := struct{ MonsterID, ItemID uint32 }{}
