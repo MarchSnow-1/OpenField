@@ -6,17 +6,17 @@ Written for human developers and coding agents, to lay out the details of how th
 
 ## 0. 先看什么 / Read first
 
-1. `README.md` 与 `README_zh-Hans.md` —— 项目说明与使用文档，可能索引到其他文档，请一并阅读
-2. `docs/**/*.md` —— 详细介绍文档，按代码目录结构分层，更新频次较快，故不在此硬编码文件路径，请自行查找
-3. 涉及哪个模块的工作，先读那个模块源文件开头的注释
+1. README.md : 项目说明与使用文档
+2. docs/**/*.md : 代码的详细介绍文档
+3. 涉及哪个模块的工作，先读对应模块源文件开头的注释
 
-本项目每个源文件开头均说明了其编写原因，请遵守第三条，不要凭猜测推断代码意图，也不要进行破坏性修改
+本项目每个源文件开头均说明了其编写原因，请不要凭猜测推断代码意图，也不要随意进行破坏性修改
 
-1. `README.md` and `README_zh-Hans.md` — project overview and usage; they may index further documents, read those too
-2. `docs/**/*.md` — detailed documentation, layered after the code structure and updated frequently, so no fixed file list here; find the relevant page yourself
-3. Read the header comment of the module you are about to work on before touching it
+1. README.md : project description and usage documentation
+2. docs/**/*.md : detailed documentation of the code
+3. Before working on a module, read the comments at the top of that module's source files
 
-Every source file explains at its top why it is written that way; follow rule 3, do not infer intent by guesswork, and do not make destructive changes
+Every source file in this project explains at its top why it was written; do not guess at code intent, and do not make destructive changes casually
 
 ## 1. 依赖引入 / Dependencies
 
@@ -25,7 +25,7 @@ Every source file explains at its top why it is written that way; follow rule 3,
 自行实现容易在边界条件上出错，而这类错误往往只在特定输入下才会暴露
 成熟库的使用者众多，常见问题在大部分情况下都已被发现并修正
 
-另外，引入依赖前应确认：
+引入依赖前应确认：
 
 - 它消除的是**容易出错**的代码，还是仅减少了几行工作量？
 - 它会引入多少传递依赖，体积与供应链风险是否可接受？
@@ -48,11 +48,9 @@ In short: **a dependency is not forbidden, but it must not be added casually; we
 
 ## 2. 提交信息 / Commit messages
 
-提交信息**用英文写**，遵循[约定式提交](https://www.conventionalcommits.org/)：`<type>(<scope>): <description>`，**只写一行**，简洁有力地说明这次改了什么
+提交信息用英文写，遵循[约定式提交](https://www.conventionalcommits.org/)：格式 `<type>(<scope>): <description>`，只写一行，简洁地说明这次改了什么
 
-英语是通用语言，使用英语作为提交信息可以覆盖更多人群，便于后期其他外部开发者做出贡献
-
-不写多行小作文，提交信息只需要简洁、清晰明了的一行文本
+不写多行小作文，提交信息只需要简单概括提交内容的一行文本
 提交信息的作用是让人知道"这一步做了什么"，而"为什么这么做"则应当写在代码注释里
 
 常用 type：`feat` `fix` `refactor` `perf` `docs` `test` `build` `ci` `chore` `style`
@@ -62,19 +60,13 @@ feat(update): use the Semver library for version comparison
 docs: document the .dev/ convention in AGENTS.md
 ```
 
-Commit messages are **written in English** and follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <description>`, **on a single line**, stating concisely what changed
+Write commit messages in English, following [Conventional Commits](https://www.conventionalcommits.org/): format `<type>(<scope>): <description>`, a single line that concisely states what this change does
 
-English is the lingua franca, so writing commit messages in English reaches a wider audience and makes it easier for other external developers to contribute later
-
-No multi-paragraph essays; the commit message only needs to be a concise, clear one-liner
-Its job is to say "what this step did", while "why it was done" belongs in code comments
+Do not write multi-line essays; a commit message only needs one line summarising the change
+Its job is to tell people "what this step did"; "why it was done" belongs in code comments
 
 Common types: `feat` `fix` `refactor` `perf` `docs` `test` `build` `ci` `chore` `style`
 
-```
-feat(update): use the Semver library for version comparison
-docs: document the .dev/ convention in AGENTS.md
-```
 
 ## 3. 测试数据与示例值 / Test data and fixtures
 
@@ -94,15 +86,13 @@ If you are a contributor, you can use AI to assist in writing documentation
 
 - 目录结构与代码结构一一对应：`docs/internal/<包名>/` 对应 `internal/<包名>/`，`docs/cmd/` 对应 `cmd/`，`docs/pkg/` 对应 `pkg/`
 - 每篇文档成对存在：`xxx_zh-Hans.md` 与 `xxx_en-US.md`，两版逐行对应且行数一致
-- 修改中文版后必须同步英文版，只改一边视为未完成
+- 修改中文版后必须同步对应其他语言，只改一边视为未完成
 - 文档内的跨文档引用带语言后缀：中文文档指向 `_zh-Hans.md`，英文文档指向 `_en-US.md`
-- 正文引用源码位置一律写 `file.go:行号`，行号以当前工作树为准
 
 - The directory layout mirrors the code layout: `docs/internal/<package>/` tracks `internal/<package>/`, `docs/cmd/` tracks `cmd/`, and `docs/pkg/` tracks `pkg/`
 - Every document exists as a pair, `xxx_zh-Hans.md` and `xxx_en-US.md`, aligned line by line with identical line counts
-- Editing the Chinese version requires updating the English version in the same change; a one-sided edit counts as unfinished
+- Editing the Chinese version requires updating the other version in the same change; a one-sided edit counts as unfinished
 - Cross-document references carry the language suffix: Chinese documents point at `_zh-Hans.md`, English documents at `_en-US.md`
-- Source references in prose use `file.go:line`, with line numbers taken from the current working tree
 
 ## 5. 针对 Agent 的协作方式建议 / Agents rules
 
@@ -110,33 +100,30 @@ This section is intended for the agent, it is written exclusively in Chinese to 
 
 ### 5.1 修改与提交
 
-- 分批修改：对用户下定的任务进行拆分，分多次进行小幅度的修改，适当多用 commit，避免一次性提交大量代码
-- 小步提交与可维护性：除明确要求及特殊情况外，尽量让每次 commit 时的代码保持可编译并具有清晰易懂的 commit 消息，一批只做一件事，并明确修改范围，便于后续 review 与分析问题
-- 未经允许不推送：可以适度提交，但推送分支、打 tag 与发布 Release 均由维护者决定，不要在未明确授权的情况下擅自推送或打 tag，其中重点注意不要随意打 tag，打 tag 必须向用户汇报
+- 分批修改：对用户下定的任务进行拆分并进行多次小幅度修改，避免一个 commit 中提交大量代码
+- 小步提交：除明确要求及特殊情况外，让每次 commit 具有清晰易懂的英文约定式提交 commit 消息，便于后续维护
+- 未经允许不推送：推送分支、打 tag 与发布 Release 由用户决定，不要在未明确授权的情况下擅自推送或打 tag，也不要擅自修改 git 配置中的作者等内容
 
 ### 5.2 沟通与透明
 
-- 行为透明：禁止一味地思考而不向用户输出你正在执行的任务；在思考与分析或是连续执行任务期间适度地间歇性告知用户你正在思考 / 理解 / 修改的内容
-- 先说明再修改：阐明目标与影响范围；涉及高风险范围或可能导致严重后果时，先给出方案，不要擅自执行
-- 保持透明：在每批工作完成后报告已完成事项、验证结果、遗留风险
-- 高准确性：存在不确定的问题时先进行确认，禁止猜测或在任何情况下自我推测用户意图
+- 行为透明：在思考与分析或是连续执行任务期间告知用户你正在执行的内容，工作完成后报告已完成事项、验证结果、遗留风险
+- 先说明再修改：阐明目标与影响范围；涉及高风险范围或可能导致严重后果时先给出方案，不要擅自执行
+- 高准确性：存在不确定的问题时先进行确认，不要猜测用户意图
 
 ### 5.3 注释与文案
 
 - 简洁易懂：尽量使用简短、通俗易懂的语言风格来编写注释，以降低后期维护成本
-- 维护注释：全部代码注释与文档需保持中英双语并遵循本规则；若变更代码内容需同步排查并更新对应注释
-- 注释语言结构：注释须写成连续的整段中文 + 连续的整段英文，不得中英逐行交替
-- 断言边界：注释、文案与说明中不得使用「永久」「永远」「绝不」「一定会」这类无限定范围的断言，也不得把当前观察到的情况说成普遍规律；写清边界：在什么条件下、哪个函数走哪条分支、因此不会出现什么结果
+- 维护注释：全部代码注释需保持中英双语并遵循本规则；若变更代码内容需同步排查并更新对应注释
+- 断言边界：注释、文案与说明中不要使用「永久」「永远」「绝不」「一定会」这类无限定范围的断言，也不得把当前观察到的情况说成普遍规律；改为写清边界：在什么条件下、哪个函数走哪条分支、因此出现什么结果
 
 ### 5.4 格式与多语言
 
-- 保持格式：不要在句尾添加句号，除非一行有两个句子需要区分；也不要在行尾添加没有必要的句号；如需编写多行注释，保证一句话在一行注释内写完，严禁一句话分多行来写
+- 注释语言结构：注释须写成连续的整段中文 + 连续的整段英文，不得中英逐行交替
+- 保持格式：注释不要在句尾添加句号，除非一行有两个句子需要区分；也不要在行尾添加没有必要的句号；如需编写多行注释，保证一句话在一行注释内写完，严禁一句话分多行来写
 - 多语言：修改日志等面向用户的内容必须同步更新全部 i18n 文件并进行验证
 
 ### 5.5 文件与禁止事项
 
-- 临时文件一律放 `.dev/`：此目录已被 git 忽略，用于存放临时文件；一切不应被 git 追踪的文件均应该放置在此目录，如临时排查脚本、测试用配置等
-- 严禁修改 `AGENTS.md` 文件，维护者明确指示时除外
-
-- Temporary files belong in `.dev/`, which git ignores; anything that must not be tracked goes there, including scratch scripts and local test configuration
-- Do not modify `AGENTS.md` unless the maintainer explicitly asks for it
+- 临时文件一律放 `.dev/`，此目录已被本仓库 gitignore 忽略，用于存放临时文件；一切不应被 git 追踪的文件均应该放置在此目录，如临时排查脚本、测试用配置等
+- 出现在仓库内的任何内容不应引用来自临时目录的文件/内容
+- 严禁修改 AGENTS.md 文件，维护者明确指示时除外
