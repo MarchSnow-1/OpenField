@@ -269,6 +269,150 @@ func (e *Engine) defaultCharacterState(charID uint32) CharacterState {
 	}
 }
 
+// normalizeOutfitHideInfo 把任意来源的隐藏开关整理成同时包含 hideOrn 与 hideBraid 的完整映射
+// 缺失的键按 false 补齐，非布尔值与缺失输入同样按 false 处理，使回包字段集合不随存档形态变化
+//
+// normalizeOutfitHideInfo turns a hide-toggle source of any shape into a full map carrying both hideOrn and hideBraid
+// Missing keys fall back to false, and non-boolean or nil input is treated the same way so reply field sets never depend on save shape
+func normalizeOutfitHideInfo(raw any) map[string]any {
+	out := map[string]any{
+		"hideOrn":   false,
+		"hideBraid": false,
+	}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return out
+	}
+	if b, ok := m["hideOrn"].(bool); ok {
+		out["hideOrn"] = b
+	}
+	if b, ok := m["hideBraid"].(bool); ok {
+		out["hideBraid"] = b
+	}
+	return out
+}
+
+// outfitHideInfoFromPreset 读取预设中的隐藏开关，优先取 outfitHideInfo，其次兼容只写入 hideInfo 的历史形态
+//
+// outfitHideInfoFromPreset reads the hide toggles of one preset, preferring outfitHideInfo and falling back to a legacy hideInfo-only shape
+func outfitHideInfoFromPreset(preset map[string]any) any {
+	if preset == nil {
+		return nil
+	}
+	if raw, ok := preset["outfitHideInfo"]; ok && raw != nil {
+		return raw
+	}
+	return preset["hideInfo"]
+}
+
+// applyOutfitHideInfo 把归一化后的隐藏开关写入预设，只改写 outfitHideInfo 并保留其余字段
+//
+// applyOutfitHideInfo writes the normalized hide toggles into a preset, touching only outfitHideInfo and leaving other fields intact
+func applyOutfitHideInfo(preset map[string]any, raw any) {
+	if preset == nil {
+		return
+	}
+	preset["outfitHideInfo"] = normalizeOutfitHideInfo(raw)
+}
+
+// findOutfitPresetIndex 返回 presetIndex 等于 idx 的预设下标，未命中时返回 -1
+//
+// findOutfitPresetIndex returns the slice index of the preset whose presetIndex equals idx, or -1 when no slot matches
+func findOutfitPresetIndex(presets []map[string]any, idx uint32) int {
+	for i, p := range presets {
+		if readUint32Field(p, "presetIndex") == idx {
+			return i
+		}
+	}
+	return -1
+}
+
+// ensureOutfitPreset 返回可写的在用时装预设，槽位缺失时补出该槽并追加到末尾
+// 补槽的服装与发型取自当前实际生效的外观，因此切换隐藏开关不会顺带改变角色外观
+// 调用方需持有 invMu 并在修改后保存角色表；返回的下标指向角色的 OutfitPresets 切片
+//
+// ensureOutfitPreset returns a writable active outfit preset, appending the missing slot when the active index has no slot
+// A created slot copies the appearance currently in effect, so toggling a hide switch never changes the character's look
+// Callers must hold invMu and persist the roster after writing; the returned index points into the character's OutfitPresets slice
+func (e *Engine) ensureOutfitPreset(ch *CharacterState) (int, map[string]any) {
+	if ch == nil {
+		return -1, nil
+	}
+	idx := ch.InUseOutfitPresetIndex
+	if i := findOutfitPresetIndex(ch.OutfitPresets, idx); i >= 0 {
+		if ch.OutfitPresets[i] == nil {
+			ch.OutfitPresets[i] = map[string]any{"presetIndex": idx}
+		}
+		return i, ch.OutfitPresets[i]
+	}
+
+	// 生效外观优先取场景同步会回落的第一个槽位，两者都缺失时退回该角色的默认外观
+	//
+	// The appearance in effect comes from the first slot that scene sync falls back to, and from the character defaults when no slot exists
+	var source map[string]any
+	if len(ch.OutfitPresets) > 0 {
+		source = ch.OutfitPresets[0]
+	}
+	if source == nil {
+		for _, def := range e.defaultCharacterState(ch.CharacterID).OutfitPresets {
+			if readUint32Field(def, "presetIndex") == idx {
+				source = def
+				break
+			}
+		}
+	}
+	if source == nil {
+		source = map[string]any{}
+	}
+
+	preset := map[string]any{"presetIndex": idx}
+	for _, key := range []string{"clothes", "hair", "hat", "ornament",
+		"hatDyeSchemeIndex", "hairDyeSchemeIndex", "clothesDyeSchemeIndex", "ornamentDyeSchemeIndex"} {
+		if v, ok := source[key]; ok {
+			preset[key] = v
+		}
+	}
+	if _, ok := preset["clothes"]; !ok {
+		preset["clothes"] = DefaultStarterClothesID
+	}
+	if _, ok := preset["hair"]; !ok {
+		preset["hair"] = DefaultStarterHairID
+	}
+	applyOutfitHideInfo(preset, outfitHideInfoFromPreset(source))
+	ch.OutfitPresets = append(ch.OutfitPresets, preset)
+	return len(ch.OutfitPresets) - 1, preset
+}
+
+// mergeOutfitPreset 把请求预设合并进目标槽位，未携带 outfitHideInfo 时沿用该槽已有隐藏开关
+// 其余字段仍按请求整槽覆盖，携带了 outfitHideInfo 的请求以请求值归一化后写入
+//
+// mergeOutfitPreset merges a request preset into a slot, keeping the slot's existing hide toggles when the request carries none
+// Remaining fields are still overwritten as a whole slot, and a request carrying outfitHideInfo writes its normalized value
+func mergeOutfitPreset(target map[string]any, incoming map[string]any) {
+	if target == nil || incoming == nil {
+		return
+	}
+	var hideRaw any
+	hideProvided := false
+	for _, key := range []string{"outfitHideInfo", "hideInfo"} {
+		if raw, ok := incoming[key]; ok && raw != nil {
+			hideRaw = raw
+			hideProvided = true
+			break
+		}
+	}
+	for k, v := range incoming {
+		if k == "outfitHideInfo" || k == "hideInfo" {
+			continue
+		}
+		target[k] = v
+	}
+	if !hideProvided {
+		hideRaw = outfitHideInfoFromPreset(target)
+	}
+	applyOutfitHideInfo(target, hideRaw)
+}
+
 func (c CharacterState) toProtoMap() map[string]any {
 	skillList := make([]map[string]any, 0, len(c.Skills))
 	sids := make([]uint32, 0, len(c.Skills))
@@ -296,9 +440,10 @@ func (c CharacterState) toProtoMap() map[string]any {
 		for k, v := range p {
 			cp[k] = v
 		}
-		if _, ok := cp["outfitHideInfo"]; !ok {
-			cp["outfitHideInfo"] = map[string]any{}
-		}
+		// 隐藏开关在回包中始终补成显式的两个布尔值，旧存档的空对象与单字段写入因此得到统一形态
+		//
+		// Hide toggles are always emitted as two explicit booleans, so empty objects and partial writes in old saves share one shape
+		applyOutfitHideInfo(cp, outfitHideInfoFromPreset(p))
 		presets = append(presets, cp)
 	}
 	for uint32(len(presets)) < 3 {
@@ -306,7 +451,7 @@ func (c CharacterState) toProtoMap() map[string]any {
 			"presetIndex":    uint32(len(presets)),
 			"clothes":        DefaultStarterClothesID,
 			"hair":           DefaultStarterHairID,
-			"outfitHideInfo": map[string]any{},
+			"outfitHideInfo": normalizeOutfitHideInfo(nil),
 		})
 	}
 
@@ -1331,16 +1476,22 @@ func (e *Engine) handleOutfitPresetUpdate(sess *netx.Session, pkt netx.Packet) {
 	if !ok {
 		ch = e.defaultCharacterState(charID)
 	}
-	replaced := false
-	for i, existing := range ch.OutfitPresets {
-		if readUint32Field(existing, "presetIndex") == presetIdx {
-			ch.OutfitPresets[i] = preset
-			replaced = true
-			break
+	// 保存预设时按槽合并而不是整槽替换：请求未携带 outfitHideInfo 时沿用该槽已有隐藏开关
+	// 否则客户端换装保存会把刚通过 1661 落盘的隐藏开关抹掉，随后 1650 与 1208 让双马尾重新出现
+	//
+	// Saving a preset merges into the slot instead of replacing it: a request without outfitHideInfo keeps the slot's existing hide toggles
+	// Otherwise a client outfit save wipes the toggles just persisted by 1661, and the following 1650 and 1208 bring the pigtails back
+	if i := findOutfitPresetIndex(ch.OutfitPresets, presetIdx); i >= 0 {
+		if ch.OutfitPresets[i] == nil {
+			ch.OutfitPresets[i] = map[string]any{"presetIndex": presetIdx}
 		}
-	}
-	if !replaced {
-		ch.OutfitPresets = append(ch.OutfitPresets, preset)
+		mergeOutfitPreset(ch.OutfitPresets[i], preset)
+		preset = ch.OutfitPresets[i]
+	} else {
+		merged := map[string]any{}
+		mergeOutfitPreset(merged, preset)
+		ch.OutfitPresets = append(ch.OutfitPresets, merged)
+		preset = merged
 	}
 	roster[charID] = ch
 	_ = e.saveCharacters(pid, roster)
@@ -1371,6 +1522,10 @@ func (e *Engine) handleOutfitPresetSwitch(sess *netx.Session, pkt netx.Packet) {
 		ch = e.defaultCharacterState(charID)
 	}
 	ch.InUseOutfitPresetIndex = idx
+	// 切到尚未保存过的槽位时补出该槽，避免场景同步因找不到生效槽位而回落到 0 号槽的旧外观
+	//
+	// Switching to a slot that was never saved creates it, so scene sync never falls back to the stale appearance of slot zero
+	_, _ = e.ensureOutfitPreset(&ch)
 	roster[charID] = ch
 	_ = e.saveCharacters(pid, roster)
 	e.invMu.Unlock()
@@ -1391,10 +1546,10 @@ func (e *Engine) handleOutfitHideSwitch(sess *netx.Session, pkt netx.Packet) {
 	if charID == 0 {
 		charID = DefaultStarterCharID
 	}
-	hideInfo, _ := req["hideInfo"].(map[string]any)
-	if hideInfo == nil {
-		hideInfo = map[string]any{}
-	}
+	// 请求未携带 hideInfo 时按两个开关均为 false 处理，使回包与落盘字段集合保持完整
+	//
+	// A request without hideInfo is treated as both toggles off, keeping reply and persisted field sets complete
+	hideInfo := normalizeOutfitHideInfo(req["hideInfo"])
 
 	e.invMu.Lock()
 	roster := e.loadCharacters(pid)
@@ -1402,12 +1557,11 @@ func (e *Engine) handleOutfitHideSwitch(sess *netx.Session, pkt netx.Packet) {
 	if !ok {
 		ch = e.defaultCharacterState(charID)
 	}
-	for i, existing := range ch.OutfitPresets {
-		if readUint32Field(existing, "presetIndex") == ch.InUseOutfitPresetIndex {
-			existing["outfitHideInfo"] = hideInfo
-			ch.OutfitPresets[i] = existing
-			break
-		}
+	// 空预设或缺少在用槽位时按默认外观补出该槽，隐藏开关因此不会静默丢失
+	//
+	// An empty preset list or a missing active slot is backfilled from the default appearance so the toggles are never dropped silently
+	if i, preset := e.ensureOutfitPreset(&ch); i >= 0 {
+		applyOutfitHideInfo(preset, hideInfo)
 	}
 	roster[charID] = ch
 	_ = e.saveCharacters(pid, roster)
@@ -1526,13 +1680,10 @@ func (e *Engine) buildSceneOutfitPreset(pid uint32, ch CharacterState) map[strin
 		out["hair"] = DefaultStarterHairID
 		out["hairDyeScheme"] = map[string]any{"isUnLock": true}
 	}
-	if hi, ok := preset["outfitHideInfo"].(map[string]any); ok {
-		out["hideInfo"] = hi
-	} else if hi, ok := preset["hideInfo"].(map[string]any); ok {
-		out["hideInfo"] = hi
-	} else {
-		out["hideInfo"] = map[string]any{}
-	}
+	// 场景外观同样下发归一化的隐藏开关，缺失时补成两个 false，客户端按完整结构覆盖本地状态
+	//
+	// Scene appearance also carries normalized hide toggles, filled with two false values when absent, so the client overwrites local state with a complete shape
+	out["hideInfo"] = normalizeOutfitHideInfo(outfitHideInfoFromPreset(preset))
 	return out
 }
 
