@@ -84,15 +84,17 @@ Common types: `feat` `fix` `refactor` `perf` `docs` `test` `build` `ci` `chore` 
 
 If you are a contributor, you can use AI to assist in writing documentation
 
-- 目录结构与代码结构一一对应：`docs/internal/<包名>/` 对应 `internal/<包名>/`，`docs/cmd/` 对应 `cmd/`，`docs/pkg/` 对应 `pkg/`
-- 每篇文档成对存在：`xxx_zh-Hans.md` 与 `xxx_en-US.md`，两版逐行对应且行数一致
-- 修改中文版后必须同步对应其他语言，只改一边视为未完成
-- 文档内的跨文档引用带语言后缀：中文文档指向 `_zh-Hans.md`，英文文档指向 `_en-US.md`
+- 文档按读者分层：`docs/guide/` 为用户文档，`docs/architecture/` 为架构与设计文档；文档目录不与代码目录逐一镜像
+- 文档只记录代码里看不出来的东西：设计意图、模块边界、并发与锁不变量、状态机与取舍等内容，不复述代码字面逻辑、字段清单或调用顺序
+- 文档中描述代码行为时，用文件路径加符号名定位：如 `internal/game/engine.go` 中的 `Engine.OnPacket`
+- 多语言按结构与语义同步，各语种的章节结构与语义保持一致，修改任一语种后必须同步其余语种，只改一边视为未完成
+- 文档内的跨文档引用带语言后缀：中文文档指向 `_zh-Hans.md`，英文文档指向 `_en-US.md`，不同语种应指向各自后缀
 
-- The directory layout mirrors the code layout: `docs/internal/<package>/` tracks `internal/<package>/`, `docs/cmd/` tracks `cmd/`, and `docs/pkg/` tracks `pkg/`
-- Every document exists as a pair, `xxx_zh-Hans.md` and `xxx_en-US.md`, aligned line by line with identical line counts
-- Editing the Chinese version requires updating the other version in the same change; a one-sided edit counts as unfinished
-- Cross-document references carry the language suffix: Chinese documents point at `_zh-Hans.md`, English documents at `_en-US.md`
+- Documentation is layered by audience: `docs/guide/` holds user documentation and `docs/architecture/` holds architecture and design documents; the document layout does not mirror the code layout directory by directory
+- Documents record only what the code alone does not show: design intent, module boundaries, concurrency and locking invariants, state machines, and trade-offs; do not restate literal code logic, field lists, or call sequences
+- When describing code behavior in documents, locate it by file path plus symbol name, such as `Engine.OnPacket` in `internal/game/engine.go`
+- Language versions stay in sync by structure and meaning, with matching section structure and meaning across languages; after editing one language, update the others in the same change, and a one-sided edit counts as unfinished
+- Cross-document references carry the language suffix: Chinese documents point at `_zh-Hans.md`, English documents at `_en-US.md`, and other languages point at their own suffix
 
 ## 5. 针对 Agent 的协作方式建议 / Agents rules
 
@@ -113,12 +115,15 @@ This section is intended for the agent, it is written exclusively in Chinese to 
 ### 5.3 注释与文案
 
 - 简洁易懂：尽量使用简短、通俗易懂的语言风格来编写注释，以降低后期维护成本
-- 维护注释：全部代码注释需保持中英双语并遵循本规则；若变更代码内容需同步排查并更新对应注释
-- 断言边界：注释、文案与说明中不要使用「永久」「永远」「绝不」「一定会」这类无限定范围的断言，也不得把当前观察到的情况说成普遍规律；改为写清边界：在什么条件下、哪个函数走哪条分支、因此出现什么结果
+- 维护注释：全部代码注释需保持中英双语并遵循本规则；若变更代码内容需同步排查并更新对应注释；修改或追加注释时保持连续的整段中文加连续的整段英文结构，不得把新增注释穿插到另一语种段落之后
+- 注释原则：自文档化优先，注释解释「为什么（Why）」而非「是什么（What）」；代码本身已经说明执行逻辑，注释只说明业务背景、边界条件、并发与锁约束、权衡取舍、外部依赖限制或反直觉设计的原因
+- 禁止无关上下文：注释中不得出现任何与代码无关的外部上下文（如日期、真机实测/抓包/日志分析过程、`.dev/` 路径、issue/PR 编号、开发批次号等）；描述外部依赖行为时直接陈述客观事实（如「客户端延迟处理该指令，此处对齐节奏」），不写排查经过
+- 版本号：不在注释里写死临时或阶段性版本号（如 `v0.1.0`），版本号会随发布演进而注释里的旧版本号不会自动更新，表述范围时去掉版本号字样即可
+- 断言边界：注释、文案与说明中不要使用「永久」「永远」「绝不」「一定会」这类无限定范围的断言，也不得把当前观察到的情况说成普遍规律；改为写清边界：在什么条件下、哪个函数走哪条分支、因此出现什么结果；业务概念词如「永久禁言」「永久有效」「永久领取键」按业务含义使用，不属于无限定范围的断言
 
 ### 5.4 格式与多语言
 
-- 注释语言结构：注释须写成连续的整段中文 + 连续的整段英文，不得中英逐行交替
+- 注释语言结构：注释须写成连续的整段中文 + 连续的整段英文，不得中英逐行交替；修改或追加注释时在所属语种段落内增删，不得把新增注释穿插到另一语种段落后面
 - 保持格式：注释不要在句尾添加句号，除非一行有两个句子需要区分；也不要在行尾添加没有必要的句号；如需编写多行注释，保证一句话在一行注释内写完，严禁一句话分多行来写
 - 多语言：修改日志等面向用户的内容必须同步更新全部 i18n 文件并进行验证
 
