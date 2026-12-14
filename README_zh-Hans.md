@@ -219,4 +219,4 @@ go run ./cmd/ofdecode \
 
 ## 致谢
 
-名单详见 [致谢](docs/00-overview/acknowledgements_zh-Hans.md)
+名单详见 [致谢](docs/acknowledgements_zh-Hans.md)

@@ -219,4 +219,4 @@ go run ./cmd/ofdecode \
 
 ## 致謝
 
-請見[致謝名單](docs/00-overview/acknowledgements_zh-Hant.md)
+請見[致謝名單](docs/acknowledgements_zh-Hant.md)
