@@ -1924,13 +1924,25 @@ func (e *Engine) handleSceneProcessList(sess *netx.Session, pkt netx.Packet) {
 	// 先把真实存档中的场景进度复制到响应列表，避免后续 MemorialMode 回填污染持久化状态
 	// MemorialMode 仅在响应中补全大世界探索场景的完成度，不写回存档
 	// process 是探索点数而非百分比，因此回填值取足够覆盖 100% 的 10000 点
+	// 非 MemorialMode 按存档现算探索点数并在发生变化时写回存档，使已持久化的完成状态在下发时直接计入点数
 	//
 	// Copy persisted scene progress into the response list first so the MemorialMode backfill does not pollute persisted state
 	// MemorialMode only fills in completion for big-world exploration scenes in the response without writing them back to the archive
 	// process is exploration points rather than a percentage, so the backfill uses 10000 points, enough to cover 100%
+	// Outside MemorialMode exploration points are recomputed from the archive on demand and written back when they change, so already persisted completion state counts directly at issuance
 	procByScene := make(map[uint32]uint32, len(st.SceneProgressMap))
 	for scID, proc := range st.SceneProgressMap {
 		procByScene[scID] = proc
+	}
+	if e.cfg != nil && !e.cfg.Server.MemorialMode {
+		procByScene = e.computeSceneProcess(pid)
+		e.invMu.Lock()
+		cur := e.loadWorldState(pid)
+		if !sceneProcessMapsEqual(cur.SceneProgressMap, procByScene) {
+			cur.SceneProgressMap = procByScene
+			e.saveWorldState(pid, cur)
+		}
+		e.invMu.Unlock()
 	}
 	if e.cfg != nil && e.cfg.Server.MemorialMode {
 		for _, scID := range []uint32{1, 2, 3, 4, 5, 1001, 1002, 1003} {

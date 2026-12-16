@@ -217,6 +217,16 @@ func (t *Tables) FindShopPoolItem(poolID, poolIndex uint32) (ShopPoolItemDef, bo
 	return ShopPoolItemDef{}, false
 }
 
+// SceneProgressDef 描述来自 Scene.bytes 的单个场景探索进度总量配置
+// Totals 按进度类型编号保存该类型在该场景的应有总数，客户端进度分母与剧情解锁门槛都以此为口径
+//
+// SceneProgressDef describes one scene exploration progress total configuration from Scene.bytes
+// Totals keyed by progress type holds the expected total of that type in the scene, which both the client progress denominator and story unlock threshold use
+type SceneProgressDef struct {
+	SceneID uint32
+	Totals  map[uint32]uint32
+}
+
 // SceneDef 描述来自 Scene.bytes 的场景基础配置
 //
 // SceneDef describes a static scene configuration from Scene.bytes
@@ -394,6 +404,7 @@ type Tables struct {
 	ShopGrids               map[uint32][]ShopGridDef
 	ShopPools               map[uint32][]ShopPoolItemDef
 	Scenes                  map[uint32]SceneDef
+	SceneProgress           map[uint32]SceneProgressDef
 	Heads                   []uint32
 	QuickObtaining          map[uint32][]QuickTier
 
@@ -641,6 +652,7 @@ func Empty() *Tables {
 		ShopGrids:                make(map[uint32][]ShopGridDef),
 		ShopPools:                make(map[uint32][]ShopPoolItemDef),
 		Scenes:                   make(map[uint32]SceneDef),
+		SceneProgress:            make(map[uint32]SceneProgressDef),
 		QuickObtaining:           make(map[uint32][]QuickTier),
 		LevelRules:               make(map[uint32][]BreakTier),
 		AreaMaxLevels:            make(map[uint32]uint32),
@@ -735,6 +747,7 @@ func (t *Tables) warm() {
 	t.loadGachas()
 	t.loadShops()
 	t.loadScenes()
+	t.loadSceneProgress()
 	t.loadHeads()
 	t.loadLocalizedNames()
 	t.loadQuickObtaining()
@@ -1291,6 +1304,31 @@ func (t *Tables) loadScenes() {
 			AreaID:    uint32(getInt32(row, "AreaID")),
 			SceneType: getInt32(row, "NewSceneType"),
 		}
+	}
+}
+
+// loadSceneProgress 预热 Scene.SceneProgress 的每场景进度总量索引
+// 子行缺少 NewProgressType 时按枚举零值 ScenicSpot 计入，因为该形态在静态数据中真实存在且非零总数只出现在这一行
+//
+// loadSceneProgress warms the per-scene progress total index from Scene.SceneProgress
+// A subrow without NewProgressType counts as enum zero ScenicSpot, because that shape exists in static data and its non-zero total appears only on that row
+func (t *Tables) loadSceneProgress() {
+	rows, err := t.LoadSheet("Scene", "SceneProgress")
+	if err != nil {
+		return
+	}
+	for id, row := range rows {
+		if id <= 0 {
+			continue
+		}
+		def := SceneProgressDef{
+			SceneID: uint32(id),
+			Totals:  make(map[uint32]uint32),
+		}
+		for _, sub := range t.listField(row, "SceneProgressInfo") {
+			def.Totals[uint32(getInt32(sub, "NewProgressType"))] = uint32(getInt32(sub, "Total"))
+		}
+		t.SceneProgress[def.SceneID] = def
 	}
 }
 
