@@ -93,7 +93,9 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 | `public_log_port` | `21001` | クライアントへ渡すログ送信先ポート |
 | `resource_base_urls` | `["http://127.0.0.1:18881/Resources"]` | リソースダウンロードアドレスのリスト。複数設定できます |
 | `photo_share_cdn_url` | `"http://127.0.0.1:18881/photo"` | フォト共有 CDN のアドレス。クライアントへ渡します |
-| `resources_dir` | `"./data/resources"` | ローカルリソースディレクトリ。`/Resources/` にマウントされます。空の場合はマウントしません |
+| `resources_dir` | `"./data/resources"` | ローカルリソースディレクトリ。`/Resources/` にマウントされます。空で、かつフォールバックリダイレクトが無効の場合はマウントしません |
+| `resource_fallback_redirect` | `false` | ローカルリソースファイルが見つからない場合に `resource_fallback_base_url` 配下の同じパスへ HTTP 302 でリダイレクトするか。既定は無効 |
+| `resource_fallback_base_url` | `"https://cdn-of-global.inutan.com/Resources"` | 302 リダイレクト先のリソースルート。有効時はクエリやフラグメントを含まない絶対 HTTP(S) URL が必要 |
 | `photo_dir` | `"./data/photo"` | フォトウォールの静的ディレクトリ。空の場合はフォトファイルへのアクセスを提供しません |
 | `notices` | 空のリスト | クライアント向けお知らせのリスト。空の場合、お知らせ API は空のリストを返します |
 | `login_urls` | 空のリスト | ログインページアドレスのリスト。各項目は `login_url` と `name` を含みます |
@@ -111,7 +113,8 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 - `public_gate_ip` と `public_log_ip` は、クライアントに接続先とログ送信先を伝えるアドレスであり、待受アドレスではありません。インターネット側の NAT を使用する環境ではグローバルアドレスを明示してください
 - 公開ポートと内部の待受ポートが異なる場合、`public_gate_port` と `public_log_port` にはクライアントが実際に接続するポートを指定します。既定のループバックアドレスは、LAN からのアクセス時に本機の利用可能なアドレスへ置き換わります
 - `resource_base_urls` は、クライアントからアクセスできる `http://<アドレス>:18881/Resources` に変更してください。既定のループバックアドレスは、LAN からのアクセス時に実際のインターフェースアドレスへ書き換わります
-- `resources_dir` は `/Resources/` に、`photo_dir` はフォトウォールにマウントされます。空にするとそれぞれ対応する静的サービスが無効になり、`photo_dir` が空でなく存在しない場合は自動作成されます
+- `resources_dir` は `/Resources/` に（空でフォールバックリダイレクトが無効の場合はこの静的サービスを無効にして）マウントされ、`photo_dir` はフォトウォールにマウントされます。空でない `photo_dir` が存在しない場合は自動作成されます
+- `resource_fallback_redirect` を有効にすると、`/Resources/` 配下でローカルに存在しないファイルへの GET/HEAD リクエストは 302 で `resource_fallback_base_url` 配下の同じ相対パスへリダイレクトされます。ローカルに存在するファイルはそのまま返され、スイッチが無効な場合の不足ファイルは 404 のままです。`resources_dir` が空でもフォールバックは動作し、`resource_fallback_base_url` にクエリやフラグメントは指定できません
 - `notices` が空の場合、クライアントはカスタムお知らせを受け取りません。`login_urls` の各項目は `{ login_url: "...", name: "..." }` の形式です。`mobile_default_account` はモバイル SDK 互換のログインエンドポイントにだけ影響します
 
 ## 4. `gateway`：ゲーム接続とログチャネル

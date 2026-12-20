@@ -93,7 +93,9 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 | `public_log_port` | `21001` | 下发给客户端的日志上报端口 |
 | `resource_base_urls` | `["http://127.0.0.1:18881/Resources"]` | 资源下载地址列表，可配置多个 |
 | `photo_share_cdn_url` | `"http://127.0.0.1:18881/photo"` | 照片分享 CDN 地址，下发给客户端 |
-| `resources_dir` | `"./data/resources"` | 本地资源目录，挂载到 `/Resources/`；留空则不挂载 |
+| `resources_dir` | `"./data/resources"` | 本地资源目录，挂载到 `/Resources/`；留空且未开启回源时不挂载 |
+| `resource_fallback_redirect` | `false` | 本地缺少资源文件时是否以 302 跳转到 `resource_fallback_base_url` 下的相同路径；默认关闭 |
+| `resource_fallback_base_url` | `"https://cdn-of-global.inutan.com/Resources"` | 302 回源的资源根地址；开关开启时必须是绝对 HTTP(S) 地址且不含查询串或片段 |
 | `photo_dir` | `"./data/photo"` | 照片墙静态目录；留空则不提供照片文件访问 |
 | `notices` | 空列表 | 客户端公告列表；留空时公告接口返回空列表 |
 | `login_urls` | 空列表 | 登录页地址列表，每项包含 `login_url` 与 `name` |
@@ -111,7 +113,8 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 - `public_gate_ip`、`public_log_ip` 是告诉客户端去哪里连接和上传日志的地址，不是监听地址；公网 NAT 场景要显式填写公网地址
 - 对外端口与内部监听端口不同时，`public_gate_port`、`public_log_port` 要填客户端实际连接的端口；默认回环地址在局域网访问时会被替换为本机可用地址
 - `resource_base_urls` 要改成客户端能访问的 `http://<地址>:18881/Resources`；默认的回环地址会在局域网访问时按实际接口地址改写
-- `resources_dir` 挂载到 `/Resources/`，`photo_dir` 挂载到照片墙；留空分别关闭对应静态服务，`photo_dir` 非空且不存在时会自动创建
+- `resources_dir` 挂载到 `/Resources/`（留空且未开启回源时关闭该静态服务），`photo_dir` 挂载到照片墙；`photo_dir` 非空且不存在时会自动创建
+- 开启 `resource_fallback_redirect` 后，GET/HEAD 请求 `/Resources/` 下不存在的本地文件会收到 302，跳转到 `resource_fallback_base_url` 下的相同相对路径；本地已有文件仍直接返回，关闭开关时缺失文件保持 404。`resources_dir` 留空时回源仍可独立工作，`resource_fallback_base_url` 不允许带查询串或片段
 - `notices` 留空时客户端不会收到自定义公告；`login_urls` 的每一项形如 `{ login_url: "...", name: "..." }`；`mobile_default_account` 只影响移动端 SDK 兼容登录端点
 
 ## 4. `gateway`：游戏连接与日志通道

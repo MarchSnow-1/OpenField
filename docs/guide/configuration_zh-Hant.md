@@ -93,7 +93,9 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 | `public_log_port` | `21001` | 傳送給用戶端的日誌上傳連接埠 |
 | `resource_base_urls` | `["http://127.0.0.1:18881/Resources"]` | 資源下載網址，可設定多筆 |
 | `photo_share_cdn_url` | `"http://127.0.0.1:18881/photo"` | 傳送給用戶端的照片分享 CDN 網址 |
-| `resources_dir` | `"./data/resources"` | 掛載於 `/Resources/` 的本機資源目錄；留空則不掛載 |
+| `resources_dir` | `"./data/resources"` | 掛載於 `/Resources/` 的本機資源目錄；留空且未開啟回源時不掛載 |
+| `resource_fallback_redirect` | `false` | 本機缺少資源檔案時是否以 302 重新導向到 `resource_fallback_base_url` 下的相同路徑；預設關閉 |
+| `resource_fallback_base_url` | `"https://cdn-of-global.inutan.com/Resources"` | 302 回源的資源根位址；開關開啟時必須是絕對 HTTP(S) 網址且不含查詢字串或片段 |
 | `photo_dir` | `"./data/photo"` | 照片牆靜態目錄；留空則停止提供照片檔案 |
 | `notices` | 空清單 | 用戶端公告清單；為空時公告端點回傳空清單 |
 | `login_urls` | 空清單 | 登入頁網址清單，每筆包含 `login_url` 與 `name` |
@@ -111,7 +113,8 @@ cp ./configs/config.example.yaml ./configs/config.yaml
 - `public_gate_ip` 與 `public_log_ip` 是告訴用戶端連線與上傳日誌的位址，不是監聽位址。公開 NAT 環境請明確填寫公開位址
 - 公開連接埠與內部監聽連接埠不同時，請將 `public_gate_port` 與 `public_log_port` 設為用戶端實際使用的連接埠；區域網路存取時，預設回環位址會替換為可用的本機位址
 - 請將 `resource_base_urls` 改為用戶端可連線的 `http://<address>:18881/Resources`；區域網路存取時，預設回環位址會改寫為實際網路介面位址
-- `resources_dir` 掛載於 `/Resources/`，`photo_dir` 掛載於照片牆；留空會停用對應的靜態服務，非空的 `photo_dir` 不存在時會自動建立
+- `resources_dir` 掛載於 `/Resources/`（留空且未開啟回源時停用該靜態服務），`photo_dir` 掛載於照片牆；非空的 `photo_dir` 不存在時會自動建立
+- 開啟 `resource_fallback_redirect` 後，GET/HEAD 請求 `/Resources/` 下不存在的本機檔案會收到 302，重新導向至 `resource_fallback_base_url` 下的相同相對路徑；本機已有檔案仍直接回傳，關閉開關時缺失檔案維持 404。`resources_dir` 留空時回源仍可獨立運作，`resource_fallback_base_url` 不得包含查詢字串或片段
 - `notices` 為空時，用戶端不會收到自訂公告；每筆 `login_urls` 形如 `{ login_url: "...", name: "..." }`；`mobile_default_account` 只影響行動 SDK 相容登入端點
 
 ## 4. `gateway`：遊戲連線與日誌通道

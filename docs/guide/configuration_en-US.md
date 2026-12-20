@@ -93,7 +93,9 @@ Protocol data is searched in this order: command-line `-tables` > `server.tables
 | `public_log_port` | `21001` | Log upload port sent to clients |
 | `resource_base_urls` | `["http://127.0.0.1:18881/Resources"]` | Resource download URLs; multiple entries are allowed |
 | `photo_share_cdn_url` | `"http://127.0.0.1:18881/photo"` | Photo sharing CDN URL sent to clients |
-| `resources_dir` | `"./data/resources"` | Local resource directory mounted at `/Resources/`; leave empty to skip the mount |
+| `resources_dir` | `"./data/resources"` | Local resource directory mounted at `/Resources/`; leave empty to skip the mount unless fallback redirection is enabled |
+| `resource_fallback_redirect` | `false` | Redirect missing local resource files to the same path under `resource_fallback_base_url` with HTTP 302; disabled by default |
+| `resource_fallback_base_url` | `"https://cdn-of-global.inutan.com/Resources"` | Resource root for the 302 fallback; when the switch is enabled it must be an absolute HTTP(S) URL without query or fragment |
 | `photo_dir` | `"./data/photo"` | Static photo wall directory; leave empty to stop serving photo files |
 | `notices` | empty list | Client notice list; when empty, the notice endpoint returns an empty list |
 | `login_urls` | empty list | Login page URL list; each entry has `login_url` and `name` |
@@ -111,7 +113,8 @@ Each `notices` entry supports `notice_id`, `title`, `content` (with `order_id` a
 - `public_gate_ip` and `public_log_ip` tell clients where to connect and upload logs; they are not listen addresses. In a public NAT setup, enter the public address explicitly
 - When public ports differ from internal listen ports, set `public_gate_port` and `public_log_port` to the ports clients actually use; the default loopback address is replaced with a usable local address for LAN access
 - Change `resource_base_urls` to `http://<address>:18881/Resources` that clients can reach; the default loopback address is rewritten to the actual interface address for LAN access
-- `resources_dir` is mounted at `/Resources/` and `photo_dir` at the photo wall; leaving them empty disables the corresponding static service, and a non-empty `photo_dir` is created if missing
+- `resources_dir` is mounted at `/Resources/` (leaving it empty disables this static service unless fallback redirection is enabled), and `photo_dir` is mounted at the photo wall; a non-empty `photo_dir` is created if missing
+- With `resource_fallback_redirect` enabled, GET/HEAD requests for files absent under `/Resources/` return 302 to the same relative path under `resource_fallback_base_url`; existing local files are still served directly, and missing files keep returning 404 while the switch is off. The fallback works with an empty `resources_dir`, and `resource_fallback_base_url` must not contain a query or fragment
 - When `notices` is empty, clients receive no custom notices; each `login_urls` entry looks like `{ login_url: "...", name: "..." }`; `mobile_default_account` only affects the mobile SDK compatibility login endpoint
 
 ## 4. `gateway`: Game Connection and Log Channel

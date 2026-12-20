@@ -99,7 +99,7 @@ Routes fall into four audience groups, best reviewed by group when checking resp
 | Startup delivery | Hot-update and region info, login URL list, notices and notice images, empty force-update config, and the root probe |
 | Compatibility fallback | Offline DNS resolution, heartbeat and token checks, and endpoints answering a success-only shape such as role-info confirmation |
 | Mobile compatibility | Visitor and account login and registration, initialization and online reporting, plus a success fallback for unmatched subpaths |
-| Static files | Resource and photo directories mount when configured non-empty, and photo names accept bare digits or digits with an image suffix |
+| Static files | Resource and photo directories mount when configured non-empty; missing resources can optionally return a 302 to the fallback root, and photo names accept bare digits or digits with an image suffix |
 
 Currently registration and login check the request method, while other handlers ignore it, so do not assume a wrong method gets rejected while debugging.
 
