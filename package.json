@@ -6,6 +6,7 @@
     "test": "go test ./...",
     "vulncheck": "go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...",
     "check": "npm run vet && npm run test && npm run vulncheck",
+    "dev": "go run ./cmd/openfield -config ./configs/config.yaml -tables ./tables.ofpd -debug",
     "version": "auto-changelog -p --commit-limit false --append-git-tag \"--merged HEAD\" && git add CHANGELOG.md"
   },
   "author": "MarchSnow",
