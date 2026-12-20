@@ -325,6 +325,115 @@ func TestPhotoPathTraversalRejected(t *testing.T) {
 	}
 }
 
+// TestResourceFallbackRedirect 校验回源开关只对缺失的 GET/HEAD 资源返回 302，本地文件、关闭开关与非法路径不参与回源
+//
+// TestResourceFallbackRedirect verifies the fallback switch redirects only missing GET/HEAD resources and does not apply to local files, disabled switches, or illegal paths
+func TestResourceFallbackRedirect(t *testing.T) {
+	t.Parallel()
+	const rel = "2026-10-24-12-00-58/example.bundle"
+	const missingRel = "2026-10-24-12-00-58/missing.bundle"
+	const base = "https://cdn.example.com/Resources/"
+	fixture := []byte("example-bundle-bytes")
+
+	cfg := testConfig(t)
+	cfg.Dispatch.ResourceFallbackRedirect = true
+	cfg.Dispatch.ResourceFallbackBaseURL = base
+	cfg.Dispatch.ResourcesDir = filepath.Join(t.TempDir(), "resources")
+	localDir := filepath.Join(cfg.Dispatch.ResourcesDir, "2026-10-24-12-00-58")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatalf("create resource dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(localDir, "example.bundle"), fixture, 0o644); err != nil {
+		t.Fatalf("write local resource: %v", err)
+	}
+	h := dispatch.NewServer(cfg, dispatch.NewTokenStore(nil)).Handler()
+
+	t.Run("existing local file is served", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Resources/"+rel, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("resource status=%d, want 200", rec.Code)
+		}
+		if location := rec.Header().Get("Location"); location != "" {
+			t.Fatalf("existing resource Location=%q, want empty", location)
+		}
+		if !bytes.Equal(rec.Body.Bytes(), fixture) {
+			t.Fatalf("resource body=%q, want %q", rec.Body.String(), fixture)
+		}
+	})
+
+	t.Run("missing file redirects with query", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Resources/"+missingRel+"?tick=example", nil))
+		if rec.Code != http.StatusFound {
+			t.Fatalf("missing resource status=%d, want 302", rec.Code)
+		}
+		want := "https://cdn.example.com/Resources/" + missingRel + "?tick=example"
+		if got := rec.Header().Get("Location"); got != want {
+			t.Fatalf("missing resource Location=%q, want %q", got, want)
+		}
+	})
+
+	t.Run("missing file redirects for HEAD", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/Resources/"+missingRel, nil))
+		if rec.Code != http.StatusFound {
+			t.Fatalf("missing HEAD status=%d, want 302", rec.Code)
+		}
+		want := "https://cdn.example.com/Resources/" + missingRel
+		if got := rec.Header().Get("Location"); got != want {
+			t.Fatalf("missing HEAD Location=%q, want %q", got, want)
+		}
+	})
+
+	t.Run("empty resources dir still redirects", func(t *testing.T) {
+		emptyCfg := testConfig(t)
+		emptyCfg.Dispatch.ResourcesDir = ""
+		emptyCfg.Dispatch.ResourceFallbackRedirect = true
+		emptyCfg.Dispatch.ResourceFallbackBaseURL = "https://cdn.example.com/Resources"
+		emptyHandler := dispatch.NewServer(emptyCfg, dispatch.NewTokenStore(nil)).Handler()
+
+		rec := httptest.NewRecorder()
+		emptyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Resources/"+missingRel, nil))
+		if rec.Code != http.StatusFound {
+			t.Fatalf("empty resources dir status=%d, want 302", rec.Code)
+		}
+		want := "https://cdn.example.com/Resources/" + missingRel
+		if got := rec.Header().Get("Location"); got != want {
+			t.Fatalf("empty resources dir Location=%q, want %q", got, want)
+		}
+	})
+
+	t.Run("disabled switch keeps 404", func(t *testing.T) {
+		disabledCfg := testConfig(t)
+		disabledCfg.Dispatch.ResourcesDir = filepath.Join(t.TempDir(), "resources")
+		disabledHandler := dispatch.NewServer(disabledCfg, dispatch.NewTokenStore(nil)).Handler()
+
+		rec := httptest.NewRecorder()
+		disabledHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Resources/"+missingRel, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("disabled fallback status=%d, want 404", rec.Code)
+		}
+		if location := rec.Header().Get("Location"); location != "" {
+			t.Fatalf("disabled fallback Location=%q, want empty", location)
+		}
+	})
+
+	t.Run("illegal paths do not enter fallback", func(t *testing.T) {
+		for _, target := range []string{
+			"/Resources/",
+			"/Resources/2026-10-24-12-00-58/%2e%2e/example.bundle",
+			"/Resources/2026-10-24-12-00-58/%5Cexample.bundle",
+		} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			if rec.Code == http.StatusFound {
+				t.Fatalf("illegal path %q status=302 Location=%q", target, rec.Header().Get("Location"))
+			}
+		}
+	})
+}
+
 // TestHotUpdateReflectsOpenGM 校验热更接口的 GM 开关随配置变化
 //
 // TestHotUpdateReflectsOpenGM validates that the hot-update GM flag follows configuration

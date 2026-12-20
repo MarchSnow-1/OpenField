@@ -12,27 +12,31 @@ import (
 )
 
 var zhHansMessages = map[string]string{
-	"scene_sync_cull_radius_invalid": `gateway.scene_sync_cull_radius_m 必须为正数，当前为 %d`,
-	"scene_sync_cull_max_positive":   `gateway.scene_sync_cull_max_peers 必须为正数，当前为 %d`,
-	"scene_sync_cull_max_too_large":  `gateway.scene_sync_cull_max_peers 不能超过 %d，当前为 %d`,
+	"scene_sync_cull_radius_invalid":     `gateway.scene_sync_cull_radius_m 必须为正数，当前为 %d`,
+	"scene_sync_cull_max_positive":       `gateway.scene_sync_cull_max_peers 必须为正数，当前为 %d`,
+	"scene_sync_cull_max_too_large":      `gateway.scene_sync_cull_max_peers 不能超过 %d，当前为 %d`,
+	"resource_fallback_base_url_invalid": `dispatch.resource_fallback_base_url 必须是绝对 HTTP(S) 地址且不含查询串或片段，当前为 %q`,
 }
 
 var enUSMessages = map[string]string{
-	"scene_sync_cull_radius_invalid": `gateway.scene_sync_cull_radius_m must be positive, got %d`,
-	"scene_sync_cull_max_positive":   `gateway.scene_sync_cull_max_peers must be positive, got %d`,
-	"scene_sync_cull_max_too_large":  `gateway.scene_sync_cull_max_peers must be at most %d, got %d`,
+	"scene_sync_cull_radius_invalid":     `gateway.scene_sync_cull_radius_m must be positive, got %d`,
+	"scene_sync_cull_max_positive":       `gateway.scene_sync_cull_max_peers must be positive, got %d`,
+	"scene_sync_cull_max_too_large":      `gateway.scene_sync_cull_max_peers must be at most %d, got %d`,
+	"resource_fallback_base_url_invalid": `dispatch.resource_fallback_base_url must be an absolute HTTP(S) URL without query or fragment, got %q`,
 }
 
 var zhHantMessages = map[string]string{
-	"scene_sync_cull_radius_invalid": `gateway.scene_sync_cull_radius_m 必須為正數，目前為 %d`,
-	"scene_sync_cull_max_positive":   `gateway.scene_sync_cull_max_peers 必須為正數，目前為 %d`,
-	"scene_sync_cull_max_too_large":  `gateway.scene_sync_cull_max_peers 不能超過 %d，目前為 %d`,
+	"scene_sync_cull_radius_invalid":     `gateway.scene_sync_cull_radius_m 必須為正數，目前為 %d`,
+	"scene_sync_cull_max_positive":       `gateway.scene_sync_cull_max_peers 必須為正數，目前為 %d`,
+	"scene_sync_cull_max_too_large":      `gateway.scene_sync_cull_max_peers 不能超過 %d，目前為 %d`,
+	"resource_fallback_base_url_invalid": `dispatch.resource_fallback_base_url 必須是絕對 HTTP(S) 網址且不含查詢字串或片段，目前為 %q`,
 }
 
 var jaJPMessages = map[string]string{
-	"scene_sync_cull_radius_invalid": `gateway.scene_sync_cull_radius_m は正の値である必要があります（現在 %d）`,
-	"scene_sync_cull_max_positive":   `gateway.scene_sync_cull_max_peers は正の値である必要があります（現在 %d）`,
-	"scene_sync_cull_max_too_large":  `gateway.scene_sync_cull_max_peers は %d 以下である必要があります（現在 %d）`,
+	"scene_sync_cull_radius_invalid":     `gateway.scene_sync_cull_radius_m は正の値である必要があります（現在 %d）`,
+	"scene_sync_cull_max_positive":       `gateway.scene_sync_cull_max_peers は正の値である必要があります（現在 %d）`,
+	"scene_sync_cull_max_too_large":      `gateway.scene_sync_cull_max_peers は %d 以下である必要があります（現在 %d）`,
+	"resource_fallback_base_url_invalid": `dispatch.resource_fallback_base_url はクエリ文字列やフラグメントを含まない絶対 HTTP(S) URL である必要があります（現在 %q）`,
 }
 
 // renderMessage 按语言渲染一条配置错误，另一侧不参与输出，键缺失时返回键名便于测试发现漏配

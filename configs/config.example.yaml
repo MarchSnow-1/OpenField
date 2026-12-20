@@ -43,6 +43,16 @@ dispatch:
   public_log_port: 21001
   resource_base_urls:
     - "http://127.0.0.1:18881/Resources"
+  # 本地缺少资源文件时是否以 302 跳转到 resource_fallback_base_url 下的相同路径；默认关闭
+  # 本地已有文件仍直接返回，关闭开关时缺失文件保持原有 404 行为
+  #
+  # Redirect a missing local resource file to the same path under resource_fallback_base_url with HTTP 302; disabled by default
+  # Existing local files are still served directly, and missing files keep returning 404 while the switch is off
+  resource_fallback_redirect: false
+  # 302 回源的资源根地址；开启开关时必须是绝对 HTTP(S) 地址且不含查询串或片段
+  #
+  # Resource root for the 302 fallback; when the switch is on it must be an absolute HTTP(S) URL without query or fragment
+  resource_fallback_base_url: "https://cdn-of-global.inutan.com/Resources"
   photo_dir: "./data/photo"
   notices: []
   # 登录页地址列表，客户端读取 loginUrl/name 两个字段

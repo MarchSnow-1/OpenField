@@ -8,7 +8,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -149,29 +151,41 @@ type LoginURLEntry struct {
 	Name     string `yaml:"name" json:"name"`
 }
 
+// defaultResourceFallbackBaseURL 是官方 PC 客户端内置的资源根地址，客户端会在其后追加 APP 版本与资源文件名
+//
+// defaultResourceFallbackBaseURL is the resource root embedded in the official PC client, to which the client appends the app version and resource file name
+const defaultResourceFallbackBaseURL = "https://cdn-of-global.inutan.com/Resources"
+
 // DispatchConfig 描述 HTTP Dispatch 与 OAuth 兼容服务的监听、下发地址与静态资源目录
 // PhotoDir 为空时不挂载照片静态服务，Notices 为空时公告接口返回空数组
 //
 // DispatchConfig describes listen addresses, public endpoints and static directories for HTTP Dispatch and OAuth
 // An empty PhotoDir disables photo hosting, and empty Notices makes the notice endpoint return an empty array
 type DispatchConfig struct {
-	ListenAddr           string          `yaml:"listen_addr"`
-	OAuthListenAddr      string          `yaml:"oauth_listen_addr"`
-	TLSCertFile          string          `yaml:"tls_cert_file"`
-	TLSKeyFile           string          `yaml:"tls_key_file"`
-	TLSExtraHosts        []string        `yaml:"tls_extra_hosts"`
-	OAuthCallbackHosts   []string        `yaml:"oauth_callback_hosts"`
-	PublicGateIP         string          `yaml:"public_gate_ip"`
-	PublicGatePort       int             `yaml:"public_gate_port"`
-	PublicLogIP          string          `yaml:"public_log_ip"`
-	PublicLogPort        int             `yaml:"public_log_port"`
-	ResourceBaseURLs     []string        `yaml:"resource_base_urls"`
-	PhotoShareCDNURL     string          `yaml:"photo_share_cdn_url"`
-	ResourcesDir         string          `yaml:"resources_dir"`
-	PhotoDir             string          `yaml:"photo_dir"`
-	Notices              []NoticeEntry   `yaml:"notices"`
-	LoginURLs            []LoginURLEntry `yaml:"login_urls"`
-	MobileDefaultAccount string          `yaml:"mobile_default_account"`
+	ListenAddr         string   `yaml:"listen_addr"`
+	OAuthListenAddr    string   `yaml:"oauth_listen_addr"`
+	TLSCertFile        string   `yaml:"tls_cert_file"`
+	TLSKeyFile         string   `yaml:"tls_key_file"`
+	TLSExtraHosts      []string `yaml:"tls_extra_hosts"`
+	OAuthCallbackHosts []string `yaml:"oauth_callback_hosts"`
+	PublicGateIP       string   `yaml:"public_gate_ip"`
+	PublicGatePort     int      `yaml:"public_gate_port"`
+	PublicLogIP        string   `yaml:"public_log_ip"`
+	PublicLogPort      int      `yaml:"public_log_port"`
+	ResourceBaseURLs   []string `yaml:"resource_base_urls"`
+	PhotoShareCDNURL   string   `yaml:"photo_share_cdn_url"`
+	ResourcesDir       string   `yaml:"resources_dir"`
+	// ResourceFallbackRedirect 表示本地资源文件缺失时是否以 302 跳转到回源根地址下的相同路径
+	// ResourceFallbackBaseURL 是 302 回源的资源根地址，默认指向官方 PC 客户端的 CDN 根目录
+	//
+	// ResourceFallbackRedirect enables an HTTP 302 redirect to the same path under ResourceFallbackBaseURL when a local resource file is missing
+	// ResourceFallbackBaseURL is the fallback resource root and defaults to the CDN root used by the official PC client
+	ResourceFallbackRedirect bool            `yaml:"resource_fallback_redirect"`
+	ResourceFallbackBaseURL  string          `yaml:"resource_fallback_base_url"`
+	PhotoDir                 string          `yaml:"photo_dir"`
+	Notices                  []NoticeEntry   `yaml:"notices"`
+	LoginURLs                []LoginURLEntry `yaml:"login_urls"`
+	MobileDefaultAccount     string          `yaml:"mobile_default_account"`
 }
 
 type GatewayConfig struct {
@@ -218,20 +232,21 @@ func Default() *Config {
 			OpenGM:         false,
 		},
 		Dispatch: DispatchConfig{
-			ListenAddr:       "0.0.0.0:18881",
-			OAuthListenAddr:  "0.0.0.0:443",
-			TLSCertFile:      "./data/tls/server.crt",
-			TLSKeyFile:       "./data/tls/server.key",
-			PublicGateIP:     "127.0.0.1",
-			PublicGatePort:   11001,
-			PublicLogIP:      "127.0.0.1",
-			PublicLogPort:    21001,
-			ResourceBaseURLs: []string{"http://127.0.0.1:18881/Resources"},
-			PhotoShareCDNURL: "http://127.0.0.1:18881/photo",
-			ResourcesDir:     "./data/resources",
-			PhotoDir:         "./data/photo",
-			Notices:          nil,
-			LoginURLs:        nil,
+			ListenAddr:              "0.0.0.0:18881",
+			OAuthListenAddr:         "0.0.0.0:443",
+			TLSCertFile:             "./data/tls/server.crt",
+			TLSKeyFile:              "./data/tls/server.key",
+			PublicGateIP:            "127.0.0.1",
+			PublicGatePort:          11001,
+			PublicLogIP:             "127.0.0.1",
+			PublicLogPort:           21001,
+			ResourceBaseURLs:        []string{"http://127.0.0.1:18881/Resources"},
+			PhotoShareCDNURL:        "http://127.0.0.1:18881/photo",
+			ResourcesDir:            "./data/resources",
+			ResourceFallbackBaseURL: defaultResourceFallbackBaseURL,
+			PhotoDir:                "./data/photo",
+			Notices:                 nil,
+			LoginURLs:               nil,
 		},
 		Gateway: GatewayConfig{
 			ListenAddr:            "0.0.0.0:11001",
@@ -283,6 +298,9 @@ func (c *Config) Validate() error {
 	if c == nil {
 		return nil
 	}
+	if c.Dispatch.ResourceFallbackRedirect && !validResourceFallbackBaseURL(c.Dispatch.ResourceFallbackBaseURL) {
+		return c.message("resource_fallback_base_url_invalid", c.Dispatch.ResourceFallbackBaseURL)
+	}
 	if c.Gateway.SceneSyncCullRadiusM <= 0 {
 		return c.message("scene_sync_cull_radius_invalid", c.Gateway.SceneSyncCullRadiusM)
 	}
@@ -293,6 +311,20 @@ func (c *Config) Validate() error {
 		return c.message("scene_sync_cull_max_too_large", MaxSceneSyncCullPeers, c.Gateway.SceneSyncCullMaxPeers)
 	}
 	return nil
+}
+
+// validResourceFallbackBaseURL 判断回源地址是否为可拼接资源相对路径的绝对 HTTP(S) URL
+// 允许带路径与结尾斜杠，拒绝查询串、片段与非 HTTP(S) 协议，避免重定向目标含义不明确
+//
+// validResourceFallbackBaseURL reports whether the fallback root is an absolute HTTP(S) URL that can carry an appended resource path
+// Paths and a trailing slash are allowed, while queries, fragments, and non-HTTP(S) schemes are rejected so the redirect target stays unambiguous
+func validResourceFallbackBaseURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !parsed.IsAbs() || parsed.Host == "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	return scheme == "http" || scheme == "https"
 }
 
 // Load 从 YAML 文件加载配置，缺省字段保留 Default() 中的默认值

@@ -464,9 +464,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/v2/auth/asyUonline", s.handleMobileSDKOK)
 	mux.HandleFunc("/v2/", s.handleMobileSDKFallback)
 
-	if s.cfg.Dispatch.ResourcesDir != "" {
-		fs := http.FileServer(http.Dir(s.cfg.Dispatch.ResourcesDir))
-		mux.Handle("/Resources/", http.StripPrefix("/Resources/", fs))
+	if strings.TrimSpace(s.cfg.Dispatch.ResourcesDir) != "" || s.cfg.Dispatch.ResourceFallbackRedirect {
+		mux.Handle("/Resources/", s.handleResources())
 	}
 	if photoDir := strings.TrimSpace(s.cfg.Dispatch.PhotoDir); photoDir != "" {
 		if err := os.MkdirAll(photoDir, 0o755); err != nil {
@@ -682,6 +681,91 @@ func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
 		"cip":  cip,
 		"cl":   []int{3},
 	})
+}
+
+// handleResources 返回本地 YooAsset 资源处理器；开关开启且本地文件缺失时以 302 跳转到回源根地址下的相同路径
+// 只有 GET 与 HEAD 请求参与回源，带穿越片段、目录形态或空路径的请求仍交给本地处理器处理
+//
+// handleResources serves local YooAsset resources and redirects a missing file to the same path under the fallback root when enabled
+// Only GET and HEAD requests use the fallback; traversal segments, directory paths, and empty paths still go through the local handler
+func (s *Server) handleResources() http.Handler {
+	resourcesDir := strings.TrimSpace(s.cfg.Dispatch.ResourcesDir)
+	local := http.NotFoundHandler()
+	if resourcesDir != "" {
+		local = http.StripPrefix("/Resources/", http.FileServer(http.Dir(resourcesDir)))
+	}
+	if !s.cfg.Dispatch.ResourceFallbackRedirect {
+		return local
+	}
+	fallback, ok := parseResourceFallbackBaseURL(s.cfg.Dispatch.ResourceFallbackBaseURL)
+	if !ok {
+		log.Printf("[dispatch] warning: resource fallback redirect disabled: invalid resource_fallback_base_url")
+		return local
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rel, ok := resourceRelativePath(r.URL.Path)
+		if ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !localResourceExists(resourcesDir, rel) {
+			target := *fallback
+			target.Path = strings.TrimRight(target.Path, "/") + "/" + rel
+			target.RawPath = ""
+			target.RawQuery = r.URL.RawQuery
+			target.ForceQuery = false
+			http.Redirect(w, r, target.String(), http.StatusFound)
+			return
+		}
+		local.ServeHTTP(w, r)
+	})
+}
+
+// resourceRelativePath 返回 /Resources/ 之后逐段为普通名称的相对路径
+// 空路径、结尾斜杠、反斜杠、空字节与 "."、".." 片段都不参与回源，避免把请求引向回源根之外
+//
+// resourceRelativePath returns the relative path after /Resources/ when every segment is a plain name
+// Empty paths, trailing slashes, backslashes, NUL bytes, and "." or ".." segments are excluded from fallback so a request cannot leave the fallback root
+func resourceRelativePath(requestPath string) (string, bool) {
+	if !strings.HasPrefix(requestPath, "/Resources/") {
+		return "", false
+	}
+	rel := strings.TrimPrefix(requestPath, "/Resources/")
+	if rel == "" || strings.HasSuffix(rel, "/") || strings.ContainsAny(rel, "\\\x00") {
+		return "", false
+	}
+	for _, segment := range strings.Split(rel, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return "", false
+		}
+	}
+	return rel, true
+}
+
+// localResourceExists 判断本地资源目录中是否已有对应路径
+// resourcesDir 为空时始终返回 false，本地存在文件或目录时由 FileServer 继续处理
+//
+// localResourceExists reports whether the local resource directory already has the requested path
+// An empty resourcesDir always returns false, while an existing local file or directory stays with FileServer
+func localResourceExists(resourcesDir, rel string) bool {
+	if resourcesDir == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(resourcesDir, filepath.FromSlash(rel)))
+	return err == nil
+}
+
+// parseResourceFallbackBaseURL 解析并校验 302 回源根地址
+// 规则与 config.Validate 保持一致，防止绕过配置加载直接构造服务时产生非法跳转目标
+//
+// parseResourceFallbackBaseURL parses and validates the 302 fallback root
+// The rules match config.Validate so a server built without loading configuration cannot emit an invalid redirect target
+func parseResourceFallbackBaseURL(raw string) (*url.URL, bool) {
+	fallback, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !fallback.IsAbs() || fallback.Host == "" || fallback.RawQuery != "" || fallback.ForceQuery || fallback.Fragment != "" {
+		return nil, false
+	}
+	scheme := strings.ToLower(fallback.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return nil, false
+	}
+	return fallback, true
 }
 
 // handlePhoto 按客户端实际拉图路径提供照片静态文件，兼容 thumb 前缀与省略 webp 后缀的写法
